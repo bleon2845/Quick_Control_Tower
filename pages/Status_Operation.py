@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from services import file_service
+from services import file_service, data_transform, data_analysis, charts_service
 from utils.ui import (
     apply_global_styles,
     render_sidebar_brand,
@@ -22,7 +22,7 @@ render_sidebar_brand()
 
 page_header(
     title="Status Operation",
-    subtitle="Carga y validación inicial de archivos CSV para análisis operativo."
+    subtitle="Carga, validación y resumen operativo de órdenes."
 )
 
 uploaded_file = st.file_uploader(
@@ -60,75 +60,89 @@ if uploaded_file is not None:
             st.write("### Additional columns detected")
             st.write(validation["extra_columns"])
 
-        metrics = file_service.compute_basic_metrics(dataframe)
+        dataframe = data_transform.add_planning_column(dataframe)
+        daily_status_df = data_analysis.get_daily_status_dataframe(dataframe)
+
+        metrics = file_service.compute_basic_metrics(daily_status_df)
+        planning_kpis = data_analysis.build_planning_kpis(daily_status_df)
 
         c1, c2, c3, c4 = st.columns(4)
 
         with c1:
-            stat_card("Rows", f"{metrics['rows']:,}")
+            stat_card("Rows", f"{planning_kpis['total_orders']:,}")
         with c2:
-            stat_card("Columns", f"{metrics['columns']:,}")
+            stat_card("Same Day", f"{planning_kpis['same_day_orders']:,}")
         with c3:
-            stat_card("Missing Values", f"{metrics['missing_values']:,}")
+            stat_card("Next Day", f"{planning_kpis['next_day_orders']:,}")
         with c4:
             stat_card("Duplicates", f"{metrics['duplicates']:,}")
 
         st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
 
-        section_title("File preview")
-        st.dataframe(dataframe.head(50), use_container_width=True)
+        section_title("Executive Charts")
 
-        section_title("Dataset structure")
-        schema_df = file_service.build_schema_dataframe(dataframe)
-        st.dataframe(schema_df, use_container_width=True)
+        col_chart_1, col_chart_2 = st.columns([1, 1.4])
 
-        section_title("Quick summary")
-        left, right = st.columns([1, 1])
+        with col_chart_1:
+            planning_pie_fig = charts_service.build_planning_pie_chart(daily_status_df)
+            st.plotly_chart(planning_pie_fig, use_container_width=True)
+
+        with col_chart_2:
+            client_planning_bar_fig = charts_service.build_client_planning_stacked_bar(daily_status_df)
+            st.plotly_chart(client_planning_bar_fig, use_container_width=True)
+
+        section_title("Orders by Status")
+        order_status_bar_fig = charts_service.build_order_status_bar_chart(daily_status_df)
+        st.plotly_chart(order_status_bar_fig, use_container_width=True)
+
+        section_title("Planning Summary by Client and Order Status")
+        planning_summary_df = data_analysis.build_planning_summary(daily_status_df)
+        st.dataframe(planning_summary_df, use_container_width=True)
+
+        section_title("Planning Totals by Client")
+        planning_totals_df = data_analysis.build_planning_totals(daily_status_df)
+
+        left, right = st.columns([1.1, 1])
 
         with left:
-            numeric_df = dataframe.select_dtypes(include=["number"])
-
-            if not numeric_df.empty:
-                st.markdown(
-                    """
-                    <div class="qct-panel">
-                        <h3 class="qct-panel-title">Numeric statistics</h3>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-                st.dataframe(numeric_df.describe().T, use_container_width=True)
-            else:
-                st.warning("No numeric columns were detected to display statistics.")
+            st.dataframe(planning_totals_df, use_container_width=True)
 
         with right:
             st.markdown(
                 """
                 <div class="qct-panel">
-                    <h3 class="qct-panel-title">Initial observations</h3>
+                    <h3 class="qct-panel-title">Operational Summary</h3>
                     <p class="qct-text">
-                        This module serves as the foundation for operational validations,
-                        data quality rules, column standardization, and future PostgreSQL loading.
+                        This dashboard excludes CANCELLED and DESPATCHED orders from the operational view.
                     </p>
                     <p class="qct-text">
-                        Recommended next steps:
+                        Included visuals:
                     </p>
                     <ul class="qct-list">
-                        <li>Standard column mapping</li>
-                        <li>Data type validation</li>
-                        <li>Automated cleaning rules</li>
-                        <li>Load to staging database</li>
+                        <li>Planning participation pie chart</li>
+                        <li>Stacked bar chart by client</li>
+                        <li>Bar chart by order status</li>
+                        <li>Pivot summary by client, planning and status</li>
                     </ul>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
 
-        csv_download = dataframe.to_csv(index=False).encode("utf-8")
+        st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
+
+        section_title("Daily Status")
+        st.dataframe(daily_status_df, use_container_width=True)
+
+        section_title("Dataset Structure")
+        schema_df = file_service.build_schema_dataframe(dataframe)
+        st.dataframe(schema_df, use_container_width=True)
+
+        daily_status_csv = daily_status_df.to_csv(index=False).encode("utf-8")
         st.download_button(
-            label="Download processed file",
-            data=csv_download,
-            file_name="status_operation_processed.csv",
+            label="Download Daily Status",
+            data=daily_status_csv,
+            file_name="Daily_Status.csv",
             mime="text/csv"
         )
 

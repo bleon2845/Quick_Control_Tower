@@ -1,7 +1,6 @@
 import io
 import pandas as pd
 
-
 REQUIRED_COLUMNS = [
     "Order Number",
     "Order Status",
