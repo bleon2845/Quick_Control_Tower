@@ -127,8 +127,3 @@ with m2:
     )
 
 st.markdown("<div style='height: 20px;'></div>", unsafe_allow_html=True)
-
-st.info(
-    "Siguiente evolución recomendada: separar servicios de datos, autenticación, logging y capa ETL "
-    "en módulos backend reutilizables."
-)
