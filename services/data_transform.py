@@ -41,9 +41,7 @@ def add_planning_column(dataframe: pd.DataFrame) -> pd.DataFrame:
 
     is_special_client = client_short_name.isin(SPECIAL_CLIENTS)
 
-    # =========================
-    # Regla general
-    # =========================
+    #General rule
     general_planning = pd.Series("Next Day", index=df.index, dtype="string")
     general_planning.loc[at_new_date.isna()] = "Same Day"
     general_planning.loc[at_new_date <= today_at_8am] = "Same Day"
