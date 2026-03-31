@@ -46,3 +46,73 @@ def uppercase_columns(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out.columns = out.columns.astype(str).str.upper()
     return out
+
+def add_days_process_column(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    creation = pd.to_datetime(df["CREATION_DATE"], errors="coerce").dt.normalize()
+    despatch = pd.to_datetime(df["DESPATCH_DATE"], errors="coerce").dt.normalize()
+
+    days = (despatch - creation).dt.days
+
+    condition = creation.notna() & despatch.notna()
+
+    df = new_column_with_condition(
+        df,
+        "DAYS_PROCESS",
+        condition,
+        days,
+        None  # Check if None or 0
+    )
+
+    return df
+
+def format_datetime_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
+    df = df.copy()
+
+    for col in columns:
+        if col in df.columns:
+            df[col] = pd.to_datetime(df[col], errors="coerce") \
+                        .dt.strftime("%m/%d/%Y %I:%M %p")
+
+    return df
+
+def add_days_packed_column(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    creation = pd.to_datetime(df["CREATION_DATE"], errors="coerce").dt.normalize()
+    packed = pd.to_datetime(df["PACKED_DATE"], errors="coerce").dt.normalize()
+
+    days = (packed - creation).dt.days
+
+    condition = creation.notna() & packed.notna()
+
+    df = new_column_with_condition(
+        df,
+        "DAYS_PACKED",
+        condition,
+        days,
+        None  # Check if None or 0
+    )
+
+    return df
+
+def add_days_stage_column(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    despatch = pd.to_datetime(df["DESPATCH_DATE"], errors="coerce").dt.normalize()
+    packed = pd.to_datetime(df["PACKED_DATE"], errors="coerce").dt.normalize()
+
+    days = (despatch - packed).dt.days
+
+    condition = despatch.notna() & packed.notna()
+
+    df = new_column_with_condition(
+        df,
+        "DAYS_STAGE",
+        condition,
+        days,
+        None  # Check if None or 0
+    )
+
+    return df

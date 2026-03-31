@@ -1,6 +1,7 @@
 from pathlib import Path
 import base64
 import streamlit as st
+from textwrap import dedent
 
 
 ASSETS_DIR = Path("assets")
@@ -12,7 +13,6 @@ def _encode_file_to_base64(file_path: Path) -> str | None:
     if not file_path.exists():
         return None
     return base64.b64encode(file_path.read_bytes()).decode("utf-8")
-
 
 def apply_global_styles() -> None:
     font_b64 = _encode_file_to_base64(GOBOLD_FONT_PATH)
@@ -78,6 +78,43 @@ def apply_global_styles() -> None:
         }}
 
         [data-testid="stSidebar"] * {{
+            color: #F5F5F5 !important;
+        }}
+
+        /* ===== SIDEBAR INPUTS ===== */
+
+        [data-testid="stSidebar"] .stMarkdown,
+        [data-testid="stSidebar"] label,
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] span,
+        [data-testid="stSidebar"] div {{
+            color: #F5F5F5 !important;
+        }}
+
+        [data-testid="stSidebar"] .stSelectbox label,
+        [data-testid="stSidebar"] .stFileUploader label {{
+            color: #F5F5F5 !important;
+            font-weight: 600 !important;
+        }}
+
+        [data-testid="stSidebar"] [data-baseweb="select"] > div {{
+            background: #111111 !important;
+            color: #F5F5F5 !important;
+            border: 1px solid rgba(253, 212, 2, 0.18) !important;
+            border-radius: 12px !important;
+        }}
+
+        [data-testid="stSidebar"] [data-baseweb="select"] span {{
+            color: #F5F5F5 !important;
+        }}
+
+        [data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] {{
+            color: #F5F5F5 !important;
+        }}
+
+        [data-testid="stSidebar"] input,
+        [data-testid="stSidebar"] textarea,
+        [data-testid="stSidebar"] select {{
             color: #F5F5F5 !important;
         }}
 
@@ -393,11 +430,236 @@ def apply_global_styles() -> None:
             color: #F5F5F5 !important;
             font-family: 'Gobold', 'Arial', sans-serif !important;
         }}
+
+        .qct-kpi-card{{
+            background: linear-gradient(145deg, #111111, #1a1a1a);
+            border-radius:18px;
+            padding:22px;
+            text-align:center;
+            border:1px solid rgba(253,212,2,0.18);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+            transition: all 0.25s ease-in-out;
+
+            height: 280px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }}
+
+        .qct-kpi-card:hover{{
+            transform: translateY(-4px);
+            box-shadow: 0 16px 35px rgba(0,0,0,0.45);
+        }}
+
+        .qct-kpi-title{{
+            font-size:12px;
+            color:#aaa;
+            letter-spacing:1.5px;
+            text-transform:uppercase;
+        }}
+
+        .qct-kpi-value{{
+            font-size:42px;
+            font-weight:800;
+            color:#FDD402;
+        }}
+
+        .qct-kpi-sub{{
+            font-size:13px;
+            color:#bbb;
+            margin-top:6px;
+        }}
+
+        .qct-vsm-wrapper{{
+            background: rgba(20, 20, 20, 0.88);
+            border: 1px solid rgba(253, 212, 2, 0.14);
+            border-radius: 22px;
+            padding: 26px 22px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+        }}
+
+        .qct-vsm-flow{{
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:18px;
+            margin-bottom:22px;
+        }}
+
+        .qct-vsm-card{{
+            flex:1;
+            min-height:160px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius:16px;
+            padding:22px 18px;
+            text-align:center;
+            display:flex;
+            flex-direction:column;
+            justify-content:center;
+        }}
+
+        .qct-vsm-icon{{
+            font-size:28px;
+            margin-bottom:10px;
+        }}
+
+        .qct-vsm-title{{
+            font-size:1.05rem;
+            color:#F5F5F5;
+            font-weight:700;
+            margin-bottom:8px;
+        }}
+
+        .qct-vsm-main{{
+            font-size:2rem;
+            font-weight:800;
+            color:#FDD402;
+            line-height:1.1;
+        }}
+
+        .qct-vsm-sub{{
+            font-size:0.95rem;
+            color:#B8B8B8;
+            margin-top:8px;
+        }}
+
+        .qct-vsm-sub-muted{{
+            font-size:0.88rem;
+            color:#8B8B8B;
+            margin-top:4px;
+        }}
+
+        .qct-vsm-arrow-block{{
+            min-width:105px;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            gap:8px;
+        }}
+
+        .qct-vsm-pill{{
+            font-size:0.95rem;
+            font-weight:700;
+            padding:4px 12px;
+            border-radius:10px;
+            display:inline-block;
+        }}
+
+        .qct-vsm-pill-green{{
+            background: rgba(34,197,94,0.12);
+            color:#22c55e;
+        }}
+
+        .qct-vsm-pill-red{{
+            background: rgba(239,68,68,0.12);
+            color:#ef4444;
+        }}
+
+        .qct-vsm-arrow-label{{
+            font-size:0.9rem;
+            font-weight:700;
+        }}
+
+        .qct-vsm-arrow-label-green{{
+            color:#22c55e;
+        }}
+
+        .qct-vsm-arrow-label-red{{
+            color:#ef4444;
+        }}
+
+        .qct-vsm-arrow{{
+            width:100%;
+            height:2px;
+            position:relative;
+        }}
+
+        .qct-vsm-arrow::after{{
+            content:"";
+            position:absolute;
+            right:-1px;
+            top:-4px;
+            border-top:5px solid transparent;
+            border-bottom:5px solid transparent;
+        }}
+
+        .qct-vsm-arrow-green{{
+            background:#22c55e;
+        }}
+
+        .qct-vsm-arrow-green::after{{
+            border-left:8px solid #22c55e;
+        }}
+
+        .qct-vsm-arrow-red{{
+            background:#ef4444;
+        }}
+
+        .qct-vsm-arrow-red::after{{
+            border-left:8px solid #ef4444;
+        }}
+
+        .qct-vsm-bar-wrap{{
+            margin-top:8px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius:14px;
+            padding:18px 18px 14px 18px;
+        }}
+
+        .qct-vsm-bar-row{{
+            display:flex;
+            align-items:center;
+            gap:14px;
+        }}
+
+        .qct-vsm-bar-label{{
+            min-width:140px;
+            font-size:0.96rem;
+            color:#F5F5F5;
+            font-weight:700;
+        }}
+
+        .qct-vsm-bar{{
+            flex:1;
+            height:12px;
+            border-radius:999px;
+            overflow:hidden;
+            background:#242424;
+            display:flex;
+        }}
+
+        .qct-vsm-bar-green{{
+            background:#22c55e;
+            height:100%;
+        }}
+
+        .qct-vsm-bar-red{{
+            background:#ef4444;
+            height:100%;
+        }}
+
+        .qct-vsm-bar-value{{
+            min-width:56px;
+            text-align:right;
+            font-size:0.95rem;
+            font-weight:700;
+        }}
+
+        .qct-vsm-bar-value-green{{
+            color:#22c55e;
+        }}
+
+        .qct-vsm-bar-value-red{{
+            color:#ef4444;
+        }}
+
         </style>
         """,
         unsafe_allow_html=True,
     )
-
 
 def render_sidebar_brand() -> None:
     st.sidebar.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
@@ -418,7 +680,6 @@ def render_sidebar_brand() -> None:
     st.sidebar.markdown("---")
     st.sidebar.caption("Corporate Intelligence • Automation • Analytics")
 
-
 def hero_banner(title: str, subtitle: str, badge: str) -> None:
     st.markdown(
         f"""
@@ -431,10 +692,8 @@ def hero_banner(title: str, subtitle: str, badge: str) -> None:
         unsafe_allow_html=True
     )
 
-
 def section_title(title: str) -> None:
     st.markdown(f'<div class="qct-section-title">{title}</div>', unsafe_allow_html=True)
-
 
 def feature_card(title: str, description: str) -> None:
     st.markdown(
@@ -447,7 +706,6 @@ def feature_card(title: str, description: str) -> None:
         unsafe_allow_html=True
     )
 
-
 def page_header(title: str, subtitle: str) -> None:
     st.markdown(
         f"""
@@ -459,7 +717,6 @@ def page_header(title: str, subtitle: str) -> None:
         unsafe_allow_html=True
     )
 
-
 def stat_card(label: str, value: str) -> None:
     st.markdown(
         f"""
@@ -470,3 +727,205 @@ def stat_card(label: str, value: str) -> None:
         """,
         unsafe_allow_html=True
     )
+
+def fill_rate_card(fill_rate, dispatched_orders, total_orders):
+
+    if fill_rate >= 95:
+        badge = "Alta tasa"
+        color = "#22c55e"
+    elif fill_rate >= 85:
+        badge = "Aceptable"
+        color = "#f59e0b"
+    else:
+        badge = "Crítico"
+        color = "#ef4444"
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">FILL RATE</div>
+        <div class="qct-kpi-value">{fill_rate}%</div>
+        <div class="qct-kpi-sub">% órdenes despachadas</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{dispatched_orders} despachadas de {total_orders} órdenes</div>
+        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
+            ✓ {badge}
+        </div>
+    </div>
+    """
+
+    st.markdown(html, unsafe_allow_html=True)
+
+def process_days_card(average_days, median_days):
+
+    if average_days <= 6:
+        badge = "Sobre SLA"
+        color = "#22c55e"
+    elif average_days <= 7:
+        badge = "Aceptable"
+        color = "#f59e0b"
+    else:
+        badge = "Crítico"
+        color = "#ef4444"
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">CYCLE TIME</div>
+        <div class="qct-kpi-value">{average_days}</div>
+        <div class="qct-kpi-sub">% días promedio Creación -> Despacho</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">Mediana: {median_days} días</div>
+        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
+            ✓ {badge}
+        </div>
+    </div>
+    """
+
+    st.markdown(html, unsafe_allow_html=True)
+
+def takt_time_card(takt_time, available_days, total_orders):
+
+    if takt_time <= 6:
+        badge = "Sobre SLA"
+        color = "#22c55e"
+    elif takt_time <= 7:
+        badge = "Aceptable"
+        color = "#f59e0b"
+    else:
+        badge = "Crítico"
+        color = "#ef4444"
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">TAKT TIME</div>
+        <div class="qct-kpi-value">{takt_time}</div>
+        <div class="qct-kpi-sub">días por orden</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub"> {available_days} días disponibles/ {total_orders} órdenes</div>
+        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
+            ✓ {badge}
+        </div>
+    </div>
+    """
+
+    st.markdown(html, unsafe_allow_html=True)
+
+def ratio_ct_card(ct_tt_ratio):
+
+    if ct_tt_ratio <= 1:
+        badge = "Flujo Eficiente"
+        color = "#22c55e"
+    elif ct_tt_ratio <= 1.5:
+        badge = "Riesgo Cuello de Botella"
+        color = "#f59e0b"
+    else:
+        badge = "Cuello de Botella"
+        color = "#ef4444"
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">RATIO CT / TT</div>
+        <div class="qct-kpi-value">{ct_tt_ratio}</div>
+        <div class="qct-kpi-sub">eficiencia de flujo</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">CT supera TT / Cuello de Botella</div>
+        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
+            ✓ {badge}
+        </div>
+    </div>
+    """
+
+    st.markdown(html, unsafe_allow_html=True)
+
+def value_stream_map_card(
+    packed_avg=0,
+    packed_median=0,
+    dispatch_avg=0,
+    dispatch_median=0,
+    value_pct=55,
+    nva_pct=45,
+):
+    st.markdown(
+        f"""
+        <div class="qct-vsm-wrapper">
+            <div class="qct-vsm-flow">
+                <div class="qct-vsm-card">
+                    <div class="qct-vsm-icon">📋</div>
+                    <div class="qct-vsm-title">Orden Creada</div>
+                    <div class="qct-vsm-main">T₀</div>
+                    <div class="qct-vsm-sub-muted">Inicio del flujo</div>
+                </div>
+                <div class="qct-vsm-arrow-block">
+                    <div class="qct-vsm-pill qct-vsm-pill-green">{packed_avg}d</div>
+                    <div class="qct-vsm-arrow qct-vsm-arrow-green"></div>
+                    <div class="qct-vsm-arrow-label qct-vsm-arrow-label-green">✓ Valor</div>
+                </div>
+                <div class="qct-vsm-card">
+                    <div class="qct-vsm-icon">📦</div>
+                    <div class="qct-vsm-title">Picked / Packed</div>
+                    <div class="qct-vsm-main" style="color:#3b82f6;">{packed_avg}d</div>
+                    <div class="qct-vsm-sub-muted">Med {packed_median}d</div>
+                </div>
+                <div class="qct-vsm-arrow-block">
+                    <div class="qct-vsm-pill qct-vsm-pill-red">{dispatch_avg}d</div>
+                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>
+                    <div class="qct-vsm-arrow-label qct-vsm-arrow-label-red">⚠ NVA</div>
+                </div>
+                <div class="qct-vsm-card">
+                    <div class="qct-vsm-icon">🚚</div>
+                    <div class="qct-vsm-title">Despachado</div>
+                    <div class="qct-vsm-main" style="color:#f59e0b;">{dispatch_avg}d</div>
+                    <div class="qct-vsm-sub-muted">Med {dispatch_median}d</div>
+                </div>
+            </div>
+            <div class="qct-vsm-bar-wrap">
+                <div class="qct-vsm-bar-row">
+                    <div class="qct-vsm-bar-label">Valor Agregado</div>
+                    <div class="qct-vsm-bar">
+                        <div class="qct-vsm-bar-green" style="width:{value_pct}%;"></div>
+                        <div class="qct-vsm-bar-red" style="width:{nva_pct}%;"></div>
+                    </div>
+                    <div class="qct-vsm-bar-value qct-vsm-bar-value-green">{value_pct}%</div>
+                    <div class="qct-vsm-bar-label" style="min-width:auto;">No-Valor</div>
+                    <div class="qct-vsm-bar-value qct-vsm-bar-value-red">{nva_pct}%</div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+def gap_staging_card(stage_avg, subtitle="Entre Picked y Despatch"):
+
+    try:
+        stage_avg = float(stage_avg)
+    except (TypeError, ValueError):
+        stage_avg = 0
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">GAP STAGING</div>
+        <div class="qct-kpi-value">{stage_avg} d</div>
+        <div class="qct-kpi-sub">{subtitle}</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">Tiempo promedio de staging</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+def units_per_order(units, subtitle="Total Unidades Sin Despachar"):
+
+    try:
+        units = float(units)
+    except (TypeError, ValueError):
+        units = 0
+
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">WIP CONGELADO</div>
+        <div class="qct-kpi-value">{units} uds</div>
+        <div class="qct-kpi-sub">{subtitle}</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">Unidades In Progress sin despachar</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)

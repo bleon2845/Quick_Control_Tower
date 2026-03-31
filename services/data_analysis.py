@@ -21,7 +21,6 @@ def get_daily_status_dataframe(dataframe: pd.DataFrame) -> pd.DataFrame:
 
     return filtered_df
 
-
 def build_planning_summary(dataframe: pd.DataFrame) -> pd.DataFrame:
     required_columns = ["ClientShortName", "Order Status", "Planning"]
     missing_columns = [col for col in required_columns if col not in dataframe.columns]
@@ -60,7 +59,6 @@ def build_planning_summary(dataframe: pd.DataFrame) -> pd.DataFrame:
 
     return pivot_df
 
-
 def build_planning_totals(dataframe: pd.DataFrame) -> pd.DataFrame:
     required_columns = ["ClientShortName", "Planning"]
     missing_columns = [col for col in required_columns if col not in dataframe.columns]
@@ -87,3 +85,5 @@ def build_planning_kpis(dataframe: pd.DataFrame) -> dict:
         "same_day_orders": same_day_count,
         "next_day_orders": next_day_count,
     }
+
+
