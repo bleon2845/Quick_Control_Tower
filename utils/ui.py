@@ -728,17 +728,7 @@ def stat_card(label: str, value: str) -> None:
         unsafe_allow_html=True
     )
 
-def fill_rate_card(fill_rate, dispatched_orders, total_orders):
-
-    if fill_rate >= 95:
-        badge = "Alta tasa"
-        color = "#22c55e"
-    elif fill_rate >= 85:
-        badge = "Aceptable"
-        color = "#f59e0b"
-    else:
-        badge = "Crítico"
-        color = "#ef4444"
+def total_orders_card(fill_rate, dispatched_orders, total_orders):
 
     html = f"""
     <div class="qct-kpi-card">
@@ -747,146 +737,51 @@ def fill_rate_card(fill_rate, dispatched_orders, total_orders):
         <div class="qct-kpi-sub">% órdenes despachadas</div>
         <div style="height:1px;background:#333;margin:12px 0;"></div>
         <div class="qct-kpi-sub">{dispatched_orders} despachadas de {total_orders} órdenes</div>
-        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
-            ✓ {badge}
-        </div>
     </div>
     """
-
     st.markdown(html, unsafe_allow_html=True)
 
-def process_days_card(average_days, median_days):
-
-    if average_days <= 6:
-        badge = "Sobre SLA"
-        color = "#22c55e"
-    elif average_days <= 7:
-        badge = "Aceptable"
-        color = "#f59e0b"
-    else:
-        badge = "Crítico"
-        color = "#ef4444"
+def cancelled_orders_card(cancellation_rate, cancelled_orders, total_orders):
 
     html = f"""
     <div class="qct-kpi-card">
-        <div class="qct-kpi-title">CYCLE TIME</div>
-        <div class="qct-kpi-value">{average_days}</div>
-        <div class="qct-kpi-sub">% días promedio Creación -> Despacho</div>
+        <div class="qct-kpi-title">CANCELLATION RATE</div>
+        <div class="qct-kpi-value">{cancellation_rate}%</div>
+        <div class="qct-kpi-sub">% órdenes canceladas</div>
         <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">Mediana: {median_days} días</div>
-        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
-            ✓ {badge}
-        </div>
+        <div class="qct-kpi-sub">{cancelled_orders} canceladas de {total_orders} órdenes</div>
     </div>
     """
-
     st.markdown(html, unsafe_allow_html=True)
 
-def takt_time_card(takt_time, available_days, total_orders):
-
-    if takt_time <= 6:
-        badge = "Sobre SLA"
-        color = "#22c55e"
-    elif takt_time <= 7:
-        badge = "Aceptable"
-        color = "#f59e0b"
-    else:
-        badge = "Crítico"
-        color = "#ef4444"
-
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">TAKT TIME</div>
-        <div class="qct-kpi-value">{takt_time}</div>
-        <div class="qct-kpi-sub">días por orden</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub"> {available_days} días disponibles/ {total_orders} órdenes</div>
-        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
-            ✓ {badge}
-        </div>
-    </div>
-    """
-
-    st.markdown(html, unsafe_allow_html=True)
-
-def ratio_ct_card(ct_tt_ratio):
-
-    if ct_tt_ratio <= 1:
-        badge = "Flujo Eficiente"
-        color = "#22c55e"
-    elif ct_tt_ratio <= 1.5:
-        badge = "Riesgo Cuello de Botella"
-        color = "#f59e0b"
-    else:
-        badge = "Cuello de Botella"
-        color = "#ef4444"
-
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">RATIO CT / TT</div>
-        <div class="qct-kpi-value">{ct_tt_ratio}</div>
-        <div class="qct-kpi-sub">eficiencia de flujo</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">CT supera TT / Cuello de Botella</div>
-        <div style="margin-top:10px;display:inline-block;padding:6px 12px;border-radius:20px;background:{color}22;color:{color};font-size:12px;font-weight:600;">
-            ✓ {badge}
-        </div>
-    </div>
-    """
-
-    st.markdown(html, unsafe_allow_html=True)
-
-def value_stream_map_card(
-    packed_avg=0,
-    packed_median=0,
-    dispatch_avg=0,
-    dispatch_median=0,
-    value_pct=55,
-    nva_pct=45,
-):
+def value_stream_map_card(picking_avg,picking_median, packed_avg, packed_median, dispatch_avg, dispatch_median):
     st.markdown(
         f"""
         <div class="qct-vsm-wrapper">
             <div class="qct-vsm-flow">
                 <div class="qct-vsm-card">
                     <div class="qct-vsm-icon">📋</div>
-                    <div class="qct-vsm-title">Orden Creada</div>
-                    <div class="qct-vsm-main">T₀</div>
-                    <div class="qct-vsm-sub-muted">Inicio del flujo</div>
+                    <div class="qct-vsm-title">Time Picking</div>
+                    <div class="qct-vsm-main">{picking_avg}d</div>
+                    <div class="qct-vsm-sub-muted">Inicio del Flujo -> Picking</div>
                 </div>
                 <div class="qct-vsm-arrow-block">
-                    <div class="qct-vsm-pill qct-vsm-pill-green">{packed_avg}d</div>
                     <div class="qct-vsm-arrow qct-vsm-arrow-green"></div>
-                    <div class="qct-vsm-arrow-label qct-vsm-arrow-label-green">✓ Valor</div>
                 </div>
                 <div class="qct-vsm-card">
                     <div class="qct-vsm-icon">📦</div>
-                    <div class="qct-vsm-title">Picked / Packed</div>
+                    <div class="qct-vsm-title">Time Stage</div>
                     <div class="qct-vsm-main" style="color:#3b82f6;">{packed_avg}d</div>
-                    <div class="qct-vsm-sub-muted">Med {packed_median}d</div>
+                    <div class="qct-vsm-sub-muted">Tiempo en Muelle</div>
                 </div>
                 <div class="qct-vsm-arrow-block">
-                    <div class="qct-vsm-pill qct-vsm-pill-red">{dispatch_avg}d</div>
-                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>
-                    <div class="qct-vsm-arrow-label qct-vsm-arrow-label-red">⚠ NVA</div>
+                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>                    
                 </div>
                 <div class="qct-vsm-card">
                     <div class="qct-vsm-icon">🚚</div>
-                    <div class="qct-vsm-title">Despachado</div>
+                    <div class="qct-vsm-title">Process Complete</div>
                     <div class="qct-vsm-main" style="color:#f59e0b;">{dispatch_avg}d</div>
-                    <div class="qct-vsm-sub-muted">Med {dispatch_median}d</div>
-                </div>
-            </div>
-            <div class="qct-vsm-bar-wrap">
-                <div class="qct-vsm-bar-row">
-                    <div class="qct-vsm-bar-label">Valor Agregado</div>
-                    <div class="qct-vsm-bar">
-                        <div class="qct-vsm-bar-green" style="width:{value_pct}%;"></div>
-                        <div class="qct-vsm-bar-red" style="width:{nva_pct}%;"></div>
-                    </div>
-                    <div class="qct-vsm-bar-value qct-vsm-bar-value-green">{value_pct}%</div>
-                    <div class="qct-vsm-bar-label" style="min-width:auto;">No-Valor</div>
-                    <div class="qct-vsm-bar-value qct-vsm-bar-value-red">{nva_pct}%</div>
+                    <div class="qct-vsm-sub-muted">Inicio del Flujo -> Despacho</div>
                 </div>
             </div>
         </div>
@@ -894,38 +789,39 @@ def value_stream_map_card(
         unsafe_allow_html=True
     )
 
-def gap_staging_card(stage_avg, subtitle="Entre Picked y Despatch"):
-
-    try:
-        stage_avg = float(stage_avg)
-    except (TypeError, ValueError):
-        stage_avg = 0
+def cumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, orders_count, total_orders):
 
     html = f"""
     <div class="qct-kpi-card">
-        <div class="qct-kpi-title">GAP STAGING</div>
-        <div class="qct-kpi-value">{stage_avg} d</div>
-        <div class="qct-kpi-sub">{subtitle}</div>
+        <div class="qct-kpi-title">OTIF CUMPLE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% pedidos que cumplen</div>
         <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">Tiempo promedio de staging</div>
+        <div class="qct-kpi-sub">
+            {orders_count} órdenes de {total_orders}
+        </div>
+        <div class="qct-kpi-sub">
+            Promedio {avg_lines_per_order} líneas · {avg_units_per_order} uds/orden
+        </div>
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
 
-def units_per_order(units, subtitle="Total Unidades Sin Despachar"):
-
-    try:
-        units = float(units)
-    except (TypeError, ValueError):
-        units = 0
+def incumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, orders_count, total_orders):
 
     html = f"""
     <div class="qct-kpi-card">
-        <div class="qct-kpi-title">WIP CONGELADO</div>
-        <div class="qct-kpi-value">{units} uds</div>
-        <div class="qct-kpi-sub">{subtitle}</div>
+        <div class="qct-kpi-title">OTIF INCUMPLE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% pedidos que incumplen</div>
         <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">Unidades In Progress sin despachar</div>
+        <div class="qct-kpi-sub">
+            {orders_count} órdenes de {total_orders}
+        </div>
+        <div class="qct-kpi-sub">
+            Promedio {avg_lines_per_order} líneas · {avg_units_per_order} uds/orden
+        </div>
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
+

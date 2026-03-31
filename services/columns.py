@@ -100,19 +100,48 @@ def add_days_packed_column(df: pd.DataFrame) -> pd.DataFrame:
 def add_days_stage_column(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
+    # Change format and normalize dates
     despatch = pd.to_datetime(df["DESPATCH_DATE"], errors="coerce").dt.normalize()
     packed = pd.to_datetime(df["PACKED_DATE"], errors="coerce").dt.normalize()
 
-    days = (despatch - packed).dt.days
+    # Current date normalized
+    today = pd.Timestamp.today().normalize()
 
-    condition = despatch.notna() & packed.notna()
+    # Check order status for stage calculation
+    status = df["ORDER_STATUS"].astype(str).str.upper().str.strip()
 
-    df = new_column_with_condition(
-        df,
-        "DAYS_STAGE",
-        condition,
-        days,
-        None  # Check if None or 0
-    )
+    # Initialize DAYS_STAGE column with None values
+    df["DAYS_STAGE"] = None
+
+    # Case 1: Status DESPATCHED
+    condition_despatched = despatch.notna() & packed.notna()
+
+    df.loc[condition_despatched, "DAYS_STAGE"] = (
+        despatch[condition_despatched] - packed[condition_despatched]
+    ).dt.days
+
+    # Case 2: Orders in PICKED status (not dispatched but packed)
+    condition_picked = (status == "PICKED") & packed.notna()
+
+    df.loc[condition_picked, "DAYS_STAGE"] = (
+        today - packed[condition_picked]
+    ).dt.days
+
+    return df
+
+import pandas as pd
+
+
+def add_otif_status_column(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    if "DAYS_PACKED" not in df.columns:
+        raise ValueError("Column DAYS_PACKED not found")
+
+    days_packed = pd.to_numeric(df["DAYS_PACKED"], errors="coerce")
+
+    df["OTIF_STATUS"] = None
+    df.loc[days_packed <= 2, "OTIF_STATUS"] = "Cumple"
+    df.loc[days_packed > 2, "OTIF_STATUS"] = "Incumple"
 
     return df
