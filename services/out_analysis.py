@@ -338,3 +338,242 @@ def calculate_monthly_lead_time_efficiency(df: pd.DataFrame) -> pd.DataFrame:
     monthly["AVG_LEAD_TIME"] = monthly["AVG_LEAD_TIME"].round(2)
 
     return monthly
+
+# Function to calculate volume metrics (units, orders, skus) by selected period (day, week or month)
+def calculate_volume_by_period(df: pd.DataFrame,date_column: str = "CREATION_DATE",period: str = "day") -> pd.DataFrame:
+    required_columns = [date_column, "ORDER_NUMBER", "PRODUCT_QTY", "PRODUCT_SKU"]
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
+    working_df["PRODUCT_QTY"] = pd.to_numeric(working_df["PRODUCT_QTY"], errors="coerce").fillna(0)
+    working_df["PRODUCT_SKU"] = pd.to_numeric(working_df["PRODUCT_SKU"], errors="coerce").fillna(0)
+
+    working_df = working_df.dropna(subset=[date_column])
+
+    if working_df.empty:
+        return pd.DataFrame(columns=["PERIOD", "UNITS", "ORDERS", "SKUS"])
+
+    period = period.lower().strip()
+
+    if period == "day":
+        working_df["PERIOD"] = working_df[date_column].dt.strftime("%Y-%m-%d")
+    elif period == "week":
+        iso_calendar = working_df[date_column].dt.isocalendar()
+        working_df["PERIOD"] = iso_calendar["year"].astype(str) + "-W" + iso_calendar["week"].astype(str).str.zfill(2)
+    elif period == "month":
+        working_df["PERIOD"] = working_df[date_column].dt.to_period("M").astype(str)
+    else:
+        raise ValueError("period must be 'day', 'week', or 'month'")
+
+    volume_df = (
+        working_df
+        .groupby("PERIOD", as_index=False)
+        .agg(
+            UNITS=("PRODUCT_QTY", "sum"),
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            SKUS=("PRODUCT_SKU", "sum"),
+        )
+    )
+
+    volume_df["UNITS"] = volume_df["UNITS"].round(0).astype(int)
+    volume_df["ORDERS"] = volume_df["ORDERS"].round(0).astype(int)
+    volume_df["SKUS"] = volume_df["SKUS"].round(0).astype(int)
+
+    return volume_df
+
+# Function to calculate workload patterns (weekly, weekday and week+weekday)
+def calculate_workload_patterns(df: pd.DataFrame, date_column: str = "CREATION_DATE") -> dict:
+    required_columns = [date_column, "ORDER_NUMBER", "PRODUCT_QTY", "PRODUCT_SKU"]
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
+    working_df["PRODUCT_QTY"] = pd.to_numeric(working_df["PRODUCT_QTY"], errors="coerce").fillna(0)
+    working_df["PRODUCT_SKU"] = pd.to_numeric(working_df["PRODUCT_SKU"], errors="coerce").fillna(0)
+
+    working_df = working_df.dropna(subset=[date_column])
+
+    if working_df.empty:
+        empty_df = pd.DataFrame()
+        return {
+            "weekly_summary": empty_df,
+            "weekday_summary": empty_df,
+            "week_weekday_summary": empty_df,
+            "peak_summary": {}
+        }
+
+    iso = working_df[date_column].dt.isocalendar()
+
+    working_df["YEAR"] = iso["year"]
+    working_df["WEEK"] = iso["week"]
+    working_df["YEAR_WEEK"] = (
+        iso["year"].astype(str) + "-W" + iso["week"].astype(str).str.zfill(2)
+    )
+
+    weekday_map = {
+        0: "Monday",
+        1: "Tuesday",
+        2: "Wednesday",
+        3: "Thursday",
+        4: "Friday",
+        5: "Saturday",
+        6: "Sunday",
+    }
+
+    working_df["WEEKDAY_NUM"] = working_df[date_column].dt.weekday
+    working_df["WEEKDAY"] = working_df["WEEKDAY_NUM"].map(weekday_map)
+
+    # Resumen por semana
+    weekly_summary = (
+        working_df
+        .groupby("YEAR_WEEK", as_index=False)
+        .agg(
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            LINES=("PRODUCT_SKU", "sum"),
+            UNITS=("PRODUCT_QTY", "sum"),
+        )
+        .sort_values("YEAR_WEEK")
+    )
+
+    # Resumen por día de la semana
+    weekday_summary = (
+        working_df
+        .groupby(["WEEKDAY_NUM", "WEEKDAY"], as_index=False)
+        .agg(
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            LINES=("PRODUCT_SKU", "sum"),
+            UNITS=("PRODUCT_QTY", "sum"),
+        )
+        .sort_values("WEEKDAY_NUM")
+        .drop(columns=["WEEKDAY_NUM"])
+    )
+
+    # Resumen por semana + día de la semana
+    week_weekday_summary = (
+        working_df
+        .groupby(["YEAR_WEEK", "WEEKDAY_NUM", "WEEKDAY"], as_index=False)
+        .agg(
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            LINES=("PRODUCT_SKU", "sum"),
+            UNITS=("PRODUCT_QTY", "sum"),
+        )
+        .sort_values(["YEAR_WEEK", "WEEKDAY_NUM"])
+        .drop(columns=["WEEKDAY_NUM"])
+    )
+
+    peak_summary = {}
+
+    if not weekly_summary.empty:
+        peak_summary["peak_week_orders"] = weekly_summary.loc[weekly_summary["ORDERS"].idxmax()].to_dict()
+        peak_summary["peak_week_lines"] = weekly_summary.loc[weekly_summary["LINES"].idxmax()].to_dict()
+        peak_summary["peak_week_units"] = weekly_summary.loc[weekly_summary["UNITS"].idxmax()].to_dict()
+
+    if not weekday_summary.empty:
+        peak_summary["peak_weekday_orders"] = weekday_summary.loc[weekday_summary["ORDERS"].idxmax()].to_dict()
+        peak_summary["peak_weekday_lines"] = weekday_summary.loc[weekday_summary["LINES"].idxmax()].to_dict()
+        peak_summary["peak_weekday_units"] = weekday_summary.loc[weekday_summary["UNITS"].idxmax()].to_dict()
+
+    return {
+        "weekly_summary": weekly_summary,
+        "weekday_summary": weekday_summary,
+        "week_weekday_summary": week_weekday_summary,
+        "peak_summary": peak_summary
+    }
+
+
+def calculate_high_complexity_customer_recurrence(
+    df: pd.DataFrame,
+    client_column: str = "CUSTOMER_GROUP",
+    units_column: str = "PRODUCT_QTY",
+    lines_column: str = "PRODUCT_SKU",
+    order_column: str = "ORDER_NUMBER",
+    units_threshold: float | None = None,
+    lines_threshold: float | None = None,
+    percentile_threshold: float = 0.75
+) -> pd.DataFrame:
+    """
+    Identifica clientes con recurrencia de órdenes de alta complejidad.
+
+    Una orden se considera de alta complejidad si supera el umbral de unidades
+    y/o el umbral de líneas. Si no se pasan umbrales explícitos, se calculan
+    con percentiles del dataset.
+
+    Retorna un dataframe resumen por cliente.
+    """
+
+    required_columns = [client_column, units_column, lines_column, order_column]
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df[client_column] = working_df[client_column].astype("string").str.strip()
+    working_df[units_column] = pd.to_numeric(working_df[units_column], errors="coerce").fillna(0)
+    working_df[lines_column] = pd.to_numeric(working_df[lines_column], errors="coerce").fillna(0)
+
+    # Si no se pasan umbrales, se calculan con percentiles
+    if units_threshold is None:
+        units_threshold = working_df[units_column].quantile(percentile_threshold)
+
+    if lines_threshold is None:
+        lines_threshold = working_df[lines_column].quantile(percentile_threshold)
+
+    # Regla de alta complejidad
+    working_df["HIGH_COMPLEXITY_FLAG"] = (
+        (working_df[units_column] >= units_threshold) |
+        (working_df[lines_column] >= lines_threshold)
+    )
+
+    # Resumen por cliente
+    summary_df = (
+        working_df
+        .groupby(client_column, as_index=False)
+        .agg(
+            TOTAL_ORDERS=(order_column, "nunique"),
+            HIGH_COMPLEXITY_ORDERS=("HIGH_COMPLEXITY_FLAG", "sum"),
+            AVG_UNITS_PER_ORDER=(units_column, "mean"),
+            AVG_LINES_PER_ORDER=(lines_column, "mean"),
+            MAX_UNITS_ORDER=(units_column, "max"),
+            MAX_LINES_ORDER=(lines_column, "max"),
+        )
+    )
+
+    summary_df["AVG_UNITS_PER_ORDER"] = summary_df["AVG_UNITS_PER_ORDER"].round(2)
+    summary_df["AVG_LINES_PER_ORDER"] = summary_df["AVG_LINES_PER_ORDER"].round(2)
+
+    summary_df["HIGH_COMPLEXITY_RECURRENCE_PCT"] = 0.0
+    valid_mask = summary_df["TOTAL_ORDERS"] > 0
+    summary_df.loc[valid_mask, "HIGH_COMPLEXITY_RECURRENCE_PCT"] = (
+        summary_df.loc[valid_mask, "HIGH_COMPLEXITY_ORDERS"] /
+        summary_df.loc[valid_mask, "TOTAL_ORDERS"] * 100
+    ).round(1)
+
+    # Clasificación ejecutiva
+    def classify_recurrence(pct: float) -> str:
+        if pct >= 50:
+            return "Alta recurrencia"
+        elif pct >= 25:
+            return "Recurrencia media"
+        elif pct > 0:
+            return "Recurrencia baja"
+        return "Sin recurrencia"
+
+    summary_df["RECURRENCE_LEVEL"] = summary_df["HIGH_COMPLEXITY_RECURRENCE_PCT"].apply(classify_recurrence)
+
+    # Ordenar por mayor recurrencia y luego por volumen
+    summary_df = summary_df.sort_values(
+        by=["HIGH_COMPLEXITY_RECURRENCE_PCT", "HIGH_COMPLEXITY_ORDERS", "TOTAL_ORDERS"],
+        ascending=[False, False, False]
+    ).reset_index(drop=True)
+
+    return summary_df

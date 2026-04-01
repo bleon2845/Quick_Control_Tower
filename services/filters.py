@@ -5,14 +5,16 @@ def apply_analysis_filters(
     dataframe: pd.DataFrame,
     month_filter: str = "All",
     client_filter: str = "All",
-    period_filter: str = "All"
+    period_filter: str = "All",
+    date_column: str = "CREATION_DATE",
+    client_column: str = "COMPANY_NAME"
 ) -> pd.DataFrame:
     df = dataframe.copy()
 
-    if "CREATION_DATE" in df.columns:
-        df["CREATION_DATE"] = pd.to_datetime(df["CREATION_DATE"], errors="coerce")
+    if date_column in df.columns:
+        df[date_column] = pd.to_datetime(df[date_column], errors="coerce", dayfirst=True)
 
-    if month_filter != "All" and "CREATION_DATE" in df.columns:
+    if month_filter != "All" and date_column in df.columns:
         month_map = {
             "January": 1,
             "February": 2,
@@ -29,18 +31,17 @@ def apply_analysis_filters(
         }
         selected_month = month_map.get(month_filter)
         if selected_month:
-            df = df[df["CREATION_DATE"].dt.month == selected_month]
+            df = df[df[date_column].dt.month == selected_month]
 
-    if client_filter != "All":
-        if "COMPANY_NAME" in df.columns:
-            df = df[
-                df["COMPANY_NAME"]
-                .astype("string")
-                .str.upper()
-                .str.strip() == client_filter.upper()
-            ]# This filter not fix because the file don't have more clients, but if the file have more clients, I shlould use change the column COMPANY_NAME
+    if client_filter != "All" and client_column in df.columns:
+        df = df[
+            df[client_column]
+            .astype("string")
+            .str.upper()
+            .str.strip() == client_filter.upper()
+        ]
 
-    if period_filter != "All" and "CREATION_DATE" in df.columns:
+    if period_filter != "All" and date_column in df.columns:
         quarter_map = {
             "Q1": [1, 2, 3],
             "Q2": [4, 5, 6],
@@ -49,6 +50,6 @@ def apply_analysis_filters(
         }
         selected_months = quarter_map.get(period_filter)
         if selected_months:
-            df = df[df["CREATION_DATE"].dt.month.isin(selected_months)]
+            df = df[df[date_column].dt.month.isin(selected_months)]
 
     return df

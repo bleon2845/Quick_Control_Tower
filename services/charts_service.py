@@ -248,7 +248,7 @@ def build_monthly_otif_efficiency_line_chart(df_monthly: pd.DataFrame):
 
     fig.update_layout(
         title=dict(
-            text="(Sku & Units Complexity)",
+            text="Sku & Units Complexity",
             font=dict(color="#F5F5F5", size=20),
             x=0.02,
             xanchor="left",
@@ -393,3 +393,277 @@ def build_lead_time_efficiency_chart(df_monthly: pd.DataFrame):
     )
 
     return fig
+
+def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day"):
+    if df_volume is None or df_volume.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["UNITS"],
+            mode="lines+markers",
+            name="Units",
+            line=dict(color="#FDD402", width=4),
+            marker=dict(size=8),
+            hovertemplate="<b>%{x}</b><br>Units: %{y:,}<extra></extra>",
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["ORDERS"],
+            mode="lines+markers",
+            name="Orders",
+            line=dict(color="#A3A3A3", width=3),
+            marker=dict(size=7),
+            hovertemplate="<b>%{x}</b><br>Orders: %{y:,}<extra></extra>",
+            yaxis="y2",
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["SKUS"],
+            mode="lines+markers",
+            name="Lines / SKUs",
+            line=dict(color="#F59E0B", width=3, dash="dot"),
+            marker=dict(size=7),
+            hovertemplate="<b>%{x}</b><br>Lines / SKUs: %{y:,}<extra></extra>",
+            yaxis="y2",
+        )
+    )
+
+    title_map = {
+        "day": "Daily Volume Trend",
+        "week": "Weekly Volume Trend",
+        "month": "Monthly Volume Trend",
+    }
+
+    fig.update_layout(
+        title=dict(
+            text=title_map.get(period_label, "Volume Trend"),
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20),
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified",
+        margin=dict(l=30, r=30, t=70, b=40),
+        legend=dict(
+            orientation="h",
+            y=1.12,
+            x=0,
+            bgcolor="rgba(0,0,0,0)"
+        ),
+        xaxis=dict(
+            title="Period",
+            showgrid=False,
+            linecolor="rgba(255,255,255,0.15)"
+        ),
+        yaxis=dict(
+            title="Units",
+            gridcolor="rgba(253,212,2,0.08)",
+            zeroline=False,
+            title_font=dict(color="#FDD402"),
+        ),
+        yaxis2=dict(
+            title="Orders / Lines",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            zeroline=False,
+            title_font=dict(color="#D9D9D9"),
+        ),
+    )
+
+    return fig
+
+def build_workload_heatmap(df_heatmap: pd.DataFrame, metric: str = "UNITS"):
+    if df_heatmap is None or df_heatmap.empty:
+        return None
+
+    required_columns = ["YEAR_WEEK", "WEEKDAY", metric]
+    missing_columns = [col for col in required_columns if col not in df_heatmap.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    weekday_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+
+    heatmap_df = df_heatmap.copy()
+    heatmap_df["WEEKDAY"] = pd.Categorical(
+        heatmap_df["WEEKDAY"],
+        categories=weekday_order,
+        ordered=True
+    )
+
+    pivot_df = (
+        heatmap_df
+        .pivot_table(
+            index="YEAR_WEEK",
+            columns="WEEKDAY",
+            values=metric,
+            aggfunc="sum",
+            fill_value=0
+        )
+        .reindex(columns=weekday_order)
+    )
+
+    fig = px.imshow(
+        pivot_df,
+        text_auto=True,
+        aspect="auto",
+        color_continuous_scale=[
+            [0.0, "#111111"],
+            [0.2, "#2A2A2A"],
+            [0.5, "#6B5E00"],
+            [0.8, "#B89B00"],
+            [1.0, "#FDD402"],
+        ]
+    )
+
+    fig.update_layout(
+        title=dict(
+            text=f"Heatmap — {metric}",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        margin=dict(l=30, r=30, t=70, b=40),
+        coloraxis_colorbar=dict(
+            title=metric,
+            tickfont=dict(color="#F5F5F5"),
+            title_font=dict(color="#F5F5F5")
+        )
+    )
+
+    fig.update_xaxes(title="Week Day", side="top", showgrid=False)
+    fig.update_yaxes(title="Week", showgrid=False)
+
+    return fig
+
+def build_ontime_complexity_chart(df_summary: pd.DataFrame):
+    if df_summary is None or df_summary.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=df_summary["ONTIME"],
+            y=df_summary["AVG_LINES"],
+            name="Promedio líneas",
+            marker_color="#FDD402"
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            x=df_summary["ONTIME"],
+            y=df_summary["AVG_UNITS"],
+            name="Promedio unidades",
+            marker_color="#A3A3A3"
+        )
+    )
+
+    fig.update_layout(
+        title="Complejidad promedio — Cumple vs Incumple",
+        barmode="group",
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5")
+    )
+
+    return fig
+
+def build_monthly_receiving_status_chart(df_monthly: pd.DataFrame):
+    if df_monthly is None or df_monthly.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Bar(
+            x=df_monthly["MONTH"],
+            y=df_monthly["RECEIVED_UNITS"],
+            name="Received Units",
+            marker_color="#FDD402"
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            x=df_monthly["MONTH"],
+            y=df_monthly["PENDING_UNITS"],
+            name="Pending Units",
+            marker_color="#A3A3A3"
+        )
+    )
+
+    fig.update_layout(
+        title="Recepción mensual — recibidas vs pendientes",
+        barmode="stack",
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5")
+    )
+
+    return fig
+
+def build_asn_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day"):
+    if df_volume is None or df_volume.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["UNITS"],
+            mode="lines+markers",
+            name="Units",
+            line=dict(color="#FDD402", width=4),
+            marker=dict(size=8)
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["ORDERS"],
+            mode="lines+markers",
+            name="Orders",
+            line=dict(color="#A3A3A3", width=3),
+            marker=dict(size=7)
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["LINES"],
+            mode="lines+markers",
+            name="Lines",
+            line=dict(color="#F59E0B", width=3, dash="dot"),
+            marker=dict(size=7)
+        )
+    )
+
+    fig.update_layout(
+        title=f"ASN Volume Trend — {period_label.title()}",
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified"
+    )
+
+    return fig
+
+

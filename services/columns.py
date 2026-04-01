@@ -1,4 +1,7 @@
 import pandas as pd
+import re
+import unicodedata
+
 
 def delete_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
     """Delete specified columns from the DataFrame."""
@@ -129,9 +132,6 @@ def add_days_stage_column(df: pd.DataFrame) -> pd.DataFrame:
 
     return df
 
-import pandas as pd
-
-
 def add_otif_status_column(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
@@ -143,5 +143,110 @@ def add_otif_status_column(df: pd.DataFrame) -> pd.DataFrame:
     df["OTIF_STATUS"] = None
     df.loc[days_packed <= 2, "OTIF_STATUS"] = "Cumple"
     df.loc[days_packed > 2, "OTIF_STATUS"] = "Incumple"
+
+    return df
+
+# Funtions for canonical customer name
+def normalize_customer_text(value: str) -> str:
+    if pd.isna(value):
+        return ""
+
+    value = str(value).strip().upper()
+
+    # quitar acentos
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("utf-8")
+
+    # reemplazos comunes
+    value = value.replace("&", " AND ")
+    value = value.replace("-", " ")
+    value = value.replace("_", " ")
+
+    # quitar dobles espacios
+    value = re.sub(r"\s+", " ", value).strip()
+
+    return value
+
+def canonical_customer_name(value: str) -> str:
+    text = normalize_customer_text(value)
+
+    # quitar números de tienda / site / branch / warehouse al final si aplica
+    text_no_store = re.sub(r"\b(STORE|SHOP|SITE|WHSE|WAREHOUSE|DC)?\s*#?\d+\b", "", text).strip()
+    text_no_store = re.sub(r"\s+", " ", text_no_store).strip()
+
+    # reglas de homologación
+    customer_rules = {
+        "WALMART": [
+            r"\bWAL\s?MART\b",
+            r"\bWALMART\b",
+        ],
+        "LIDL": [
+            r"\bLIDL\b",
+        ],
+        "TESCO": [
+            r"\bTESCO\b",
+        ],
+        "SAINSBURYS": [
+            r"\bSAINSBURY'?S\b",
+        ],
+        "ASDA": [
+            r"\bASDA\b",
+        ],
+        "ALDI": [
+            r"\bALDI\b",
+        ],
+        "COSTCO": [
+            r"\bCOSTCO\b",
+        ],
+        "TARGET": [
+            r"\bTARGET\b",
+        ],
+        "AMAZON": [
+            r"\bAMAZON\b",
+        ],
+    }
+
+    for canonical_name, patterns in customer_rules.items():
+        for pattern in patterns:
+            if re.search(pattern, text_no_store):
+                return canonical_name
+
+    # fallback: devolver nombre limpio sin número de tienda
+    return text_no_store
+
+def add_canonical_customer_column(df: pd.DataFrame,source_column: str = "COMPANY_NAME",target_column: str = "CUSTOMER_GROUP") -> pd.DataFrame:
+    if source_column not in df.columns:
+        raise ValueError(f"Column {source_column} not found")
+
+    df = df.copy()
+    df[target_column] = df[source_column].apply(canonical_customer_name)
+    return df
+
+def fix_day_first_mixed_datetime_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
+    df = df.copy()
+
+    def parse_day_first_mixed(value):
+        if pd.isna(value):
+            return pd.NaT
+
+        value = str(value).strip()
+
+        # Formato día/mes/año con AM/PM
+        try:
+            return pd.to_datetime(value, format="%d/%m/%Y %I:%M:%S %p")
+        except Exception:
+            pass
+
+        # Formato día/mes/año en 24 horas
+        try:
+            return pd.to_datetime(value, format="%d/%m/%Y %H:%M:%S")
+        except Exception:
+            pass
+
+        # Fallback robusto
+        return pd.to_datetime(value, errors="coerce", dayfirst=True)
+
+    for col in columns:
+        if col in df.columns:
+            df[col] = df[col].apply(parse_day_first_mixed)
 
     return df

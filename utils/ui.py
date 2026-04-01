@@ -825,3 +825,54 @@ def incumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, ord
     """
     st.markdown(html, unsafe_allow_html=True)
 
+
+def days_receiving_card(avg_days, median_days):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">RECEIVING TIME</div>
+        <div class="qct-kpi-value">{avg_days}</div>
+        <div class="qct-kpi-sub">Days Receiving</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">Mediana: {median_days} días</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+def ontime_cumple_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">ONTIME CUMPLE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% ASN cumplidas</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} ASN de {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def ontime_incumple_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">ONTIME INCUMPLE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% ASN incumplidas</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} ASN de {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+def pending_receiving_card(pending_units, pending_pct):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">UNITS PENDING</div>
+        <div class="qct-kpi-value">{pending_units}</div>
+        <div class="qct-kpi-sub">unidades pendientes</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{pending_pct}% pendiente por recibir</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+    
