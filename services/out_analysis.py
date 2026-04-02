@@ -33,6 +33,40 @@ def calculate_orders_cancelled(df: pd.DataFrame)-> dict:
         "total_orders": total_orders
         }
 
+def calculate_pending_orders(df: pd.DataFrame) -> dict:
+    required_columns = ["ORDER_NUMBER", "ORDER_STATUS"]
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df["ORDER_STATUS"] = (
+        working_df["ORDER_STATUS"]
+        .astype("string")
+        .str.upper()
+        .str.strip()
+    )
+
+    # Filtrar pendientes
+    df_pending = working_df[
+        ~working_df["ORDER_STATUS"].isin(["DESPATCHED", "CANCELLED"])
+    ]
+
+    pending_orders = df_pending["ORDER_NUMBER"].nunique()
+    total_orders = working_df["ORDER_NUMBER"].nunique()
+
+    percentage = 0
+    if total_orders > 0:
+        percentage = round((pending_orders / total_orders) * 100, 1)
+
+    return {
+        "pending_orders": pending_orders,
+        "total_orders": total_orders,
+        "percentage": percentage
+    }
+
 # Function to calculate lead time metrics (average and median) for process, packed and stage times
 def calculate_lead_time(df: pd.DataFrame) -> dict: 
 
@@ -164,7 +198,6 @@ def calculate_otif_summary(df: pd.DataFrame) -> dict:
 def create_summary(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
-    # Columnas para agrupar (dimensiones)
     group_cols = [
         "ORDER_NUMBER",
         "COMPANY_NAME",
@@ -175,32 +208,19 @@ def create_summary(df: pd.DataFrame) -> pd.DataFrame:
         "DESPATCH_DATE"
     ]
 
-    # Columnas a sumar (métricas)
-    sum_cols = [
-        "BOX_QUANTITY",
-        "PALLETS_QUANTITY",
-        "PRODUCT_QTY"
-    ]
+    # Asegurar tipos numéricos
+    for col in ["BOX_QUANTITY", "PALLETS_QUANTITY", "PRODUCT_QTY"]:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
 
-    # Agrupación principal
     df_grouped = (
-        df.groupby(group_cols, dropna=False)[sum_cols]
-        .sum()
-        .reset_index()
-    )
-
-    # PRODUCT_SKU → conteo de SKUs únicos por orden
-    sku_count = (
-        df.groupby(group_cols, dropna=False)
-        .size()
-        .reset_index(name="PRODUCT_SKU")
-    )
-
-    # Merge para mantener el nombre PRODUCT_SKU
-    df_grouped = df_grouped.merge(
-        sku_count,
-        on=group_cols,
-        how="left"
+        df.groupby(group_cols, dropna=False, as_index=False)
+        .agg(
+            BOX_QUANTITY=("BOX_QUANTITY", "sum"),
+            PALLETS_QUANTITY=("PALLETS_QUANTITY", "first"),
+            PRODUCT_QTY=("PRODUCT_QTY", "sum"),
+            PRODUCT_SKU=("PRODUCT_SKU", "size")
+        )
     )
 
     return df_grouped
@@ -340,8 +360,21 @@ def calculate_monthly_lead_time_efficiency(df: pd.DataFrame) -> pd.DataFrame:
     return monthly
 
 # Function to calculate volume metrics (units, orders, skus) by selected period (day, week or month)
-def calculate_volume_by_period(df: pd.DataFrame,date_column: str = "CREATION_DATE",period: str = "day") -> pd.DataFrame:
-    required_columns = [date_column, "ORDER_NUMBER", "PRODUCT_QTY", "PRODUCT_SKU"]
+def calculate_volume_by_period(
+    df: pd.DataFrame,
+    date_column: str = "CREATION_DATE",
+    period: str = "day"
+) -> pd.DataFrame:
+    required_columns = [
+        date_column,
+        "ORDER_NUMBER",
+        "PRODUCT_QTY",
+        "PRODUCT_SKU",
+        "PALLETS_QUANTITY"
+    ]
+
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["PERIOD", "UNITS", "ORDERS", "SKUS", "PALLETS"])
 
     missing_columns = [col for col in required_columns if col not in df.columns]
     if missing_columns:
@@ -352,19 +385,24 @@ def calculate_volume_by_period(df: pd.DataFrame,date_column: str = "CREATION_DAT
     working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
     working_df["PRODUCT_QTY"] = pd.to_numeric(working_df["PRODUCT_QTY"], errors="coerce").fillna(0)
     working_df["PRODUCT_SKU"] = pd.to_numeric(working_df["PRODUCT_SKU"], errors="coerce").fillna(0)
+    working_df["PALLETS_QUANTITY"] = pd.to_numeric(working_df["PALLETS_QUANTITY"], errors="coerce").fillna(0)
 
     working_df = working_df.dropna(subset=[date_column])
 
     if working_df.empty:
-        return pd.DataFrame(columns=["PERIOD", "UNITS", "ORDERS", "SKUS"])
+        return pd.DataFrame(columns=["PERIOD", "UNITS", "ORDERS", "SKUS", "PALLETS"])
 
-    period = period.lower().strip()
+    period = str(period).lower().strip()
 
     if period == "day":
         working_df["PERIOD"] = working_df[date_column].dt.strftime("%Y-%m-%d")
     elif period == "week":
         iso_calendar = working_df[date_column].dt.isocalendar()
-        working_df["PERIOD"] = iso_calendar["year"].astype(str) + "-W" + iso_calendar["week"].astype(str).str.zfill(2)
+        working_df["PERIOD"] = (
+            iso_calendar["year"].astype(str)
+            + "-W"
+            + iso_calendar["week"].astype(str).str.zfill(2)
+        )
     elif period == "month":
         working_df["PERIOD"] = working_df[date_column].dt.to_period("M").astype(str)
     else:
@@ -377,12 +415,14 @@ def calculate_volume_by_period(df: pd.DataFrame,date_column: str = "CREATION_DAT
             UNITS=("PRODUCT_QTY", "sum"),
             ORDERS=("ORDER_NUMBER", "nunique"),
             SKUS=("PRODUCT_SKU", "sum"),
+            PALLETS=("PALLETS_QUANTITY", "sum"),
         )
     )
 
     volume_df["UNITS"] = volume_df["UNITS"].round(0).astype(int)
     volume_df["ORDERS"] = volume_df["ORDERS"].round(0).astype(int)
     volume_df["SKUS"] = volume_df["SKUS"].round(0).astype(int)
+    volume_df["PALLETS"] = volume_df["PALLETS"].round(0).astype(int)
 
     return volume_df
 
@@ -489,7 +529,6 @@ def calculate_workload_patterns(df: pd.DataFrame, date_column: str = "CREATION_D
         "peak_summary": peak_summary
     }
 
-
 def calculate_high_complexity_customer_recurrence(
     df: pd.DataFrame,
     client_column: str = "CUSTOMER_GROUP",
@@ -577,3 +616,204 @@ def calculate_high_complexity_customer_recurrence(
     ).reset_index(drop=True)
 
     return summary_df
+
+def calculate_dispatch_heatmap_patterns(
+    df: pd.DataFrame,
+    date_column: str = "DESPATCH_DATE"
+) -> dict:
+    required_columns = [
+        date_column,
+        "ORDER_NUMBER",
+        "PRODUCT_QTY",
+        "PRODUCT_SKU",
+        "PALLETS_QUANTITY"
+    ]
+
+    if df is None or df.empty:
+        empty_df = pd.DataFrame()
+        return {
+            "week_day": empty_df,
+            "month_day": empty_df
+        }
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df[required_columns].copy()
+
+    working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
+    working_df["PRODUCT_QTY"] = pd.to_numeric(working_df["PRODUCT_QTY"], errors="coerce").fillna(0)
+    working_df["PRODUCT_SKU"] = pd.to_numeric(working_df["PRODUCT_SKU"], errors="coerce").fillna(0)
+    working_df["PALLETS_QUANTITY"] = pd.to_numeric(working_df["PALLETS_QUANTITY"], errors="coerce").fillna(0)
+
+    working_df = working_df.dropna(subset=[date_column]).reset_index(drop=True)
+
+    if working_df.empty:
+        empty_df = pd.DataFrame()
+        return {
+            "week_day": empty_df,
+            "month_day": empty_df
+        }
+
+    iso = working_df[date_column].dt.isocalendar()
+
+    working_df["YEAR_WEEK"] = (
+        iso["year"].astype(str) + "-W" + iso["week"].astype(str).str.zfill(2)
+    )
+
+    working_df["MONTH"] = working_df[date_column].dt.month_name()
+    working_df["DATE_LABEL"] = working_df[date_column].dt.strftime("%d/%m/%Y")
+
+    weekday_map = {
+        0: "Monday",
+        1: "Tuesday",
+        2: "Wednesday",
+        3: "Thursday",
+        4: "Friday",
+        5: "Saturday",
+        6: "Sunday",
+    }
+
+    working_df["WEEKDAY_NUM"] = working_df[date_column].dt.weekday
+    working_df["WEEKDAY"] = working_df["WEEKDAY_NUM"].map(weekday_map)
+
+    # Week x Day -> fecha exacta
+    week_day_df = (
+        working_df
+        .groupby(["YEAR_WEEK", "WEEKDAY_NUM", "WEEKDAY"], as_index=False)
+        .agg(
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            LINES=("PRODUCT_SKU", "sum"),
+            UNITS=("PRODUCT_QTY", "sum"),
+            PALLETS=("PALLETS_QUANTITY", "sum"),
+            DATE_FROM=(date_column, "min"),
+            DATE_TO=(date_column, "max"),
+        )
+        .sort_values(["YEAR_WEEK", "WEEKDAY_NUM"])
+        .reset_index(drop=True)
+    )
+
+    week_day_df["DATE_HOVER"] = week_day_df["DATE_FROM"].dt.strftime("%d/%m/%Y")
+
+    # Month x Day -> rango de fechas
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    working_df["MONTH"] = pd.Categorical(
+        working_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
+
+    month_day_df = (
+        working_df
+        .groupby(["MONTH", "WEEKDAY_NUM", "WEEKDAY"], as_index=False, observed=True)
+        .agg(
+            ORDERS=("ORDER_NUMBER", "nunique"),
+            LINES=("PRODUCT_SKU", "sum"),
+            UNITS=("PRODUCT_QTY", "sum"),
+            PALLETS=("PALLETS_QUANTITY", "sum"),
+            DATE_FROM=(date_column, "min"),
+            DATE_TO=(date_column, "max"),
+        )
+        .sort_values(["MONTH", "WEEKDAY_NUM"])
+        .reset_index(drop=True)
+    )
+
+    month_day_df["DATE_HOVER"] = (
+        month_day_df["DATE_FROM"].dt.strftime("%d/%m/%Y")
+        + " - " +
+        month_day_df["DATE_TO"].dt.strftime("%d/%m/%Y")
+    )
+
+    week_day_df = week_day_df.drop(columns=["WEEKDAY_NUM"])
+    month_day_df = month_day_df.drop(columns=["WEEKDAY_NUM"])
+
+    return {
+        "week_day": week_day_df,
+        "month_day": month_day_df
+    }
+
+def calculate_dispatch_totals(df: pd.DataFrame) -> dict:
+    required_columns = [
+        "ORDER_NUMBER",
+        "PRODUCT_QTY",
+        "PRODUCT_SKU",
+        "PALLETS_QUANTITY"
+    ]
+
+    if df is None or df.empty:
+        return {
+            "units": 0,
+            "orders": 0,
+            "lines": 0,
+            "pallets": 0
+        }
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df[required_columns].copy()
+
+    working_df["PRODUCT_QTY"] = pd.to_numeric(working_df["PRODUCT_QTY"], errors="coerce").fillna(0)
+    working_df["PRODUCT_SKU"] = pd.to_numeric(working_df["PRODUCT_SKU"], errors="coerce").fillna(0)
+    working_df["PALLETS_QUANTITY"] = pd.to_numeric(working_df["PALLETS_QUANTITY"], errors="coerce").fillna(0)
+
+    return {
+        "units": int(round(working_df["PRODUCT_QTY"].sum(), 0)),
+        "orders": int(working_df["ORDER_NUMBER"].nunique()),
+        "lines": int(round(working_df["PRODUCT_SKU"].sum(), 0)),
+        "pallets": int(round(working_df["PALLETS_QUANTITY"].sum(), 0))
+    }
+
+def calculate_monthly_pallet_complexity(df: pd.DataFrame) -> pd.DataFrame:
+    required_columns = ["CREATION_DATE", "ORDER_NUMBER", "PALLETS_QUANTITY"]
+
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["MONTH", "AVG_PALLETS_PER_ORDER", "ORDERS_COUNT"])
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df["CREATION_DATE"] = pd.to_datetime(working_df["CREATION_DATE"], errors="coerce")
+    working_df["PALLETS_QUANTITY"] = pd.to_numeric(working_df["PALLETS_QUANTITY"], errors="coerce").fillna(0)
+
+    working_df = working_df.dropna(subset=["CREATION_DATE"])
+
+    if working_df.empty:
+        return pd.DataFrame(columns=["MONTH", "AVG_PALLETS_PER_ORDER", "ORDERS_COUNT"])
+
+    working_df["MONTH"] = working_df["CREATION_DATE"].dt.month_name()
+
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    monthly_df = (
+        working_df
+        .groupby("MONTH", as_index=False)
+        .agg(
+            AVG_PALLETS_PER_ORDER=("PALLETS_QUANTITY", "mean"),
+            ORDERS_COUNT=("ORDER_NUMBER", "nunique")
+        )
+    )
+
+    monthly_df["MONTH"] = pd.Categorical(
+        monthly_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
+
+    monthly_df = monthly_df.sort_values("MONTH")
+    monthly_df["AVG_PALLETS_PER_ORDER"] = monthly_df["AVG_PALLETS_PER_ORDER"].round(2)
+
+    return monthly_df
+

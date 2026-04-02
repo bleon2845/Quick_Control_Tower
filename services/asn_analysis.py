@@ -184,16 +184,24 @@ def calculate_pending_receiving_metrics(df: pd.DataFrame) -> dict:
     }
 
 def calculate_monthly_receiving_status(df: pd.DataFrame) -> pd.DataFrame:
+
     required_columns = ["ESTIMATEDDELIVERY", "QUANTITYPENDING", "QUANTITYBOOKED"]
     missing_columns = [col for col in required_columns if col not in df.columns]
+
     if missing_columns:
         raise ValueError(f"Missing required columns: {missing_columns}")
 
     working_df = df.copy()
-    working_df["ESTIMATEDDELIVERY"] = pd.to_datetime(working_df["ESTIMATEDDELIVERY"], errors="coerce")
+
+    working_df["ESTIMATEDDELIVERY"] = pd.to_datetime(
+        working_df["ESTIMATEDDELIVERY"],
+        errors="coerce"
+    )
+
     working_df = working_df.dropna(subset=["ESTIMATEDDELIVERY"])
 
-    working_df["MONTH"] = working_df["ESTIMATEDDELIVERY"].dt.to_period("M").astype(str)
+    # 👉 CAMBIO AQUÍ
+    working_df["MONTH"] = working_df["ESTIMATEDDELIVERY"].dt.month_name()
 
     monthly_df = (
         working_df
@@ -204,20 +212,19 @@ def calculate_monthly_receiving_status(df: pd.DataFrame) -> pd.DataFrame:
         )
     )
 
-    monthly_df["TOTAL_UNITS"] = monthly_df["PENDING_UNITS"] + monthly_df["RECEIVED_UNITS"]
-    monthly_df["PENDING_PCT"] = 0
-    monthly_df["RECEIVED_PCT"] = 0
+    # 👉 ORDEN CORRECTO
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
 
-    valid_mask = monthly_df["TOTAL_UNITS"] > 0
-    monthly_df.loc[valid_mask, "PENDING_PCT"] = (
-        monthly_df.loc[valid_mask, "PENDING_UNITS"] /
-        monthly_df.loc[valid_mask, "TOTAL_UNITS"] * 100
-    ).round(1)
+    monthly_df["MONTH"] = pd.Categorical(
+        monthly_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
 
-    monthly_df.loc[valid_mask, "RECEIVED_PCT"] = (
-        monthly_df.loc[valid_mask, "RECEIVED_UNITS"] /
-        monthly_df.loc[valid_mask, "TOTAL_UNITS"] * 100
-    ).round(1)
+    monthly_df = monthly_df.sort_values("MONTH")
 
     return monthly_df
 
@@ -263,3 +270,295 @@ def calculate_asn_volume_by_period(
     return volume_df
 
 
+def calculate_monthly_receiving_complexity(df: pd.DataFrame) -> pd.DataFrame:
+    required_columns = ["ESTIMATEDDELIVERY", "ASNID", "SKU", "QUANTITYBOOKED"]
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df["ESTIMATEDDELIVERY"] = pd.to_datetime(
+        working_df["ESTIMATEDDELIVERY"],
+        errors="coerce"
+    )
+
+    working_df["SKU"] = pd.to_numeric(working_df["SKU"], errors="coerce").fillna(0)
+    working_df["QUANTITYBOOKED"] = pd.to_numeric(working_df["QUANTITYBOOKED"], errors="coerce").fillna(0)
+
+    working_df = working_df.dropna(subset=["ESTIMATEDDELIVERY"])
+
+    working_df["MONTH"] = working_df["ESTIMATEDDELIVERY"].dt.month_name()
+
+    monthly_df = (
+        working_df
+        .groupby("MONTH", as_index=False)
+        .agg(
+            AVG_LINES_PER_ORDER=("SKU", "mean"),
+            AVG_UNITS_PER_ORDER=("QUANTITYBOOKED", "mean"),
+            ORDERS=("ASNID", "nunique")
+        )
+    )
+
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    monthly_df["MONTH"] = pd.Categorical(
+        monthly_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
+
+    monthly_df = monthly_df.sort_values("MONTH")
+
+    monthly_df["AVG_LINES_PER_ORDER"] = monthly_df["AVG_LINES_PER_ORDER"].round(2)
+    monthly_df["AVG_UNITS_PER_ORDER"] = monthly_df["AVG_UNITS_PER_ORDER"].round(2)
+
+    return monthly_df
+
+def calculate_monthly_ontime_trend(df: pd.DataFrame) -> pd.DataFrame:
+    required_columns = ["ESTIMATEDDELIVERY", "ASNID", "ONTIME"]
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df["ESTIMATEDDELIVERY"] = pd.to_datetime(
+        working_df["ESTIMATEDDELIVERY"],
+        errors="coerce"
+    )
+
+    working_df["ONTIME"] = (
+        working_df["ONTIME"]
+        .astype("string")
+        .str.strip()
+    )
+
+    working_df = working_df.dropna(subset=["ESTIMATEDDELIVERY"])
+
+    working_df["MONTH"] = working_df["ESTIMATEDDELIVERY"].dt.month_name()
+
+    monthly_base = (
+        working_df
+        .groupby("MONTH", as_index=False)
+        .agg(
+            TOTAL_ORDERS=("ASNID", "nunique")
+        )
+    )
+
+    cumple_df = (
+        working_df[working_df["ONTIME"] == "Cumple"]
+        .groupby("MONTH", as_index=False)
+        .agg(CUMPLE_ORDERS=("ASNID", "nunique"))
+    )
+
+    incumple_df = (
+        working_df[working_df["ONTIME"] == "Incumple"]
+        .groupby("MONTH", as_index=False)
+        .agg(INCUMPLE_ORDERS=("ASNID", "nunique"))
+    )
+
+    monthly_df = monthly_base.merge(cumple_df, on="MONTH", how="left")
+    monthly_df = monthly_df.merge(incumple_df, on="MONTH", how="left")
+
+    monthly_df["CUMPLE_ORDERS"] = monthly_df["CUMPLE_ORDERS"].fillna(0)
+    monthly_df["INCUMPLE_ORDERS"] = monthly_df["INCUMPLE_ORDERS"].fillna(0)
+
+    monthly_df["ONTIME_PCT"] = 0
+    monthly_df["INCUMPLE_PCT"] = 0
+
+    valid_mask = monthly_df["TOTAL_ORDERS"] > 0
+
+    monthly_df.loc[valid_mask, "ONTIME_PCT"] = (
+        monthly_df.loc[valid_mask, "CUMPLE_ORDERS"] /
+        monthly_df.loc[valid_mask, "TOTAL_ORDERS"] * 100
+    ).round(1)
+
+    monthly_df.loc[valid_mask, "INCUMPLE_PCT"] = (
+        monthly_df.loc[valid_mask, "INCUMPLE_ORDERS"] /
+        monthly_df.loc[valid_mask, "TOTAL_ORDERS"] * 100
+    ).round(1)
+
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    monthly_df["MONTH"] = pd.Categorical(
+        monthly_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
+
+    monthly_df = monthly_df.sort_values("MONTH")
+
+    return monthly_df
+
+def calculate_asn_heatmap_patterns(df: pd.DataFrame,date_column: str = "ESTIMATEDDELIVERY") -> dict:
+    required_columns = [
+        date_column,
+        "ASNID",
+        "SKU",
+        "QUANTITYBOOKED",
+        "QUANTITYEXPECTED",
+        "QUANTITYBOOKED"
+    ]
+
+    if df is None or df.empty:
+        empty_df = pd.DataFrame()
+        return {
+            "week_day": empty_df,
+            "month_day": empty_df
+        }
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
+    working_df["SKU"] = pd.to_numeric(working_df["SKU"], errors="coerce").fillna(0)
+    working_df["QUANTITYBOOKED"] = pd.to_numeric(working_df["QUANTITYBOOKED"], errors="coerce").fillna(0)
+
+    # Si existe pallets en ASN úsalo; si no, crea 0
+    if "PALLETS_QUANTITY" in working_df.columns:
+        working_df["PALLETS_QUANTITY"] = pd.to_numeric(
+            working_df["PALLETS_QUANTITY"],
+            errors="coerce"
+        ).fillna(0)
+    else:
+        working_df["PALLETS_QUANTITY"] = 0
+
+    working_df = working_df.dropna(subset=[date_column]).reset_index(drop=True)
+
+    if working_df.empty:
+        empty_df = pd.DataFrame()
+        return {
+            "week_day": empty_df,
+            "month_day": empty_df
+        }
+
+    iso = working_df[date_column].dt.isocalendar()
+
+    working_df["YEAR_WEEK"] = (
+        iso["year"].astype(str) + "-W" + iso["week"].astype(str).str.zfill(2)
+    )
+
+    working_df["MONTH"] = working_df[date_column].dt.month_name()
+
+    weekday_map = {
+        0: "Monday",
+        1: "Tuesday",
+        2: "Wednesday",
+        3: "Thursday",
+        4: "Friday",
+        5: "Saturday",
+        6: "Sunday",
+    }
+
+    working_df["WEEKDAY_NUM"] = working_df[date_column].dt.weekday
+    working_df["WEEKDAY"] = working_df["WEEKDAY_NUM"].map(weekday_map)
+
+    # Semana x día
+    week_day_df = (
+        working_df
+        .groupby(["YEAR_WEEK", "WEEKDAY_NUM", "WEEKDAY"], as_index=False)
+        .agg(
+            ORDERS=("ASNID", "nunique"),
+            LINES=("SKU", "sum"),
+            UNITS=("QUANTITYBOOKED", "sum"),
+            PALLETS=("PALLETS_QUANTITY", "sum"),
+            DATE_FROM=(date_column, "min"),
+            DATE_TO=(date_column, "max"),
+        )
+        .sort_values(["YEAR_WEEK", "WEEKDAY_NUM"])
+        .reset_index(drop=True)
+    )
+
+    week_day_df["DATE_HOVER"] = week_day_df["DATE_FROM"].dt.strftime("%d/%m/%Y")
+
+    # Mes x día
+    month_order = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    working_df["MONTH"] = pd.Categorical(
+        working_df["MONTH"],
+        categories=month_order,
+        ordered=True
+    )
+
+    month_day_df = (
+        working_df
+        .groupby(["MONTH", "WEEKDAY_NUM", "WEEKDAY"], as_index=False, observed=True)
+        .agg(
+            ORDERS=("ASNID", "nunique"),
+            LINES=("SKU", "sum"),
+            UNITS=("QUANTITYBOOKED", "sum"),
+            PALLETS=("PALLETS_QUANTITY", "sum"),
+            DATE_FROM=(date_column, "min"),
+            DATE_TO=(date_column, "max"),
+        )
+        .sort_values(["MONTH", "WEEKDAY_NUM"])
+        .reset_index(drop=True)
+    )
+
+    month_day_df["DATE_HOVER"] = (
+        month_day_df["DATE_FROM"].dt.strftime("%d/%m/%Y")
+        + " - " +
+        month_day_df["DATE_TO"].dt.strftime("%d/%m/%Y")
+    )
+
+    week_day_df = week_day_df.drop(columns=["WEEKDAY_NUM"])
+    month_day_df = month_day_df.drop(columns=["WEEKDAY_NUM"])
+
+    return {
+        "week_day": week_day_df,
+        "month_day": month_day_df
+    }
+
+def calculate_asn_heatmap_totals(df: pd.DataFrame) -> dict:
+    required_columns = [
+        "ASNID",
+        "SKU",
+        "QUANTITYBOOKED"
+    ]
+
+    if df is None or df.empty:
+        return {
+            "units": 0,
+            "orders": 0,
+            "lines": 0,
+            "pallets": 0
+        }
+
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+
+    working_df["SKU"] = pd.to_numeric(working_df["SKU"], errors="coerce").fillna(0)
+    working_df["QUANTITYBOOKED"] = pd.to_numeric(working_df["QUANTITYBOOKED"], errors="coerce").fillna(0)
+
+    if "PALLETS_QUANTITY" in working_df.columns:
+        working_df["PALLETS_QUANTITY"] = pd.to_numeric(
+            working_df["PALLETS_QUANTITY"],
+            errors="coerce"
+        ).fillna(0)
+    else:
+        working_df["PALLETS_QUANTITY"] = 0
+
+    return {
+        "units": int(round(working_df["QUANTITYBOOKED"].sum(), 0)),
+        "orders": int(working_df["ASNID"].nunique()),
+        "lines": int(round(working_df["SKU"].sum(), 0)),
+        "pallets": int(round(working_df["PALLETS_QUANTITY"].sum(), 0))
+    }

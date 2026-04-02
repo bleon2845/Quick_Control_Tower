@@ -400,6 +400,7 @@ def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day")
 
     fig = go.Figure()
 
+    # Métrica principal
     fig.add_trace(
         go.Scatter(
             x=df_volume["PERIOD"],
@@ -412,6 +413,7 @@ def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day")
         )
     )
 
+    # Órdenes
     fig.add_trace(
         go.Scatter(
             x=df_volume["PERIOD"],
@@ -425,15 +427,30 @@ def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day")
         )
     )
 
+    # Líneas
     fig.add_trace(
         go.Scatter(
             x=df_volume["PERIOD"],
             y=df_volume["SKUS"],
             mode="lines+markers",
-            name="Lines / SKUs",
+            name="Lines",
             line=dict(color="#F59E0B", width=3, dash="dot"),
             marker=dict(size=7),
-            hovertemplate="<b>%{x}</b><br>Lines / SKUs: %{y:,}<extra></extra>",
+            hovertemplate="<b>%{x}</b><br>Lines: %{y:,}<extra></extra>",
+            yaxis="y2",
+        )
+    )
+
+    # Pallets
+    fig.add_trace(
+        go.Scatter(
+            x=df_volume["PERIOD"],
+            y=df_volume["PALLETS"],
+            mode="lines+markers",
+            name="Pallets",
+            line=dict(color="#22C55E", width=3, dash="dash"),
+            marker=dict(size=7),
+            hovertemplate="<b>%{x}</b><br>Pallets: %{y:,}<extra></extra>",
             yaxis="y2",
         )
     )
@@ -442,6 +459,9 @@ def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day")
         "day": "Daily Volume Trend",
         "week": "Weekly Volume Trend",
         "month": "Monthly Volume Trend",
+        "Day": "Daily Volume Trend",
+        "Week": "Weekly Volume Trend",
+        "Month": "Monthly Volume Trend",
     }
 
     fig.update_layout(
@@ -473,7 +493,7 @@ def build_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "day")
             title_font=dict(color="#FDD402"),
         ),
         yaxis2=dict(
-            title="Orders / Lines",
+            title="Orders / Lines / Pallets",
             overlaying="y",
             side="right",
             showgrid=False,
@@ -553,32 +573,120 @@ def build_ontime_complexity_chart(df_summary: pd.DataFrame):
     if df_summary is None or df_summary.empty:
         return None
 
+    required_columns = ["ONTIME", "AVG_LINES", "AVG_UNITS"]
+    missing_columns = [col for col in required_columns if col not in df_summary.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df_summary.copy()
+
+    working_df["AVG_LINES"] = pd.to_numeric(working_df["AVG_LINES"], errors="coerce").fillna(0)
+    working_df["AVG_UNITS"] = pd.to_numeric(working_df["AVG_UNITS"], errors="coerce").fillna(0)
+
+    # Orden lógico
+    order = ["Cumple", "Incumple"]
+    working_df["ONTIME"] = pd.Categorical(working_df["ONTIME"], categories=order, ordered=True)
+    working_df = working_df.sort_values("ONTIME")
+
     fig = go.Figure()
 
+    # Líneas (métrica principal)
     fig.add_trace(
-        go.Bar(
-            x=df_summary["ONTIME"],
-            y=df_summary["AVG_LINES"],
-            name="Promedio líneas",
-            marker_color="#FDD402"
+        go.Scatter(
+            x=working_df["ONTIME"],
+            y=working_df["AVG_LINES"],
+            mode="lines+markers+text",
+            name="Líneas por orden",
+            line=dict(color="#FDD402", width=4),
+            marker=dict(size=10),
+            text=working_df["AVG_LINES"].round(2),
+            textposition="top center",
         )
     )
 
+    # Unidades (secundario)
     fig.add_trace(
-        go.Bar(
-            x=df_summary["ONTIME"],
-            y=df_summary["AVG_UNITS"],
-            name="Promedio unidades",
-            marker_color="#A3A3A3"
+        go.Scatter(
+            x=working_df["ONTIME"],
+            y=working_df["AVG_UNITS"],
+            mode="lines+markers+text",
+            name="Unidades por orden",
+            yaxis="y2",
+            line=dict(color="#A3A3A3", width=3, dash="dot"),
+            marker=dict(size=9),
+            text=working_df["AVG_UNITS"].round(0),
+            textposition="bottom center",
         )
     )
+
+    # 🎯 Mensaje ejecutivo
+    trend_text = "Complejidad similar entre Cumple e Incumple"
+    trend_color = "#A3A3A3"
+
+    try:
+        cumple_lines = working_df.loc[working_df["ONTIME"] == "Cumple", "AVG_LINES"].iloc[0]
+        incumple_lines = working_df.loc[working_df["ONTIME"] == "Incumple", "AVG_LINES"].iloc[0]
+
+        cumple_units = working_df.loc[working_df["ONTIME"] == "Cumple", "AVG_UNITS"].iloc[0]
+        incumple_units = working_df.loc[working_df["ONTIME"] == "Incumple", "AVG_UNITS"].iloc[0]
+
+        if incumple_lines > cumple_lines and incumple_units > cumple_units:
+            trend_text = "↑ Incumple = mayor complejidad (líneas + unidades)"
+            trend_color = "#EF4444"
+        elif incumple_lines > cumple_lines:
+            trend_text = "↑ Incumple = mayor complejidad en líneas"
+            trend_color = "#F59E0B"
+        elif incumple_lines < cumple_lines:
+            trend_text = "↓ Cumple maneja mayor complejidad"
+            trend_color = "#22C55E"
+
+    except:
+        pass
 
     fig.update_layout(
-        title="Complejidad promedio — Cumple vs Incumple",
-        barmode="group",
+        title=dict(
+            text="Cumple vs Incumple",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
         paper_bgcolor="#0A0A0A",
         plot_bgcolor="#0A0A0A",
-        font=dict(color="#F5F5F5")
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified",
+        margin=dict(l=30, r=30, t=80, b=40),
+        legend=dict(orientation="h", y=1.1),
+
+        xaxis=dict(title="Estado", showgrid=False),
+
+        yaxis=dict(
+            title="Promedio líneas",
+            gridcolor="rgba(253,212,2,0.08)",
+            title_font=dict(color="#FDD402"),
+        ),
+
+        yaxis2=dict(
+            title="Promedio unidades",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            title_font=dict(color="#A3A3A3"),
+        ),
+
+        annotations=[
+            dict(
+                x=0.99,
+                y=1.18,
+                xref="paper",
+                yref="paper",
+                text=trend_text,
+                showarrow=False,
+                font=dict(color=trend_color, size=12),
+                bgcolor="rgba(255,255,255,0.03)",
+                bordercolor="rgba(255,255,255,0.06)",
+                borderwidth=1,
+                borderpad=6,
+            )
+        ]
     )
 
     return fig
@@ -608,7 +716,7 @@ def build_monthly_receiving_status_chart(df_monthly: pd.DataFrame):
     )
 
     fig.update_layout(
-        title="Recepción mensual — recibidas vs pendientes",
+        title="Monthly Inbound — Received vs Pending",
         barmode="stack",
         paper_bgcolor="#0A0A0A",
         plot_bgcolor="#0A0A0A",
@@ -666,4 +774,337 @@ def build_asn_volume_trend_chart(df_volume: pd.DataFrame, period_label: str = "d
 
     return fig
 
+def build_monthly_receiving_complexity_chart(df_monthly: pd.DataFrame):
+    if df_monthly is None or df_monthly.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_monthly["MONTH"],
+            y=df_monthly["AVG_LINES_PER_ORDER"],
+            mode="lines+markers+text",
+            name="Líneas por orden",
+            line=dict(color="#FDD402", width=4),
+            marker=dict(size=8),
+            text=df_monthly["AVG_LINES_PER_ORDER"].round(2),
+            textposition="top center",
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_monthly["MONTH"],
+            y=df_monthly["AVG_UNITS_PER_ORDER"],
+            mode="lines+markers+text",
+            name="Unidades por orden",
+            yaxis="y2",
+            line=dict(color="#A3A3A3", width=3, dash="dot"),
+            marker=dict(size=7),
+            text=df_monthly["AVG_UNITS_PER_ORDER"].round(0),
+            textposition="bottom center",
+        )
+    )
+
+    trend_text = "Complejidad estable"
+    trend_color = "#A3A3A3"
+
+    if len(df_monthly) >= 2:
+        lines_diff = df_monthly["AVG_LINES_PER_ORDER"].iloc[-1] - df_monthly["AVG_LINES_PER_ORDER"].iloc[-2]
+        units_diff = df_monthly["AVG_UNITS_PER_ORDER"].iloc[-1] - df_monthly["AVG_UNITS_PER_ORDER"].iloc[-2]
+
+        if lines_diff > 0 and units_diff > 0:
+            trend_text = "↑ Aumenta complejidad de recibo"
+            trend_color = "#EF4444"
+        elif lines_diff < 0 and units_diff < 0:
+            trend_text = "↓ Mejora en complejidad de recibo"
+            trend_color = "#22C55E"
+        elif lines_diff > 0:
+            trend_text = "↑ Aumentan líneas por orden"
+            trend_color = "#F59E0B"
+
+    fig.update_layout(
+        title=dict(
+            text="Receiving Complexity by Month",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified",
+        margin=dict(l=30, r=30, t=80, b=40),
+        legend=dict(orientation="h", y=1.1),
+        xaxis=dict(title="Month", showgrid=False),
+        yaxis=dict(
+            title="Promedio líneas por orden",
+            gridcolor="rgba(253,212,2,0.08)",
+            title_font=dict(color="#FDD402")
+        ),
+        yaxis2=dict(
+            title="Promedio unidades por orden",
+            overlaying="y",
+            side="right",
+            showgrid=False,
+            title_font=dict(color="#A3A3A3")
+        ),
+        annotations=[
+            dict(
+                x=0.99,
+                y=1.18,
+                xref="paper",
+                yref="paper",
+                text=trend_text,
+                showarrow=False,
+                font=dict(color=trend_color, size=12),
+                bgcolor="rgba(255,255,255,0.03)",
+                bordercolor="rgba(255,255,255,0.06)",
+                borderwidth=1,
+                borderpad=6,
+            )
+        ]
+    )
+
+    return fig
+
+def build_monthly_ontime_trend_chart(df_monthly: pd.DataFrame):
+    if df_monthly is None or df_monthly.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_monthly["MONTH"],
+            y=df_monthly["ONTIME_PCT"],
+            mode="lines+markers+text",
+            name="On Time %",
+            line=dict(color="#22C55E", width=4),
+            marker=dict(size=8),
+            text=df_monthly["ONTIME_PCT"].round(1).astype(str) + "%",
+            textposition="top center",
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_monthly["MONTH"],
+            y=df_monthly["INCUMPLE_PCT"],
+            mode="lines+markers+text",
+            name="Incumple %",
+            line=dict(color="#EF4444", width=3, dash="dot"),
+            marker=dict(size=7),
+            text=df_monthly["INCUMPLE_PCT"].round(1).astype(str) + "%",
+            textposition="bottom center",
+        )
+    )
+
+    trend_text = "On Time estable"
+    trend_color = "#A3A3A3"
+
+    if len(df_monthly) >= 2:
+        diff = df_monthly["ONTIME_PCT"].iloc[-1] - df_monthly["ONTIME_PCT"].iloc[-2]
+
+        if diff > 0:
+            trend_text = "↑ Mejora On Time"
+            trend_color = "#22C55E"
+        elif diff < 0:
+            trend_text = "↓ Deterioro On Time"
+            trend_color = "#EF4444"
+
+    fig.update_layout(
+        title=dict(
+            text="On Time Trend by Month",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified",
+        margin=dict(l=30, r=30, t=80, b=40),
+        legend=dict(orientation="h", y=1.1),
+        xaxis=dict(title="Month", showgrid=False),
+        yaxis=dict(
+            title="Percentage",
+            gridcolor="rgba(253,212,2,0.08)"
+        ),
+        annotations=[
+            dict(
+                x=0.99,
+                y=1.18,
+                xref="paper",
+                yref="paper",
+                text=trend_text,
+                showarrow=False,
+                font=dict(color=trend_color, size=12),
+                bgcolor="rgba(255,255,255,0.03)",
+                bordercolor="rgba(255,255,255,0.06)",
+                borderwidth=1,
+                borderpad=6,
+            )
+        ]
+    )
+
+    return fig
+
+def build_dispatch_heatmap(df_heatmap: pd.DataFrame, x_column: str, y_column: str, metric: str = "UNITS"):
+    if df_heatmap is None or df_heatmap.empty:
+        return None
+
+    required_columns = [x_column, y_column, metric, "DATE_HOVER"]
+    missing_columns = [col for col in required_columns if col not in df_heatmap.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    weekday_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+    heatmap_df = df_heatmap.copy()
+    heatmap_df["WEEKDAY"] = pd.Categorical(
+        heatmap_df["WEEKDAY"],
+        categories=weekday_order,
+        ordered=True
+    )
+
+    value_pivot = (
+        heatmap_df
+        .pivot_table(
+            index=y_column,
+            columns=x_column,
+            values=metric,
+            aggfunc="sum",
+            fill_value=0
+        )
+    )
+
+    hover_pivot = (
+        heatmap_df
+        .pivot_table(
+            index=y_column,
+            columns=x_column,
+            values="DATE_HOVER",
+            aggfunc="first"
+        )
+    )
+
+    if x_column == "WEEKDAY":
+        value_pivot = value_pivot.reindex(columns=weekday_order)
+        hover_pivot = hover_pivot.reindex(columns=weekday_order)
+
+    fig = px.imshow(
+        value_pivot,
+        text_auto=True,
+        aspect="auto",
+        color_continuous_scale=[
+            [0.0, "#111111"],
+            [0.2, "#2A2A2A"],
+            [0.5, "#6B5E00"],
+            [0.8, "#B89B00"],
+            [1.0, "#FDD402"],
+        ]
+    )
+
+    fig.data[0].customdata = hover_pivot.values
+    fig.data[0].hovertemplate = (
+        "<b>%{x}</b><br>"
+        + f"{y_column}: %{{y}}<br>"
+        + "Date: %{customdata}<br>"
+        + f"{metric}: %{{z}}"
+        + "<extra></extra>"
+    )
+
+    fig.update_layout(
+        title=dict(
+            text=f"Dispatch Heatmap — {metric}",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        margin=dict(l=30, r=30, t=70, b=40),
+        coloraxis_colorbar=dict(
+            title=metric,
+            tickfont=dict(color="#F5F5F5"),
+            title_font=dict(color="#F5F5F5")
+        )
+    )
+
+    fig.update_xaxes(title=x_column.replace("_", " ").title(), side="top", showgrid=False)
+    fig.update_yaxes(title=y_column.replace("_", " ").title(), showgrid=False)
+
+    return fig
+
+def build_monthly_pallet_complexity_chart(df_monthly: pd.DataFrame):
+    if df_monthly is None or df_monthly.empty:
+        return None
+
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df_monthly["MONTH"],
+            y=df_monthly["AVG_PALLETS_PER_ORDER"],
+            mode="lines+markers+text",
+            name="Pallets per Order",
+            line=dict(color="#22C55E", width=4),
+            marker=dict(size=8),
+            text=df_monthly["AVG_PALLETS_PER_ORDER"].round(2),
+            textposition="top center",
+        )
+    )
+
+    trend_text = "Pallet complexity stable"
+    trend_color = "#A3A3A3"
+
+    if len(df_monthly) >= 2:
+        diff = (
+            df_monthly["AVG_PALLETS_PER_ORDER"].iloc[-1]
+            - df_monthly["AVG_PALLETS_PER_ORDER"].iloc[-2]
+        )
+
+        if diff > 0:
+            trend_text = "↑ Increase in pallets per order"
+            trend_color = "#F59E0B"
+        elif diff < 0:
+            trend_text = "↓ Lower pallet complexity"
+            trend_color = "#22C55E"
+
+    fig.update_layout(
+        title=dict(
+            text="Pallet Complexity by Month",
+            x=0.02,
+            font=dict(color="#F5F5F5", size=20)
+        ),
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#0A0A0A",
+        font=dict(color="#F5F5F5"),
+        hovermode="x unified",
+        margin=dict(l=30, r=30, t=80, b=40),
+        legend=dict(orientation="h", y=1.1),
+        xaxis=dict(title="Month", showgrid=False),
+        yaxis=dict(
+            title="Average Pallets per Order",
+            gridcolor="rgba(253,212,2,0.08)",
+            title_font=dict(color="#22C55E")
+        ),
+        annotations=[
+            dict(
+                x=0.99,
+                y=1.18,
+                xref="paper",
+                yref="paper",
+                text=trend_text,
+                showarrow=False,
+                font=dict(color=trend_color, size=12),
+                bgcolor="rgba(255,255,255,0.03)",
+                bordercolor="rgba(255,255,255,0.06)",
+                borderwidth=1,
+                borderpad=6,
+            )
+        ]
+    )
+
+    return fig
 

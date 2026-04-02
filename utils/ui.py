@@ -656,6 +656,45 @@ def apply_global_styles() -> None:
             color:#ef4444;
         }}
 
+        .qct-kpi-card-compact{{
+            background: linear-gradient(145deg, #111111, #1a1a1a);
+            border-radius:18px;
+            padding:10px 12px;
+            text-align:center;
+            border:1px solid rgba(253,212,2,0.18);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+            transition: all 0.25s ease-in-out;
+
+            height: 100px;
+            width: 250px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+
+        }}
+
+        .qct-kpi-card-compact{{
+            background: linear-gradient(145deg, #111111, #1a1a1a);
+            border-radius:18px;
+            padding:10px 12px;
+            text-align:center;
+            border:1px solid rgba(253,212,2,0.18);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+            transition: all 0.25s ease-in-out;
+
+            height: 100px;
+            width: calc(100% -8px);
+            margin: 4px 4px;
+
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+
+        }}
+
+        .qct-kpi-card-compact .qct-kpi-value{{
+            font-size: 30px;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -729,7 +768,6 @@ def stat_card(label: str, value: str) -> None:
     )
 
 def total_orders_card(fill_rate, dispatched_orders, total_orders):
-
     html = f"""
     <div class="qct-kpi-card">
         <div class="qct-kpi-title">FILL RATE</div>
@@ -825,7 +863,6 @@ def incumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, ord
     """
     st.markdown(html, unsafe_allow_html=True)
 
-
 def days_receiving_card(avg_days, median_days):
     html = f"""
     <div class="qct-kpi-card">
@@ -849,7 +886,6 @@ def ontime_cumple_card(percentage, orders_count, total_orders):
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
-
 
 def ontime_incumple_card(percentage, orders_count, total_orders):
     html = f"""
@@ -875,4 +911,25 @@ def pending_receiving_card(pending_units, pending_pct):
     """
     st.markdown(html, unsafe_allow_html=True)
 
-    
+def dispatch_total_card(title, value, subtitle=""):
+    html = f"""
+    <div class="qct-kpi-card qct-kpi-card-compact">
+        <div class="qct-kpi-title">{title}</div>
+        <div class="qct-kpi-value">{value}</div>
+        <div class="qct-kpi-sub">{subtitle}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+def pending_orders_card(pending_orders, total_orders, percentage):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">PENDING ORDERS</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% órdenes pendientes</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{pending_orders} pendientes de {total_orders} órdenes</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
