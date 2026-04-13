@@ -7,11 +7,12 @@ from services import asn_analysis
 from services import charts_service
 from services import columns as col
 from services import filters
-from services import loader_csv
 import utils.ui as ui
 from io import BytesIO
 import openpyxl as pxl
 from utils.formatters import format_number
+from services.loader import loader_csv
+
 
 # PAGE CONFIG ====================================
 st.set_page_config(
