@@ -12,6 +12,8 @@ from io import BytesIO
 import openpyxl as pxl
 from utils.formatters import format_number
 from services.loader import loader_csv
+from services.api.orders_list import get_orders_dataframes
+from services.api.asn_list import get_asn_dataframes
 
 
 # PAGE CONFIG ====================================
@@ -50,6 +52,58 @@ period_filter = st.sidebar.selectbox(
 
 # FILE UPLOAD =====================================
 ui.section_title("Data Source")
+
+@st.cache_data(show_spinner=False)
+def load_orders():
+    return get_orders_dataframes(endpoint="/api/Order/List")
+
+
+@st.cache_data(show_spinner=False)
+def load_asn():
+    return get_asn_dataframes(endpoint="/api/ASN/List")
+
+
+tab1, tab2 = st.tabs(["Orders", "ASN"])
+
+with tab1:
+    try:
+        orders_data = load_orders()
+
+        st.subheader("Orders Header")
+        st.dataframe(orders_data["orders_header"], use_container_width=True)
+
+        st.subheader("Orders Detail")
+        st.dataframe(orders_data["orders_detail"], use_container_width=True)
+
+        st.subheader("Order NameValues")
+        st.dataframe(orders_data["order_namevalues"], use_container_width=True)
+
+        st.subheader("Order Item NameValues")
+        st.dataframe(orders_data["order_item_namevalues"], use_container_width=True)
+
+    except Exception as error:
+        st.error(f"Error cargando Orders: {error}")
+
+with tab2:
+    try:
+        asn_data = load_asn()
+
+        st.subheader("ASN Header")
+        st.dataframe(asn_data["asn_header"], use_container_width=True)
+
+        st.subheader("ASN Detail")
+        st.dataframe(asn_data["asn_detail"], use_container_width=True)
+
+        st.subheader("ASN Item Allocations")
+        st.dataframe(asn_data["asn_item_allocations"], use_container_width=True)
+
+        st.subheader("ASN Item NameValues")
+        st.dataframe(asn_data["asn_item_namevalues"], use_container_width=True)
+
+    except Exception as error:
+        st.error(f"Error cargando ASN: {error}")
+
+# Config to upload files in the future if needed, currently using API dataframes for analysis.        
 
 uploaded_file_asn = st.file_uploader(
     "Upload ASN CSV",
