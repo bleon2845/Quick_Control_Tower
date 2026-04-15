@@ -1,11 +1,9 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
+
 import plotly.express as px
 from services import out_analysis
 from services import asn_analysis
 from services import charts_service
-from services import columns as col
+
 from services import filters
 import utils.ui as ui
 from io import BytesIO
@@ -13,10 +11,21 @@ import openpyxl as pxl
 from utils.formatters import format_number
 from services.loader import loader_csv
 from services.api.orders_list import get_orders_dataframes
-from services.api.asn_list import get_asn_dataframes
 
 
-# PAGE CONFIG ====================================
+
+
+# UPLOAD FRAMEWORKS ====================================================================
+import streamlit as st
+import pandas as pd
+import numpy as np
+from services.api.asn_list import get_asn_dataframes # Import ASN API
+from services.constants.asn_constants import ASN_DETAIL_RENAME_MAP # Import dictionary to rename columns in ASN Data
+from services import columns as col # Import functions to modify columns in DataFrames
+from services.transform import extract_asn_dataframes # Function to convert a dictionary to a DataFrame
+
+
+# PAGE CONFIG ====================================================================
 st.set_page_config(
 page_title="Analysis Operation | Quick Control Tower",
     page_icon="📊",
@@ -32,7 +41,7 @@ ui.page_header(
     subtitle="Analysis of inbound performance",
 )
 
-# SIDEBAR FILTERS ================================
+# SIDEBAR FILTERS ====================================================================
 st.sidebar.markdown("### Filters")
 
 month_filter = st.sidebar.selectbox(
@@ -50,61 +59,63 @@ period_filter = st.sidebar.selectbox(
     ["All", "Q1", "Q2", "Q3", "Q4"]
 )
 
-# FILE UPLOAD =====================================
+
 ui.section_title("Data Source")
-
-@st.cache_data(show_spinner=False)
-def load_orders():
-    return get_orders_dataframes(endpoint="/api/Order/List")
-
-
-@st.cache_data(show_spinner=False)
+# CONNECT API ====================================================================
+@st.cache_data(show_spinner="Loading ASN data from API...")
 def load_asn():
-    return get_asn_dataframes(endpoint="/api/ASN/List")
+    asn_data = get_asn_dataframes(endpoint="/api/ASN/List")
+
+    return {
+        "asn_detail": asn_data["asn_detail"].copy(),
+        "asn_item_allocations": asn_data["asn_item_allocations"].copy(),
+        "asn_item_namevalues": asn_data["asn_item_namevalues"].copy(),
+    }
+
+# TRANSFORM ASN DATAFRAMES ====================================================================
+try:
+    asn_data = load_asn()
+
+    df_asn_detail, df_allocations, df_namevalues = extract_asn_dataframes(asn_data)
+
+    st.success("ASN data loaded successfully from API")
+
+except Exception as error:
+    st.error(f"Error loading ASN data: {error}")
 
 
-tab1, tab2 = st.tabs(["Orders", "ASN"])
 
-with tab1:
-    try:
-        orders_data = load_orders()
+def transform_asn_data(asn_data: dict) -> tuple:
+    df_asn_detail = asn_data["asn_detail"].copy()
+    df_allocations = asn_data["asn_item_allocations"].copy()
+    df_namevalues = asn_data["asn_item_namevalues"].copy()
 
-        st.subheader("Orders Header")
-        st.dataframe(orders_data["orders_header"], use_container_width=True)
+    # Transformación básica
+    df_asn_detail = col.rename_columns(df_asn_detail, ASN_DETAIL_RENAME_MAP)
 
-        st.subheader("Orders Detail")
-        st.dataframe(orders_data["orders_detail"], use_container_width=True)
+    return df_asn_detail, df_allocations, df_namevalues
 
-        st.subheader("Order NameValues")
-        st.dataframe(orders_data["order_namevalues"], use_container_width=True)
+# SHOW DATAFRAMES ====================================================================
+asn_data = load_asn()
 
-        st.subheader("Order Item NameValues")
-        st.dataframe(orders_data["order_item_namevalues"], use_container_width=True)
+df_asn_detail = asn_data["asn_detail"]
+df_allocations = asn_data["asn_item_allocations"]
+df_namevalues = asn_data["asn_item_namevalues"]
 
-    except Exception as error:
-        st.error(f"Error cargando Orders: {error}")
+st.subheader("ASN Detail")
+st.dataframe(df_asn_detail, use_container_width=True)
 
-with tab2:
-    try:
-        asn_data = load_asn()
+st.subheader("ASN Item Allocations")
+st.dataframe(df_allocations, use_container_width=True)
 
-        st.subheader("ASN Header")
-        st.dataframe(asn_data["asn_header"], use_container_width=True)
+st.subheader("ASN Item NameValues")
+st.dataframe(df_namevalues, use_container_width=True)
 
-        st.subheader("ASN Detail")
-        st.dataframe(asn_data["asn_detail"], use_container_width=True)
 
-        st.subheader("ASN Item Allocations")
-        st.dataframe(asn_data["asn_item_allocations"], use_container_width=True)
 
-        st.subheader("ASN Item NameValues")
-        st.dataframe(asn_data["asn_item_namevalues"], use_container_width=True)
 
-    except Exception as error:
-        st.error(f"Error cargando ASN: {error}")
 
-# Config to upload files in the future if needed, currently using API dataframes for analysis.        
-
+# FILE UPLOAD =====================================
 uploaded_file_asn = st.file_uploader(
     "Upload ASN CSV",
     type=["csv"],

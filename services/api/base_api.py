@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional
 
 
 class BaseApiService:
-    def __init__(self, base_url: str, api_key: str, timeout: int = 30) -> None:
+    def __init__(self, base_url: str, api_key: str, timeout: int = 90) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.headers = {
@@ -14,15 +14,20 @@ class BaseApiService:
     def get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
 
-        response = requests.get(
-            url=url,
-            headers=self.headers,
-            params=params,
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
+        try:
+            response = requests.get(
+                url=url,
+                headers=self.headers,
+                params=params,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+        except requests.exceptions.ReadTimeout as error:
+            raise TimeoutError(f"Timeout calling {url} with params {params}") from error
+        except requests.exceptions.RequestException as error:
+            raise ConnectionError(f"Error calling {url} with params {params}: {error}") from error
 
         try:
             return response.json()
         except Exception as error:
-            raise ValueError(f"La respuesta no es un JSON válido: {error}") from error
+            raise ValueError(f"Invalid JSON response from {url}: {error}") from error

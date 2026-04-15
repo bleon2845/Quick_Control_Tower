@@ -1,23 +1,79 @@
 import pandas as pd
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from services.api.base_api import BaseApiService
 from services.api.utils import flatten_dict, normalize_columns
 from services.config import BASE_URL, API_KEY
 
+# List of clients
+CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57]# This list is on Mintsoft, search clients
+
+def _build_params_with_client_id(
+    base_params: Optional[Dict[str, Any]],
+    client_id: int,
+) -> Dict[str, Any]:
+    """
+    Construye los parámetros para cada llamada por cliente.
+    Incluye:
+    - ClientId
+    - IncludeASNItems = True (para traer los items)
+    """
+    params = dict(base_params or {})
+
+    params["ClientId"] = client_id #Parameter with list of clients
+    params["IncludeASNItems"] = True  #Parameter to include items for each ASN
+
+    return params
+
+
+def _fetch_asn_by_clients(
+    endpoint: str,
+    params: Optional[Dict[str, Any]] = None,
+    client_ids: Optional[List[int]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Consulta la API una vez por cada cliente y consolida la respuesta.
+    """
+    api = BaseApiService(base_url=BASE_URL, api_key=API_KEY, timeout=90)
+
+    all_rows: List[Dict[str, Any]] = []
+    client_ids = client_ids or CLIENT_IDS
+
+    for client_id in client_ids:
+        current_params = _build_params_with_client_id(params, client_id)
+
+        try:
+            response = api.get(endpoint=endpoint, params=current_params)
+        except Exception as error:
+            print(f"Error loading ASN for client {client_id}: {error}")
+            continue
+
+        if response is None:
+            continue
+
+        if not isinstance(response, list):
+            print(f"Unexpected response type for client {client_id}: {type(response)}")
+            continue
+
+        for row in response:
+            if isinstance(row, dict):
+                row_copy = dict(row)
+                row_copy["_requested_client_id"] = client_id
+                all_rows.append(row_copy)
+
+    return all_rows
+
 
 def get_asn_dataframes(
     endpoint: str,
     params: Dict[str, Any] | None = None,
+    client_ids: List[int] | None = None,
 ) -> Dict[str, pd.DataFrame]:
-    api = BaseApiService(base_url=BASE_URL, api_key=API_KEY)
-    response = api.get(endpoint=endpoint, params=params)
-
-    if response is None:
-        raise ValueError("La API de ASN devolvió None.")
-
-    if not isinstance(response, list):
-        raise ValueError("La API de ASN debe devolver una lista.")
+    response = _fetch_asn_by_clients(
+        endpoint=endpoint,
+        params=params,
+        client_ids=client_ids,
+    )
 
     header_rows: List[Dict[str, Any]] = []
     detail_rows: List[Dict[str, Any]] = []
@@ -36,10 +92,11 @@ def get_asn_dataframes(
         asn_id = flat_header.get("ID")
         client_shortname = flat_header.get("CLIENTSHORTNAME")
         po_reference = flat_header.get("POReference")
+        requested_client_id = flat_header.get("_requested_client_id")
 
         header_rows.append(flat_header)
 
-        for item in items or []:
+        for item in items:
             if not isinstance(item, dict):
                 continue
 
@@ -56,7 +113,7 @@ def get_asn_dataframes(
                 **{f"ITEM_{k}": v for k, v in flat_item.items()},
             })
 
-            for nv in item_name_values or []:
+            for nv in item_name_values:
                 if not isinstance(nv, dict):
                     continue
 
@@ -65,12 +122,13 @@ def get_asn_dataframes(
                     "ASN_ID": asn_id,
                     "CLIENTSHORTNAME": client_shortname,
                     "POREFERENCE": po_reference,
+                    "REQUESTED_CLIENT_ID": requested_client_id,
                     "ASN_ITEM_ID": item_id,
                     "ITEM_SKU": item_sku,
                     **flat_nv,
                 })
 
-            for allocation in allocations or []:
+            for allocation in allocations:
                 if not isinstance(allocation, dict):
                     continue
 
@@ -79,6 +137,7 @@ def get_asn_dataframes(
                     "ASN_ID": asn_id,
                     "CLIENTSHORTNAME": client_shortname,
                     "POREFERENCE": po_reference,
+                    "REQUESTED_CLIENT_ID": requested_client_id,
                     "ASN_ITEM_ID": item_id,
                     "ITEM_SKU": item_sku,
                     **flat_allocation,
@@ -90,7 +149,6 @@ def get_asn_dataframes(
     df_asn_item_namevalues = normalize_columns(pd.DataFrame(item_namevalue_rows))
 
     return {
-        "asn_header": df_asn_header,
         "asn_detail": df_asn_detail,
         "asn_item_allocations": df_asn_item_allocations,
         "asn_item_namevalues": df_asn_item_namevalues,

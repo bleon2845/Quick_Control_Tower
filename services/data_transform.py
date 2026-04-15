@@ -63,3 +63,6 @@ def add_planning_column(dataframe: pd.DataFrame) -> pd.DataFrame:
     df.loc[is_special_client, "Planning"] = special_planning.loc[is_special_client]
 
     return df
+
+
+
