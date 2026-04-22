@@ -562,3 +562,94 @@ def calculate_asn_heatmap_totals(df: pd.DataFrame) -> dict:
         "lines": int(round(working_df["SKU"].sum(), 0)),
         "pallets": int(round(working_df["PALLETS_QUANTITY"].sum(), 0))
     }
+
+
+def calculate_poreference_on_time_summary(
+    df: pd.DataFrame,
+    order_column: str = "POREFERENCE",
+    status_column: str = "ON_TIME",
+    type_column: str = "TYPE",
+) -> dict:
+    required_columns = [order_column, status_column]
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+    working_df = working_df.dropna(subset=[order_column])
+    working_df[order_column] = working_df[order_column].astype("string").str.strip()
+    working_df = working_df[working_df[order_column] != ""]
+
+    if working_df.empty:
+        return {
+            "total_orders": 0,
+            "on_time_orders": 0,
+            "late_orders": 0,
+            "on_time_pct": 0,
+            "late_pct": 0,
+            "quantity_expected": 0,
+            "quantity_received": 0,
+            "quantity_pending": 0,
+            "total_lines": 0,
+        }
+
+    for quantity_column in ["QUANTITYEXPECTED", "QUANTITYBOOKED", "QUANTITYEXPECTEDLEFT"]:
+        if quantity_column in working_df.columns:
+            working_df[quantity_column] = pd.to_numeric(
+                working_df[quantity_column],
+                errors="coerce"
+            ).fillna(0)
+
+    working_df[status_column] = (
+        working_df[status_column]
+        .astype("string")
+        .str.upper()
+        .str.strip()
+    )
+
+    if type_column in working_df.columns:
+        working_df[type_column] = (
+            working_df[type_column]
+            .astype("string")
+            .str.upper()
+            .str.strip()
+        )
+
+    def resolve_order_status(status_series: pd.Series) -> str | None:
+        statuses = set(status_series.dropna().tolist())
+        if "LATE" in statuses:
+            return "Late"
+        if "ON TIME" in statuses:
+            return "On Time"
+        return None
+
+    order_level_df = (
+        working_df
+        .groupby(order_column, as_index=False, dropna=False)
+        .agg(
+            ORDER_STATUS=(status_column, resolve_order_status),
+        )
+    )
+
+    total_orders = int(order_level_df[order_column].nunique())
+    on_time_orders = int((order_level_df["ORDER_STATUS"] == "On Time").sum())
+    late_orders = int((order_level_df["ORDER_STATUS"] == "Late").sum())
+
+    on_time_pct = round((on_time_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+    late_pct = round((late_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+    quantity_expected = float(working_df["QUANTITYEXPECTED"].sum()) if "QUANTITYEXPECTED" in working_df.columns else 0
+    quantity_received = float(working_df["QUANTITYBOOKED"].sum()) if "QUANTITYBOOKED" in working_df.columns else 0
+    quantity_pending = float(working_df["QUANTITYEXPECTEDLEFT"].sum()) if "QUANTITYEXPECTEDLEFT" in working_df.columns else 0
+    total_lines = int(working_df["SKU"].notna().sum()) if "SKU" in working_df.columns else 0
+
+    return {
+        "total_orders": total_orders,
+        "on_time_orders": on_time_orders,
+        "late_orders": late_orders,
+        "on_time_pct": on_time_pct,
+        "late_pct": late_pct,
+        "quantity_expected": round(quantity_expected, 2),
+        "quantity_received": round(quantity_received, 2),
+        "quantity_pending": round(quantity_pending, 2),
+        "total_lines": total_lines,
+    }

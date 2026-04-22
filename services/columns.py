@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 import re
 import unicodedata
 
@@ -69,6 +70,7 @@ def add_days_process_column(df: pd.DataFrame) -> pd.DataFrame:
     )
 
     return df
+
 
 def format_datetime_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
     df = df.copy()
@@ -221,6 +223,10 @@ def add_canonical_customer_column(df: pd.DataFrame,source_column: str = "COMPANY
     df[target_column] = df[source_column].apply(canonical_customer_name)
     return df
 
+
+# New functions for ASN analysis
+
+# Funtions for datetime columns
 def fix_day_first_mixed_datetime_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
     df = df.copy()
 
@@ -250,3 +256,128 @@ def fix_day_first_mixed_datetime_columns(df: pd.DataFrame, columns: list) -> pd.
             df[col] = df[col].apply(parse_day_first_mixed)
 
     return df
+
+# Funtions for API ASN datetime columns
+def convert_api_asn_datetime_columns_to_mdy(df: pd.DataFrame, columns: list) -> pd.DataFrame:
+    """
+    Convert API ASN datetime columns to month/day/year datetime values.
+    Keeps dtype as datetime64 for downstream filters/calculations.
+    Missing columns are ignored.
+    """
+    df = df.copy()
+
+    def parse_mixed_datetime(value):
+        if pd.isna(value):
+            return pd.NaT
+
+        text = str(value).strip()
+        if not text:
+            return pd.NaT
+
+        # First try generic parser for ISO/API formats.
+        parsed = pd.to_datetime(text, errors="coerce")
+        if pd.notna(parsed):
+            return parsed
+
+        # Fallback for day-first formats that can arrive mixed.
+        return pd.to_datetime(text, errors="coerce", dayfirst=True)
+
+    for col in columns:
+        if col in df.columns:
+            df[col] = df[col].apply(parse_mixed_datetime)
+
+    return df
+
+
+# Funtions for business days difference
+def add_business_days_diff_column(
+    df: pd.DataFrame,
+    new_column_name: str,
+    end_date_column: str,
+    start_date_column: str,
+) -> pd.DataFrame:
+    """
+    Create a column with business-day difference:
+    end_date_column - start_date_column (excluding Saturdays and Sundays).
+    """
+    if end_date_column not in df.columns:
+        raise ValueError(f"Column {end_date_column} not found")
+    if start_date_column not in df.columns:
+        raise ValueError(f"Column {start_date_column} not found")
+
+    out = df.copy()
+
+    end_dates = pd.to_datetime(out[end_date_column], errors="coerce").dt.normalize()
+    start_dates = pd.to_datetime(out[start_date_column], errors="coerce").dt.normalize()
+
+    valid_mask = end_dates.notna() & start_dates.notna()
+    business_days = pd.Series(pd.NA, index=out.index, dtype="Int64")
+
+    if valid_mask.any():
+        start_np = start_dates.loc[valid_mask].to_numpy(dtype="datetime64[D]")
+        end_np = end_dates.loc[valid_mask].to_numpy(dtype="datetime64[D]")
+
+        # np.busday_count excludes weekend days (Mon-Fri are business days).
+        business_days.loc[valid_mask] = np.busday_count(start_np, end_np).astype("int64")
+
+    out[new_column_name] = business_days
+    return out
+
+# Funtions for calculating on time status
+def add_on_time_status_column(
+    df: pd.DataFrame,
+    source_days_column: str,
+    target_column: str,
+    threshold_days: int = 2,
+    type_column: str = "TYPE",
+    thresholds_by_type: dict | None = None,
+) -> pd.DataFrame:
+    """
+    Create ON_TIME status based on a days-difference column.
+    If TYPE exists and thresholds_by_type is provided:
+    - uses the configured threshold per TYPE value (case-insensitive)
+    - if TYPE is not configured, uses threshold_days
+    Otherwise, fallback threshold_days is used for all rows.
+    """
+    if source_days_column not in df.columns:
+        raise ValueError(f"Column {source_days_column} not found")
+
+    out = df.copy()
+    days_values = pd.to_numeric(out[source_days_column], errors="coerce")
+    out[target_column] = None
+
+    if type_column in out.columns and thresholds_by_type:
+        type_values = out[type_column].astype("string").str.upper().str.strip()
+        normalized_thresholds = {
+            str(type_name).upper().strip(): int(threshold)
+            for type_name, threshold in thresholds_by_type.items()
+        }
+        row_thresholds = type_values.map(normalized_thresholds).fillna(threshold_days).astype(float)
+        out.loc[days_values <= row_thresholds, target_column] = "On Time"
+        out.loc[days_values > row_thresholds, target_column] = "Late"
+    else:
+        out.loc[days_values <= threshold_days, target_column] = "On Time"
+        out.loc[days_values > threshold_days, target_column] = "Late"
+
+    return out
+
+
+def add_type_from_poreference_column(
+    df: pd.DataFrame,
+    source_column: str = "POREFERENCE",
+    target_column: str = "TYPE",
+) -> pd.DataFrame:
+    """
+    Create TYPE column from POREFERENCE content:
+    - contains RETURN / RETURNS / RETORNOS -> RETURN
+    - otherwise -> NORMAL
+    """
+    if source_column not in df.columns:
+        raise ValueError(f"Column {source_column} not found")
+
+    out = df.copy()
+    source_values = out[source_column].astype("string").fillna("")
+    pattern = r"\b(RETURN|RETURNS|RETORNOS)\b"
+    is_return = source_values.str.contains(pattern, case=False, regex=True, na=False)
+    out[target_column] = np.where(is_return, "RETURN", "NORMAL")
+    return out

@@ -7,12 +7,24 @@ def apply_analysis_filters(
     client_filter: str = "All",
     period_filter: str = "All",
     date_column: str = "CREATION_DATE",
-    client_column: str = "COMPANY_NAME"
+    client_column: str = "COMPANY_NAME",
+    year_filter: str = "All",
 ) -> pd.DataFrame:
     df = dataframe.copy()
 
     if date_column in df.columns:
         df[date_column] = pd.to_datetime(df[date_column], errors="coerce", dayfirst=True)
+
+    if year_filter != "All" and date_column in df.columns:
+        try:
+            year_value = int(year_filter)
+        except (TypeError, ValueError):
+            year_value = None
+        if year_value is not None:
+            date_series = df[date_column]
+            valid_dates = date_series.notna()
+            year_match = date_series.dt.year == year_value
+            df = df[valid_dates & year_match]
 
     if month_filter != "All" and date_column in df.columns:
         month_map = {

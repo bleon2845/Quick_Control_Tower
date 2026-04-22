@@ -101,9 +101,29 @@ asn_data = load_asn()
 df_asn_detail = asn_data["asn_detail"]
 df_allocations = asn_data["asn_item_allocations"]
 df_namevalues = asn_data["asn_item_namevalues"]
+df_asn_detail = col.convert_api_asn_datetime_columns_to_mdy(
+    df_asn_detail,
+    [
+        "ESTIMATEDDELIVERY",
+        "ESTIMATEDTIMETODOCK",
+        "WAREHOUSEBOOKEDDATE",
+        "BOOKEDINDATE",
+        "LASTUPDATED",
+    ],
+)
+df_asn_detail_view = col.format_datetime_columns(
+    df_asn_detail,
+    [
+        "ESTIMATEDDELIVERY",
+        "ESTIMATEDTIMETODOCK",
+        "WAREHOUSEBOOKEDDATE",
+        "BOOKEDINDATE",
+        "LASTUPDATED",
+    ],
+)
 
 st.subheader("ASN Detail")
-st.dataframe(df_asn_detail, use_container_width=True)
+st.dataframe(df_asn_detail_view, use_container_width=True)
 
 st.subheader("ASN Item Allocations")
 st.dataframe(df_allocations, use_container_width=True)
@@ -150,7 +170,15 @@ if uploaded_file_asn is not None:
         file_bytes = uploaded_file_asn.read()
         dataframe = loader_csv(file_bytes, required_columns_asn)
 
-        df_complete_asn = col.fix_day_first_mixed_datetime_columns(dataframe,["ESTIMATEDDELIVERY", "BOOKEDINCOMMENT"])
+        df_complete_asn = col.fix_day_first_mixed_datetime_columns(
+            dataframe,
+            [
+                "ESTIMATEDDELIVERY",
+                "ESTIMATEDTIMETODOCK",
+                "WAREHOUSEBOOKEDDATE",
+                "BOOKEDINCOMMENT",
+            ],
+        )
 
         df_complete_asn = filters.apply_analysis_filters(
             df_complete_asn,
@@ -159,6 +187,16 @@ if uploaded_file_asn is not None:
             period_filter=period_filter,
             date_column="ESTIMATEDDELIVERY",
             client_column="CLIENT"
+        )
+
+        df_asn_detail_view = col.format_datetime_columns(
+            df_complete_asn,
+            [
+                "ESTIMATEDDELIVERY",
+                "ESTIMATEDTIMETODOCK",
+                "WAREHOUSEBOOKEDDATE",
+                "BOOKEDINCOMMENT",
+            ],
         )
 
         df_asn_summary = asn_analysis.build_asn_summary_dataframe(df_complete_asn)        
@@ -178,8 +216,18 @@ if uploaded_file_asn is not None:
         asn_heatmap_patterns = asn_analysis.calculate_asn_heatmap_patterns(df_asn_summary,date_column="ESTIMATEDDELIVERY")
         asn_heatmap_totals = asn_analysis.calculate_asn_heatmap_totals(df_asn_summary)
 
-        df_asn_summary = col.format_datetime_columns(df_asn_summary, ["ESTIMATEDDELIVERY", "BOOKEDINCOMMENT"])
+        df_asn_summary = col.format_datetime_columns(
+            df_asn_summary,
+            [
+                "ESTIMATEDDELIVERY",
+                "ESTIMATEDTIMETODOCK",
+                "WAREHOUSEBOOKEDDATE",
+                "BOOKEDINCOMMENT",
+            ],
+        )
         st.success("File loaded successfully")
+        st.subheader("ASN Detail")
+        st.dataframe(df_asn_detail_view, use_container_width=True)
 
     except Exception as error:
         st.error(f"Error loading file: {error}")

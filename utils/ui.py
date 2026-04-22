@@ -933,3 +933,42 @@ def pending_orders_card(pending_orders, total_orders, percentage):
     """
     st.markdown(html, unsafe_allow_html=True)
 
+
+def total_orders_inbound_card(total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">TOTAL ORDERS</div>
+        <div class="qct-kpi-value">{total_orders}</div>
+        <div class="qct-kpi-sub">Total unique POREFERENCE</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">Orders considered in selected filter</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def on_time_orders_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">ON TIME</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% Orders on time</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} orders of {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def late_orders_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">LATE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% Orders late</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} orders of {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
