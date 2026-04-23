@@ -62,14 +62,16 @@ ui.page_header(
 # SIDEBAR FILTERS ====================================================================
 st.sidebar.markdown("### Filters")
 
+_current_year = pd.Timestamp.now().year
+_year_options = ["All"] + [str(y) for y in range(2020, _current_year + 2)]
+year_filter = st.sidebar.selectbox(
+    "Year",
+    _year_options,
+)
+
 month_filter = st.sidebar.selectbox(
     "Month",
     ["All", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-)
-
-client_filter = st.sidebar.selectbox(
-    "Client",
-    ["All", "BENECASA", "LANDERS", "SALONIN"]
 )
 
 period_filter = st.sidebar.selectbox(
@@ -77,12 +79,11 @@ period_filter = st.sidebar.selectbox(
     ["All", "Q1", "Q2", "Q3", "Q4"]
 )
 
-_current_year = pd.Timestamp.now().year
-_year_options = ["All"] + [str(y) for y in range(2020, _current_year + 2)]
-year_filter = st.sidebar.selectbox(
-    "Year",
-    _year_options,
+client_filter = st.sidebar.selectbox(
+    "Client",
+    ["All", "BENECASA", "LANDERS", "SALONIN"]
 )
+
 
 
 on_time_thresholds_by_type = {
