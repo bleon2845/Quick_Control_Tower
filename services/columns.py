@@ -295,26 +295,37 @@ def add_business_days_diff_column(
     new_column_name: str,
     end_date_column: str,
     start_date_column: str,
+    fallback_start_date_column: str | None = None,
 ) -> pd.DataFrame:
     """
     Create a column with business-day difference:
     end_date_column - start_date_column (excluding Saturdays and Sundays).
+    If start_date_column is empty/invalid, fallback_start_date_column is used.
     """
     if end_date_column not in df.columns:
         raise ValueError(f"Column {end_date_column} not found")
     if start_date_column not in df.columns:
         raise ValueError(f"Column {start_date_column} not found")
+    if fallback_start_date_column and fallback_start_date_column not in df.columns:
+        raise ValueError(f"Column {fallback_start_date_column} not found")
 
     out = df.copy()
 
     end_dates = pd.to_datetime(out[end_date_column], errors="coerce").dt.normalize()
     start_dates = pd.to_datetime(out[start_date_column], errors="coerce").dt.normalize()
+    effective_start_dates = start_dates
 
-    valid_mask = end_dates.notna() & start_dates.notna()
+    if fallback_start_date_column:
+        fallback_start_dates = pd.to_datetime(
+            out[fallback_start_date_column], errors="coerce"
+        ).dt.normalize()
+        effective_start_dates = start_dates.combine_first(fallback_start_dates)
+
+    valid_mask = end_dates.notna() & effective_start_dates.notna()
     business_days = pd.Series(pd.NA, index=out.index, dtype="Int64")
 
     if valid_mask.any():
-        start_np = start_dates.loc[valid_mask].to_numpy(dtype="datetime64[D]")
+        start_np = effective_start_dates.loc[valid_mask].to_numpy(dtype="datetime64[D]")
         end_np = end_dates.loc[valid_mask].to_numpy(dtype="datetime64[D]")
 
         # np.busday_count excludes weekend days (Mon-Fri are business days).

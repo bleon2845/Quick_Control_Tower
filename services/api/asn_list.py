@@ -6,7 +6,7 @@ from services.api.utils import flatten_dict, normalize_columns
 from services.config import BASE_URL, API_KEY
 
 # List of clients
-CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57]# This list is on Mintsoft, search clients
+CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]# This list is on Mintsoft, search clients
 
 def _build_params_with_client_id(
     base_params: Optional[Dict[str, Any]],

@@ -200,6 +200,7 @@ if st.session_state["asn_data_source"] == "API":
             new_column_name="DAYS_PROCESS",
             end_date_column="BOOKEDINDATE",
             start_date_column="ESTIMATEDTIMETODOCK",
+            fallback_start_date_column="ESTIMATEDDELIVERY",
         )
 
         # classify POREFERENCE as RETURN/NORMAL
@@ -322,6 +323,7 @@ if uploaded_file_asn is not None:
             new_column_name="DAYS_PROCESS",
             end_date_column="BOOKEDINCOMMENT",
             start_date_column="ESTIMATEDTIMETODOCK",
+            fallback_start_date_column="ESTIMATEDDELIVERY",
         )
 
         # classify POREFERENCE as RETURN/NORMAL

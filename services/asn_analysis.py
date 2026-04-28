@@ -564,6 +564,9 @@ def calculate_asn_heatmap_totals(df: pd.DataFrame) -> dict:
     }
 
 
+# NEW FUNCTIONS TO INBOUND_CLIENT_KPIS.py ===================================================================================================================
+
+# Funtion to calculate count and sum of columns
 def calculate_poreference_on_time_summary(
     df: pd.DataFrame,
     order_column: str = "POREFERENCE",
@@ -580,6 +583,9 @@ def calculate_poreference_on_time_summary(
     working_df[order_column] = working_df[order_column].astype("string").str.strip()
     working_df = working_df[working_df[order_column] != ""]
 
+    valid_statuses = {"ON TIME", "LATE"}# "ON TIME" or "LATE"
+
+    working_df = working_df[working_df[status_column].isin(valid_statuses)]
     if working_df.empty:
         return {
             "total_orders": 0,
@@ -641,6 +647,7 @@ def calculate_poreference_on_time_summary(
     quantity_received = float(working_df["QUANTITYBOOKED"].sum()) if "QUANTITYBOOKED" in working_df.columns else 0
     quantity_pending = float(working_df["QUANTITYEXPECTEDLEFT"].sum()) if "QUANTITYEXPECTEDLEFT" in working_df.columns else 0
     total_lines = int(working_df["SKU"].notna().sum()) if "SKU" in working_df.columns else 0
+
 
     return {
         "total_orders": total_orders,
