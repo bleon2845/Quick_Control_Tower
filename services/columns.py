@@ -31,6 +31,80 @@ def rename_columns(df: pd.DataFrame, columns_mapping: dict) -> pd.DataFrame:
     """Rename columns in the DataFrame based on a mapping dictionary."""
     return df.rename(columns=columns_mapping)
 
+
+def add_order_namevalue_columns(
+    df_orders: pd.DataFrame,
+    df_status_orders: pd.DataFrame,
+    target_names: list[str] | None = None,
+    order_column: str = "ORDER_NUMBER",
+    name_column: str = "NAME",
+    value_column: str = "VALUE",
+) -> pd.DataFrame:
+    """
+    Add order-level name/value pairs as columns into df_orders.
+    The target headers are uppercased and merged by ORDER_NUMBER.
+    """
+    target_names = target_names or [
+        "DespatchByUser",
+        "PickingFinishTime",
+        "PickingStartTime",
+        "PickingType",
+        "PickingUser",
+        "SourceCourierServiceName",
+    ]
+
+    if order_column not in df_orders.columns:
+        raise ValueError(f"Column {order_column} not found in df_orders")
+
+    required_status_columns = [order_column, name_column, value_column]
+    missing_status_columns = [col for col in required_status_columns if col not in df_status_orders.columns]
+    if missing_status_columns:
+        raise ValueError(f"Missing required columns in df_status_orders: {missing_status_columns}")
+
+    out = df_orders.copy()
+    status_df = df_status_orders.copy()
+
+    status_df[order_column] = status_df[order_column].astype("string").str.strip()
+    status_df[name_column] = status_df[name_column].astype("string").str.strip()
+    status_df[value_column] = status_df[value_column].astype("string").str.strip()
+
+    target_name_map = {str(name).upper().strip(): str(name).upper().strip() for name in target_names}
+    status_df["NAME_NORMALIZED"] = status_df[name_column].str.upper().str.strip()
+    status_df = status_df[status_df["NAME_NORMALIZED"].isin(set(target_name_map.keys()))]
+
+    if status_df.empty:
+        for target_header in target_name_map.values():
+            if target_header not in out.columns:
+                out[target_header] = None
+        return out
+
+    status_wide = (
+        status_df
+        .pivot_table(
+            index=order_column,
+            columns="NAME_NORMALIZED",
+            values=value_column,
+            aggfunc="first",
+            dropna=False,
+        )
+        .reset_index()
+    )
+
+    status_wide.columns.name = None
+
+    # Keep only requested columns in the same order, using uppercase headers.
+    selected_columns = [order_column]
+    for target_header in target_name_map.values():
+        if target_header not in status_wide.columns:
+            status_wide[target_header] = None
+        selected_columns.append(target_header)
+    status_wide = status_wide[selected_columns]
+
+    out[order_column] = out[order_column].astype("string").str.strip()
+    out = out.merge(status_wide, on=order_column, how="left")
+    return out
+
+
 def order_columns(df: pd.DataFrame, column_name: str, ascending: bool) -> pd.DataFrame:
     """order the DataFrame by a specific column."""
     return df.sort_values(by=column_name, ascending=ascending)
@@ -70,7 +144,6 @@ def add_days_process_column(df: pd.DataFrame) -> pd.DataFrame:
     )
 
     return df
-
 
 def format_datetime_columns(df: pd.DataFrame, columns: list) -> pd.DataFrame:
     df = df.copy()
@@ -274,6 +347,13 @@ def convert_api_asn_datetime_columns_to_mdy(df: pd.DataFrame, columns: list) -> 
         if not text:
             return pd.NaT
 
+        # For slash/hyphen dates (e.g. 10/04/2026), prefer day-first to avoid
+        # month/day inversion in BOOKEDIN* fields.
+        if re.match(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", text):
+            parsed_dayfirst = pd.to_datetime(text, errors="coerce", dayfirst=True)
+            if pd.notna(parsed_dayfirst):
+                return parsed_dayfirst
+
         # First try generic parser for ISO/API formats.
         parsed = pd.to_datetime(text, errors="coerce")
         if pd.notna(parsed):
@@ -288,15 +368,8 @@ def convert_api_asn_datetime_columns_to_mdy(df: pd.DataFrame, columns: list) -> 
 
     return df
 
-
 # Funtions for business days difference
-def add_business_days_diff_column(
-    df: pd.DataFrame,
-    new_column_name: str,
-    end_date_column: str,
-    start_date_column: str,
-    fallback_start_date_column: str | None = None,
-) -> pd.DataFrame:
+def add_business_days_diff_column(df: pd.DataFrame,new_column_name: str,end_date_column: str,start_date_column: str,fallback_start_date_column: str | None = None,) -> pd.DataFrame:
     """
     Create a column with business-day difference:
     end_date_column - start_date_column (excluding Saturdays and Sundays).
@@ -320,7 +393,6 @@ def add_business_days_diff_column(
             out[fallback_start_date_column], errors="coerce"
         ).dt.normalize()
         effective_start_dates = start_dates.combine_first(fallback_start_dates)
-
     valid_mask = end_dates.notna() & effective_start_dates.notna()
     business_days = pd.Series(pd.NA, index=out.index, dtype="Int64")
 
@@ -335,14 +407,7 @@ def add_business_days_diff_column(
     return out
 
 # Funtions for calculating on time status
-def add_on_time_status_column(
-    df: pd.DataFrame,
-    source_days_column: str,
-    target_column: str,
-    threshold_days: int = 2,
-    type_column: str = "TYPE",
-    thresholds_by_type: dict | None = None,
-) -> pd.DataFrame:
+def add_on_time_status_column(df: pd.DataFrame,source_days_column: str,target_column: str,threshold_days: int = 2,type_column: str = "TYPE",thresholds_by_type: dict | None = None,) -> pd.DataFrame:
     """
     Create ON_TIME status based on a days-difference column.
     If TYPE exists and thresholds_by_type is provided:
@@ -372,23 +437,68 @@ def add_on_time_status_column(
 
     return out
 
-
-def add_type_from_poreference_column(
-    df: pd.DataFrame,
-    source_column: str = "POREFERENCE",
-    target_column: str = "TYPE",
-) -> pd.DataFrame:
+# Funtions for classifying POREFERENCE as RETURN/NORMAL
+def add_type_from_poreference_column(df: pd.DataFrame,source_column: str = "POREFERENCE",target_column: str = "TYPE",) -> pd.DataFrame:
     """
     Create TYPE column from POREFERENCE content:
     - contains RETURN / RETURNS / RETORNOS -> RETURN
+    - LANDERS + POREFERENCE not starting with a number -> RETURN
     - otherwise -> NORMAL
     """
     if source_column not in df.columns:
         raise ValueError(f"Column {source_column} not found")
 
     out = df.copy()
-    source_values = out[source_column].astype("string").fillna("")
+    source_values = out[source_column].astype("string").fillna("").str.strip()
     pattern = r"\b(RETURN|RETURNS|RETORNOS)\b"
     is_return = source_values.str.contains(pattern, case=False, regex=True, na=False)
-    out[target_column] = np.where(is_return, "RETURN", "NORMAL")
+
+    # Rule only for LANDERS:
+    # if POREFERENCE does not start with a number, classify as RETURN.
+    client_series = pd.Series("", index=out.index, dtype="string")
+    if "CLIENTSHORTNAME" in out.columns:
+        client_series = out["CLIENTSHORTNAME"].astype("string").fillna("").str.upper().str.strip()
+    elif "CLIENT" in out.columns:
+        client_series = out["CLIENT"].astype("string").fillna("").str.upper().str.strip()
+
+    starts_with_number = source_values.str.match(r"^\d", na=False)
+    is_landers_non_numeric_poref = (client_series == "LANDERS") & (~starts_with_number)
+
+    out[target_column] = np.where(is_return | is_landers_non_numeric_poref, "RETURN", "NORMAL")
+    return out
+
+# Funtions for calculating received percentage column
+def add_received_pct_column(
+    df: pd.DataFrame,
+    expected_column: str = "QUANTITYEXPECTED",
+    received_column: str = "QUANTITYBOOKED",
+    target_column: str = "RECEIVED_PCT",
+    decimals: int = 1,
+    default_value: float = 0,
+) -> pd.DataFrame:
+    """
+    Add a safe received percentage column:
+    (received / expected) * 100.
+    Handles empty/non-numeric values and division by zero.
+    """
+    required_columns = [expected_column, received_column]
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    out = df.copy()
+    expected_values = pd.to_numeric(out[expected_column], errors="coerce").fillna(0)
+    received_values = pd.to_numeric(out[received_column], errors="coerce").fillna(0)
+
+    valid_mask = expected_values > 0
+    received_pct = ((received_values / expected_values) * 100).round(decimals)
+
+    out = new_column_with_condition(
+        out,
+        target_column,
+        valid_mask,
+        received_pct,
+        default_value,
+    )
+
     return out

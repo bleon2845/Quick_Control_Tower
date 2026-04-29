@@ -1,28 +1,19 @@
-import plotly.express as px
-from services import out_analysis
-from services import asn_analysis
-from services import charts_service
-
-from services import filters
-import utils.ui as ui
-from io import BytesIO
-import openpyxl as pxl
-from utils.formatters import format_number
-from services.loader import loader_csv
-from services.loader import normalize_columns, validate_columns
-from services.api.orders_list import get_orders_dataframes
-
-
-
-
 # UPLOAD FRAMEWORKS ====================================================================
-import streamlit as st
-import pandas as pd
-import numpy as np
+import streamlit as st # Import streamlit for the UI
+import pandas as pd # Import pandas for data manipulation
+import numpy as np # Import numpy for numerical operations
 from services.api.asn_list import get_asn_dataframes # Import ASN API
 from services.constants.asn_constants import ASN_DETAIL_RENAME_MAP # Import dictionary to rename columns in ASN Data
 from services import columns as col # Import functions to modify columns in DataFrames
 from services.transform import extract_asn_dataframes # Function to convert a dictionary to a DataFrame
+from services import filters # Function to apply filters to the dataframe
+from services import asn_analysis # Function to calculate KPIs and charts
+from utils.formatters import format_number # Function to format numbers
+import plotly.graph_objects as go # Function to create charts
+from plotly.subplots import make_subplots # Function to create subplots
+import utils.ui as ui # Import UI functions
+from io import BytesIO # Import BytesIO for file handling
+from services.loader import loader_csv, normalize_columns, validate_columns # Function to load tabular files
 
 
 # COMMON FILE LOADER ============================================================
@@ -85,7 +76,6 @@ client_filter = st.sidebar.selectbox(
 )
 
 
-
 on_time_thresholds_by_type = {
     "NORMAL": 2,
     "RETURN": 7,
@@ -99,9 +89,17 @@ orders_compliance_summary = {
     "late_pct": 0,
     "quantity_expected": 0,
     "quantity_received": 0,
+    "quantity_received_pct": 0,
     "quantity_pending": 0,
     "total_lines": 0,
 }
+
+orders_compliance_summary_by_type = {
+    "NORMAL": orders_compliance_summary.copy(),
+    "RETURN": orders_compliance_summary.copy(),
+}
+df_complete_asn = pd.DataFrame()
+historical_reference_date_column = "BOOKEDINDATE"
 
 columns_rename_from_api = {
     "ITEM_QUANTITYEXPECTED": "QUANTITYEXPECTED",
@@ -112,7 +110,7 @@ columns_rename_from_api = {
 }
 
 
-ui.section_title("Data Source")
+ui.section_title("DATA SOURCE")
 if "asn_data_source" not in st.session_state:
     st.session_state["asn_data_source"] = "API"
 
@@ -175,10 +173,11 @@ if st.session_state["asn_data_source"] == "API":
             month_filter=month_filter,
             client_filter=client_filter,
             period_filter=period_filter,
-            date_column="ESTIMATEDDELIVERY",
+            date_column="BOOKEDINDATE",
             client_column="CLIENTSHORTNAME",
             year_filter=year_filter,
         )
+        historical_reference_date_column = "BOOKEDINDATE"
 
 
         # Format datetime columns to M/D/Y format to display in the UI
@@ -240,6 +239,12 @@ if st.session_state["asn_data_source"] == "API":
             status_column="ON_TIME",
             type_column="TYPE",
         )
+        orders_compliance_summary_by_type = asn_analysis.calculate_poreference_on_time_summary_by_type(
+            df_complete_asn,
+            order_column="POREFERENCE",
+            status_column="ON_TIME",
+            type_column="TYPE",
+        )
 
         st.success("ASN data loaded successfully from API")
 
@@ -254,13 +259,6 @@ if st.session_state["asn_data_source"] == "API":
 
     except Exception as error:
         st.error(f"Error loading ASN data: {error}")
-
-
-
-
-
-
-
 
 
 # TRANSFORM EXCEL/CSV ASN DATAFRAMES =====================================
@@ -291,6 +289,7 @@ if uploaded_file_asn is not None:
                 "ESTIMATEDDELIVERY",
                 "ESTIMATEDTIMETODOCK",
                 "WAREHOUSEBOOKEDDATE",
+                "BOOKEDINDATE",
                 "BOOKEDINCOMMENT",
             ],
         )
@@ -302,6 +301,7 @@ if uploaded_file_asn is not None:
                 "ESTIMATEDDELIVERY",
                 "ESTIMATEDTIMETODOCK",
                 "WAREHOUSEBOOKEDDATE",
+                "BOOKEDINDATE",
                 "BOOKEDINCOMMENT",
             ],
         )
@@ -312,10 +312,11 @@ if uploaded_file_asn is not None:
             month_filter=month_filter,
             client_filter=client_filter,
             period_filter=period_filter,
-            date_column="ESTIMATEDDELIVERY",
+            date_column="BOOKEDINCOMMENT",
             client_column="CLIENT",
             year_filter=year_filter,
         )
+        historical_reference_date_column = "BOOKEDINCOMMENT"
 
         # Add business days difference column
         df_complete_asn = col.add_business_days_diff_column(
@@ -366,6 +367,23 @@ if uploaded_file_asn is not None:
             type_column="TYPE",
         )
 
+        # Calculate count and sum to cards by TYPE
+        orders_compliance_summary_by_type = asn_analysis.calculate_poreference_on_time_summary_by_type(
+            df_complete_asn,
+            order_column="POREFERENCE",
+            status_column="ON_TIME",
+            type_column="TYPE",
+        )
+
+        # Add received percentage column
+        df_complete_asn = col.add_received_pct_column(
+            df_complete_asn,
+            expected_column="QUANTITYEXPECTED",
+            received_column="QUANTITYBOOKED",
+            target_column="RECEIVED_PCT",
+            decimals=1,
+            default_value=0,
+        )
     
         st.success("File loaded successfully")
         st.subheader("ASN Detail")
@@ -375,49 +393,360 @@ if uploaded_file_asn is not None:
         st.error(f"Error loading file: {error}")
 
 
-ui.section_title("Orders Compliance")
-c1, c2, c3 = st.columns(3)
-
-with c1:
-    ui.total_orders_inbound_card(orders_compliance_summary["total_orders"])
-
-with c2:
-    ui.on_time_orders_card(
-        orders_compliance_summary["on_time_pct"],
-        orders_compliance_summary["on_time_orders"],
-        orders_compliance_summary["total_orders"],
+# Funtion to render historical charts by type
+def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> None:
+    st.markdown("#### Historical Trends")
+    period_option = st.selectbox(
+        "Period view",
+        ["Month", "Week", "Day"],
+        index=0,
+        key=f"expected_received_period_selector_{key_suffix}",
     )
 
-with c3:
-    ui.late_orders_card(
-        orders_compliance_summary["late_pct"],
-        orders_compliance_summary["late_orders"],
-        orders_compliance_summary["total_orders"],
+    period_map = {
+        "Month": "month",
+        "Week": "week",
+        "Day": "day",
+    }
+
+    if df_complete_asn is None or df_complete_asn.empty:
+        st.info("Load ASN data to visualize historical charts.")
+        return
+
+    df_for_tab = df_complete_asn.copy()
+    if type_filter:
+        df_for_tab["TYPE"] = df_for_tab["TYPE"].astype("string").str.upper().str.strip()
+        df_for_tab = df_for_tab[df_for_tab["TYPE"] == str(type_filter).upper().strip()]
+
+    # Reinforce date filters for chart consistency (axis must match selected filters).
+    reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+    df_for_tab = df_for_tab[reference_dates.notna()].copy()
+    reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+
+    if year_filter != "All":
+        df_for_tab = df_for_tab[reference_dates.dt.year == int(year_filter)].copy()
+        reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+
+    if month_filter != "All":
+        df_for_tab = df_for_tab[reference_dates.dt.month_name() == month_filter].copy()
+        reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+
+    if period_filter != "All":
+        quarter_map = {"Q1": 1, "Q2": 2, "Q3": 3, "Q4": 4}
+        selected_quarter = quarter_map.get(period_filter)
+        if selected_quarter:
+            df_for_tab = df_for_tab[reference_dates.dt.quarter == selected_quarter].copy()
+
+    expected_received_df = asn_analysis.calculate_expected_vs_received_by_period(
+        df_for_tab,
+        date_column=historical_reference_date_column,
+        expected_column="QUANTITYEXPECTED",
+        received_column="QUANTITYBOOKED",
+        period=period_map[period_option],
     )
 
-ui.section_title("Order Quantities")
-q1, q2, q3, q4 = st.columns(4)
-
-with q1:
-    ui.dispatch_total_card(
-        "QUANTITY EXPECTED",
-        format_number(orders_compliance_summary["quantity_expected"])
+    orders_period_df = asn_analysis.calculate_orders_on_time_by_period(
+        df_for_tab,
+        date_column=historical_reference_date_column,
+        order_column="POREFERENCE",
+        status_column="ON_TIME",
+        period=period_map[period_option],
     )
 
-with q2:
-    ui.dispatch_total_card(
-        "QUANTITY RECEIVED",
-        format_number(orders_compliance_summary["quantity_received"])
-    )
+    if expected_received_df.empty or orders_period_df.empty:
+        st.info("No historical data available for the selected filters.")
+        return
 
-with q3:
-    ui.dispatch_total_card(
-        "QUANTITY PENDING",
-        format_number(orders_compliance_summary["quantity_pending"])
-    )
+    # Normalize axis labels/order for exact period rendering.
+    if period_option == "Month":
+        expected_received_df["PERIOD_SORT"] = pd.PeriodIndex(expected_received_df["PERIOD"], freq="M").to_timestamp()
+        orders_period_df["PERIOD_SORT"] = pd.PeriodIndex(orders_period_df["PERIOD"], freq="M").to_timestamp()
+        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime("%b %Y")
+        orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%b %Y")
+    elif period_option == "Week":
+        exp_parts = expected_received_df["PERIOD"].str.extract(r"(?P<YEAR>\d{4})-W(?P<WEEK>\d{2})").astype(int)
+        ord_parts = orders_period_df["PERIOD"].str.extract(r"(?P<YEAR>\d{4})-W(?P<WEEK>\d{2})").astype(int)
+        expected_received_df["PERIOD_SORT"] = exp_parts["YEAR"] * 100 + exp_parts["WEEK"]
+        orders_period_df["PERIOD_SORT"] = ord_parts["YEAR"] * 100 + ord_parts["WEEK"]
+        expected_received_df["PERIOD_LABEL"] = "W" + exp_parts["WEEK"].astype(str).str.zfill(2) + " " + exp_parts["YEAR"].astype(str)
+        orders_period_df["PERIOD_LABEL"] = "W" + ord_parts["WEEK"].astype(str).str.zfill(2) + " " + ord_parts["YEAR"].astype(str)
+    else:
+        expected_received_df["PERIOD_SORT"] = pd.to_datetime(expected_received_df["PERIOD"], errors="coerce")
+        orders_period_df["PERIOD_SORT"] = pd.to_datetime(orders_period_df["PERIOD"], errors="coerce")
+        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime("%d %b %Y")
+        orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%d %b %Y")
 
-with q4:
-    ui.dispatch_total_card(
-        "LINES",
-        format_number(orders_compliance_summary["total_lines"])
+    expected_received_df = expected_received_df.sort_values("PERIOD_SORT").reset_index(drop=True)
+    orders_period_df = orders_period_df.sort_values("PERIOD_SORT").reset_index(drop=True)
+
+    expected_trend = expected_received_df["QUANTITY_EXPECTED"].rolling(window=3, min_periods=1).mean()
+    received_trend = expected_received_df["QUANTITY_RECEIVED"].rolling(window=3, min_periods=1).mean()
+
+    fig_expected_received = go.Figure()
+    fig_expected_received.add_trace(
+        go.Bar(
+            x=expected_received_df["PERIOD_LABEL"],
+            y=expected_received_df["QUANTITY_EXPECTED"],
+            name="Quantity Expected",
+            marker_color="#473B01",
+            text=expected_received_df["QUANTITY_EXPECTED"].map(lambda value: f"{value:,.0f}"),
+            textposition="outside",
+            insidetextanchor="start",
+            opacity=0.55,
+        )
     )
+    fig_expected_received.add_trace(
+        go.Bar(
+            x=expected_received_df["PERIOD_LABEL"],
+            y=expected_received_df["QUANTITY_RECEIVED"],
+            name="Quantity Received",
+            marker_color="#FDD402",
+            text=expected_received_df["QUANTITY_RECEIVED"].map(lambda value: f"{value:,.0f}"),
+            textposition="inside",
+            insidetextanchor="start",
+            opacity=0.9,
+        )
+    )
+    fig_expected_received.add_trace(
+        go.Scatter(
+            x=expected_received_df["PERIOD_LABEL"],
+            y=expected_trend,
+            mode="lines",
+            name="Expected Trend",
+            line=dict(color="#FFE96A", width=2, dash="dot"),
+        )
+    )
+    fig_expected_received.add_trace(
+        go.Scatter(
+            x=expected_received_df["PERIOD_LABEL"],
+            y=received_trend,
+            mode="lines",
+            name="Received Trend",
+            line=dict(color="#B8B8B8", width=2, dash="dash"),
+        )
+    )
+    fig_expected_received.update_layout(
+        barmode="overlay",
+        xaxis_title=f"{period_option}",
+        yaxis_title="Units",
+        legend_title="Metric",
+        bargap=0.35,
+        margin=dict(t=20, r=20, l=20, b=20),
+    )
+    st.plotly_chart(fig_expected_received, use_container_width=True)
+
+    total_orders_trend = orders_period_df["TOTAL_ORDERS"].rolling(window=3, min_periods=1).mean()
+    on_time_pct_trend = orders_period_df["ON_TIME_PCT"].rolling(window=3, min_periods=1).mean()
+
+    fig_orders = make_subplots(specs=[[{"secondary_y": True}]])
+    fig_orders.add_trace(
+        go.Bar(
+            x=orders_period_df["PERIOD_LABEL"],
+            y=orders_period_df["TOTAL_ORDERS"],
+            name="Total Orders",
+            marker_color="#FDD402",
+            text=orders_period_df["TOTAL_ORDERS"].map(lambda value: f"{value:,.0f}"),
+            textposition="outside",
+            customdata=orders_period_df[["ON_TIME_ORDERS", "LATE_ORDERS", "ON_TIME_PCT"]].to_numpy(),
+            hovertemplate=(
+                "<b>%{x}</b><br>"
+                "Total Orders: %{y}<br>"
+                "On Time Orders: %{customdata[0]}<br>"
+                "Late Orders: %{customdata[1]}<br>"
+                "On Time %: %{customdata[2]}%<extra></extra>"
+            ),
+        ),
+        secondary_y=False,
+    )
+    fig_orders.add_trace(
+        go.Scatter(
+            x=orders_period_df["PERIOD_LABEL"],
+            y=total_orders_trend,
+            mode="lines",
+            name="Orders Trend",
+            line=dict(color="#B8B8B8", width=2, dash="dash"),
+        ),
+        secondary_y=False,
+    )
+    fig_orders.add_trace(
+        go.Scatter(
+            x=orders_period_df["PERIOD_LABEL"],
+            y=orders_period_df["ON_TIME_PCT"],
+            mode="lines+markers+text",
+            name="On Time %",
+            text=orders_period_df["ON_TIME_PCT"].map(lambda value: f"{value:.1f}%"),
+            textposition="top center",
+            textfont=dict(color="#A9FD02"),
+            line=dict(color="#A9FD02", width=2),
+            marker=dict(size=8),
+            hovertemplate="<b>%{x}</b><br>On Time %: %{y:.1f}%<extra></extra>",
+        ),
+        secondary_y=True,
+    )
+    fig_orders.add_trace(
+        go.Scatter(
+            x=orders_period_df["PERIOD_LABEL"],
+            y=on_time_pct_trend,
+            mode="lines",
+            name="On Time % Trend",
+            line=dict(color="#FFE96A", width=2, dash="dot"),
+            hovertemplate="<b>%{x}</b><br>On Time % Trend: %{y:.1f}%<extra></extra>",
+        ),
+        secondary_y=True,
+    )
+    fig_orders.update_layout(
+        xaxis_title=f"{period_option}",
+        yaxis_title="Orders",
+        legend_title="Metric",
+        margin=dict(t=20, r=20, l=20, b=20),
+    )
+    fig_orders.update_yaxes(title_text="Orders", secondary_y=False)
+    fig_orders.update_yaxes(title_text="On Time %", secondary_y=True, range=[0, 100])
+    st.plotly_chart(fig_orders, use_container_width=True)
+
+
+ui.section_title("ORDERS BY TYPE")
+type_total_tab, type_normal_tab, type_return_tab = st.tabs(["TOTAL", "NORMAL", "RETURN"])
+
+with type_total_tab:
+    st.markdown("#### Orders Compliance")
+    t1, t2, t3 = st.columns(3)
+    with t1:
+        ui.total_orders_inbound_card(orders_compliance_summary["total_orders"])
+    with t2:
+        ui.on_time_orders_card(
+            orders_compliance_summary["on_time_pct"],
+            orders_compliance_summary["on_time_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+    with t3:
+        ui.late_orders_card(
+            orders_compliance_summary["late_pct"],
+            orders_compliance_summary["late_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+
+    st.markdown("#### Orders Quantities")
+    tq1, tq2, tq3, tq4, tq5 = st.columns(5)
+    with tq1:
+        ui.dispatch_total_card(
+            "QUANTITY EXPECTED",
+            format_number(orders_compliance_summary["quantity_expected"])
+        )
+
+    with tq2:
+        ui.dispatch_total_card(
+            "QUANTITY RECEIVED",
+            format_number(orders_compliance_summary["quantity_received"])
+        )
+    with tq3:
+        ui.dispatch_total_card(
+            "QUANTITY PENDING",
+            format_number(orders_compliance_summary["quantity_pending"])
+        )
+    with tq4:
+        ui.dispatch_total_card(
+            "LINES",
+            format_number(orders_compliance_summary["total_lines"])
+        )
+    with tq5:
+        ui.dispatch_total_card(
+            "% QUANTITY RECEIVED",
+            f"{orders_compliance_summary['quantity_received_pct']}%"
+        )
+    render_type_historical_charts(type_filter=None, key_suffix="total")
+
+
+with type_normal_tab:
+    st.markdown("#### Orders Compliance")
+    n1, n2, n3 = st.columns(3)
+    with n1:
+        ui.total_orders_inbound_card(orders_compliance_summary_by_type["NORMAL"]["total_orders"])
+    with n2:
+        ui.on_time_orders_card(
+            orders_compliance_summary_by_type["NORMAL"]["on_time_pct"],
+            orders_compliance_summary_by_type["NORMAL"]["on_time_orders"],
+            orders_compliance_summary_by_type["NORMAL"]["total_orders"],
+        )
+    with n3:
+        ui.late_orders_card(
+            orders_compliance_summary_by_type["NORMAL"]["late_pct"],
+            orders_compliance_summary_by_type["NORMAL"]["late_orders"],
+            orders_compliance_summary_by_type["NORMAL"]["total_orders"],
+        )
+
+    st.markdown("#### Orders Quantities")
+    nq1, nq2, nq3, nq4, nq5 = st.columns(5)
+    with nq1:
+        ui.dispatch_total_card(
+            "QUANTITY EXPECTED",
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_expected"])
+        )
+    with nq2:
+        ui.dispatch_total_card(
+            "QUANTITY RECEIVED",
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_received"])
+        )
+    with nq3:
+        ui.dispatch_total_card(
+            "QUANTITY PENDING",
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_pending"])
+        )
+    with nq4:
+        ui.dispatch_total_card(
+            "LINES",
+            format_number(orders_compliance_summary_by_type["NORMAL"]["total_lines"])
+        )
+    with nq5:
+        ui.dispatch_total_card(
+            "% QUANTITY RECEIVED",
+            f"{orders_compliance_summary_by_type['NORMAL']['quantity_received_pct']}%"
+        )
+    render_type_historical_charts(type_filter="NORMAL", key_suffix="normal")
+
+with type_return_tab:
+    st.markdown("#### Orders Compliance")
+    r1, r2, r3 = st.columns(3)
+    with r1:
+        ui.total_orders_inbound_card(orders_compliance_summary_by_type["RETURN"]["total_orders"])
+    with r2:
+        ui.on_time_orders_card(
+            orders_compliance_summary_by_type["RETURN"]["on_time_pct"],
+            orders_compliance_summary_by_type["RETURN"]["on_time_orders"],
+            orders_compliance_summary_by_type["RETURN"]["total_orders"],
+        )
+    with r3:
+        ui.late_orders_card(
+            orders_compliance_summary_by_type["RETURN"]["late_pct"],
+            orders_compliance_summary_by_type["RETURN"]["late_orders"],
+            orders_compliance_summary_by_type["RETURN"]["total_orders"],
+        )
+
+    st.markdown("#### Orders Quantities")
+    rq1, rq2, rq3, rq4, rq5 = st.columns(5)
+    with rq1:
+        ui.dispatch_total_card(
+            "QUANTITY EXPECTED",
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_expected"])
+        )
+    with rq2:
+        ui.dispatch_total_card(
+            "QUANTITY RECEIVED",
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_received"])
+        )
+    with rq3:
+        ui.dispatch_total_card(
+            "QUANTITY PENDING",
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_pending"])
+        )
+    with rq4:
+        ui.dispatch_total_card(
+            "LINES",
+            format_number(orders_compliance_summary_by_type["RETURN"]["total_lines"])
+        )
+    with rq5:
+        ui.dispatch_total_card(
+            "% QUANTITY RECEIVED",
+            f"{orders_compliance_summary_by_type['RETURN']['quantity_received_pct']}%"
+        )
+    render_type_historical_charts(type_filter="RETURN", key_suffix="return")
