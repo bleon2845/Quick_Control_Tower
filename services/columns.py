@@ -31,77 +31,24 @@ def rename_columns(df: pd.DataFrame, columns_mapping: dict) -> pd.DataFrame:
     """Rename columns in the DataFrame based on a mapping dictionary."""
     return df.rename(columns=columns_mapping)
 
-
-def add_order_namevalue_columns(
-    df_orders: pd.DataFrame,
-    df_status_orders: pd.DataFrame,
-    target_names: list[str] | None = None,
-    order_column: str = "ORDER_NUMBER",
-    name_column: str = "NAME",
-    value_column: str = "VALUE",
+def map_column_from_dict(
+    df: pd.DataFrame,
+    source_column: str,
+    target_column: str,
+    mapping: dict,
+    default_value=None,
 ) -> pd.DataFrame:
-    """
-    Add order-level name/value pairs as columns into df_orders.
-    The target headers are uppercased and merged by ORDER_NUMBER.
-    """
-    target_names = target_names or [
-        "DespatchByUser",
-        "PickingFinishTime",
-        "PickingStartTime",
-        "PickingType",
-        "PickingUser",
-        "SourceCourierServiceName",
-    ]
+    """Map source column values to a target column using a dictionary."""
+    if source_column not in df.columns:
+        raise ValueError(f"Column {source_column} not found")
 
-    if order_column not in df_orders.columns:
-        raise ValueError(f"Column {order_column} not found in df_orders")
+    out = df.copy()
+    source_values = pd.to_numeric(out[source_column], errors="coerce").astype("Int64")
+    out[target_column] = source_values.map(mapping)
 
-    required_status_columns = [order_column, name_column, value_column]
-    missing_status_columns = [col for col in required_status_columns if col not in df_status_orders.columns]
-    if missing_status_columns:
-        raise ValueError(f"Missing required columns in df_status_orders: {missing_status_columns}")
+    if default_value is not None:
+        out[target_column] = out[target_column].fillna(default_value)
 
-    out = df_orders.copy()
-    status_df = df_status_orders.copy()
-
-    status_df[order_column] = status_df[order_column].astype("string").str.strip()
-    status_df[name_column] = status_df[name_column].astype("string").str.strip()
-    status_df[value_column] = status_df[value_column].astype("string").str.strip()
-
-    target_name_map = {str(name).upper().strip(): str(name).upper().strip() for name in target_names}
-    status_df["NAME_NORMALIZED"] = status_df[name_column].str.upper().str.strip()
-    status_df = status_df[status_df["NAME_NORMALIZED"].isin(set(target_name_map.keys()))]
-
-    if status_df.empty:
-        for target_header in target_name_map.values():
-            if target_header not in out.columns:
-                out[target_header] = None
-        return out
-
-    status_wide = (
-        status_df
-        .pivot_table(
-            index=order_column,
-            columns="NAME_NORMALIZED",
-            values=value_column,
-            aggfunc="first",
-            dropna=False,
-        )
-        .reset_index()
-    )
-
-    status_wide.columns.name = None
-
-    # Keep only requested columns in the same order, using uppercase headers.
-    selected_columns = [order_column]
-    for target_header in target_name_map.values():
-        if target_header not in status_wide.columns:
-            status_wide[target_header] = None
-        selected_columns.append(target_header)
-    status_wide = status_wide[selected_columns]
-
-    out[order_column] = out[order_column].astype("string").str.strip()
-    out = out.merge(status_wide, on=order_column, how="left")
     return out
 
 
@@ -501,4 +448,77 @@ def add_received_pct_column(
         default_value,
     )
 
+    return out
+
+# Funtions for adding order name/value columns
+def add_order_namevalue_columns(
+    df_orders: pd.DataFrame,
+    df_status_orders: pd.DataFrame,
+    target_names: list[str] | None = None,
+    order_column: str = "ORDER_NUMBER",
+    name_column: str = "NAME",
+    value_column: str = "VALUE",
+) -> pd.DataFrame:
+    """
+    Add order-level name/value pairs as columns into df_orders.
+    The target headers are uppercased and merged by ORDER_NUMBER.
+    """
+    target_names = target_names or [
+        "DespatchByUser",
+        "PickingFinishTime",
+        "PickingStartTime",
+        "PickingType",
+        "PickingUser",
+        "SourceCourierServiceName",
+    ]
+
+    if order_column not in df_orders.columns:
+        raise ValueError(f"Column {order_column} not found in df_orders")
+
+    required_status_columns = [order_column, name_column, value_column]
+    missing_status_columns = [col for col in required_status_columns if col not in df_status_orders.columns]
+    if missing_status_columns:
+        raise ValueError(f"Missing required columns in df_status_orders: {missing_status_columns}")
+
+    out = df_orders.copy()
+    status_df = df_status_orders.copy()
+
+    status_df[order_column] = status_df[order_column].astype("string").str.strip()
+    status_df[name_column] = status_df[name_column].astype("string").str.strip()
+    status_df[value_column] = status_df[value_column].astype("string").str.strip()
+
+    target_name_map = {str(name).upper().strip(): str(name).upper().strip() for name in target_names}
+    status_df["NAME_NORMALIZED"] = status_df[name_column].str.upper().str.strip()
+    status_df = status_df[status_df["NAME_NORMALIZED"].isin(set(target_name_map.keys()))]
+
+    if status_df.empty:
+        for target_header in target_name_map.values():
+            if target_header not in out.columns:
+                out[target_header] = None
+        return out
+
+    status_wide = (
+        status_df
+        .pivot_table(
+            index=order_column,
+            columns="NAME_NORMALIZED",
+            values=value_column,
+            aggfunc="first",
+            dropna=False,
+        )
+        .reset_index()
+    )
+
+    status_wide.columns.name = None
+
+    # Keep only requested columns in the same order, using uppercase headers.
+    selected_columns = [order_column]
+    for target_header in target_name_map.values():
+        if target_header not in status_wide.columns:
+            status_wide[target_header] = None
+        selected_columns.append(target_header)
+    status_wide = status_wide[selected_columns]
+
+    out[order_column] = out[order_column].astype("string").str.strip()
+    out = out.merge(status_wide, on=order_column, how="left")
     return out

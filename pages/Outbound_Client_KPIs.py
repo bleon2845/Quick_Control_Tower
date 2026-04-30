@@ -67,6 +67,33 @@ client_filter = st.sidebar.selectbox(
     ["All", "BENECASA", "LANDERS", "SALONIN"]
 )
 
+# VARIABLES ====================================================================
+NAME_ORDER_STATUS = {
+    1: "NEW",
+    2: "PRINTED",
+    3: "CANCELLED",
+    4: "DESPATCHED",
+    5: "INVOICED",
+    6: "INVOICEFAILED",
+    7: "HOLDING",
+    8: "FAILED",
+    9: "ONBACKORDER",
+    10: "AWAITINGCONFIRMATION",
+    11: "AWAITINGDOCUMENTATION",
+    12: "AWAITINGPAYMENT",
+    13: "QUERYRAISED",
+    14: "PACKANDHOLD",
+    15: "AWAITINGPICKING",
+    16: "PICKINGSTARTED",
+    17: "PICKED",
+    18: "FRAUDRISK",
+    19: "PICKINGSKIPPED",
+    20: "PACKED",
+    21: "AWAITINGREPLEN",
+    22: "PROCESSING",
+    23: "REBINNED"
+}
+
 # COMMON FILE LOADER ============================================================
 def load_tabular_file(uploaded_file, required_columns: list) -> pd.DataFrame:
     file_bytes = uploaded_file.read()
@@ -123,19 +150,26 @@ if st.session_state["orders_data_source"] == "API":
 
         df_orders_header, df_orders_detail, df_order_namevalues, df_order_item_namevalues = extract_orders_dataframes(orders_data)
 
-
+        # Create a copy of the orders_detail dataframe
         df_complete_orders = df_orders_detail.copy()
+
+        # Delete columns that are not needed for the charts
         df_complete_orders = col.delete_columns(df_complete_orders, ["CLIENT_CODE", "EXTERNALORDERREFERENCE", "SLAWARNINGDATE", "ADDRESS3",
         "PHONE", "MOBILE","EMAIL", "COUNTRYID", "COUNTRY_LASTUPDATED", "COUNTRY_LASTUPDATEDBYUSER", "GIFTMESSAGES","DELIVERYNOTES", "VATNUMBER",
-        "EORINUMBER","UKIMSNUMBER","RFCNUMBER","PIDNUMBER","ORDERSTATUSID","NUMBEROFPARCELS","PART","NUMBEROFPARTS","COURIERSERVICETYPEID",
+        "EORINUMBER","UKIMSNUMBER","RFCNUMBER","PIDNUMBER","NUMBEROFPARCELS","PART","NUMBEROFPARTS","COURIERSERVICETYPEID",
         "COURIERSERVICEID","PIIREMOVED","WAREHOUSE_CODE","CHANNELID","CHANNEL_ACTIVE","CHANNEL_CLIENTID","CHANNEL_ID","CHANNEL_LASTUPDATED",
         "CHANNEL_LASTUPDATEDBYUSER","CURRENCYID","CURRENCY_CODE","CURRENCY_ID","CURRENCY_LASTUPDATED","CURRENCY_LASTUPDATEDBYUSER",
         "RECIPIENTTYPE","TAGS","SOURCEORDERDATE", "_REQUESTED_CLIENT_ID","TOTALITEMS","ITEM_PRODUCTID","ITEM_SOURCELINESUBTOTAL",
         "ITEM_SOURCELINETOTALTAX","ITEM_SOURCELINETOTALDISCOUNT","ITEM_SOURCELINETOTAL","ITEM_ID"])
         
+        # Create a copy of the order_namevalues dataframe
         df_status_orders = df_order_namevalues.copy()
+
+        # Rename columns to match the order_namevalues dataframe
         df_status_orders = col.rename_columns(df_status_orders, {
             "ORDER_NUMBER": "ORDERNUMBER"})
+
+        # Add columns from order_namevalues dataframe
         df_complete_orders = col.add_order_namevalue_columns(
             df_complete_orders,
             df_status_orders,
@@ -152,23 +186,46 @@ if st.session_state["orders_data_source"] == "API":
             value_column="VALUE",
         )
 
+        # Create ORDER_STATUS_NAME column from ORDERSTATUSID column
+        df_complete_orders = col.map_column_from_dict(
+            df_complete_orders,
+            source_column="ORDERSTATUSID",
+            target_column="ORDER_STATUS_NAME",
+            mapping=NAME_ORDER_STATUS,
+            default_value="UNKNOWN",
+        )
+
         
         st.success("Orders data loaded successfully from API")
 
-        st.subheader("Orders API")
-        st.dataframe(orders_data["orders_detail"], use_container_width=True)
+        #st.subheader("Orders API")
+        #st.dataframe(orders_data["orders_detail"], use_container_width=True)# This is the original dataframe from the API
 
         st.subheader("Orders Detail")
-        st.dataframe(df_complete_orders, use_container_width=True)
+        st.dataframe(df_complete_orders, use_container_width=True)# This is the dataframe after the transformations
 
-        st.subheader("Order NameValues")
-        st.dataframe(orders_data["order_namevalues"], use_container_width=True)
+        #st.subheader("Order NameValues")
+        #st.dataframe(orders_data["order_namevalues"], use_container_width=True)
 
-        st.subheader("Order Item NameValues")
-        st.dataframe(orders_data["order_item_namevalues"], use_container_width=True)
+        #st.subheader("Order Item NameValues")
+        #st.dataframe(orders_data["order_item_namevalues"], use_container_width=True)
 
     except Exception as error:
         st.error(f"Error loading Orders data: {error}")
 
 
 
+# TRANSFORM EXCEL/CSV ASN DATAFRAMES =====================================
+uploaded_file_orders = None
+if st.session_state["orders_data_source"] == "Excel/CSV":
+    uploaded_file_orders = st.file_uploader(
+        "Upload Orders file (Excel or CSV)",
+        type=["csv", "xlsx", "xls"],
+    )
+
+# ORDERS FILE UPLOAD =================================
+required_columns_orders = [
+    "CLIENT","ORDERID","ORDERSTATUS","POREFERENCE","WAREHOUSE","ESTIMATEDDELIVERY","ESTIMATEDTIMETODOCK",
+    "WAREHOUSEBOOKEDDATE","BOOKEDINCOMMENT","SUPPLIER","SKU","NAME","EAN","QUANTITYEXPECTED","QUANTITYBOOKED",
+    "QUANTITYEXPECTEDLEFT","CATEGORIES","BATCHNOS","HOURSLOGGED"
+]
