@@ -499,6 +499,12 @@ def apply_global_styles() -> None:
             justify-content:center;
         }}
 
+        .qct-vsm-card.qct-vsm-card--outbound-metrics{{
+            min-height:220px;
+            justify-content:flex-start;
+            padding-top:18px;
+        }}
+
         .qct-vsm-icon{{
             font-size:28px;
             margin-bottom:10px;
@@ -792,7 +798,15 @@ def cancelled_orders_card(cancellation_rate, cancelled_orders, total_orders):
     """
     st.markdown(html, unsafe_allow_html=True)
 
-def value_stream_map_card(picking_avg,picking_median, packed_avg, packed_median, dispatch_avg, dispatch_median):
+
+def value_stream_map_card(
+    picking_avg,
+    picking_median,
+    packed_avg,
+    packed_median,
+    dispatch_avg,
+    dispatch_median,
+):
     st.markdown(
         f"""
         <div class="qct-vsm-wrapper">
@@ -813,7 +827,7 @@ def value_stream_map_card(picking_avg,picking_median, packed_avg, packed_median,
                     <div class="qct-vsm-sub-muted">Tiempo en Muelle</div>
                 </div>
                 <div class="qct-vsm-arrow-block">
-                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>                    
+                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>
                 </div>
                 <div class="qct-vsm-card">
                     <div class="qct-vsm-icon">🚚</div>
@@ -824,8 +838,72 @@ def value_stream_map_card(picking_avg,picking_median, packed_avg, packed_median,
             </div>
         </div>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
+
+
+def value_stream_map_outbound_card(
+    time_start_operation: dict,
+    time_picking: dict,
+    time_stage: dict,
+    time_process_complete: dict,
+):
+    def render_time_block(metrics: dict) -> str:
+        avg_days = float(metrics.get("avg_days", 0) or 0)
+        avg_hours = float(metrics.get("avg_hours", 0) or 0)
+        median_days = float(metrics.get("median_days", 0) or 0)
+        median_hours = float(metrics.get("median_hours", 0) or 0)
+        return (
+            f'<div class="qct-vsm-sub-muted"><strong>Promedio</strong></div>'
+            f'<div class="qct-vsm-sub-muted">{avg_days:.2f} días</div>'
+            f'<div class="qct-vsm-sub-muted">{avg_hours:.2f} horas</div>'
+            f'<div style="height:1px;background:#333;margin:8px 0;"></div>'
+            f'<div class="qct-vsm-sub-muted"><strong>Mediana</strong></div>'
+            f'<div class="qct-vsm-sub-muted">{median_days:.2f} días</div>'
+            f'<div class="qct-vsm-sub-muted">{median_hours:.2f} horas</div>'
+        )
+
+    st.markdown(
+        dedent(
+            f"""
+            <div class="qct-vsm-wrapper">
+                <div class="qct-vsm-flow">
+                    <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
+                        <div class="qct-vsm-icon">🕒</div>
+                        <div class="qct-vsm-title">Time Start Operation</div>
+                        {render_time_block(time_start_operation)}
+                    </div>
+                    <div class="qct-vsm-arrow-block">
+                        <div class="qct-vsm-arrow qct-vsm-arrow-green"></div>
+                    </div>
+                    <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
+                        <div class="qct-vsm-icon">📋</div>
+                        <div class="qct-vsm-title">Time Picking</div>
+                        {render_time_block(time_picking)}
+                    </div>
+                    <div class="qct-vsm-arrow-block">
+                        <div class="qct-vsm-arrow qct-vsm-arrow-green"></div>
+                    </div>
+                    <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
+                        <div class="qct-vsm-icon">📦</div>
+                        <div class="qct-vsm-title">Time Stage</div>
+                        {render_time_block(time_stage)}
+                    </div>
+                    <div class="qct-vsm-arrow-block">
+                        <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>
+                    </div>
+                    <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
+                        <div class="qct-vsm-icon">🚚</div>
+                        <div class="qct-vsm-title">Time Process Complete</div>
+                        {render_time_block(time_process_complete)}
+                    </div>
+                </div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
+
 
 def cumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, orders_count, total_orders):
 
@@ -946,6 +1024,17 @@ def total_orders_inbound_card(total_orders):
     """
     st.markdown(html, unsafe_allow_html=True)
 
+def total_orders_outbound_card(total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">TOTAL ORDERS</div>
+        <div class="qct-kpi-value">{total_orders}</div>
+        <div class="qct-kpi-sub">TOTAL ORDERS</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">ORDERS DESPATCHED</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
 
 def on_time_orders_card(percentage, orders_count, total_orders):
     html = f"""

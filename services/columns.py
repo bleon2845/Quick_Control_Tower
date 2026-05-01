@@ -31,27 +31,6 @@ def rename_columns(df: pd.DataFrame, columns_mapping: dict) -> pd.DataFrame:
     """Rename columns in the DataFrame based on a mapping dictionary."""
     return df.rename(columns=columns_mapping)
 
-def map_column_from_dict(
-    df: pd.DataFrame,
-    source_column: str,
-    target_column: str,
-    mapping: dict,
-    default_value=None,
-) -> pd.DataFrame:
-    """Map source column values to a target column using a dictionary."""
-    if source_column not in df.columns:
-        raise ValueError(f"Column {source_column} not found")
-
-    out = df.copy()
-    source_values = pd.to_numeric(out[source_column], errors="coerce").astype("Int64")
-    out[target_column] = source_values.map(mapping)
-
-    if default_value is not None:
-        out[target_column] = out[target_column].fillna(default_value)
-
-    return out
-
-
 def order_columns(df: pd.DataFrame, column_name: str, ascending: bool) -> pd.DataFrame:
     """order the DataFrame by a specific column."""
     return df.sort_values(by=column_name, ascending=ascending)
@@ -278,13 +257,24 @@ def fix_day_first_mixed_datetime_columns(df: pd.DataFrame, columns: list) -> pd.
     return df
 
 # Funtions for API ASN datetime columns
-def convert_api_asn_datetime_columns_to_mdy(df: pd.DataFrame, columns: list) -> pd.DataFrame:
+def convert_api_datetime_columns_to_mdy(
+    df: pd.DataFrame,
+    columns: list,
+    subtract_hours: int = 6,
+) -> pd.DataFrame:
     """
     Convert API ASN datetime columns to month/day/year datetime values.
     Keeps dtype as datetime64 for downstream filters/calculations.
     Missing columns are ignored.
     """
     df = df.copy()
+
+    def to_naive_timestamp(value):
+        if pd.isna(value):
+            return pd.NaT
+        if isinstance(value, pd.Timestamp) and value.tzinfo is not None:
+            return value.tz_convert(None)
+        return value
 
     def parse_mixed_datetime(value):
         if pd.isna(value):
@@ -294,24 +284,52 @@ def convert_api_asn_datetime_columns_to_mdy(df: pd.DataFrame, columns: list) -> 
         if not text:
             return pd.NaT
 
+        # ISO/API format with explicit time component after "T"
+        # e.g. 2026-05-01T14:30:00 or 2026-05-01T14:30:00Z
+        if "T" in text and re.match(r"^\d{4}-\d{1,2}-\d{1,2}T", text):
+            parsed_iso = pd.to_datetime(text, errors="coerce", utc=True)
+            if pd.notna(parsed_iso):
+                return to_naive_timestamp(parsed_iso)
+
         # For slash/hyphen dates (e.g. 10/04/2026), prefer day-first to avoid
         # month/day inversion in BOOKEDIN* fields.
         if re.match(r"^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", text):
             parsed_dayfirst = pd.to_datetime(text, errors="coerce", dayfirst=True)
             if pd.notna(parsed_dayfirst):
-                return parsed_dayfirst
+                return to_naive_timestamp(parsed_dayfirst)
 
         # First try generic parser for ISO/API formats.
         parsed = pd.to_datetime(text, errors="coerce")
         if pd.notna(parsed):
-            return parsed
+            return to_naive_timestamp(parsed)
 
         # Fallback for day-first formats that can arrive mixed.
-        return pd.to_datetime(text, errors="coerce", dayfirst=True)
+        return to_naive_timestamp(pd.to_datetime(text, errors="coerce", dayfirst=True))
+
+    offset = pd.Timedelta(hours=subtract_hours) if subtract_hours else pd.Timedelta(0)
+
+    def adjust_timezone_offset(value):
+        parsed = parse_mixed_datetime(value)
+        if pd.isna(parsed):
+            return pd.NaT
+        if not subtract_hours:
+            return parsed
+
+        has_non_zero_time = (
+            parsed.hour != 0
+            or parsed.minute != 0
+            or parsed.second != 0
+            or parsed.microsecond != 0
+            or parsed.nanosecond != 0
+        )
+        if not has_non_zero_time:
+            return parsed
+
+        return parsed - offset
 
     for col in columns:
         if col in df.columns:
-            df[col] = df[col].apply(parse_mixed_datetime)
+            df[col] = df[col].apply(adjust_timezone_offset)
 
     return df
 
@@ -521,4 +539,257 @@ def add_order_namevalue_columns(
 
     out[order_column] = out[order_column].astype("string").str.strip()
     out = out.merge(status_wide, on=order_column, how="left")
+    return out
+
+# Funtions for mapping a column from a dictionary
+def map_column_from_dict(
+    df: pd.DataFrame,
+    source_column: str,
+    target_column: str,
+    mapping: dict,
+    default_value=None,
+) -> pd.DataFrame:
+    """Map source column values to a target column using a dictionary."""
+    if source_column not in df.columns:
+        raise ValueError(f"Column {source_column} not found")
+
+    out = df.copy()
+    source_values = pd.to_numeric(out[source_column], errors="coerce").astype("Int64")
+    out[target_column] = source_values.map(mapping)
+
+    if default_value is not None:
+        out[target_column] = out[target_column].fillna(default_value)
+
+    return out
+
+# Funtions for subtracting hours from datetime columns
+def subtract_hours_from_datetime_columns(
+    df: pd.DataFrame,
+    columns: list[str],
+    hours: int = 6,
+) -> pd.DataFrame:
+    """Subtract a fixed number of hours from datetime columns."""
+    out = df.copy()
+    delta = pd.Timedelta(hours=hours)
+
+    for col in columns:
+        if col in out.columns:
+            out[col] = pd.to_datetime(out[col], errors="coerce") - delta
+
+    return out
+
+# Funtions for converting holidays to datetime format
+def _to_holiday_dates(holidays: list[str]) -> set[pd.Timestamp]:
+    parsed = pd.to_datetime(pd.Series(holidays), errors="coerce").dropna()
+    return set(parsed.dt.normalize().tolist())
+
+# Funtions for calculating business timedelta excluding holidays
+def _business_timedelta_excluding_holidays(
+    start_value,
+    end_value,
+    holiday_dates: set[pd.Timestamp],
+) -> pd.Timedelta | pd.NaT:
+    start = pd.to_datetime(start_value, errors="coerce")
+    end = pd.to_datetime(end_value, errors="coerce")
+
+    if pd.isna(start) or pd.isna(end) or end < start:
+        return pd.NaT
+
+    total = pd.Timedelta(0)
+    current = start
+
+    while current < end:
+        day_start = current.normalize()
+        next_day = day_start + pd.Timedelta(days=1)
+        segment_end = min(end, next_day)
+
+        is_weekday = day_start.weekday() < 5
+        is_holiday = day_start in holiday_dates
+        if is_weekday and not is_holiday:
+            total += segment_end - current
+
+        current = segment_end
+
+    return total
+
+# Funtions for adding business duration days and hours columns
+def add_business_duration_days_hours_columns(
+    df: pd.DataFrame,
+    start_column: str,
+    end_column: str,
+    holidays: list[str],
+    days_column: str,
+    hours_column: str,
+) -> pd.DataFrame:
+    """
+    Add business elapsed time split in days and hours.
+    Weekends and provided holidays are excluded as non-business days.
+    """
+    if start_column not in df.columns:
+        raise ValueError(f"Column {start_column} not found")
+    if end_column not in df.columns:
+        raise ValueError(f"Column {end_column} not found")
+
+    out = df.copy()
+    holiday_dates = _to_holiday_dates(holidays)
+
+    durations = out.apply(
+        lambda row: _business_timedelta_excluding_holidays(
+            row[start_column],
+            row[end_column],
+            holiday_dates,
+        ),
+        axis=1,
+    )
+
+    total_hours = durations.apply(
+        lambda value: value.total_seconds() / 3600 if pd.notna(value) else pd.NA
+    )
+    days_values = total_hours.apply(
+        lambda value: round(float(value / 24), 2) if pd.notna(value) else pd.NA
+    ).astype("Float64")
+    hours_values = total_hours.apply(
+        lambda value: round(float(value % 24), 2) if pd.notna(value) else pd.NA
+    ).astype("Float64")
+
+    out[days_column] = days_values
+    out[hours_column] = hours_values
+    return out
+
+# Funtions for adding observation column for missing datetime columns
+def add_observation_missing_datetime_columns(
+    df: pd.DataFrame,
+    required_columns: list[str],
+    target_column: str = "OBSERVATION",
+) -> pd.DataFrame:
+    """Add observation text listing required datetime columns without value."""
+    out = df.copy()
+    missing_columns_in_df = [col for col in required_columns if col not in out.columns]
+
+    def _row_observation(row: pd.Series) -> str | None:
+        missing = list(missing_columns_in_df)
+        for col in required_columns:
+            if col in out.columns and pd.isna(pd.to_datetime(row[col], errors="coerce")):
+                missing.append(col)
+
+        if not missing:
+            return None
+
+        ordered_missing = []
+        seen = set()
+        for col in missing:
+            if col not in seen:
+                ordered_missing.append(col)
+                seen.add(col)
+
+        return "Missing datetime data: " + ", ".join(ordered_missing)
+
+    out[target_column] = out.apply(_row_observation, axis=1)
+    return out
+
+# Funtions for creating CLIENTSHORTNAME from CLIENTID
+def add_clientshortname_from_clientid(
+    df: pd.DataFrame,
+    clientid_column: str,
+    target_column: str,
+    mapping: dict[int, str],
+) -> pd.DataFrame:
+    """Create CLIENTSHORTNAME-like column from CLIENTID dictionary."""
+    if clientid_column not in df.columns:
+        raise ValueError(f"Column {clientid_column} not found")
+
+    out = df.copy()
+    client_ids = pd.to_numeric(out[clientid_column], errors="coerce").astype("Int64")
+    out[target_column] = client_ids.map(mapping)
+    return out
+
+# Funtions for configurable ONTIME rules by client
+def add_ontime_by_client_rules(
+    df: pd.DataFrame,
+    client_column: str = "CLIENTSHORTNAME",
+    target_column: str = "ONTIME",
+    rules: dict | None = None,
+) -> pd.DataFrame:
+    """
+    Apply ONTIME rules per client using a configurable rules dictionary.
+
+    Supported rule types:
+    - "landers_required_or_cutoff":
+        * if required date exists -> On Time when REQUIRED_DESPATCH_DATE <= DESPATCH_DATE
+        * if required date missing -> On Time when DESPATCH_DATE hour < cutoff_hour
+    - "max_days":
+        * On Time when source_days_column <= max_days
+    """
+    if client_column not in df.columns:
+        raise ValueError(f"Column {client_column} not found")
+
+    out = df.copy()
+    out[target_column] = None
+
+    rules = rules or {}
+    normalized_clients = out[client_column].astype("string").fillna("").str.upper().str.strip()
+
+    for client_name, rule in rules.items():
+        normalized_client_name = str(client_name).upper().strip()
+        mask_client = normalized_clients == normalized_client_name
+        if not mask_client.any():
+            continue
+
+        rule_type = str(rule.get("type", "")).strip().lower()
+
+        if rule_type == "landers_required_or_cutoff":
+            required_column = rule.get("required_date_column", "REQUIREDDESPATCHDATE")
+            despatch_column = rule.get("despatch_date_column", "DESPATCHDATE")
+            cutoff_hour = int(rule.get("cutoff_hour", 18))
+            inclusive_required = bool(rule.get("inclusive_required_comparison", True))
+
+            if despatch_column not in out.columns:
+                continue
+
+            required_dates = (
+                pd.to_datetime(out[required_column], errors="coerce")
+                if required_column in out.columns
+                else pd.Series(pd.NaT, index=out.index)
+            )
+            despatch_dates = pd.to_datetime(out[despatch_column], errors="coerce")
+
+            has_required = required_dates.notna()
+            valid_despatch = despatch_dates.notna()
+
+            with_required = mask_client & has_required & valid_despatch
+            without_required = mask_client & (~has_required) & valid_despatch
+
+            if inclusive_required:
+                out.loc[with_required, target_column] = np.where(
+                    required_dates[with_required] <= despatch_dates[with_required],
+                    "On Time",
+                    "Late",
+                )
+            else:
+                out.loc[with_required, target_column] = np.where(
+                    despatch_dates[with_required] <= required_dates[with_required],
+                    "On Time",
+                    "Late",
+                )
+
+            out.loc[without_required, target_column] = np.where(
+                despatch_dates[without_required].dt.hour < cutoff_hour,
+                "On Time",
+                "Late",
+            )
+
+        elif rule_type == "max_days":
+            source_days_column = str(rule.get("source_days_column", "")).strip()
+            max_days = int(rule.get("max_days", 0))
+            if not source_days_column or source_days_column not in out.columns:
+                continue
+
+            day_values = pd.to_numeric(out[source_days_column], errors="coerce")
+            valid_days = mask_client & day_values.notna()
+            out.loc[valid_days, target_column] = np.where(
+                day_values[valid_days] <= max_days,
+                "On Time",
+                "Late",
+            )
+
     return out

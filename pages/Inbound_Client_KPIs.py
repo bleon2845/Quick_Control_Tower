@@ -81,6 +81,7 @@ on_time_thresholds_by_type = {
     "RETURN": 7,
 }
 
+
 orders_compliance_summary = {
     "total_orders": 0,
     "on_time_orders": 0,
@@ -98,9 +99,14 @@ orders_compliance_summary_by_type = {
     "NORMAL": orders_compliance_summary.copy(),
     "RETURN": orders_compliance_summary.copy(),
 }
+
+# Initialize empty dataframe
 df_complete_asn = pd.DataFrame()
+
+# Set historical reference date column to filters
 historical_reference_date_column = "BOOKEDINDATE"
 
+# Rename columns from API
 columns_rename_from_api = {
     "ITEM_QUANTITYEXPECTED": "QUANTITYEXPECTED",
     "ITEM_QUANTITYRECEIEVED": "QUANTITYRECEIEVED",
@@ -156,7 +162,7 @@ if st.session_state["asn_data_source"] == "API":
         df_complete_asn = col.rename_columns(df_complete_asn, columns_rename_from_api)
 
         # Convert datetime columns to M/D/Y format to use in the charts
-        df_complete_asn = col.convert_api_asn_datetime_columns_to_mdy(
+        df_complete_asn = col.convert_api_datetime_columns_to_mdy(
             df_complete_asn,
             [
                 "ESTIMATEDDELIVERY",
@@ -177,8 +183,9 @@ if st.session_state["asn_data_source"] == "API":
             client_column="CLIENTSHORTNAME",
             year_filter=year_filter,
         )
-        historical_reference_date_column = "BOOKEDINDATE"
 
+        # Set historical reference date column to filters
+        historical_reference_date_column = "BOOKEDINDATE"
 
         # Format datetime columns to M/D/Y format to display in the UI
         df_asn_detail_view = col.format_datetime_columns(
@@ -251,11 +258,11 @@ if st.session_state["asn_data_source"] == "API":
         st.subheader("ASN Detail")
         st.dataframe(df_asn_detail_view, use_container_width=True)
 
-        st.subheader("ASN Item Allocations")
-        st.dataframe(df_allocations, use_container_width=True)
+        #st.subheader("ASN Item Allocations")
+        #st.dataframe(df_allocations, use_container_width=True)
 
-        st.subheader("ASN Item NameValues")
-        st.dataframe(df_namevalues, use_container_width=True)
+        #st.subheader("ASN Item NameValues")
+        #st.dataframe(df_namevalues, use_container_width=True)
 
     except Exception as error:
         st.error(f"Error loading ASN data: {error}")
@@ -283,7 +290,7 @@ if uploaded_file_asn is not None:
         dataframe = load_tabular_file(uploaded_file_asn, required_columns_asn)
 
         # Convert datetime columns to M/D/Y format to use in the charts 
-        df_complete_asn = col.convert_api_asn_datetime_columns_to_mdy(
+        df_complete_asn = col.convert_api_datetime_columns_to_mdy(
             dataframe,
             [
                 "ESTIMATEDDELIVERY",

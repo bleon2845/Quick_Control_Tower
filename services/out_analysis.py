@@ -1,6 +1,5 @@
 import pandas as pd
 
-
 def calculate_orders(df):
 
     total_orders = df["ORDER_NUMBER"].nunique()
@@ -817,3 +816,137 @@ def calculate_monthly_pallet_complexity(df: pd.DataFrame) -> pd.DataFrame:
 
     return monthly_df
 
+# NEW FUNCTIONS TO OUTBOUND_CLIENT_KPIs.py ===================================================================================================================
+
+# Summary for dispatched orders on time
+def calculate_despatched_ontime_summary(
+    df: pd.DataFrame,
+    order_column: str = "ORDERNUMBER",
+    status_column: str = "ORDER_STATUS_NAME",
+    ontime_column: str = "ONTIME",
+    quantity_column: str = "ITEM_QUANTITY",
+    despatched_value: str = "DESPATCHED",
+) -> dict:
+    """
+    Build compliance + volume summary for DESPATCHED orders.
+    """
+    required_columns = [order_column, status_column, ontime_column]
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+    working_df[status_column] = (
+        working_df[status_column].astype("string").str.upper().str.strip()
+    )
+    working_df[ontime_column] = (
+        working_df[ontime_column].astype("string").str.upper().str.strip()
+    )
+
+    despatched_df = working_df[working_df[status_column] == str(despatched_value).upper().strip()]
+
+    total_orders = int(despatched_df[order_column].nunique())
+    on_time_orders = int(despatched_df[despatched_df[ontime_column] == "ON TIME"][order_column].nunique())
+    late_orders = int(despatched_df[despatched_df[ontime_column] == "LATE"][order_column].nunique())
+
+    on_time_pct = round((on_time_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+    late_pct = round((late_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+
+    lines_per_order = despatched_df.groupby(order_column).size() if total_orders > 0 else pd.Series(dtype="int64")
+    total_lines = int(lines_per_order.sum()) if not lines_per_order.empty else 0
+    avg_lines_per_order = round(float(lines_per_order.mean()), 2) if not lines_per_order.empty else 0
+
+    if quantity_column in despatched_df.columns:
+        despatched_df[quantity_column] = pd.to_numeric(despatched_df[quantity_column], errors="coerce").fillna(0)
+        quantity_per_order = despatched_df.groupby(order_column)[quantity_column].sum()
+        total_quantity = round(float(quantity_per_order.sum()), 2) if not quantity_per_order.empty else 0
+        avg_quantity_per_order = round(float(quantity_per_order.mean()), 2) if not quantity_per_order.empty else 0
+    else:
+        total_quantity = 0
+        avg_quantity_per_order = 0
+
+    return {
+        "total_orders": total_orders,
+        "on_time_orders": on_time_orders,
+        "late_orders": late_orders,
+        "on_time_pct": on_time_pct,
+        "late_pct": late_pct,
+        "total_lines": total_lines,
+        "avg_lines_per_order": avg_lines_per_order,
+        "total_quantity": total_quantity,
+        "avg_quantity_per_order": avg_quantity_per_order,
+    }
+
+
+# summary for outbound process times
+def calculate_outbound_process_time_summary(
+    df: pd.DataFrame,
+    status_column: str = "ORDER_STATUS_NAME",
+    despatched_value: str = "DESPATCHED",
+    start_operation_days_column: str = "TIMECREATIONUNTILPACKED_DAYS",
+    start_operation_hours_column: str = "TIMECREATIONUNTILPACKED_HOURS",
+    picking_days_column: str = "TOTALTIMEPICKING_DAYS",
+    picking_hours_column: str = "TOTALTIMEPICKING_HOURS",
+    stage_days_column: str = "TIMESTAGE_DAYS",
+    stage_hours_column: str = "TIMESTAGE_HOURS",
+    process_days_column: str = "PROCESSCOMPLETE_DAYS",
+    process_hours_column: str = "PROCESSCOMPLETE_HOURS",
+) -> dict:
+    """
+    Calculate avg/median for outbound process times on DESPATCHED orders.
+    Uses per-order values to avoid double counting multi-line orders.
+    """
+    required_columns = [status_column, "ORDERNUMBER"]
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    working_df = df.copy()
+    working_df[status_column] = (
+        working_df[status_column]
+        .astype("string")
+        .str.upper()
+        .str.strip()
+    )
+    working_df = working_df[working_df[status_column] == str(despatched_value).upper().strip()]
+
+    if working_df.empty:
+        return {
+            "time_start_operation": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+            "time_picking": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+            "time_stage": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+            "time_process_complete": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+        }
+
+    # Keep one record per order for time metrics.
+    per_order_df = (
+        working_df
+        .sort_values("ORDERNUMBER")
+        .drop_duplicates(subset=["ORDERNUMBER"], keep="first")
+    )
+
+    def _metric(days_column: str, hours_column: str) -> dict:
+        if days_column not in per_order_df.columns or hours_column not in per_order_df.columns:
+            return {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0}
+
+        day_values = pd.to_numeric(per_order_df[days_column], errors="coerce")
+        hour_values = pd.to_numeric(per_order_df[hours_column], errors="coerce")
+        valid = day_values.notna() & hour_values.notna()
+        if not valid.any():
+            return {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0}
+
+        day_values = day_values[valid]
+        hour_values = hour_values[valid]
+        return {
+            "avg_days": round(float(day_values.mean()), 2),
+            "avg_hours": round(float(hour_values.mean()), 2),
+            "median_days": round(float(day_values.median()), 2),
+            "median_hours": round(float(hour_values.median()), 2),
+        }
+
+    return {
+        "time_start_operation": _metric(start_operation_days_column, start_operation_hours_column),
+        "time_picking": _metric(picking_days_column, picking_hours_column),
+        "time_stage": _metric(stage_days_column, stage_hours_column),
+        "time_process_complete": _metric(process_days_column, process_hours_column),
+    }

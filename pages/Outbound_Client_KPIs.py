@@ -7,6 +7,8 @@ import utils.ui as ui # Import UI functions
 from services.api.orders_list import get_orders_dataframes # Import Orders List API
 from services.transform import extract_orders_dataframes # Function to convert a dictionary to a DataFrame
 from services import columns as col
+from services import filters # Import Filters functions
+from services import out_analysis
 
 # COMMON FILE LOADER ============================================================
 def load_tabular_file(uploaded_file, required_columns: list) -> pd.DataFrame:
@@ -68,6 +70,8 @@ client_filter = st.sidebar.selectbox(
 )
 
 # VARIABLES ====================================================================
+
+# Order Status Name Values
 NAME_ORDER_STATUS = {
     1: "NEW",
     2: "PRINTED",
@@ -94,22 +98,125 @@ NAME_ORDER_STATUS = {
     23: "REBINNED"
 }
 
-# COMMON FILE LOADER ============================================================
-def load_tabular_file(uploaded_file, required_columns: list) -> pd.DataFrame:
-    file_bytes = uploaded_file.read()
-    file_name = uploaded_file.name.lower()
+# US Holidays
+us_holidays = [
+    # 2026
+    "01/01/2026", "01/19/2026", "02/16/2026", "05/25/2026", "06/19/2026",
+    "07/03/2026", "09/07/2026", "10/12/2026", "11/11/2026", "11/26/2026", "12/25/2026",
 
-    if file_name.endswith((".xlsx", ".xls")):
-        dataframe = pd.read_excel(BytesIO(file_bytes))
-        dataframe = normalize_columns(dataframe)
-        validation = validate_columns(dataframe, required_columns)
+    # 2027
+    "01/01/2027", "01/18/2027", "02/15/2027", "05/31/2027", "06/18/2027",
+    "07/05/2027", "09/06/2027", "10/11/2027", "11/11/2027", "11/25/2027", "12/24/2027",
 
-        if not validation["is_valid"]:
-            raise ValueError(f"Missing columns: {validation['missing_columns']}")
+    # 2028
+    "12/31/2027", "01/17/2028", "02/21/2028", "05/29/2028", "06/19/2028",
+    "07/04/2028", "09/04/2028", "10/09/2028", "11/10/2028", "11/23/2028", "12/25/2028",
 
-        return dataframe
+    # 2029
+    "01/01/2029", "01/15/2029", "02/19/2029", "05/28/2029", "06/19/2029",
+    "07/04/2029", "09/03/2029", "10/08/2029", "11/12/2029", "11/22/2029", "12/25/2029",
 
-    return loader_csv(file_bytes, required_columns)
+    # 2030
+    "01/01/2030", "01/21/2030", "02/18/2030", "05/27/2030", "06/19/2030",
+    "07/04/2030", "09/02/2030", "10/14/2030", "11/11/2030", "11/28/2030", "12/25/2030"
+]
+
+# ID Shortname Dictionary
+id_shortname_dict = {
+    48: "FOCO",
+    30: "ABC COCINAS",
+    35: "AI-RLB RETURN",
+    34: "AIT WORDWIDE",
+    10: "AJW",
+    43: "ALICO",
+    6: "ALONSO FORWAR",
+    20: "ARGUS FOOD",
+    32: "ARMAT",
+    29: "BALTECO USA LLC",
+    21: "BEYOND",
+    49: "BRONCA",
+    26: "CFS3PL",
+    36: "CAPRICORN LOGISTICS INC",
+    4: "CORDIALSA",
+    58: "HITT",
+    41: "DSV AIR & SEA INC",
+    24: "EASY BUY INTERNATIONAL CORP",
+    31: "EAZY BUY INTERNATIONAL",
+    22: "EAZYCLICK",
+    40: "EFL GLOABL LLC",
+    18: "EXIMCARGO",
+    38: "GGB SOLUTIONS LLC",
+    51: "HIIT",
+    47: "MCL",
+    7: "INTERNATIONAL 3PL",
+    28: "JANEL GROUP INC",
+    12: "JUANVALDEZ",
+    8: "KD NUTRA",
+    57: "KERAMER",
+    42: "LANDERS",
+    37: "LUCAS FROZEN",
+    14: "MAERSK",
+    25: "MICMAC",
+    46: "MS TRADING LLC",
+    55: "New_Test",
+    17: "NFCGC",
+    13: "NOATUM",
+    27: "OVERSEAS NVOCC CORP",
+    53: "PARKING",
+    16: "PLS",
+    44: "PRIMO",
+    5: "RICOH",
+    45: "SALONIN",
+    50: "SAYTEA",
+    52: "BENECASA",
+    33: "SIMONAS HOME",
+    15: "CLICKEAT",
+    3: "TEST CLIENT",
+    56: "TEST_RECAMIER",
+    11: "TRUSTSEAL",
+    39: "TSJ LOGISTICS",
+    19: "UNISTAR",
+    23: "URBANIK",
+    9: "VELABODY",
+    54: "VIBEFARMA"
+}
+
+# ONTIME Rules by Client
+ontime_rules_by_client = {
+    "LANDERS": {
+        "type": "landers_required_or_cutoff",
+        "required_date_column": "REQUIREDDESPATCHDATE",
+        "despatch_date_column": "DESPATCHDATE",
+        "cutoff_hour": 18,
+        # As requested: REQUIRED_DESPATCH_DATE <= DESPATCH_DATE => On Time.
+        "inclusive_required_comparison": True,
+    },
+    "BENECASA": {
+        "type": "max_days",
+        "source_days_column": "TIMECREATIONUNTILPACKED_DAYS",
+        "max_days": 2,
+    },
+}
+
+# Orders Compliance Summary 
+orders_compliance_summary = {
+    "total_orders": 0,
+    "on_time_orders": 0,
+    "late_orders": 0,
+    "on_time_pct": 0,
+    "late_pct": 0,
+    "total_lines": 0,
+    "avg_lines_per_order": 0,
+    "total_quantity": 0,
+    "avg_quantity_per_order": 0,
+}
+
+process_metrics = {
+    "time_start_operation": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+    "time_picking": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+    "time_stage": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+    "time_process_complete": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
+}
 
 # DATA SOURCE ====================================================================
 ui.section_title("DATA SOURCE")
@@ -139,8 +246,6 @@ def load_orders():
         "order_namevalues": orders_data["order_namevalues"].copy(),
         "order_item_namevalues": orders_data["order_item_namevalues"].copy(),
     }
-
-
 
 
 # TRANSFORM ORDERS API DATAFRAMES ====================================================================
@@ -195,7 +300,195 @@ if st.session_state["orders_data_source"] == "API":
             default_value="UNKNOWN",
         )
 
-        
+        # Create CLIENTSHORTNAME from CLIENTID for API source.
+        df_complete_orders = col.add_clientshortname_from_clientid(
+            df_complete_orders,
+            clientid_column="CLIENTID",
+            target_column="CLIENTSHORTNAME",
+            mapping=id_shortname_dict,
+        )
+
+        # Convert datetime columns to M/D/Y format to use in the charts
+        df_complete_orders = col.convert_api_datetime_columns_to_mdy(
+            df_complete_orders,
+            [
+                "ATNEWDATE",    
+                "ORDERDATE",
+                "DESPATCHDATE",
+                "REQUIREDDESPATCHDATE",
+                "PICKINGSTARTTIME",
+                "PICKINGFINISHTIME",
+            ],
+        )
+
+        # Use ORDERDATE as the only start reference for calculations.
+        if "ORDERDATE" in df_complete_orders.columns:
+            df_complete_orders["START_REFERENCE_DATE"] = pd.to_datetime(
+                df_complete_orders["ORDERDATE"],
+                errors="coerce",
+            )
+        else:
+            df_complete_orders["START_REFERENCE_DATE"] = pd.NaT
+
+        # PROCESSCOMPLETE = ORDERDATE -> DESPATCHDATE in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="START_REFERENCE_DATE",
+            end_column="DESPATCHDATE",
+            holidays=us_holidays,
+            days_column="PROCESSCOMPLETE_DAYS",
+            hours_column="PROCESSCOMPLETE_HOURS",
+        )
+
+        # If PICKINGFINISHTIME is missing, use DESPATCHDATE as fallback for picking-based calculations.
+        picking_finish = (
+            pd.to_datetime(df_complete_orders["PICKINGFINISHTIME"], errors="coerce")
+            if "PICKINGFINISHTIME" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
+        despatch_reference = (
+            pd.to_datetime(df_complete_orders["DESPATCHDATE"], errors="coerce")
+            if "DESPATCHDATE" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
+        missing_picking_finish_mask = picking_finish.isna() & despatch_reference.notna()
+        df_complete_orders["PICKINGFINISHTIME_EFFECTIVE"] = picking_finish.combine_first(despatch_reference)
+
+        # TIMESTARTPICKING = START_REFERENCE_DATE -> PICKINGSTARTTIME in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="START_REFERENCE_DATE",
+            end_column="PICKINGSTARTTIME",
+            holidays=us_holidays,
+            days_column="TIMESTARTPICKING_DAYS",
+            hours_column="TIMESTARTPICKING_HOURS",
+        )
+
+        # TOTALTIMEPICKING = PICKINGSTARTTIME -> PICKINGFINISHTIME in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="PICKINGSTARTTIME",
+            end_column="PICKINGFINISHTIME_EFFECTIVE",
+            holidays=us_holidays,
+            days_column="TOTALTIMEPICKING_DAYS",
+            hours_column="TOTALTIMEPICKING_HOURS",
+        )
+
+        # TIMECREATIONUNTILPACKED = START_REFERENCE_DATE -> PICKINGFINISHTIME in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="START_REFERENCE_DATE",
+            end_column="PICKINGFINISHTIME_EFFECTIVE",
+            holidays=us_holidays,
+            days_column="TIMECREATIONUNTILPACKED_DAYS",
+            hours_column="TIMECREATIONUNTILPACKED_HOURS",
+        )
+
+        # TIMESTAGE = PICKINGFINISHTIME -> DESPATCHDATE in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="PICKINGFINISHTIME_EFFECTIVE",
+            end_column="DESPATCHDATE",
+            holidays=us_holidays,
+            days_column="TIMESTAGE_DAYS",
+            hours_column="TIMESTAGE_HOURS",
+        )
+
+        # ONTIME by client rules.
+        df_complete_orders = col.add_ontime_by_client_rules(
+            df_complete_orders,
+            client_column="CLIENTSHORTNAME",
+            target_column="ONTIME",
+            rules=ontime_rules_by_client,
+        )
+
+        # ONTIME is valid only for DESPATCHED orders.
+        if "ORDER_STATUS_NAME" in df_complete_orders.columns:
+            despatched_mask = (
+                df_complete_orders["ORDER_STATUS_NAME"]
+                .astype("string")
+                .str.upper()
+                .str.strip()
+                == "DESPATCHED"
+            )
+            df_complete_orders.loc[~despatched_mask, "ONTIME"] = None
+
+        # Observation column for rows with missing timestamps used by calculations.
+        df_complete_orders = col.add_observation_missing_datetime_columns(
+            df_complete_orders,
+            required_columns=[
+                "START_REFERENCE_DATE",
+                "DESPATCHDATE",
+                "PICKINGSTARTTIME",
+                "PICKINGFINISHTIME_EFFECTIVE",
+            ],
+            target_column="OBSERVATION",
+        )
+
+        # Explicit note when PICKINGFINISHTIME was replaced by DESPATCHDATE.
+        if missing_picking_finish_mask.any():
+            fallback_note = "PICKINGFINISHTIME missing; DESPATCHDATE used as fallback"
+            existing_obs = (
+                df_complete_orders["OBSERVATION"]
+                .astype("string")
+                .fillna("")
+                .str.strip()
+            )
+            df_complete_orders.loc[missing_picking_finish_mask, "OBSERVATION"] = existing_obs[
+                missing_picking_finish_mask
+            ].apply(
+                lambda text: fallback_note if text == "" else f"{text}; {fallback_note}"
+            )
+
+        # Apply filters to the dataframe
+        df_complete_orders = filters.apply_analysis_filters(
+            df_complete_orders,
+            month_filter=month_filter,
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        # Calculate orders compliance summary
+        orders_compliance_summary = out_analysis.calculate_despatched_ontime_summary(
+            df_complete_orders,
+            order_column="ORDERNUMBER",
+            status_column="ORDER_STATUS_NAME",
+            ontime_column="ONTIME",
+            quantity_column="ITEM_QUANTITY",
+            despatched_value="DESPATCHED",
+        )
+
+        # Calculate process metrics
+        process_metrics = out_analysis.calculate_outbound_process_time_summary(
+            df_complete_orders,
+            status_column="ORDER_STATUS_NAME",
+            despatched_value="DESPATCHED",
+            start_operation_days_column="TIMECREATIONUNTILPACKED_DAYS",
+            start_operation_hours_column="TIMECREATIONUNTILPACKED_HOURS",
+            picking_days_column="TOTALTIMEPICKING_DAYS",
+            picking_hours_column="TOTALTIMEPICKING_HOURS",
+            stage_days_column="TIMESTAGE_DAYS",
+            stage_hours_column="TIMESTAGE_HOURS",
+            process_days_column="PROCESSCOMPLETE_DAYS",
+            process_hours_column="PROCESSCOMPLETE_HOURS",
+        )
+
+        # Set historical reference date column to filters
+        historical_reference_date_column = "DESPATCHDATE"
+
+        # Format datetime columns to M/D/Y format to display in the UI
+        df_orders_detail_view = col.format_datetime_columns(
+            df_complete_orders,
+            [
+                "ATNEWDATE",
+                "DESPATCHDATE",
+                "REQUIREDDESPATCHDATE",
+            ],
+        )
+
         st.success("Orders data loaded successfully from API")
 
         #st.subheader("Orders API")
@@ -214,7 +507,6 @@ if st.session_state["orders_data_source"] == "API":
         st.error(f"Error loading Orders data: {error}")
 
 
-
 # TRANSFORM EXCEL/CSV ASN DATAFRAMES =====================================
 uploaded_file_orders = None
 if st.session_state["orders_data_source"] == "Excel/CSV":
@@ -225,7 +517,186 @@ if st.session_state["orders_data_source"] == "Excel/CSV":
 
 # ORDERS FILE UPLOAD =================================
 required_columns_orders = [
-    "CLIENT","ORDERID","ORDERSTATUS","POREFERENCE","WAREHOUSE","ESTIMATEDDELIVERY","ESTIMATEDTIMETODOCK",
-    "WAREHOUSEBOOKEDDATE","BOOKEDINCOMMENT","SUPPLIER","SKU","NAME","EAN","QUANTITYEXPECTED","QUANTITYBOOKED",
-    "QUANTITYEXPECTEDLEFT","CATEGORIES","BATCHNOS","HOURSLOGGED"
+    "ORDER_NUMBER","ORDER_STATUS","AT_NEW_DATE","DESPATCH_DATE","TOTAL_ITEMS","COMPANY_NAME","FIRSTNAME",
+    "ADDRESS_1","TOWN","COUNTY","DELIVERY_NOTES","COURIER_SERVICE","CHANNEL","CLIENTSHORTNAME","MINTSOFT_ORDER_ID",
+    "REQUIRED_DESPATCH_DATE","TRACKING_NUMBER"
 ]
+
+if uploaded_file_orders is not None:
+    try:
+        dataframe = load_tabular_file(uploaded_file_orders, required_columns_orders)
+
+        # Create a copy of the orders_detail dataframe
+        df_complete_orders = dataframe.copy()
+
+        # Rename columns same with upload file
+        df_complete_orders = col.rename_columns(df_complete_orders, {
+            "ORDER_NUMBER": "ORDERNUMBER",
+            "ORDER_STATUS": "ORDERSTATUS",
+            "ORDER_DATE": "ORDERDATE",
+            "AT_NEW_DATE": "ATNEWDATE",
+            "DESPATCH_DATE": "DESPATCHDATE",
+            "REQUIRED_DESPATCH_DATE": "REQUIREDDESPATCHDATE",
+        })
+
+        # Convert datetime columns to M/D/Y format to use in the charts
+        df_complete_orders = col.convert_api_datetime_columns_to_mdy(
+            df_complete_orders,
+            [
+                "ATNEWDATE",
+                "ORDERDATE",
+                "DESPATCHDATE",
+                "REQUIREDDESPATCHDATE",
+            ],
+        )
+
+        # Use ORDERDATE as the only start reference for calculations.
+        if "ORDERDATE" in df_complete_orders.columns:
+            df_complete_orders["START_REFERENCE_DATE"] = pd.to_datetime(
+                df_complete_orders["ORDERDATE"],
+                errors="coerce",
+            )
+        else:
+            df_complete_orders["START_REFERENCE_DATE"] = pd.NaT
+
+        # PROCESSCOMPLETE = ORDERDATE -> DESPATCHDATE in business days/hours.
+        df_complete_orders = col.add_business_duration_days_hours_columns(
+            df_complete_orders,
+            start_column="START_REFERENCE_DATE",
+            end_column="DESPATCHDATE",
+            holidays=us_holidays,
+            days_column="PROCESSCOMPLETE_DAYS",
+            hours_column="PROCESSCOMPLETE_HOURS",
+        )
+
+        # ONTIME by client rules (file source uses CLIENTSHORTNAME from file).
+        df_complete_orders = col.add_ontime_by_client_rules(
+            df_complete_orders,
+            client_column="CLIENTSHORTNAME",
+            target_column="ONTIME",
+            rules=ontime_rules_by_client,
+        )
+
+        # File upload: ONTIME is valid only for DESPATCHED orders.
+        status_column = None
+        if "ORDER_STATUS_NAME" in df_complete_orders.columns:
+            status_column = "ORDER_STATUS_NAME"
+        elif "ORDERSTATUS" in df_complete_orders.columns:
+            status_column = "ORDERSTATUS"
+
+        if status_column is not None:
+            despatched_mask = (
+                df_complete_orders[status_column]
+                .astype("string")
+                .str.upper()
+                .str.strip()
+                == "DESPATCHED"
+            )
+            df_complete_orders.loc[~despatched_mask, "ONTIME"] = None
+
+        # File upload flow: only PROCESSCOMPLETE is required.
+        df_complete_orders = col.add_observation_missing_datetime_columns(
+            df_complete_orders,
+            required_columns=[
+                "START_REFERENCE_DATE",
+                "DESPATCHDATE",
+            ],
+            target_column="OBSERVATION",
+        )
+
+        # Apply filters to the dataframe
+        df_complete_orders = filters.apply_analysis_filters(
+            df_complete_orders,
+            month_filter=month_filter,
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        # Calculate orders compliance summary
+        file_status_column = "ORDER_STATUS_NAME" if "ORDER_STATUS_NAME" in df_complete_orders.columns else "ORDERSTATUS"
+        orders_compliance_summary = out_analysis.calculate_despatched_ontime_summary(
+            df_complete_orders,
+            order_column="ORDERNUMBER",
+            status_column=file_status_column,
+            ontime_column="ONTIME",
+            quantity_column="ITEM_QUANTITY",
+            despatched_value="DESPATCHED",
+        )
+
+        # Calculate process metrics
+        process_metrics = out_analysis.calculate_outbound_process_time_summary(
+            df_complete_orders,
+            status_column=file_status_column,
+            despatched_value="DESPATCHED",
+            start_operation_days_column="TIMECREATIONUNTILPACKED_DAYS",
+            start_operation_hours_column="TIMECREATIONUNTILPACKED_HOURS",
+            picking_days_column="TOTALTIMEPICKING_DAYS",
+            picking_hours_column="TOTALTIMEPICKING_HOURS",
+            stage_days_column="TIMESTAGE_DAYS",
+            stage_hours_column="TIMESTAGE_HOURS",
+            process_days_column="PROCESSCOMPLETE_DAYS",
+            process_hours_column="PROCESSCOMPLETE_HOURS",
+        )
+
+        # Set historical reference date column to filters
+        historical_reference_date_column = "DESPATCHDATE"
+
+
+        # Format datetime columns to M/D/Y format to display in the UI
+        df_orders_detail_view = col.format_datetime_columns(
+            df_complete_orders,
+            [
+                "ATNEWDATE",
+                "DESPATCHDATE",
+                "REQUIREDDESPATCHDATE",
+            ],
+        )
+
+        st.success("Orders data loaded successfully from Excel/CSV")
+
+        st.subheader("Orders Detail")
+        st.dataframe(df_complete_orders, use_container_width=True)
+
+    except Exception as error:
+        st.error(f"Error loading Orders data: {error}")
+
+# ORDERS COMPLIANCE ====================================================================
+ui.section_title("ORDERS COMPLIANCE")
+c1, c2, c3 = st.columns(3)
+with c1:
+    ui.total_orders_outbound_card(orders_compliance_summary["total_orders"])
+with c2:
+    ui.on_time_orders_card(
+        orders_compliance_summary["on_time_pct"],
+        orders_compliance_summary["on_time_orders"],
+        orders_compliance_summary["total_orders"],
+    )
+with c3:
+    ui.late_orders_card(
+        orders_compliance_summary["late_pct"],
+        orders_compliance_summary["late_orders"],
+        orders_compliance_summary["total_orders"],
+    )
+
+st.markdown("#### Orders Lines & Quantity")
+q1, q2, q3, q4 = st.columns(4)
+with q1:
+    ui.dispatch_total_card("TOTAL LINES", f"{orders_compliance_summary['total_lines']:,}")
+with q2:
+    ui.dispatch_total_card("AVG LINES / ORDER", f"{orders_compliance_summary['avg_lines_per_order']}")
+with q3:
+    ui.dispatch_total_card("TOTAL QUANTITY", f"{orders_compliance_summary['total_quantity']:,}")
+with q4:
+    ui.dispatch_total_card("AVG QUANTITY / ORDER", f"{orders_compliance_summary['avg_quantity_per_order']}")
+
+# VALUE STREAM MAP ====================================================================
+ui.section_title("Value Stream Map")
+ui.value_stream_map_outbound_card(
+    time_start_operation=process_metrics["time_start_operation"],
+    time_picking=process_metrics["time_picking"],
+    time_stage=process_metrics["time_stage"],
+    time_process_complete=process_metrics["time_process_complete"],
+)

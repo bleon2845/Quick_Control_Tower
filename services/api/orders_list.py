@@ -6,9 +6,9 @@ from services.api.utils import flatten_dict, normalize_columns
 from services.config import BASE_URL, API_KEY
 
 # List of clients
-CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]# This list is on Mintsoft, search clients
+CLIENT_IDS = [42, 52] # This list is on Mintsoft, list of clients to production: [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]
 DEFAULT_PAGE_PARAM = "PageNo"
-MAX_PAGES_PER_CLIENT = 1000
+MAX_PAGES_PER_CLIENT = 1 # This is for testing purposes, change to 1000 for production
 
 
 def _build_params_with_client_id(
