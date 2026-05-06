@@ -540,7 +540,11 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         bargap=0.35,
         margin=dict(t=20, r=20, l=20, b=20),
     )
-    st.plotly_chart(fig_expected_received, use_container_width=True)
+    st.plotly_chart(
+        fig_expected_received,
+        use_container_width=True,
+        key=f"historical_expected_received_chart_{key_suffix}",
+    )
 
     total_orders_trend = orders_period_df["TOTAL_ORDERS"].rolling(window=3, min_periods=1).mean()
     on_time_pct_trend = orders_period_df["ON_TIME_PCT"].rolling(window=3, min_periods=1).mean()
@@ -609,7 +613,11 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
     )
     fig_orders.update_yaxes(title_text="Orders", secondary_y=False)
     fig_orders.update_yaxes(title_text="On Time %", secondary_y=True, range=[0, 100])
-    st.plotly_chart(fig_orders, use_container_width=True)
+    st.plotly_chart(
+        fig_orders,
+        use_container_width=True,
+        key=f"historical_orders_chart_{key_suffix}",
+    )
 
 
 ui.section_title("ORDERS BY TYPE")

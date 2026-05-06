@@ -862,7 +862,7 @@ def calculate_despatched_ontime_summary(
     if quantity_column in despatched_df.columns:
         despatched_df[quantity_column] = pd.to_numeric(despatched_df[quantity_column], errors="coerce").fillna(0)
         quantity_per_order = despatched_df.groupby(order_column)[quantity_column].sum()
-        total_quantity = round(float(quantity_per_order.sum()), 2) if not quantity_per_order.empty else 0
+        total_quantity = int(round(float(quantity_per_order.sum()))) if not quantity_per_order.empty else 0
         avg_quantity_per_order = round(float(quantity_per_order.mean()), 2) if not quantity_per_order.empty else 0
     else:
         total_quantity = 0
@@ -1253,7 +1253,7 @@ def _empty_chart(title: str, message: str) -> go.Figure:
     )
     return fig
 
-
+# Single volume chart
 def _build_single_volume_chart(
     grouped_df: pd.DataFrame,
     metric_column: str,
@@ -1354,7 +1354,8 @@ def build_outbound_weekday_charts(
         "despatched_by_weekday": despatched_fig,
     }
 
-
+# Top 10 clients by orders, including items as a secondary metric.
+# Client is read from FIRSTNAME.
 def build_top10_clients_orders_items_chart(
     df: pd.DataFrame,
     order_column: str = "ORDERNUMBER",
@@ -1409,6 +1410,119 @@ def build_top10_pos_orders_items_chart(
         status_column=status_column,
         despatched_value=despatched_value,
     )
+
+
+# Corporate yellow scale: darkest (largest share) → lightest (smallest share).
+_PIE_CHANNEL_COLORS_DESC = [
+    "#191500",  # 950
+    "#473B01",  # 900
+    "#746101",  # 800
+    "#A28702",  # 700
+    "#CFAD02",  # 600
+    "#FDD402",  # 500
+    "#FDDB30",  # 400
+    "#FDE35D",  # 300
+    "#FEEB8B",  # 200
+    "#FEF3B8",  # 100
+    "#FFFBE6",  # 50
+]
+
+
+def _pie_colors_by_rank_descending(n_slices: int) -> list[str]:
+    """Map slice index 0 (largest %) → darkest tone; spread across palette if many slices."""
+    if n_slices <= 0:
+        return []
+    last = len(_PIE_CHANNEL_COLORS_DESC) - 1
+    if n_slices == 1:
+        return [_PIE_CHANNEL_COLORS_DESC[0]]
+    return [
+        _PIE_CHANNEL_COLORS_DESC[round(i * last / (n_slices - 1))]
+        for i in range(n_slices)
+    ]
+
+
+def build_despatched_channel_share_pie(
+    df: pd.DataFrame,
+    order_column: str = "ORDERNUMBER",
+    channel_column: str = "CHANNEL_NAME",
+    status_column: str | None = None,
+    despatched_value: str = "DESPATCHED",
+) -> go.Figure:
+    """
+    Pie chart: share of unique DESPATCHED orders by channel name.
+    Slice labels show channel and percent; hover shows order counts.
+    """
+    title = "DESPATCHED ORDERS BY CHANNEL"
+    working_df = df.copy()
+
+    resolved_status = status_column
+    if resolved_status is None:
+        if "ORDER_STATUS_NAME" in working_df.columns:
+            resolved_status = "ORDER_STATUS_NAME"
+        elif "ORDERSTATUS" in working_df.columns:
+            resolved_status = "ORDERSTATUS"
+
+    if not resolved_status or resolved_status not in working_df.columns:
+        return _empty_chart(title, "Missing status column (ORDER_STATUS_NAME / ORDERSTATUS).")
+    if channel_column not in working_df.columns:
+        return _empty_chart(title, f"Missing column: {channel_column}.")
+
+    working_df[resolved_status] = (
+        working_df[resolved_status].astype("string").str.upper().str.strip()
+    )
+    working_df = working_df[
+        working_df[resolved_status] == str(despatched_value).upper().strip()
+    ]
+    if working_df.empty:
+        return _empty_chart(title, "No DESPATCHED orders for the current filters.")
+
+    dedup = working_df.drop_duplicates(subset=[order_column])
+    channel_series = (
+        dedup[channel_column]
+        .astype("string")
+        .fillna("")
+        .str.strip()
+        .replace("", "Unknown")
+    )
+    counts = channel_series.value_counts()
+    if counts.empty:
+        return _empty_chart(title, "No channel data.")
+
+    # Largest share first → darkest color; smallest share → lightest.
+    counts = counts.sort_values(ascending=False)
+    labels = counts.index.astype(str).tolist()
+    values = counts.values.astype(int)
+    slice_colors = _pie_colors_by_rank_descending(len(labels))
+
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=labels,
+                values=values,
+                sort=False,
+                direction="clockwise",
+                textinfo="label+percent",
+                textposition="outside",
+                textfont={"size": 11, "color": "#E2E8F0"},
+                hovertemplate=(
+                    "<b>%{label}</b><br>"
+                    "Orders: %{value}<br>"
+                    "Share: %{percent}<extra></extra>"
+                ),
+                marker={
+                    "colors": slice_colors,
+                    "line": {"color": "#0f172a", "width": 1},
+                },
+            )
+        ]
+    )
+    fig.update_layout(
+        title=title,
+        showlegend=True,
+        legend={"orientation": "v", "yanchor": "middle", "y": 0.5},
+        margin={"t": 60, "b": 60, "l": 40, "r": 40},
+    )
+    return fig
 
 
 def _get_despatched_compliant_orders(
@@ -1535,10 +1649,15 @@ def _build_top10_entity_orders_items_chart(
     working_df["_entity"] = (
         working_df[entity_column]
         .astype("string")
-        .fillna("UNKNOWN")
+        .fillna("")
         .str.strip()
-        .replace("", "UNKNOWN")
     )
+    # Exclude blank/unknown values to keep only valid entities in Top 10.
+    invalid_entity_mask = (
+        working_df["_entity"].eq("")
+        | working_df["_entity"].str.upper().isin(["UNKNOWN", "UNK", "N/A", "NA", "NONE", "NULL"])
+    )
+    working_df = working_df[~invalid_entity_mask]
 
     grouped = (
         working_df
@@ -1551,43 +1670,52 @@ def _build_top10_entity_orders_items_chart(
         .head(10)
     )
     if grouped.empty:
-        return _empty_chart(title, "No records found.")
+        return _empty_chart(title, "No valid records found (blank/unknown entities were excluded).")
 
-    grouped = grouped.sort_values("orders", ascending=True)
+    grouped = grouped.sort_values(["orders", "items"], ascending=[False, False]).reset_index(drop=True)
     max_orders = grouped["orders"].max()
-    bar_colors = ["#EF4444" if orders == max_orders and max_orders > 0 else "#6366F1" for orders in grouped["orders"]]
+    bar_colors = ["#EF4444" if orders == max_orders and max_orders > 0 else "#FDD402" for orders in grouped["orders"]]
 
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
-            y=grouped["_entity"].tolist(),
-            x=grouped["orders"].astype(float).values,
+            x=grouped["_entity"].tolist(),
+            y=grouped["orders"].astype(float).values,
             name="Orders",
-            orientation="h",
             marker_color=bar_colors,
             text=grouped["orders"].astype(int).astype(str).tolist(),
-            textposition="outside",
-            hovertemplate=f"<b>%{{y}}</b><br>{entity_label} orders: %{{x}}<extra></extra>",
+            textposition="inside",
+            insidetextanchor="start",
+            hovertemplate=f"<b>%{{x}}</b><br>{entity_label} orders: %{{y}}<extra></extra>",
+            yaxis="y1",
         )
     )
     fig.add_trace(
         go.Scatter(
-            y=grouped["_entity"].tolist(),
-            x=grouped["items"].astype(float).values,
+            x=grouped["_entity"].tolist(),
+            y=grouped["items"].astype(float).values,
             name="Items",
             mode="lines+markers+text",
             text=[f"{int(v)}" if float(v).is_integer() else f"{v:.2f}" for v in grouped["items"].astype(float).values],
-            textposition="middle right",
+            textposition="top center",
             line={"color": "#FDD402", "width": 2},
-            marker={"size": 7},
-            hovertemplate=f"<b>%{{y}}</b><br>{entity_label} items: %{{x}}<extra></extra>",
+            marker={
+                "size": 11,
+                "color": "#1e293b",
+                "line": {"color": "#FDD402", "width": 2},
+            },
+            textfont={"size": 11, "color": "#f8fafc"},
+            hovertemplate=f"<b>%{{x}}</b><br>{entity_label} items: %{{y}}<extra></extra>",
+            yaxis="y2",
         )
     )
 
     fig.update_layout(
         title=title,
-        margin={"l": 120, "r": 80, "t": 60, "b": 30},
+        margin={"l": 40, "r": 50, "t": 60, "b": 80},
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
-        xaxis={"title": "Orders / Items"},
+        xaxis={"title": entity_label, "tickangle": -25},
+        yaxis={"title": "Orders", "side": "left", "showgrid": True},
+        yaxis2={"title": "Items", "overlaying": "y", "side": "right", "showgrid": False},
     )
     return fig

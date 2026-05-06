@@ -1,5 +1,6 @@
 # UPLOAD FRAMEWORKS =============================================================
 import pandas as pd # Import pandas for data manipulation
+import numpy as np
 import streamlit as st # Import streamlit for the UI
 from services.loader import loader_csv, normalize_columns, validate_columns # Function to load tabular files
 from io import BytesIO # Import BytesIO for file handling
@@ -26,6 +27,32 @@ def load_tabular_file(uploaded_file, required_columns: list) -> pd.DataFrame:
         return dataframe
 
     return loader_csv(file_bytes, required_columns)
+
+
+# Build a friendly date-time view for screen and report downloads.
+def build_orders_detail_export_view(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Return a copy of orders detail with datetime columns formatted as MM/DD/YYYY HH:MM
+    for human-friendly visualization and report downloads.
+    """
+    view_df = df.copy()
+    datetime_columns = [
+        "ATNEWDATE",
+        "ORDERDATE",
+        "DESPATCHDATE",
+        "REQUIREDDESPATCHDATE",
+        "PICKINGSTARTTIME",
+        "PICKINGFINISHTIME",
+        "PICKINGFINISHTIME_EFFECTIVE",
+        "START_REFERENCE_DATE",
+    ]
+
+    for datetime_col in datetime_columns:
+        if datetime_col in view_df.columns:
+            parsed_series = pd.to_datetime(view_df[datetime_col], errors="coerce")
+            view_df[datetime_col] = parsed_series.dt.strftime("%m/%d/%Y %H:%M").fillna("")
+
+    return view_df
 
 # PAGE CONFIG ====================================================================
 st.set_page_config(
@@ -186,9 +213,10 @@ ontime_rules_by_client = {
     "LANDERS": {
         "type": "landers_required_or_cutoff",
         "required_date_column": "REQUIREDDESPATCHDATE",
+        "evaluation_datetime_column": "PICKINGFINISHTIME_EFFECTIVE",
         "despatch_date_column": "DESPATCHDATE",
         "cutoff_hour": 18,
-        # As requested: REQUIRED_DESPATCH_DATE <= DESPATCH_DATE => On Time.
+        # REQUIRED date must be met and picking finish hour must be before cutoff.
         "inclusive_required_comparison": True,
     },
     "BENECASA": {
@@ -221,6 +249,11 @@ process_metrics = {
 
 # Latest successfully loaded orders (API or upload); used for charts downstream.
 df_complete_orders = None
+# Full dataset before month/quarter sidebar filters (still reflects year + client filters).
+df_before_sidebar_time_filters = None
+df_outbound_monthly_chart = None
+# Volume trends: Year + Period + Client only (month filter does not apply).
+df_outbound_volume_trends = None
 
 # DATA SOURCE ====================================================================
 ui.section_title("DATA SOURCE")
@@ -313,6 +346,12 @@ if st.session_state["orders_data_source"] == "API":
             mapping=id_shortname_dict,
         )
 
+        if "CHANNEL_NAME" not in df_complete_orders.columns and "CHANNEL" in df_complete_orders.columns:
+            df_complete_orders = col.rename_columns(
+                df_complete_orders,
+                {"CHANNEL": "CHANNEL_NAME"},
+            )
+
         # Convert datetime columns to M/D/Y format to use in the charts
         df_complete_orders = col.convert_api_datetime_columns_to_mdy(
             df_complete_orders,
@@ -390,13 +429,27 @@ if st.session_state["orders_data_source"] == "API":
         )
 
         # TIMESTAGE = PICKINGFINISHTIME -> DESPATCHDATE in business days/hours.
-        df_complete_orders = col.add_business_duration_days_hours_columns(
+        df_complete_orders = col.add_elapsed_duration_days_hours_columns(
             df_complete_orders,
             start_column="PICKINGFINISHTIME_EFFECTIVE",
             end_column="DESPATCHDATE",
-            holidays=us_holidays,
             days_column="TIMESTAGE_DAYS",
             hours_column="TIMESTAGE_HOURS",
+        )
+
+        # CUTOFFTIMECOMPLIANCE based on ORDERDATE hour:
+        # before 11:00 AM => On Time, otherwise => Late.
+        order_datetime = (
+            pd.to_datetime(df_complete_orders["ORDERDATE"], errors="coerce")
+            if "ORDERDATE" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
+        df_complete_orders["CUTOFFTIMECOMPLIANCE"] = None
+        valid_order_datetime = order_datetime.notna()
+        df_complete_orders.loc[valid_order_datetime, "CUTOFFTIMECOMPLIANCE"] = np.where(
+            order_datetime[valid_order_datetime].dt.hour < 11,
+            "On Time",
+            "Late",
         )
 
         # ONTIME by client rules.
@@ -445,7 +498,10 @@ if st.session_state["orders_data_source"] == "API":
                 lambda text: fallback_note if text == "" else f"{text}; {fallback_note}"
             )
 
-        # Apply filters to the dataframe
+        # Snapshot before month/quarter filters (monthly history chart ignores those).
+        df_before_sidebar_time_filters = df_complete_orders.copy()
+
+        # Apply filters to the dataframe (used by KPI sections and charts).
         df_complete_orders = filters.apply_analysis_filters(
             df_complete_orders,
             month_filter=month_filter,
@@ -456,7 +512,27 @@ if st.session_state["orders_data_source"] == "API":
             year_filter=year_filter,
         )
 
-        # Calculate orders compliance summary
+        df_outbound_monthly_chart = filters.apply_analysis_filters(
+            df_before_sidebar_time_filters,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter="All",
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        df_outbound_volume_trends = filters.apply_analysis_filters(
+            df_before_sidebar_time_filters,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        # Calculate orders compliance summary from filtered data.
         orders_compliance_summary = out_analysis.calculate_despatched_ontime_summary(
             df_complete_orders,
             order_column="ORDERNUMBER",
@@ -466,7 +542,7 @@ if st.session_state["orders_data_source"] == "API":
             despatched_value="DESPATCHED",
         )
 
-        # Calculate process metrics
+        # Calculate process metrics from filtered data.
         process_metrics = out_analysis.calculate_outbound_process_time_summary(
             df_complete_orders,
             status_column="ORDER_STATUS_NAME",
@@ -484,15 +560,8 @@ if st.session_state["orders_data_source"] == "API":
         # Set historical reference date column to filters
         historical_reference_date_column = "DESPATCHDATE"
 
-        # Format datetime columns to M/D/Y format to display in the UI
-        df_orders_detail_view = col.format_datetime_columns(
-            df_complete_orders,
-            [
-                "ATNEWDATE",
-                "DESPATCHDATE",
-                "REQUIREDDESPATCHDATE",
-            ],
-        )
+        # Build a friendly date-time view for screen and report downloads.
+        df_orders_detail_view = build_orders_detail_export_view(df_complete_orders)
 
         st.success("Orders data loaded successfully from API")
 
@@ -500,7 +569,14 @@ if st.session_state["orders_data_source"] == "API":
         #st.dataframe(orders_data["orders_detail"], use_container_width=True)# This is the original dataframe from the API
 
         st.subheader("Orders Detail")
-        st.dataframe(df_complete_orders, use_container_width=True)# This is the dataframe after the transformations
+        st.dataframe(df_orders_detail_view, use_container_width=True)# Formatted dataframe for visualization
+        st.download_button(
+            label="Download Orders Detail (CSV)",
+            data=df_orders_detail_view.to_csv(index=False).encode("utf-8-sig"),
+            file_name="orders_detail_report.csv",
+            mime="text/csv",
+            key="download_orders_detail_api",
+        )
 
         #st.subheader("Order NameValues")
         #st.dataframe(orders_data["order_namevalues"], use_container_width=True)
@@ -542,6 +618,7 @@ if uploaded_file_orders is not None:
             "AT_NEW_DATE": "ATNEWDATE",
             "DESPATCH_DATE": "DESPATCHDATE",
             "REQUIRED_DESPATCH_DATE": "REQUIREDDESPATCHDATE",
+            "CHANNEL": "CHANNEL_NAME",
         })
 
         # Convert datetime columns to M/D/Y format to use in the charts
@@ -609,7 +686,24 @@ if uploaded_file_orders is not None:
             target_column="OBSERVATION",
         )
 
-        # Apply filters to the dataframe
+        # CUTOFFTIMECOMPLIANCE based on ORDERDATE hour:
+        # before 11:00 AM => On Time, otherwise => Late.
+        order_datetime = (
+            pd.to_datetime(df_complete_orders["ORDERDATE"], errors="coerce")
+            if "ORDERDATE" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
+        df_complete_orders["CUTOFFTIMECOMPLIANCE"] = None
+        valid_order_datetime = order_datetime.notna()
+        df_complete_orders.loc[valid_order_datetime, "CUTOFFTIMECOMPLIANCE"] = np.where(
+            order_datetime[valid_order_datetime].dt.hour < 11,
+            "On Time",
+            "Late",
+        )
+
+        df_before_sidebar_time_filters = df_complete_orders.copy()
+
+        # Apply filters to the dataframe (used by KPI sections and charts).
         df_complete_orders = filters.apply_analysis_filters(
             df_complete_orders,
             month_filter=month_filter,
@@ -620,7 +714,27 @@ if uploaded_file_orders is not None:
             year_filter=year_filter,
         )
 
-        # Calculate orders compliance summary
+        df_outbound_monthly_chart = filters.apply_analysis_filters(
+            df_before_sidebar_time_filters,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter="All",
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        df_outbound_volume_trends = filters.apply_analysis_filters(
+            df_before_sidebar_time_filters,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="DESPATCHDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        # Calculate orders compliance summary from filtered data.
         file_status_column = "ORDER_STATUS_NAME" if "ORDER_STATUS_NAME" in df_complete_orders.columns else "ORDERSTATUS"
         orders_compliance_summary = out_analysis.calculate_despatched_ontime_summary(
             df_complete_orders,
@@ -631,7 +745,7 @@ if uploaded_file_orders is not None:
             despatched_value="DESPATCHED",
         )
 
-        # Calculate process metrics
+        # Calculate process metrics from filtered data.
         process_metrics = out_analysis.calculate_outbound_process_time_summary(
             df_complete_orders,
             status_column=file_status_column,
@@ -649,21 +763,20 @@ if uploaded_file_orders is not None:
         # Set historical reference date column to filters
         historical_reference_date_column = "DESPATCHDATE"
 
-
-        # Format datetime columns to M/D/Y format to display in the UI
-        df_orders_detail_view = col.format_datetime_columns(
-            df_complete_orders,
-            [
-                "ATNEWDATE",
-                "DESPATCHDATE",
-                "REQUIREDDESPATCHDATE",
-            ],
-        )
+        # Build a friendly date-time view for screen and report downloads.
+        df_orders_detail_view = build_orders_detail_export_view(df_complete_orders)
 
         st.success("Orders data loaded successfully from Excel/CSV")
 
         st.subheader("Orders Detail")
-        st.dataframe(df_complete_orders, use_container_width=True)
+        st.dataframe(df_orders_detail_view, use_container_width=True)
+        st.download_button(
+            label="Download Orders Detail (CSV)",
+            data=df_orders_detail_view.to_csv(index=False).encode("utf-8-sig"),
+            file_name="orders_detail_report.csv",
+            mime="text/csv",
+            key="download_orders_detail_file",
+        )
 
     except Exception as error:
         st.error(f"Error loading Orders data: {error}")
@@ -672,7 +785,7 @@ if uploaded_file_orders is not None:
 ui.section_title("ORDERS COMPLIANCE")
 c1, c2, c3 = st.columns(3)
 with c1:
-    ui.total_orders_outbound_card(orders_compliance_summary["total_orders"])
+    ui.total_orders_outbound_card(f"{orders_compliance_summary['total_orders']:,}")
 with c2:
     ui.on_time_orders_card(
         orders_compliance_summary["on_time_pct"],
@@ -693,7 +806,10 @@ with q1:
 with q2:
     ui.dispatch_total_card("AVG LINES / ORDER", f"{orders_compliance_summary['avg_lines_per_order']}")
 with q3:
-    ui.dispatch_total_card("TOTAL QUANTITY", f"{orders_compliance_summary['total_quantity']:,}")
+    ui.dispatch_total_card(
+        "TOTAL QUANTITY",
+        f"{int(orders_compliance_summary['total_quantity']):,}",
+    )
 with q4:
     ui.dispatch_total_card("AVG QUANTITY / ORDER", f"{orders_compliance_summary['avg_quantity_per_order']}")
 
@@ -708,46 +824,66 @@ ui.value_stream_map_outbound_card(
 
 # MONTHLY DESPATCHED ORDERS & ON-TIME % ====================================================================
 ui.section_title("MONTHLY DESPATCHED ORDERS & ON-TIME %")
-if df_complete_orders is not None and not df_complete_orders.empty:
+if df_outbound_monthly_chart is not None and not df_outbound_monthly_chart.empty:
     monthly_despatched_fig = out_analysis.build_monthly_despatched_ontime_bar_chart(
-        df_complete_orders,
+        df_outbound_monthly_chart,
     )
-    st.plotly_chart(monthly_despatched_fig, use_container_width=True)
+    st.plotly_chart(monthly_despatched_fig, use_container_width=True, key="monthly_despatched_ontime_main")
 else:
     st.caption(
         "Load orders from the API or upload a file to see monthly DESPATCHED volume, "
         "On Time % (line), trend line, and detailed hover on each bar."
     )
 
-# OUTBOUND VOLUME TRENDS ====================================================================
-ui.section_title("OUTBOUND VOLUME TRENDS")
-trend_group = st.selectbox(
-    "Group volume by",
-    ["Month", "Week", "Day"],
-    index=0,
-    key="outbound_volume_group",
-)
-
+# DESPATCHED ORDERS BY CHANNEL (PIE) ====================================================================
+ui.section_title("DESPATCHED ORDERS BY CHANNEL")
 if df_complete_orders is not None and not df_complete_orders.empty:
-    volume_charts = out_analysis.build_outbound_volume_trend_charts(
+    channel_pie_fig = out_analysis.build_despatched_channel_share_pie(
         df_complete_orders,
-        period_group=trend_group,
+        order_column="ORDERNUMBER",
+        channel_column="CHANNEL_NAME",
+        despatched_value="DESPATCHED",
+    )
+    st.plotly_chart(channel_pie_fig, use_container_width=True, key="despatched_channel_pie")
+else:
+    st.caption("Load data to see DESPATCHED order mix by channel.")
+
+# OUTBOUND VOLUME TRENDS (monthly grouping only) ==========================================
+ui.section_title("OUTBOUND VOLUME TRENDS")
+if df_outbound_volume_trends is not None and not df_outbound_volume_trends.empty:
+    volume_charts = out_analysis.build_outbound_volume_trend_charts(
+        df_outbound_volume_trends,
+        period_group="Month",
         order_column="ORDERNUMBER",
         date_column="DESPATCHDATE",
         quantity_column="ITEM_QUANTITY",
         ontime_column="ONTIME",
         despatched_value="DESPATCHED",
     )
-
     v1, v2, v3 = st.columns(3)
     with v1:
-        st.plotly_chart(volume_charts["units"], use_container_width=True)
+        st.plotly_chart(
+            volume_charts["units"],
+            use_container_width=True,
+            key="out_vol_month_units",
+        )
     with v2:
-        st.plotly_chart(volume_charts["orders"], use_container_width=True)
+        st.plotly_chart(
+            volume_charts["orders"],
+            use_container_width=True,
+            key="out_vol_month_orders",
+        )
     with v3:
-        st.plotly_chart(volume_charts["lines"], use_container_width=True)
+        st.plotly_chart(
+            volume_charts["lines"],
+            use_container_width=True,
+            key="out_vol_month_lines",
+        )
 else:
-    st.caption("Load data to display Units, Orders and Lines volume trends.")
+    st.caption(
+        "Load data to display Units, Orders and Lines volume trends by month "
+        "(Year, Period, and Client filters apply; Month filter does not)."
+    )
 
 # WEEKDAY ORDER ACTIVITY ====================================================================
 ui.section_title("WEEKDAY ORDER ACTIVITY")
@@ -762,24 +898,23 @@ if df_complete_orders is not None and not df_complete_orders.empty:
     )
     w1, w2 = st.columns(2)
     with w1:
-        st.plotly_chart(weekday_charts["created_by_weekday"], use_container_width=True)
+        st.plotly_chart(
+            weekday_charts["created_by_weekday"],
+            use_container_width=True,
+            key="weekday_created",
+        )
     with w2:
-        st.plotly_chart(weekday_charts["despatched_by_weekday"], use_container_width=True)
+        st.plotly_chart(
+            weekday_charts["despatched_by_weekday"],
+            use_container_width=True,
+            key="weekday_despatched",
+        )
 else:
     st.caption("Load data to display created and despatched orders by weekday.")
 
-# TOP 10 CLIENTS AND POINTS OF SALE ====================================================================
+# TOP 10 CLIENTS (LANDERS only) & TOP 10 POINTS OF SALE (always) ==========================
 ui.section_title("TOP 10 CLIENTS & POINTS OF SALE")
 if df_complete_orders is not None and not df_complete_orders.empty:
-    top_clients_fig = out_analysis.build_top10_clients_orders_items_chart(
-        df_complete_orders,
-        order_column="ORDERNUMBER",
-        client_column="FIRSTNAME",
-        despatch_date_column="DESPATCHDATE",
-        quantity_column="ITEM_QUANTITY",
-        ontime_column="ONTIME",
-        despatched_value="DESPATCHED",
-    )
     top_pos_fig = out_analysis.build_top10_pos_orders_items_chart(
         df_complete_orders,
         order_column="ORDERNUMBER",
@@ -789,10 +924,35 @@ if df_complete_orders is not None and not df_complete_orders.empty:
         ontime_column="ONTIME",
         despatched_value="DESPATCHED",
     )
-    t1, t2 = st.columns(2)
-    with t1:
-        st.plotly_chart(top_clients_fig, use_container_width=True)
-    with t2:
-        st.plotly_chart(top_pos_fig, use_container_width=True)
+    if client_filter == "LANDERS":
+        top_clients_fig = out_analysis.build_top10_clients_orders_items_chart(
+            df_complete_orders,
+            order_column="ORDERNUMBER",
+            client_column="FIRSTNAME",
+            despatch_date_column="DESPATCHDATE",
+            quantity_column="ITEM_QUANTITY",
+            ontime_column="ONTIME",
+            despatched_value="DESPATCHED",
+        )
+        t1, t2 = st.columns(2)
+        with t1:
+            st.plotly_chart(
+                top_clients_fig,
+                use_container_width=True,
+                key="top10_clients_landers",
+            )
+        with t2:
+            st.plotly_chart(
+                top_pos_fig,
+                use_container_width=True,
+                key="top10_pos_landers",
+            )
+    else:
+        st.plotly_chart(
+            top_pos_fig,
+            use_container_width=True,
+            key="top10_pos_all_clients",
+        )
+        st.caption("Top 10 **Clients** appears when the sidebar client filter is **LANDERS**.")
 else:
-    st.caption("Load data to display top 10 clients and points of sale by orders and items.")
+    st.caption("Load data to display top 10 points of sale (and top 10 clients when LANDERS is selected).")

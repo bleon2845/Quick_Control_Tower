@@ -656,6 +656,46 @@ def add_business_duration_days_hours_columns(
     out[hours_column] = hours_values
     return out
 
+
+def add_elapsed_duration_days_hours_columns(
+    df: pd.DataFrame,
+    start_column: str,
+    end_column: str,
+    days_column: str,
+    hours_column: str,
+) -> pd.DataFrame:
+    """
+    Add elapsed (continuous) time split in days and hours.
+    Unlike business duration, this includes weekends/holidays and all hours.
+    """
+    if start_column not in df.columns:
+        raise ValueError(f"Column {start_column} not found")
+    if end_column not in df.columns:
+        raise ValueError(f"Column {end_column} not found")
+
+    out = df.copy()
+    start_values = pd.to_datetime(out[start_column], errors="coerce")
+    end_values = pd.to_datetime(out[end_column], errors="coerce")
+
+    duration = end_values - start_values
+    valid_mask = start_values.notna() & end_values.notna() & (duration >= pd.Timedelta(0))
+
+    total_hours = pd.Series(pd.NA, index=out.index, dtype="Float64")
+    total_hours.loc[valid_mask] = (
+        duration.loc[valid_mask].dt.total_seconds() / 3600
+    ).astype("Float64")
+
+    days_values = total_hours.apply(
+        lambda value: round(float(value / 24), 2) if pd.notna(value) else pd.NA
+    ).astype("Float64")
+    hours_values = total_hours.apply(
+        lambda value: round(float(value % 24), 2) if pd.notna(value) else pd.NA
+    ).astype("Float64")
+
+    out[days_column] = days_values
+    out[hours_column] = hours_values
+    return out
+
 # Funtions for adding observation column for missing datetime columns
 def add_observation_missing_datetime_columns(
     df: pd.DataFrame,
@@ -739,11 +779,16 @@ def add_ontime_by_client_rules(
 
         if rule_type == "landers_required_or_cutoff":
             required_column = rule.get("required_date_column", "REQUIREDDESPATCHDATE")
+            evaluation_column = rule.get("evaluation_datetime_column", "PICKINGFINISHTIME_EFFECTIVE")
             despatch_column = rule.get("despatch_date_column", "DESPATCHDATE")
             cutoff_hour = int(rule.get("cutoff_hour", 18))
             inclusive_required = bool(rule.get("inclusive_required_comparison", True))
 
-            if despatch_column not in out.columns:
+            if evaluation_column in out.columns:
+                evaluation_dates = pd.to_datetime(out[evaluation_column], errors="coerce")
+            elif despatch_column in out.columns:
+                evaluation_dates = pd.to_datetime(out[despatch_column], errors="coerce")
+            else:
                 continue
 
             required_dates = (
@@ -751,29 +796,37 @@ def add_ontime_by_client_rules(
                 if required_column in out.columns
                 else pd.Series(pd.NaT, index=out.index)
             )
-            despatch_dates = pd.to_datetime(out[despatch_column], errors="coerce")
 
             has_required = required_dates.notna()
-            valid_despatch = despatch_dates.notna()
+            valid_evaluation = evaluation_dates.notna()
 
-            with_required = mask_client & has_required & valid_despatch
-            without_required = mask_client & (~has_required) & valid_despatch
+            with_required = mask_client & has_required & valid_evaluation
+            without_required = mask_client & (~has_required) & valid_evaluation
 
+            # LANDERS rule:
+            # - if required date exists: date must be <= required date AND hour before cutoff.
+            # - if required date missing: only cutoff-hour validation.
             if inclusive_required:
+                required_date_only = required_dates[with_required].dt.normalize()
+                eval_date_only = evaluation_dates[with_required].dt.normalize()
+                eval_before_cutoff = evaluation_dates[with_required].dt.hour < cutoff_hour
                 out.loc[with_required, target_column] = np.where(
-                    required_dates[with_required] <= despatch_dates[with_required],
+                    (eval_date_only <= required_date_only) & eval_before_cutoff,
                     "On Time",
                     "Late",
                 )
             else:
+                required_date_only = required_dates[with_required].dt.normalize()
+                eval_date_only = evaluation_dates[with_required].dt.normalize()
+                eval_before_cutoff = evaluation_dates[with_required].dt.hour < cutoff_hour
                 out.loc[with_required, target_column] = np.where(
-                    despatch_dates[with_required] <= required_dates[with_required],
+                    (eval_date_only < required_date_only) & eval_before_cutoff,
                     "On Time",
                     "Late",
                 )
 
             out.loc[without_required, target_column] = np.where(
-                despatch_dates[without_required].dt.hour < cutoff_hour,
+                evaluation_dates[without_required].dt.hour < cutoff_hour,
                 "On Time",
                 "Late",
             )
