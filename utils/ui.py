@@ -854,13 +854,9 @@ def value_stream_map_outbound_card(
         median_days = float(metrics.get("median_days", 0) or 0)
         median_hours = float(metrics.get("median_hours", 0) or 0)
         return (
-            f'<div class="qct-vsm-sub-muted"><strong>Promedio</strong></div>'
-            f'<div class="qct-vsm-sub-muted">{avg_days:.2f} días</div>'
-            f'<div class="qct-vsm-sub-muted">{avg_hours:.2f} horas</div>'
-            f'<div style="height:1px;background:#333;margin:8px 0;"></div>'
-            f'<div class="qct-vsm-sub-muted"><strong>Mediana</strong></div>'
-            f'<div class="qct-vsm-sub-muted">{median_days:.2f} días</div>'
-            f'<div class="qct-vsm-sub-muted">{median_hours:.2f} horas</div>'
+            f'<div class="qct-vsm-sub-muted"><strong>Average</strong></div>'
+            f'<div class="qct-vsm-sub-muted">{avg_days:.2f} Days</div>'
+            f'<div class="qct-vsm-sub-muted">{avg_hours:.2f} Hours</div>'
         )
 
     st.markdown(
@@ -870,7 +866,7 @@ def value_stream_map_outbound_card(
                 <div class="qct-vsm-flow">
                     <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
                         <div class="qct-vsm-icon">🕒</div>
-                        <div class="qct-vsm-title">Time Start Operation</div>
+                        <div class="qct-vsm-title">Operation Start Time</div>
                         {render_time_block(time_start_operation)}
                     </div>
                     <div class="qct-vsm-arrow-block">
@@ -878,7 +874,7 @@ def value_stream_map_outbound_card(
                     </div>
                     <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
                         <div class="qct-vsm-icon">📋</div>
-                        <div class="qct-vsm-title">Time Picking</div>
+                        <div class="qct-vsm-title">Picking Time</div>
                         {render_time_block(time_picking)}
                     </div>
                     <div class="qct-vsm-arrow-block">
@@ -886,7 +882,7 @@ def value_stream_map_outbound_card(
                     </div>
                     <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
                         <div class="qct-vsm-icon">📦</div>
-                        <div class="qct-vsm-title">Time Stage</div>
+                        <div class="qct-vsm-title">Stage Time</div>
                         {render_time_block(time_stage)}
                     </div>
                     <div class="qct-vsm-arrow-block">
@@ -894,7 +890,7 @@ def value_stream_map_outbound_card(
                     </div>
                     <div class="qct-vsm-card qct-vsm-card--outbound-metrics">
                         <div class="qct-vsm-icon">🚚</div>
-                        <div class="qct-vsm-title">Time Process Complete</div>
+                        <div class="qct-vsm-title">Total Processing Time</div>
                         {render_time_block(time_process_complete)}
                     </div>
                 </div>

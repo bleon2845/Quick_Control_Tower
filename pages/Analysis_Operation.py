@@ -84,7 +84,6 @@ except Exception as error:
     st.error(f"Error loading ASN data: {error}")
 
 
-
 def transform_asn_data(asn_data: dict) -> tuple:
     df_asn_detail = asn_data["asn_detail"].copy()
     df_allocations = asn_data["asn_item_allocations"].copy()

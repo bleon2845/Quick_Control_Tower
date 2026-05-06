@@ -211,12 +211,16 @@ orders_compliance_summary = {
     "avg_quantity_per_order": 0,
 }
 
+# Process Metrics
 process_metrics = {
     "time_start_operation": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
     "time_picking": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
     "time_stage": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
     "time_process_complete": {"avg_days": 0, "avg_hours": 0, "median_days": 0, "median_hours": 0},
 }
+
+# Latest successfully loaded orders (API or upload); used for charts downstream.
+df_complete_orders = None
 
 # DATA SOURCE ====================================================================
 ui.section_title("DATA SOURCE")
@@ -246,6 +250,7 @@ def load_orders():
         "order_namevalues": orders_data["order_namevalues"].copy(),
         "order_item_namevalues": orders_data["order_item_namevalues"].copy(),
     }
+
 
 
 # TRANSFORM ORDERS API DATAFRAMES ====================================================================
@@ -681,7 +686,7 @@ with c3:
         orders_compliance_summary["total_orders"],
     )
 
-st.markdown("#### Orders Lines & Quantity")
+ui.section_title("ORDERS LINES & QUANTITY")
 q1, q2, q3, q4 = st.columns(4)
 with q1:
     ui.dispatch_total_card("TOTAL LINES", f"{orders_compliance_summary['total_lines']:,}")
@@ -693,10 +698,101 @@ with q4:
     ui.dispatch_total_card("AVG QUANTITY / ORDER", f"{orders_compliance_summary['avg_quantity_per_order']}")
 
 # VALUE STREAM MAP ====================================================================
-ui.section_title("Value Stream Map")
+ui.section_title("VALUE STREAM MAP")
 ui.value_stream_map_outbound_card(
     time_start_operation=process_metrics["time_start_operation"],
     time_picking=process_metrics["time_picking"],
     time_stage=process_metrics["time_stage"],
     time_process_complete=process_metrics["time_process_complete"],
 )
+
+# MONTHLY DESPATCHED ORDERS & ON-TIME % ====================================================================
+ui.section_title("MONTHLY DESPATCHED ORDERS & ON-TIME %")
+if df_complete_orders is not None and not df_complete_orders.empty:
+    monthly_despatched_fig = out_analysis.build_monthly_despatched_ontime_bar_chart(
+        df_complete_orders,
+    )
+    st.plotly_chart(monthly_despatched_fig, use_container_width=True)
+else:
+    st.caption(
+        "Load orders from the API or upload a file to see monthly DESPATCHED volume, "
+        "On Time % (line), trend line, and detailed hover on each bar."
+    )
+
+# OUTBOUND VOLUME TRENDS ====================================================================
+ui.section_title("OUTBOUND VOLUME TRENDS")
+trend_group = st.selectbox(
+    "Group volume by",
+    ["Month", "Week", "Day"],
+    index=0,
+    key="outbound_volume_group",
+)
+
+if df_complete_orders is not None and not df_complete_orders.empty:
+    volume_charts = out_analysis.build_outbound_volume_trend_charts(
+        df_complete_orders,
+        period_group=trend_group,
+        order_column="ORDERNUMBER",
+        date_column="DESPATCHDATE",
+        quantity_column="ITEM_QUANTITY",
+        ontime_column="ONTIME",
+        despatched_value="DESPATCHED",
+    )
+
+    v1, v2, v3 = st.columns(3)
+    with v1:
+        st.plotly_chart(volume_charts["units"], use_container_width=True)
+    with v2:
+        st.plotly_chart(volume_charts["orders"], use_container_width=True)
+    with v3:
+        st.plotly_chart(volume_charts["lines"], use_container_width=True)
+else:
+    st.caption("Load data to display Units, Orders and Lines volume trends.")
+
+# WEEKDAY ORDER ACTIVITY ====================================================================
+ui.section_title("WEEKDAY ORDER ACTIVITY")
+if df_complete_orders is not None and not df_complete_orders.empty:
+    weekday_charts = out_analysis.build_outbound_weekday_charts(
+        df_complete_orders,
+        order_column="ORDERNUMBER",
+        order_date_column="ORDERDATE",
+        despatch_date_column="DESPATCHDATE",
+        ontime_column="ONTIME",
+        despatched_value="DESPATCHED",
+    )
+    w1, w2 = st.columns(2)
+    with w1:
+        st.plotly_chart(weekday_charts["created_by_weekday"], use_container_width=True)
+    with w2:
+        st.plotly_chart(weekday_charts["despatched_by_weekday"], use_container_width=True)
+else:
+    st.caption("Load data to display created and despatched orders by weekday.")
+
+# TOP 10 CLIENTS AND POINTS OF SALE ====================================================================
+ui.section_title("TOP 10 CLIENTS & POINTS OF SALE")
+if df_complete_orders is not None and not df_complete_orders.empty:
+    top_clients_fig = out_analysis.build_top10_clients_orders_items_chart(
+        df_complete_orders,
+        order_column="ORDERNUMBER",
+        client_column="FIRSTNAME",
+        despatch_date_column="DESPATCHDATE",
+        quantity_column="ITEM_QUANTITY",
+        ontime_column="ONTIME",
+        despatched_value="DESPATCHED",
+    )
+    top_pos_fig = out_analysis.build_top10_pos_orders_items_chart(
+        df_complete_orders,
+        order_column="ORDERNUMBER",
+        pos_column="COMPANYNAME",
+        despatch_date_column="DESPATCHDATE",
+        quantity_column="ITEM_QUANTITY",
+        ontime_column="ONTIME",
+        despatched_value="DESPATCHED",
+    )
+    t1, t2 = st.columns(2)
+    with t1:
+        st.plotly_chart(top_clients_fig, use_container_width=True)
+    with t2:
+        st.plotly_chart(top_pos_fig, use_container_width=True)
+else:
+    st.caption("Load data to display top 10 clients and points of sale by orders and items.")
