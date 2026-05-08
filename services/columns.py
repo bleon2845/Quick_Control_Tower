@@ -846,3 +846,41 @@ def add_ontime_by_client_rules(
             )
 
     return out
+
+
+# Funtions for applying client-specific name alignment rules between FIRSTNAME and COMPANYNAME (LANDERS and WALMART)
+def apply_firstname_companyname_validations(
+    df: pd.DataFrame,
+    firstname_column: str = "FIRSTNAME",
+    companyname_column: str = "COMPANYNAME",
+) -> pd.DataFrame:
+    """
+    Apply client-specific name alignment rules between FIRSTNAME and COMPANYNAME:
+    - If FIRSTNAME contains LANDERS USA and COMPANYNAME contains AMAZON -> FIRSTNAME = AMAZON.
+    - If FIRSTNAME contains WALMART -> COMPANYNAME = WALMART.
+    """
+    if firstname_column not in df.columns:
+        return df
+
+    out = df.copy()
+
+    # Support uploads where company column can arrive as COMPANY_NAME.
+    resolved_company_column = companyname_column
+    if resolved_company_column not in out.columns and "COMPANY_NAME" in out.columns:
+        resolved_company_column = "COMPANY_NAME"
+
+    firstname_series = out[firstname_column].astype("string").fillna("").str.upper().str.strip()
+
+    if resolved_company_column in out.columns:
+        company_series = out[resolved_company_column].astype("string").fillna("").str.upper().str.strip()
+        landers_mask = firstname_series.str.contains(r"\bLANDERS\s+USA\b", regex=True, na=False)
+        amazon_company_mask = company_series.str.contains(r"\bAMAZON\b", regex=True, na=False)
+        out.loc[landers_mask & amazon_company_mask, firstname_column] = "AMAZON"
+
+    walmart_mask = firstname_series.str.contains(r"\bWALMART\b", regex=True, na=False)
+    if resolved_company_column in out.columns:
+        out.loc[walmart_mask, resolved_company_column] = "WALMART"
+
+    return out
+
+

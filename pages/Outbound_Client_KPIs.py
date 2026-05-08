@@ -519,6 +519,13 @@ if st.session_state["orders_data_source"] == "API":
                 lambda text: fallback_note if text == "" else f"{text}; {fallback_note}"
             )
 
+        # Align FIRSTNAME/COMPANYNAME for known client naming rules.
+        df_complete_orders = col.apply_firstname_companyname_validations(
+            df_complete_orders,
+            firstname_column="FIRSTNAME",
+            companyname_column="COMPANYNAME",
+        )
+
         # Snapshot before month/quarter filters (monthly history chart ignores those).
         df_before_sidebar_time_filters = df_complete_orders.copy()
 
@@ -737,6 +744,13 @@ if uploaded_file_orders is not None:
         on_time_mask = valid_order_datetime & ~late_mask
         df_complete_orders.loc[late_mask, "CUTOFFTIMECOMPLIANCE"] = "Late"
         df_complete_orders.loc[on_time_mask, "CUTOFFTIMECOMPLIANCE"] = "On Time"
+
+        # Align FIRSTNAME/COMPANYNAME for known client naming rules.
+        df_complete_orders = col.apply_firstname_companyname_validations(
+            df_complete_orders,
+            firstname_column="FIRSTNAME",
+            companyname_column="COMPANYNAME",
+        )
 
         df_before_sidebar_time_filters = df_complete_orders.copy()
 

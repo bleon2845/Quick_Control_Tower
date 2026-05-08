@@ -102,6 +102,7 @@ orders_compliance_summary_by_type = {
 
 # Initialize empty dataframe
 df_complete_asn = pd.DataFrame()
+df_historical_asn = pd.DataFrame()
 
 # Set historical reference date column to filters
 historical_reference_date_column = "BOOKEDINDATE"
@@ -173,17 +174,6 @@ if st.session_state["asn_data_source"] == "API":
             ],
         )
 
-        # Apply filters to the dataframe
-        df_complete_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter=month_filter,
-            client_filter=client_filter,
-            period_filter=period_filter,
-            date_column="BOOKEDINDATE",
-            client_column="CLIENTSHORTNAME",
-            year_filter=year_filter,
-        )
-
         # Set historical reference date column to filters
         historical_reference_date_column = "BOOKEDINDATE"
 
@@ -224,6 +214,29 @@ if st.session_state["asn_data_source"] == "API":
             threshold_days=2,
             type_column="TYPE",
             thresholds_by_type=on_time_thresholds_by_type,
+        )
+
+        # Historical trends should ignore Month/Period and use Year from main filters.
+        # Build this dataset after ON_TIME is calculated.
+        df_historical_asn = filters.apply_analysis_filters(
+            df_complete_asn,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter="All",
+            date_column="BOOKEDINDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
+        )
+
+        # Apply main page filters (includes Month and Period for KPI sections).
+        df_complete_asn = filters.apply_analysis_filters(
+            df_complete_asn,
+            month_filter=month_filter,
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="BOOKEDINDATE",
+            client_column="CLIENTSHORTNAME",
+            year_filter=year_filter,
         )
 
         # Format datetime columns to M/D/Y format to display in the UI
@@ -313,16 +326,6 @@ if uploaded_file_asn is not None:
             ],
         )
 
-        # Apply filters to the dataframe
-        df_complete_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter=month_filter,
-            client_filter=client_filter,
-            period_filter=period_filter,
-            date_column="BOOKEDINCOMMENT",
-            client_column="CLIENT",
-            year_filter=year_filter,
-        )
         historical_reference_date_column = "BOOKEDINCOMMENT"
 
         # Add business days difference column
@@ -352,6 +355,29 @@ if uploaded_file_asn is not None:
                 "NORMAL": 2,
                 "RETURN": 7,
             },
+        )
+
+        # Historical trends should ignore Month/Period and use Year from main filters.
+        # Build this dataset after ON_TIME is calculated.
+        df_historical_asn = filters.apply_analysis_filters(
+            df_complete_asn,
+            month_filter="All",
+            client_filter=client_filter,
+            period_filter="All",
+            date_column="BOOKEDINCOMMENT",
+            client_column="CLIENT",
+            year_filter=year_filter,
+        )
+
+        # Apply main page filters (includes Month and Period for KPI sections).
+        df_complete_asn = filters.apply_analysis_filters(
+            df_complete_asn,
+            month_filter=month_filter,
+            client_filter=client_filter,
+            period_filter=period_filter,
+            date_column="BOOKEDINCOMMENT",
+            client_column="CLIENT",
+            year_filter=year_filter,
         )
 
         # Format datetime columns to M/D/Y format to display in the UI
@@ -403,24 +429,13 @@ if uploaded_file_asn is not None:
 # Funtion to render historical charts by type
 def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> None:
     st.markdown("#### Historical Trends")
-    period_option = st.selectbox(
-        "Period view",
-        ["Month", "Week", "Day"],
-        index=0,
-        key=f"expected_received_period_selector_{key_suffix}",
-    )
+    period_option = "Month"
 
-    period_map = {
-        "Month": "month",
-        "Week": "week",
-        "Day": "day",
-    }
-
-    if df_complete_asn is None or df_complete_asn.empty:
+    if df_historical_asn is None or df_historical_asn.empty:
         st.info("Load ASN data to visualize historical charts.")
         return
 
-    df_for_tab = df_complete_asn.copy()
+    df_for_tab = df_historical_asn.copy()
     if type_filter:
         df_for_tab["TYPE"] = df_for_tab["TYPE"].astype("string").str.upper().str.strip()
         df_for_tab = df_for_tab[df_for_tab["TYPE"] == str(type_filter).upper().strip()]
@@ -432,24 +447,13 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
 
     if year_filter != "All":
         df_for_tab = df_for_tab[reference_dates.dt.year == int(year_filter)].copy()
-        reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
-
-    if month_filter != "All":
-        df_for_tab = df_for_tab[reference_dates.dt.month_name() == month_filter].copy()
-        reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
-
-    if period_filter != "All":
-        quarter_map = {"Q1": 1, "Q2": 2, "Q3": 3, "Q4": 4}
-        selected_quarter = quarter_map.get(period_filter)
-        if selected_quarter:
-            df_for_tab = df_for_tab[reference_dates.dt.quarter == selected_quarter].copy()
 
     expected_received_df = asn_analysis.calculate_expected_vs_received_by_period(
         df_for_tab,
         date_column=historical_reference_date_column,
         expected_column="QUANTITYEXPECTED",
         received_column="QUANTITYBOOKED",
-        period=period_map[period_option],
+        period="month",
     )
 
     orders_period_df = asn_analysis.calculate_orders_on_time_by_period(
@@ -457,7 +461,7 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         date_column=historical_reference_date_column,
         order_column="POREFERENCE",
         status_column="ON_TIME",
-        period=period_map[period_option],
+        period="month",
     )
 
     if expected_received_df.empty or orders_period_df.empty:
@@ -556,8 +560,9 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
             y=orders_period_df["TOTAL_ORDERS"],
             name="Total Orders",
             marker_color="#FDD402",
-            text=orders_period_df["TOTAL_ORDERS"].map(lambda value: f"{value:,.0f}"),
-            textposition="outside",
+            text=orders_period_df["ON_TIME_ORDERS"].map(lambda value: f"{value:,.0f}"),
+            textposition="inside",
+            insidetextanchor="start",
             customdata=orders_period_df[["ON_TIME_ORDERS", "LATE_ORDERS", "ON_TIME_PCT"]].to_numpy(),
             hovertemplate=(
                 "<b>%{x}</b><br>"
