@@ -827,6 +827,7 @@ def calculate_despatched_ontime_summary(
     order_column: str = "ORDERNUMBER",
     status_column: str = "ORDER_STATUS_NAME",
     ontime_column: str = "ONTIME",
+    cutoff_compliance_column: str = "CUTOFFTIMECOMPLIANCE",
     quantity_column: str = "ITEM_QUANTITY",
     despatched_value: str = "DESPATCHED",
 ) -> dict:
@@ -845,6 +846,10 @@ def calculate_despatched_ontime_summary(
     working_df[ontime_column] = (
         working_df[ontime_column].astype("string").str.upper().str.strip()
     )
+    if cutoff_compliance_column in working_df.columns:
+        working_df[cutoff_compliance_column] = (
+            working_df[cutoff_compliance_column].astype("string").str.upper().str.strip()
+        )
 
     despatched_df = working_df[working_df[status_column] == str(despatched_value).upper().strip()]
 
@@ -854,6 +859,24 @@ def calculate_despatched_ontime_summary(
 
     on_time_pct = round((on_time_orders / total_orders) * 100, 1) if total_orders > 0 else 0
     late_pct = round((late_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+
+    if cutoff_compliance_column in despatched_df.columns:
+        cutoff_on_time_orders = int(
+            despatched_df[despatched_df[cutoff_compliance_column] == "ON TIME"][order_column].nunique()
+        )
+        cutoff_late_orders = int(
+            despatched_df[despatched_df[cutoff_compliance_column] == "LATE"][order_column].nunique()
+        )
+    else:
+        cutoff_on_time_orders = 0
+        cutoff_late_orders = 0
+
+    cutoff_on_time_pct = (
+        round((cutoff_on_time_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+    )
+    cutoff_late_pct = (
+        round((cutoff_late_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+    )
 
     lines_per_order = despatched_df.groupby(order_column).size() if total_orders > 0 else pd.Series(dtype="int64")
     total_lines = int(lines_per_order.sum()) if not lines_per_order.empty else 0
@@ -874,6 +897,10 @@ def calculate_despatched_ontime_summary(
         "late_orders": late_orders,
         "on_time_pct": on_time_pct,
         "late_pct": late_pct,
+        "cutoff_on_time_orders": cutoff_on_time_orders,
+        "cutoff_late_orders": cutoff_late_orders,
+        "cutoff_on_time_pct": cutoff_on_time_pct,
+        "cutoff_late_pct": cutoff_late_pct,
         "total_lines": total_lines,
         "avg_lines_per_order": avg_lines_per_order,
         "total_quantity": total_quantity,
@@ -1695,16 +1722,12 @@ def _build_top10_entity_orders_items_chart(
             x=grouped["_entity"].tolist(),
             y=grouped["items"].astype(float).values,
             name="Items",
-            mode="lines+markers+text",
+            mode="lines+text",
             text=[f"{int(v)}" if float(v).is_integer() else f"{v:.2f}" for v in grouped["items"].astype(float).values],
+            texttemplate="<span style='background-color:#FFFFFF;color:#746101'>%{text}</span>",
             textposition="top center",
-            line={"color": "#FDD402", "width": 2},
-            marker={
-                "size": 11,
-                "color": "#1e293b",
-                "line": {"color": "#FDD402", "width": 2},
-            },
-            textfont={"size": 11, "color": "#f8fafc"},
+            line={"color": "#746101", "width": 2},
+            textfont={"size": 11, "color": "#746101"},
             hovertemplate=f"<b>%{{x}}</b><br>{entity_label} items: %{{y}}<extra></extra>",
             yaxis="y2",
         )

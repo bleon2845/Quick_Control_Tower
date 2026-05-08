@@ -1007,7 +1007,7 @@ def pending_orders_card(pending_orders, total_orders, percentage):
     """
     st.markdown(html, unsafe_allow_html=True)
 
-
+# function to calculate the total number of orders in inbound
 def total_orders_inbound_card(total_orders):
     html = f"""
     <div class="qct-kpi-card">
@@ -1020,6 +1020,7 @@ def total_orders_inbound_card(total_orders):
     """
     st.markdown(html, unsafe_allow_html=True)
 
+# function to calculate the total number of orders
 def total_orders_outbound_card(total_orders):
     html = f"""
     <div class="qct-kpi-card">
@@ -1032,6 +1033,7 @@ def total_orders_outbound_card(total_orders):
     """
     st.markdown(html, unsafe_allow_html=True)
 
+# function to calculate the percentage of orders that are on time
 def on_time_orders_card(percentage, orders_count, total_orders):
     html = f"""
     <div class="qct-kpi-card">
@@ -1044,11 +1046,37 @@ def on_time_orders_card(percentage, orders_count, total_orders):
     """
     st.markdown(html, unsafe_allow_html=True)
 
-
+# function to calculate the percentage of orders that are late
 def late_orders_card(percentage, orders_count, total_orders):
     html = f"""
     <div class="qct-kpi-card">
         <div class="qct-kpi-title">LATE</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% ORDERS LATE</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} ORDERS OF {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+# function to calculate the percentage of orders that are on time based on the cutoff time
+def on_time_cutoff_orders_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">ON-TIME CUTOFF ORDERS</div>
+        <div class="qct-kpi-value">{percentage}%</div>
+        <div class="qct-kpi-sub">% ORDERS ON TIME</div>
+        <div style="height:1px;background:#333;margin:12px 0;"></div>
+        <div class="qct-kpi-sub">{orders_count} ORDERS OF {total_orders}</div>
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+# function to calculate the percentage of orders that are late based on the cutoff time
+def late_cutoff_orders_card(percentage, orders_count, total_orders):
+    html = f"""
+    <div class="qct-kpi-card">
+        <div class="qct-kpi-title">LATE CUTOFF ORDERS</div>
         <div class="qct-kpi-value">{percentage}%</div>
         <div class="qct-kpi-sub">% ORDERS LATE</div>
         <div style="height:1px;background:#333;margin:12px 0;"></div>

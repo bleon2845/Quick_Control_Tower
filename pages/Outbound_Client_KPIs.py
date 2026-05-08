@@ -233,6 +233,10 @@ orders_compliance_summary = {
     "late_orders": 0,
     "on_time_pct": 0,
     "late_pct": 0,
+    "cutoff_on_time_orders": 0,
+    "cutoff_late_orders": 0,
+    "cutoff_on_time_pct": 0,
+    "cutoff_late_pct": 0,
     "total_lines": 0,
     "avg_lines_per_order": 0,
     "total_quantity": 0,
@@ -429,28 +433,45 @@ if st.session_state["orders_data_source"] == "API":
         )
 
         # TIMESTAGE = PICKINGFINISHTIME -> DESPATCHDATE in business days/hours.
-        df_complete_orders = col.add_elapsed_duration_days_hours_columns(
+        df_complete_orders = col.add_business_duration_days_hours_columns(
             df_complete_orders,
             start_column="PICKINGFINISHTIME_EFFECTIVE",
             end_column="DESPATCHDATE",
+            holidays=us_holidays,
             days_column="TIMESTAGE_DAYS",
             hours_column="TIMESTAGE_HOURS",
         )
 
-        # CUTOFFTIMECOMPLIANCE based on ORDERDATE hour:
-        # before 11:00 AM => On Time, otherwise => Late.
+        # CUTOFFTIMECOMPLIANCE:
+        # Late only when ORDERDATE is between 11:00 and 18:00 (inclusive)
+        # and REQUIREDDESPATCHDATE has the same date as ORDERDATE.
+        # Otherwise On Time.
         order_datetime = (
             pd.to_datetime(df_complete_orders["ORDERDATE"], errors="coerce")
             if "ORDERDATE" in df_complete_orders.columns
             else pd.Series(pd.NaT, index=df_complete_orders.index)
         )
+        required_despatch_datetime = (
+            pd.to_datetime(df_complete_orders["REQUIREDDESPATCHDATE"], errors="coerce")
+            if "REQUIREDDESPATCHDATE" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
         df_complete_orders["CUTOFFTIMECOMPLIANCE"] = None
         valid_order_datetime = order_datetime.notna()
-        df_complete_orders.loc[valid_order_datetime, "CUTOFFTIMECOMPLIANCE"] = np.where(
-            order_datetime[valid_order_datetime].dt.hour < 11,
-            "On Time",
-            "Late",
+        valid_datetimes = valid_order_datetime & required_despatch_datetime.notna()
+        order_minutes = (
+            order_datetime.dt.hour * 60
+            + order_datetime.dt.minute
+            + (order_datetime.dt.second / 60)
         )
+        is_between_11_and_18 = (order_minutes >= (11 * 60)) & (order_minutes <= (18 * 60))
+        same_order_required_date = (
+            order_datetime.dt.normalize() == required_despatch_datetime.dt.normalize()
+        )
+        late_mask = valid_datetimes & is_between_11_and_18 & same_order_required_date
+        on_time_mask = valid_order_datetime & ~late_mask
+        df_complete_orders.loc[late_mask, "CUTOFFTIMECOMPLIANCE"] = "Late"
+        df_complete_orders.loc[on_time_mask, "CUTOFFTIMECOMPLIANCE"] = "On Time"
 
         # ONTIME by client rules.
         df_complete_orders = col.add_ontime_by_client_rules(
@@ -547,8 +568,8 @@ if st.session_state["orders_data_source"] == "API":
             df_complete_orders,
             status_column="ORDER_STATUS_NAME",
             despatched_value="DESPATCHED",
-            start_operation_days_column="TIMECREATIONUNTILPACKED_DAYS",
-            start_operation_hours_column="TIMECREATIONUNTILPACKED_HOURS",
+            start_operation_days_column="TIMESTARTPICKING_DAYS",
+            start_operation_hours_column="TIMESTARTPICKING_HOURS",
             picking_days_column="TOTALTIMEPICKING_DAYS",
             picking_hours_column="TOTALTIMEPICKING_HOURS",
             stage_days_column="TIMESTAGE_DAYS",
@@ -686,20 +707,36 @@ if uploaded_file_orders is not None:
             target_column="OBSERVATION",
         )
 
-        # CUTOFFTIMECOMPLIANCE based on ORDERDATE hour:
-        # before 11:00 AM => On Time, otherwise => Late.
+        # CUTOFFTIMECOMPLIANCE:
+        # Late only when ORDERDATE is between 11:00 and 18:00 (inclusive)
+        # and REQUIREDDESPATCHDATE has the same date as ORDERDATE.
+        # Otherwise On Time.
         order_datetime = (
             pd.to_datetime(df_complete_orders["ORDERDATE"], errors="coerce")
             if "ORDERDATE" in df_complete_orders.columns
             else pd.Series(pd.NaT, index=df_complete_orders.index)
         )
+        required_despatch_datetime = (
+            pd.to_datetime(df_complete_orders["REQUIREDDESPATCHDATE"], errors="coerce")
+            if "REQUIREDDESPATCHDATE" in df_complete_orders.columns
+            else pd.Series(pd.NaT, index=df_complete_orders.index)
+        )
         df_complete_orders["CUTOFFTIMECOMPLIANCE"] = None
         valid_order_datetime = order_datetime.notna()
-        df_complete_orders.loc[valid_order_datetime, "CUTOFFTIMECOMPLIANCE"] = np.where(
-            order_datetime[valid_order_datetime].dt.hour < 11,
-            "On Time",
-            "Late",
+        valid_datetimes = valid_order_datetime & required_despatch_datetime.notna()
+        order_minutes = (
+            order_datetime.dt.hour * 60
+            + order_datetime.dt.minute
+            + (order_datetime.dt.second / 60)
         )
+        is_between_11_and_18 = (order_minutes >= (11 * 60)) & (order_minutes <= (18 * 60))
+        same_order_required_date = (
+            order_datetime.dt.normalize() == required_despatch_datetime.dt.normalize()
+        )
+        late_mask = valid_datetimes & is_between_11_and_18 & same_order_required_date
+        on_time_mask = valid_order_datetime & ~late_mask
+        df_complete_orders.loc[late_mask, "CUTOFFTIMECOMPLIANCE"] = "Late"
+        df_complete_orders.loc[on_time_mask, "CUTOFFTIMECOMPLIANCE"] = "On Time"
 
         df_before_sidebar_time_filters = df_complete_orders.copy()
 
@@ -750,8 +787,8 @@ if uploaded_file_orders is not None:
             df_complete_orders,
             status_column=file_status_column,
             despatched_value="DESPATCHED",
-            start_operation_days_column="TIMECREATIONUNTILPACKED_DAYS",
-            start_operation_hours_column="TIMECREATIONUNTILPACKED_HOURS",
+            start_operation_days_column="TIMESTARTPICKING_DAYS",
+            start_operation_hours_column="TIMESTARTPICKING_HOURS",
             picking_days_column="TOTALTIMEPICKING_DAYS",
             picking_hours_column="TOTALTIMEPICKING_HOURS",
             stage_days_column="TIMESTAGE_DAYS",
@@ -783,21 +820,50 @@ if uploaded_file_orders is not None:
 
 # ORDERS COMPLIANCE ====================================================================
 ui.section_title("ORDERS COMPLIANCE")
-c1, c2, c3 = st.columns(3)
-with c1:
-    ui.total_orders_outbound_card(f"{orders_compliance_summary['total_orders']:,}")
-with c2:
-    ui.on_time_orders_card(
-        orders_compliance_summary["on_time_pct"],
-        orders_compliance_summary["on_time_orders"],
-        orders_compliance_summary["total_orders"],
-    )
-with c3:
-    ui.late_orders_card(
-        orders_compliance_summary["late_pct"],
-        orders_compliance_summary["late_orders"],
-        orders_compliance_summary["total_orders"],
-    )
+if client_filter == "LANDERS":
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1:
+        ui.total_orders_outbound_card(f"{orders_compliance_summary['total_orders']:,}")
+    with c2:
+        ui.on_time_orders_card(
+            orders_compliance_summary["on_time_pct"],
+            orders_compliance_summary["on_time_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+    with c3:
+        ui.late_orders_card(
+            orders_compliance_summary["late_pct"],
+            orders_compliance_summary["late_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+    with c4:
+        ui.on_time_cutoff_orders_card(
+            orders_compliance_summary["cutoff_on_time_pct"],
+            orders_compliance_summary["cutoff_on_time_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+    with c5:
+        ui.late_cutoff_orders_card(
+            orders_compliance_summary["cutoff_late_pct"],
+            orders_compliance_summary["cutoff_late_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+else:
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        ui.total_orders_outbound_card(f"{orders_compliance_summary['total_orders']:,}")
+    with c2:
+        ui.on_time_orders_card(
+            orders_compliance_summary["on_time_pct"],
+            orders_compliance_summary["on_time_orders"],
+            orders_compliance_summary["total_orders"],
+        )
+    with c3:
+        ui.late_orders_card(
+            orders_compliance_summary["late_pct"],
+            orders_compliance_summary["late_orders"],
+            orders_compliance_summary["total_orders"],
+        )
 
 ui.section_title("ORDERS LINES & QUANTITY")
 q1, q2, q3, q4 = st.columns(4)
@@ -934,19 +1000,16 @@ if df_complete_orders is not None and not df_complete_orders.empty:
             ontime_column="ONTIME",
             despatched_value="DESPATCHED",
         )
-        t1, t2 = st.columns(2)
-        with t1:
-            st.plotly_chart(
-                top_clients_fig,
-                use_container_width=True,
-                key="top10_clients_landers",
-            )
-        with t2:
-            st.plotly_chart(
-                top_pos_fig,
-                use_container_width=True,
-                key="top10_pos_landers",
-            )
+        st.plotly_chart(
+            top_clients_fig,
+            use_container_width=True,
+            key="top10_clients_landers",
+        )
+        st.plotly_chart(
+            top_pos_fig,
+            use_container_width=True,
+            key="top10_pos_landers",
+        )
     else:
         st.plotly_chart(
             top_pos_fig,
