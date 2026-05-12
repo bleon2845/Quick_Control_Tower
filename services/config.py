@@ -11,3 +11,6 @@ if not BASE_URL:
 
 if not API_KEY:
     raise ValueError("API_KEY no está configurado en el archivo .env")
+
+
+

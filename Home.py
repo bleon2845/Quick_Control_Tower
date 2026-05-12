@@ -86,8 +86,8 @@ with right:
             <div class="qct-highlight-label">Estado del sistema</div>
             <div class="qct-highlight-title">Arquitectura inicial lista</div>
             <div class="qct-highlight-text">
-                Home corporativo, identidad visual, estructura multipágina y módulo inicial de carga de CSV
-                para operación.
+                Home corporativo, identidad visual, estructura multipágina y análisis operativo
+                conectado a APIs y carga de datos.
             </div>
         </div>
         """,
@@ -117,9 +117,9 @@ with m2:
     st.markdown(
         """
         <div class="qct-panel">
-            <h3 class="qct-panel-title">Status Operation</h3>
+            <h3 class="qct-panel-title">KPIs por cliente</h3>
             <p class="qct-text">
-                Módulo inicial para cargar archivos CSV, validar estructura y visualizar datos operativos rápidamente.
+                Inbound y Outbound Client KPIs conectan a la API de Mintsoft; cotizaciones masivas en Quotes EasyPost.
             </p>
         </div>
         """,

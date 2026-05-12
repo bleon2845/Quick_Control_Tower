@@ -773,75 +773,6 @@ def stat_card(label: str, value: str) -> None:
         unsafe_allow_html=True
     )
 
-def total_orders_card(fill_rate, dispatched_orders, total_orders):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">FILL RATE</div>
-        <div class="qct-kpi-value">{fill_rate}%</div>
-        <div class="qct-kpi-sub">% órdenes despachadas</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{dispatched_orders} despachadas de {total_orders} órdenes</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def cancelled_orders_card(cancellation_rate, cancelled_orders, total_orders):
-
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">CANCELLATION RATE</div>
-        <div class="qct-kpi-value">{cancellation_rate}%</div>
-        <div class="qct-kpi-sub">% órdenes canceladas</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{cancelled_orders} canceladas de {total_orders} órdenes</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-
-def value_stream_map_card(
-    picking_avg,
-    picking_median,
-    packed_avg,
-    packed_median,
-    dispatch_avg,
-    dispatch_median,
-):
-    st.markdown(
-        f"""
-        <div class="qct-vsm-wrapper">
-            <div class="qct-vsm-flow">
-                <div class="qct-vsm-card">
-                    <div class="qct-vsm-icon">📋</div>
-                    <div class="qct-vsm-title">Time Picking</div>
-                    <div class="qct-vsm-main">{picking_avg}d</div>
-                    <div class="qct-vsm-sub-muted">Inicio del Flujo -> Picking</div>
-                </div>
-                <div class="qct-vsm-arrow-block">
-                    <div class="qct-vsm-arrow qct-vsm-arrow-green"></div>
-                </div>
-                <div class="qct-vsm-card">
-                    <div class="qct-vsm-icon">📦</div>
-                    <div class="qct-vsm-title">Time Stage</div>
-                    <div class="qct-vsm-main" style="color:#3b82f6;">{packed_avg}d</div>
-                    <div class="qct-vsm-sub-muted">Tiempo en Muelle</div>
-                </div>
-                <div class="qct-vsm-arrow-block">
-                    <div class="qct-vsm-arrow qct-vsm-arrow-red"></div>
-                </div>
-                <div class="qct-vsm-card">
-                    <div class="qct-vsm-icon">🚚</div>
-                    <div class="qct-vsm-title">Process Complete</div>
-                    <div class="qct-vsm-main" style="color:#f59e0b;">{dispatch_avg}d</div>
-                    <div class="qct-vsm-sub-muted">Inicio del Flujo -> Despacho</div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def value_stream_map_outbound_card(
     time_start_operation: dict,
     time_picking: dict,
@@ -901,108 +832,12 @@ def value_stream_map_outbound_card(
     )
 
 
-def cumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, orders_count, total_orders):
-
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">OTIF CUMPLE</div>
-        <div class="qct-kpi-value">{percentage}%</div>
-        <div class="qct-kpi-sub">% pedidos que cumplen</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">
-            {orders_count} órdenes de {total_orders}
-        </div>
-        <div class="qct-kpi-sub">
-            Promedio {avg_lines_per_order} líneas · {avg_units_per_order} uds/orden
-        </div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def incumple_otif_card(percentage, avg_lines_per_order, avg_units_per_order, orders_count, total_orders):
-
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">OTIF INCUMPLE</div>
-        <div class="qct-kpi-value">{percentage}%</div>
-        <div class="qct-kpi-sub">% pedidos que incumplen</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">
-            {orders_count} órdenes de {total_orders}
-        </div>
-        <div class="qct-kpi-sub">
-            Promedio {avg_lines_per_order} líneas · {avg_units_per_order} uds/orden
-        </div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def days_receiving_card(avg_days, median_days):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">RECEIVING TIME</div>
-        <div class="qct-kpi-value">{avg_days}</div>
-        <div class="qct-kpi-sub">Days Receiving</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">Mediana: {median_days} días</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def ontime_cumple_card(percentage, orders_count, total_orders):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">ONTIME CUMPLE</div>
-        <div class="qct-kpi-value">{percentage}%</div>
-        <div class="qct-kpi-sub">% ASN cumplidas</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{orders_count} ASN de {total_orders}</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def ontime_incumple_card(percentage, orders_count, total_orders):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">ONTIME INCUMPLE</div>
-        <div class="qct-kpi-value">{percentage}%</div>
-        <div class="qct-kpi-sub">% ASN incumplidas</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{orders_count} ASN de {total_orders}</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def pending_receiving_card(pending_units, pending_pct):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">UNITS PENDING</div>
-        <div class="qct-kpi-value">{pending_units}</div>
-        <div class="qct-kpi-sub">unidades pendientes</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{pending_pct}% pendiente por recibir</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
 def dispatch_total_card(title, value, subtitle=""):
     html = f"""
     <div class="qct-kpi-card qct-kpi-card-compact">
         <div class="qct-kpi-title">{title}</div>
         <div class="qct-kpi-value">{value}</div>
         <div class="qct-kpi-sub">{subtitle}</div>
-    </div>
-    """
-    st.markdown(html, unsafe_allow_html=True)
-
-def pending_orders_card(pending_orders, total_orders, percentage):
-    html = f"""
-    <div class="qct-kpi-card">
-        <div class="qct-kpi-title">PENDING ORDERS</div>
-        <div class="qct-kpi-value">{percentage}%</div>
-        <div class="qct-kpi-sub">% órdenes pendientes</div>
-        <div style="height:1px;background:#333;margin:12px 0;"></div>
-        <div class="qct-kpi-sub">{pending_orders} pendientes de {total_orders} órdenes</div>
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
