@@ -260,7 +260,7 @@ Convención de ficha (por archivo):
 ### `services/etl/schema_bootstrap.py`
 
 - **Función:** `ensure_bigin_schema(engine: Engine)`.
-- **Propósito:** Ejecuta DDL desde `scripts/001…007` en transacciones por archivo.
+- **Propósito:** Ejecuta DDL desde `scripts/001…008` en transacciones por archivo.
 - **Riesgos:** `_sql_statements` quita líneas que son solo comentarios `--` y luego divide por `;`. Evitar `;` dentro de strings literales en DDL; comentarios de línea con `;` ya no rompen el parseo.
 
 ### `services/etl/sync_bigin_deals.py`

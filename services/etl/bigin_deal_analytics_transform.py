@@ -15,6 +15,8 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from services.bigin_business_line import normalize_business_line_from_deal_name
+
 _EXCLUDED_PAYLOAD_KEYS = frozenset(
     {
         "record_creation_source_id__s",
@@ -162,6 +164,7 @@ def refresh_bigin_deal_analytics(engine: Engine) -> int:
             zoho_id, deal_name, owner_name, amount, probability, closing_date,
             contact_name, last_activity_time, account_name, description,
             created_time, modified_time, stage, stage_modified_time,
+            business_line_normalized,
             stage_timeline_json, days_between_stages_json,
             avg_days_between_stages, total_days_first_to_last_stage,
             num_transitions, timeline_truncated, db_refreshed_at
@@ -169,6 +172,7 @@ def refresh_bigin_deal_analytics(engine: Engine) -> int:
             :zoho_id, :deal_name, :owner_name, :amount, :probability, :closing_date,
             :contact_name, :last_activity_time, :account_name, :description,
             :created_time, :modified_time, :stage, :stage_modified_time,
+            :business_line_normalized,
             CAST(:stage_timeline_json AS jsonb), CAST(:days_between_stages_json AS jsonb),
             :avg_days_between_stages, :total_days_first_to_last_stage,
             :num_transitions, :timeline_truncated, now()
@@ -184,6 +188,7 @@ def refresh_bigin_deal_analytics(engine: Engine) -> int:
             timeline, gaps, truncated, avg_gap, total_days, n_trans = _timeline_for_zoho(
                 zid, hist, deal
             )
+            bline = normalize_business_line_from_deal_name(deal.get("deal_name"))
             conn.execute(
                 insert_sql,
                 {
@@ -201,6 +206,7 @@ def refresh_bigin_deal_analytics(engine: Engine) -> int:
                     "modified_time": _sql_scalar(deal.get("modified_time")),
                     "stage": _sql_scalar(deal.get("stage")),
                     "stage_modified_time": _sql_scalar(deal.get("stage_modified_time")),
+                    "business_line_normalized": bline,
                     "stage_timeline_json": json.dumps(timeline, ensure_ascii=False),
                     "days_between_stages_json": json.dumps(gaps, ensure_ascii=False),
                     "avg_days_between_stages": _sql_scalar(avg_gap),

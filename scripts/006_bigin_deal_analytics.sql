@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS bigin_deal_analytics (
     stage                           text,
     stage_modified_time             timestamptz,
 
+    business_line_normalized        text,
+
     stage_timeline_json             jsonb       NOT NULL DEFAULT '[]'::jsonb,
     days_between_stages_json      jsonb       NOT NULL DEFAULT '[]'::jsonb,
     avg_days_between_stages         numeric(18, 6),
@@ -27,8 +29,20 @@ CREATE TABLE IF NOT EXISTS bigin_deal_analytics (
     db_refreshed_at                  timestamptz NOT NULL DEFAULT now()
 );
 
+-- Bases ya creadas con un 006 anterior (sin esta columna): añadir antes de índices que la referencian.
+ALTER TABLE bigin_deal_analytics ADD COLUMN IF NOT EXISTS business_line_normalized text;
+
 CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_stage
     ON bigin_deal_analytics (stage);
 
 CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_modified
     ON bigin_deal_analytics (modified_time DESC);
+
+CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_owner
+    ON bigin_deal_analytics (owner_name);
+
+CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_bline
+    ON bigin_deal_analytics (business_line_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_created
+    ON bigin_deal_analytics (created_time);

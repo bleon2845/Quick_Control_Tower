@@ -1,0 +1,565 @@
+"""
+Matrices comerciales (owner × línea de negocio) desde `bigin_deal_analytics`.
+"""
+
+from __future__ import annotations
+
+import calendar
+import unicodedata
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from services.bigin_business_line import BUSINESS_LINE_COLUMNS
+
+
+def _norm_stage_str(val: object) -> str:
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return ""
+    return " ".join(str(val).split()).strip()
+
+
+def _fold_accents(s: str) -> str:
+    s = unicodedata.normalize("NFD", s)
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+# Embudo: etiquetas canónicas como en Bigin + alias (mayúsculas / acentos / barra).
+_OPEN_FUNNEL_STAGE_DEFINITIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Clasificación", ("Clasificación", "Clasificacion")),
+    (
+        "Cotización de propuesta/precio",
+        (
+            "Cotización de propuesta/precio",
+            "Cotización de Propuesta / Precio",
+            "Cotizacion de propuesta/precio",
+            "Cotizacion de Propuesta / Precio",
+        ),
+    ),
+    ("Necesita análisis", ("Necesita análisis", "Necesita Análisis", "Necesita analisis")),
+    ("Negociación", ("Negociación", "Negociacion")),
+)
+
+OPEN_FUNNEL_STAGES_DISPLAY: tuple[str, ...] = tuple(c for c, _ in _OPEN_FUNNEL_STAGE_DEFINITIONS)
+
+
+def _open_funnel_fold_lookup() -> dict[str, str]:
+    m: dict[str, str] = {}
+    for canon, variants in _OPEN_FUNNEL_STAGE_DEFINITIONS:
+        for v in variants:
+            m[_fold_accents(" ".join(v.split()).casefold())] = canon
+    return m
+
+
+_OPEN_FUNNEL_FOLD_LOOKUP: dict[str, str] = _open_funnel_fold_lookup()
+
+
+def match_open_funnel_stage(stage_val: object) -> str | None:
+    s = _norm_stage_str(stage_val)
+    if not s:
+        return None
+    return _OPEN_FUNNEL_FOLD_LOOKUP.get(_fold_accents(s.casefold()))
+
+
+WON_STAGES: frozenset[str] = frozenset({"Cerrado ganado", "Closed Won"})
+LOST_STAGES: frozenset[str] = frozenset({"Cerrado perdido", "Closed Lost"})
+
+CLOSED_STAGES: frozenset[str] = frozenset(
+    {
+        "Cerrado ganado",
+        "Cerrado perdido",
+        "Closed Won",
+        "Closed Lost",
+    }
+)
+
+_CLOSED_STAGE_KEYS_FOLD: frozenset[str] = frozenset(
+    _fold_accents(s.casefold()) for s in CLOSED_STAGES
+)
+_WON_KEYS_FOLD: frozenset[str] = frozenset(_fold_accents(s.casefold()) for s in WON_STAGES)
+_LOST_KEYS_FOLD: frozenset[str] = frozenset(_fold_accents(s.casefold()) for s in LOST_STAGES)
+
+MONTH_OPTIONS_ENGLISH: tuple[str, ...] = ("Todos",) + tuple(calendar.month_name[i] for i in range(1, 13))
+
+
+def load_analytics_minimal_sql() -> str:
+    return """
+        SELECT zoho_id, owner_name, deal_name, business_line_normalized, stage,
+               amount, created_time, modified_time, stage_modified_time
+        FROM bigin_deal_analytics
+    """
+
+
+def apply_calendar_filters(
+    df: pd.DataFrame,
+    *,
+    year: str,
+    month: str,
+    day: str,
+    stages: list[str] | None,
+) -> pd.DataFrame:
+    """Filtra por año/mes/día de `created_time` (UTC) y opcionalmente por lista de `stage`."""
+    if df.empty:
+        return df
+    out = df.copy()
+    out["_ct"] = pd.to_datetime(out["created_time"], utc=True, errors="coerce")
+    if year != "Todos":
+        out = out[out["_ct"].dt.year == int(year)]
+    if month != "Todos":
+        month_num = list(calendar.month_name).index(month)
+        out = out[out["_ct"].dt.month == month_num]
+    if day != "Todos":
+        out = out[out["_ct"].dt.day == int(day)]
+    if stages:
+        out = out[out["stage"].astype(str).isin(stages)]
+    return out.drop(columns=["_ct"], errors="ignore")
+
+
+def split_open_closed(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    if df.empty:
+        return df.copy(), df.copy()
+    sk = df["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
+    closed_mask = sk.isin(_CLOSED_STAGE_KEYS_FOLD)
+    return df[~closed_mask].copy(), df[closed_mask].copy()
+
+
+def _days_open_series(df: pd.DataFrame) -> pd.Series:
+    now = pd.Timestamp.now(tz="UTC").normalize()
+    ct = pd.to_datetime(df["created_time"], utc=True, errors="coerce")
+    return (now - ct.dt.normalize()).dt.days
+
+
+def _days_to_close_series(df: pd.DataFrame) -> pd.Series:
+    ct = pd.to_datetime(df["created_time"], utc=True, errors="coerce")
+    sm = pd.to_datetime(df["stage_modified_time"], utc=True, errors="coerce")
+    return (sm.dt.normalize() - ct.dt.normalize()).dt.days
+
+
+def build_owner_line_matrix(
+    df: pd.DataFrame,
+    *,
+    days_mode: Literal["open", "closed"],
+) -> pd.DataFrame:
+    """
+    Filas: un comercial por fila + TOTAL + fila de promedios por columna.
+    Columnas: líneas de negocio + TOTAL + AVG_DAYS (por fila: promedio días del comercial).
+    """
+    line_cols = list(BUSINESS_LINE_COLUMNS)
+
+    if df.empty:
+        return pd.DataFrame(columns=["OWNER"] + line_cols + ["TOTAL", "AVG_DAYS"])
+
+    d = df.copy()
+    d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+    d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+    d["bl"] = d["business_line_normalized"].fillna("OTHER").astype(str).str.upper()
+    d["bl"] = d["bl"].where(d["bl"].isin(line_cols), "OTHER")
+
+    pivot = d.groupby(["owner_name", "bl"], dropna=False).size().unstack(fill_value=0)
+    for c in line_cols:
+        if c not in pivot.columns:
+            pivot[c] = 0
+
+    display_cols = list(line_cols)
+    if "OTHER" in pivot.columns:
+        if pivot["OTHER"].sum() > 0:
+            display_cols = line_cols + ["OTHER"]
+        else:
+            pivot = pivot.drop(columns=["OTHER"], errors="ignore")
+
+    pivot = pivot[[c for c in display_cols if c in pivot.columns]]
+
+    for c in display_cols:
+        pivot[c] = pivot[c].fillna(0).astype(int)
+
+    pivot["TOTAL"] = pivot.sum(axis=1).astype(int)
+    pivot = pivot.sort_index()
+
+    if days_mode == "open":
+        d["_days_metric"] = _days_open_series(d)
+    else:
+        d["_days_metric"] = _days_to_close_series(d)
+
+    avg_owner = d.groupby("owner_name", dropna=False)["_days_metric"].mean().reindex(pivot.index)
+    pivot["AVG_DAYS"] = avg_owner.round(1)
+
+    out = pivot.reset_index().rename(columns={"owner_name": "OWNER"})
+
+    total_row: dict[str, object] = {"OWNER": "TOTAL"}
+    for c in display_cols:
+        if c in pivot.columns:
+            total_row[c] = int(pivot[c].sum())
+    total_row["TOTAL"] = int(pivot["TOTAL"].sum())
+    total_row["AVG_DAYS"] = (
+        round(d["_days_metric"].mean(), 1) if d["_days_metric"].notna().any() else None
+    )
+
+    prom_row: dict[str, object] = {"OWNER": "PROMEDIO DÍAS (por columna)"}
+    for c in display_cols:
+        if c not in pivot.columns:
+            prom_row[c] = None
+            continue
+        sub = d.loc[d["bl"] == c, "_days_metric"]
+        prom_row[c] = round(sub.mean(), 1) if sub.notna().any() else None
+    prom_row["TOTAL"] = None
+    prom_row["AVG_DAYS"] = (
+        round(d["_days_metric"].mean(), 1) if d["_days_metric"].notna().any() else None
+    )
+
+    out = pd.concat([out, pd.DataFrame([total_row]), pd.DataFrame([prom_row])], ignore_index=True)
+
+    count_cols = [c for c in display_cols if c in out.columns] + ["TOTAL"]
+    out[count_cols] = out[count_cols].astype(object)
+    n_owner = len(pivot)
+    for idx in range(n_owner):
+        for col in count_cols:
+            v = pd.to_numeric(out.loc[idx, col], errors="coerce")
+            out.loc[idx, col] = int(v) if pd.notna(v) else 0
+    ti = n_owner
+    if ti < len(out):
+        for col in count_cols:
+            v = pd.to_numeric(out.loc[ti, col], errors="coerce")
+            out.loc[ti, col] = int(v) if pd.notna(v) else 0
+    pi = n_owner + 1
+    if pi < len(out):
+        for col in count_cols:
+            out.loc[pi, col] = prom_row.get(col)
+
+    return out
+
+
+def style_commercial_matrix(df: pd.DataFrame) -> object:
+    """Estilo corporativo oscuro + acentos amarillos en encabezados."""
+    if df.empty:
+        return df
+    styler = df.style.set_properties(
+        **{
+            "background-color": "#1B1B1B",
+            "color": "#F5F5F5",
+            "border": "1px solid rgba(253, 212, 2, 0.18)",
+            "text-align": "center",
+            "font-size": "13px",
+        }
+    ).set_properties(
+        subset=["OWNER"],
+        **{
+            "text-align": "left",
+            "font-weight": "600",
+        },
+    )
+    styler = styler.set_table_styles(
+        [
+            {
+                "selector": "thead th",
+                "props": [
+                    ("background-color", "#111111"),
+                    ("color", "#FDD402"),
+                    ("font-weight", "700"),
+                    ("border", "1px solid rgba(253, 212, 2, 0.35)"),
+                    ("padding", "10px 8px"),
+                ],
+            },
+            {
+                "selector": "tbody tr:nth-last-child(-n+2) td",
+                "props": [
+                    ("background-color", "#0f0f0f"),
+                    ("font-weight", "600"),
+                ],
+            },
+        ]
+    )
+    return styler.hide(axis="index")
+
+
+def enrich_deals_for_display(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Añade columnas verificables: ``days_open`` (hasta hoy UTC) y ``days_to_close``
+    (solo filas en etapa cerrada; resto ``pd.NA``).
+    """
+    if df.empty:
+        return df
+    x = df.copy()
+    now = pd.Timestamp.now(tz="UTC").normalize()
+    ct = pd.to_datetime(x["created_time"], utc=True, errors="coerce")
+    sm = pd.to_datetime(x["stage_modified_time"], utc=True, errors="coerce")
+    x["days_open"] = (now - ct.dt.normalize()).dt.days
+    x["days_to_close"] = np.nan
+    sk = x["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
+    closed_m = sk.isin(_CLOSED_STAGE_KEYS_FOLD)
+    delta_close = (sm.dt.normalize() - ct.dt.normalize()).dt.days
+    x.loc[closed_m, "days_to_close"] = delta_close.loc[closed_m]
+    for col in ("amount",):
+        if col in x.columns:
+            x[col] = pd.to_numeric(x[col], errors="coerce")
+    return x
+
+
+def build_sales_ranking_by_owner(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Ranking por comercial: 1) mayor suma de ``amount``, 2) mayor cantidad de deals.
+    Columnas: ``rank``, ``owner_name``, ``total_amount``, ``deal_count``.
+    """
+    cols = ["rank", "owner_name", "total_amount", "deal_count"]
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    d = df.copy()
+    d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+    d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+    d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce").fillna(0.0)
+    g = (
+        d.groupby("owner_name", dropna=False)
+        .agg(total_amount=("amount", "sum"), deal_count=("zoho_id", "count"))
+        .reset_index()
+    )
+    g = g.sort_values(
+        by=["total_amount", "deal_count"], ascending=[False, False]
+    ).reset_index(drop=True)
+    g.insert(0, "rank", range(1, len(g) + 1))
+    return g
+
+
+def rank_display_token(rank: int) -> str:
+    if rank == 1:
+        return "🥇"
+    if rank == 2:
+        return "🥈"
+    if rank == 3:
+        return "🥉"
+    return f"#{rank}"
+
+
+def prepare_open_funnel_pool(open_df: pd.DataFrame) -> pd.DataFrame:
+    """Solo filas cuya ``stage`` coincide con una de las cuatro del embudo."""
+    if open_df.empty:
+        return open_df
+    d = open_df.copy()
+    d["_funnel_stage"] = d["stage"].map(match_open_funnel_stage)
+    return d.loc[d["_funnel_stage"].notna()].copy()
+
+
+def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
+    """
+    Una entrada por etapa en ``OPEN_FUNNEL_STAGES_DISPLAY``:
+    ``count``, ``pct_of_pool`` (% sobre total de deals en el pool),
+    ``owners``: lista ``(nombre, pct_dentro_de_la_etapa)`` ordenada desc.
+    """
+    empty_owners: list[tuple[str, float]] = []
+    if pool.empty:
+        return [
+            {
+                "stage": lab,
+                "count": 0,
+                "pct_of_pool": 0.0,
+                "owners": list(empty_owners),
+            }
+            for lab in OPEN_FUNNEL_STAGES_DISPLAY
+        ]
+    total = len(pool)
+    cards: list[dict[str, object]] = []
+    for lab in OPEN_FUNNEL_STAGES_DISPLAY:
+        part = pool.loc[pool["_funnel_stage"] == lab]
+        cnt = int(len(part))
+        pct = round((cnt / total) * 100.0, 1) if total else 0.0
+        if cnt == 0:
+            owners: list[tuple[str, float]] = []
+        else:
+            on = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+            on = on.replace("", "(sin owner)")
+            p2 = part.assign(_ow=on)
+            g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
+            owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
+        cards.append({"stage": lab, "count": cnt, "pct_of_pool": pct, "owners": owners})
+    return cards
+
+
+def prepare_closed_won_lost_pool(closed_df: pd.DataFrame) -> pd.DataFrame:
+    """Solo ganados o perdidos (etiqueta canónica en ``_bucket``)."""
+    if closed_df.empty:
+        return closed_df
+    d = closed_df.copy()
+    sk = d["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
+    d["_bucket"] = ""
+    d.loc[sk.isin(_WON_KEYS_FOLD), "_bucket"] = "Cerrado ganado"
+    d.loc[sk.isin(_LOST_KEYS_FOLD), "_bucket"] = "Cerrado perdido"
+    return d.loc[d["_bucket"] != ""].copy()
+
+
+def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
+    labels = ("Cerrado ganado", "Cerrado perdido")
+    if pool.empty:
+        return [{"stage": lab, "count": 0, "pct_of_pool": 0.0, "owners": []} for lab in labels]
+    total = len(pool)
+    cards: list[dict[str, object]] = []
+    for lab in labels:
+        part = pool.loc[pool["_bucket"] == lab]
+        cnt = int(len(part))
+        pct = round((cnt / total) * 100.0, 1) if total else 0.0
+        if cnt == 0:
+            owners = []
+        else:
+            on = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+            on = on.replace("", "(sin owner)")
+            p2 = part.assign(_ow=on)
+            g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
+            owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
+        cards.append({"stage": lab, "count": cnt, "pct_of_pool": pct, "owners": owners})
+    return cards
+
+
+def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
+    """
+    Filas = comercial (con prefijo visual añadido en UI), columnas = líneas de negocio + opcional OTHER.
+    Solo conteos (sin filas TOTAL del otro matrix).
+    """
+    line_cols = list(BUSINESS_LINE_COLUMNS)
+    if pool.empty:
+        return pd.DataFrame(columns=["Comercial"] + line_cols + ["OTHER"])
+
+    d = pool.copy()
+    d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+    d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+    d["bl"] = d["business_line_normalized"].fillna("OTHER").astype(str).str.upper()
+    d["bl"] = d["bl"].where(d["bl"].isin(line_cols), "OTHER")
+
+    pivot = d.groupby(["owner_name", "bl"], dropna=False).size().unstack(fill_value=0)
+    for c in line_cols:
+        if c not in pivot.columns:
+            pivot[c] = 0
+    display_cols = list(line_cols)
+    if "OTHER" in pivot.columns and pivot["OTHER"].sum() > 0:
+        display_cols = line_cols + ["OTHER"]
+    elif "OTHER" in pivot.columns:
+        pivot = pivot.drop(columns=["OTHER"], errors="ignore")
+
+    pivot = pivot[[c for c in display_cols if c in pivot.columns]]
+    for c in pivot.columns:
+        pivot[c] = pivot[c].astype(int)
+    pivot["Σ fila"] = pivot.sum(axis=1)
+    pivot = pivot.sort_values("Σ fila", ascending=False).drop(columns=["Σ fila"])
+    pivot = pivot.reset_index().rename(columns={"owner_name": "Comercial"})
+    pivot["Comercial"] = "🤵 " + pivot["Comercial"].astype(str)
+    return pivot
+
+
+def _week_label_created(ts: pd.Timestamp) -> str:
+    if pd.isna(ts):
+        return ""
+    ts = pd.Timestamp(ts)
+    monday = ts - pd.Timedelta(days=int(ts.weekday()))
+    ic = monday.isocalendar()
+    return f"{ic.week}W - {calendar.month_name[monday.month]} {monday.year}"
+
+
+def build_deals_created_rollup(
+    df: pd.DataFrame,
+    *,
+    freq: Literal["D", "W", "M", "Y"],
+) -> pd.DataFrame:
+    """
+    Formato largo: ``period_start`` (datetime UTC, ordenable), ``period_label`` (texto),
+    ``owner_name``, ``deal_count``. Agrupa por ``created_time``.
+    """
+    cols = ["period_start", "period_label", "owner_name", "deal_count"]
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    d = df.copy()
+    d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+    d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+    d["ct"] = pd.to_datetime(d["created_time"], utc=True, errors="coerce")
+    d = d.loc[d["ct"].notna()]
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+
+    if freq == "D":
+        d["period_start"] = d["ct"].dt.normalize()
+        d["period_label"] = d["period_start"].dt.strftime("%Y-%m-%d")
+    elif freq == "M":
+        d["period_start"] = pd.to_datetime(d["ct"].dt.strftime("%Y-%m-01"), utc=True)
+        d["period_label"] = d["ct"].dt.strftime("%Y-%m")
+    elif freq == "Y":
+        d["period_start"] = pd.to_datetime(d["ct"].dt.strftime("%Y-01-01"), utc=True)
+        d["period_label"] = d["ct"].dt.strftime("%Y")
+    else:
+        d["period_start"] = (d["ct"] - pd.to_timedelta(d["ct"].dt.weekday, unit="D")).dt.normalize()
+        d["period_label"] = d["period_start"].map(_week_label_created)
+
+    out = (
+        d.groupby(["period_start", "period_label", "owner_name"], dropna=False)
+        .size()
+        .reset_index(name="deal_count")
+    )
+    return out.sort_values("period_start")
+
+
+def deals_created_pivot_and_totals(
+    rollup: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    A partir del rollup largo, devuelve:
+
+    - ``pivot``: índice ``period_start``, columnas = comercial, valores = conteos **enteros**
+      con **0** donde no hubo deals (líneas continuas en el tiempo).
+    - ``totals_df``: columnas ``period_start``, ``period_label``, ``total_deals`` (suma por periodo).
+    """
+    empty_p = pd.DataFrame()
+    empty_t = pd.DataFrame(columns=["period_start", "period_label", "total_deals"])
+    if rollup.empty:
+        return empty_p, empty_t
+    r = rollup.groupby(["period_start", "owner_name"], as_index=False).agg(
+        deal_count=("deal_count", "sum"),
+        period_label=("period_label", "first"),
+    )
+    periods = sorted(r["period_start"].unique())
+    owners = sorted(r["owner_name"].unique())
+    if not periods or not owners:
+        return empty_p, empty_t
+    lab_map = r.groupby("period_start", sort=False)["period_label"].first().reindex(periods)
+    idx = pd.MultiIndex.from_product([periods, owners], names=["period_start", "owner_name"])
+    counts = (
+        r.set_index(["period_start", "owner_name"])["deal_count"]
+        .reindex(idx, fill_value=0)
+        .astype(int)
+    )
+    pivot = counts.unstack("owner_name")
+    totals = pivot.sum(axis=1).astype(int)
+    totals_df = pd.DataFrame(
+        {
+            "period_start": periods,
+            "period_label": lab_map.fillna("").astype(str).tolist(),
+            "total_deals": totals.values,
+        }
+    )
+    return pivot, totals_df
+
+
+def style_line_pivot_red_heatmap(pivot: pd.DataFrame) -> object:
+    """Gradiente rojo en columnas numéricas (líneas de negocio)."""
+    if pivot.empty:
+        return pivot
+    num_cols = [c for c in pivot.columns if c != "Comercial"]
+    if not num_cols:
+        return pivot
+    return (
+        pivot.style.background_gradient(cmap="Reds", subset=num_cols, axis=None)
+        .set_properties(
+            **{
+                "background-color": "#1B1B1B",
+                "color": "#F5F5F5",
+                "border": "1px solid rgba(253, 212, 2, 0.14)",
+            }
+        )
+        .set_table_styles(
+            [
+                {
+                    "selector": "thead th",
+                    "props": [
+                        ("background-color", "#111"),
+                        ("color", "#FDD402"),
+                        ("font-weight", "700"),
+                    ],
+                }
+            ]
+        )
+        .hide(axis="index")
+    )
