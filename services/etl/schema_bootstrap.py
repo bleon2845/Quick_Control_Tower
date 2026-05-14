@@ -1,33 +1,43 @@
 """Apply DDL from scripts/ so sync works on empty RDS databases."""
 
 from __future__ import annotations
-
 from pathlib import Path
-
 from sqlalchemy import Engine, text
 
 
+# PROJECT ROOT ========================================================
 def _project_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
+# SQL STATEMENTS ======================================================
 def _sql_statements(sql: str) -> list[str]:
+    """Split DDL on ';'. Full-line ``--`` comments are removed first so ``;`` inside comments cannot break parsing."""
+    kept: list[str] = []
+    for line in sql.splitlines():
+        if line.strip().startswith("--"):
+            continue
+        kept.append(line)
+    body = "\n".join(kept)
     statements: list[str] = []
-    for raw in sql.split(";"):
-        lines: list[str] = []
-        for line in raw.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("--"):
-                continue
-            lines.append(line)
-        stmt = "\n".join(lines).strip()
+    for raw in body.split(";"):
+        stmt = raw.strip()
         if stmt:
             statements.append(stmt)
     return statements
 
+# ENSURE BIGIN SCHEMA ================================================
 def ensure_bigin_schema(engine: Engine) -> None:
-    """Create bigin_deal and bigin_sync_deals_run if missing (idempotent)."""
+    """Create Bigin DDL objects if missing (deals + activities + sync logs; idempotent)."""
     scripts_dir = _project_root() / "scripts"
-    for fname in ("001_bigin_deals.sql", "002_bigin_sync_deals_run.sql"):
+    for fname in (
+        "001_bigin_deals.sql",
+        "002_bigin_sync_deals_run.sql",
+        "003_bigin_activity.sql",
+        "004_bigin_sync_activities_run.sql",
+        "005_bigin_deal_stage_history.sql",
+        "006_bigin_deal_analytics.sql",
+        "007_bigin_deal_drop_unused_columns.sql",
+    ):
         path = scripts_dir / fname
         if not path.is_file():
             raise FileNotFoundError(f"Missing DDL file: {path}")

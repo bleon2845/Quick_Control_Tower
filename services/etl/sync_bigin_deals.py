@@ -5,6 +5,10 @@ from sqlalchemy import text
 
 from services.api.bigin_deals import deals_to_dataframe
 from services.database import engine
+from services.etl.bigin_deal_analytics_transform import (
+    refresh_bigin_deal_analytics,
+    strip_excluded_from_payload_dict,
+)
 from services.etl.schema_bootstrap import ensure_bigin_schema
 
 
@@ -20,100 +24,19 @@ def _sql_value(val: object) -> object:
     return val
 
 
-# CLEANING / TRANSFORMATION ========================================================
-def transform_deals(df: pd.DataFrame) -> pd.DataFrame:
-
-    if df.empty:
-        return df
-
-    # RENAME COLUMNS
-    rename_map = {
-        "id": "zoho_id",
-        "Deal_Name": "deal_name",
-        "Stage": "stage",
-        "Pipeline": "pipeline",
-        "Sub_Pipeline": "sub_pipeline",
-        "Amount": "amount",
-        "Probability": "probability",
-        "Closing_Date": "closing_date",
-        "Created_Time": "created_time",
-        "Modified_Time": "modified_time",
-        "Stage_Modified_Time": "stage_modified_time",
-        "Description": "description",
-        "Last_Activity_Time": "last_activity_time",
-        "Account_Name": "account_name",
-        "Contact_Name": "contact_name",
-        "Modified_By": "modified_by",
-        "Owner": "owner_name"
-    }
-
-    df = df.rename(columns=rename_map)
-
-    # DATE COLUMNS
-    datetime_cols = [
-        "created_time",
-        "modified_time",
-        "stage_modified_time",
-        "last_activity_time"
-    ]
-
-    for col in datetime_cols:
-
-        if col in df.columns:
-            df[col] = pd.to_datetime(
-                df[col],
-                errors="coerce"
-            )
-
-    if "closing_date" in df.columns:
-
-        df["closing_date"] = pd.to_datetime(
-            df["closing_date"],
-            errors="coerce"
-        ).dt.date
-
-    # NUMERIC COLUMNS
-    if "amount" in df.columns:
-        df["amount"] = pd.to_numeric(
-            df["amount"],
-            errors="coerce"
-        )
-
-    if "probability" in df.columns:
-        df["probability"] = pd.to_numeric(
-            df["probability"],
-            errors="coerce"
-        )
-
-    # PAYLOAD JSON
-    payloads = []
-
-    for _, row in df.iterrows():
-
-        payload = row.to_dict()
-
-        payloads.append(json.dumps(payload, default=str))
-
-    df["payload"] = payloads
-
-    return df
+def _norm_stage_str(val: object) -> str:
+    if val is None:
+        return ""
+    try:
+        if pd.isna(val):
+            return ""
+    except TypeError:
+        pass
+    return str(val).strip()
 
 
-# UPSERT POSTGRESQL ========================================================
-def upsert_deals(df: pd.DataFrame):
-
-    if df.empty:
-        print("There are no deals to insert")
-        return 0
-
-    rows_upserted = 0
-
-    with engine.begin() as conn:
-
-        for _, row in df.iterrows():
-
-            query = text("""
-
+_UPSERT_SQL = text(
+    """
             INSERT INTO bigin_deal (
 
                 zoho_id,
@@ -124,12 +47,9 @@ def upsert_deals(df: pd.DataFrame):
                 amount,
                 stage_modified_time,
                 probability,
-                sub_pipeline,
                 closing_date,
                 contact_name,
                 last_activity_time,
-                pipeline,
-                modified_by,
                 deal_name,
                 stage,
                 account_name,
@@ -147,12 +67,9 @@ def upsert_deals(df: pd.DataFrame):
                 :amount,
                 :stage_modified_time,
                 :probability,
-                :sub_pipeline,
                 :closing_date,
                 :contact_name,
                 :last_activity_time,
-                :pipeline,
-                :modified_by,
                 :deal_name,
                 :stage,
                 :account_name,
@@ -171,56 +88,162 @@ def upsert_deals(df: pd.DataFrame):
                 amount = EXCLUDED.amount,
                 stage_modified_time = EXCLUDED.stage_modified_time,
                 probability = EXCLUDED.probability,
-                sub_pipeline = EXCLUDED.sub_pipeline,
                 closing_date = EXCLUDED.closing_date,
                 contact_name = EXCLUDED.contact_name,
                 last_activity_time = EXCLUDED.last_activity_time,
-                pipeline = EXCLUDED.pipeline,
-                modified_by = EXCLUDED.modified_by,
                 deal_name = EXCLUDED.deal_name,
                 stage = EXCLUDED.stage,
                 account_name = EXCLUDED.account_name,
                 payload = EXCLUDED.payload,
                 db_updated_at = now()
+            """
+)
 
-            """)
+_INSERT_HISTORY_SQL = text(
+    """
+    INSERT INTO bigin_deal_stage_history (zoho_id, stage, stage_modified_time)
+    VALUES (:zoho_id, :stage, :stage_modified_time)
+    """
+)
 
-            conn.execute(
-                query,
-                {
-                    "zoho_id": _sql_value(row.get("zoho_id")),
-                    "owner_name": _sql_value(row.get("owner_name")),
-                    "modified_time": _sql_value(row.get("modified_time")),
-                    "description": _sql_value(row.get("description")),
-                    "created_time": _sql_value(row.get("created_time")),
-                    "amount": _sql_value(row.get("amount")),
-                    "stage_modified_time": _sql_value(row.get("stage_modified_time")),
-                    "probability": _sql_value(row.get("probability")),
-                    "sub_pipeline": _sql_value(row.get("sub_pipeline")),
-                    "closing_date": _sql_value(row.get("closing_date")),
-                    "contact_name": _sql_value(row.get("contact_name")),
-                    "last_activity_time": _sql_value(row.get("last_activity_time")),
-                    "pipeline": _sql_value(row.get("pipeline")),
-                    "modified_by": _sql_value(row.get("modified_by")),
-                    "deal_name": _sql_value(row.get("deal_name")),
-                    "stage": _sql_value(row.get("stage")),
-                    "account_name": _sql_value(row.get("account_name")),
-                    "payload": row.get("payload"),
-                },
-            )
+
+def transform_deals(df: pd.DataFrame) -> pd.DataFrame:
+
+    if df.empty:
+        return df
+
+    rename_map = {
+        "id": "zoho_id",
+        "Deal_Name": "deal_name",
+        "Stage": "stage",
+        "Amount": "amount",
+        "Probability": "probability",
+        "Closing_Date": "closing_date",
+        "Created_Time": "created_time",
+        "Modified_Time": "modified_time",
+        "Stage_Modified_Time": "stage_modified_time",
+        "Description": "description",
+        "Last_Activity_Time": "last_activity_time",
+        "Account_Name": "account_name",
+        "Contact_Name": "contact_name",
+        "Owner": "owner_name",
+    }
+
+    df = df.rename(columns=rename_map)
+
+    datetime_cols = [
+        "created_time",
+        "modified_time",
+        "stage_modified_time",
+        "last_activity_time",
+    ]
+
+    for col in datetime_cols:
+        if col in df.columns:
+            df[col] = pd.to_datetime(df[col], errors="coerce")
+
+    if "closing_date" in df.columns:
+        df["closing_date"] = pd.to_datetime(df["closing_date"], errors="coerce").dt.date
+
+    if "amount" in df.columns:
+        df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
+
+    if "probability" in df.columns:
+        df["probability"] = pd.to_numeric(df["probability"], errors="coerce")
+
+    drop_api = [
+        "Pipeline",
+        "Sub_Pipeline",
+        "Modified_By",
+        "Created_By",
+        "Tag",
+        "Record_Creation_Source_ID__s",
+        "pipeline",
+        "sub_pipeline",
+        "modified_by",
+        "created_by",
+        "tag",
+        "record_creation_source_id__s",
+    ]
+    for c in drop_api:
+        if c in df.columns:
+            df = df.drop(columns=[c], errors="ignore")
+
+    payloads = []
+    for _, row in df.iterrows():
+        raw = row.to_dict()
+        clean = strip_excluded_from_payload_dict(raw)
+        payloads.append(json.dumps(clean, default=str))
+
+    df["payload"] = payloads
+
+    return df
+
+
+def upsert_deals(df: pd.DataFrame) -> int:
+
+    if df.empty:
+        print("There are no deals to insert")
+        return 0
+
+    rows_upserted = 0
+
+    with engine.begin() as conn:
+
+        for _, row in df.iterrows():
+
+            zid = _sql_value(row.get("zoho_id"))
+            new_stage = row.get("stage")
+            new_smt = row.get("stage_modified_time")
+
+            prev = conn.execute(
+                text("SELECT stage FROM bigin_deal WHERE zoho_id = :z"),
+                {"z": zid},
+            ).fetchone()
+            old_stage = prev[0] if prev else None
+
+            if _norm_stage_str(old_stage) != _norm_stage_str(new_stage):
+                conn.execute(
+                    _INSERT_HISTORY_SQL,
+                    {
+                        "zoho_id": zid,
+                        "stage": _sql_value(new_stage),
+                        "stage_modified_time": _sql_value(new_smt),
+                    },
+                )
+
+            params = {
+                "zoho_id": zid,
+                "owner_name": _sql_value(row.get("owner_name")),
+                "modified_time": _sql_value(row.get("modified_time")),
+                "description": _sql_value(row.get("description")),
+                "created_time": _sql_value(row.get("created_time")),
+                "amount": _sql_value(row.get("amount")),
+                "stage_modified_time": _sql_value(row.get("stage_modified_time")),
+                "probability": _sql_value(row.get("probability")),
+                "closing_date": _sql_value(row.get("closing_date")),
+                "contact_name": _sql_value(row.get("contact_name")),
+                "last_activity_time": _sql_value(row.get("last_activity_time")),
+                "deal_name": _sql_value(row.get("deal_name")),
+                "stage": _sql_value(row.get("stage")),
+                "account_name": _sql_value(row.get("account_name")),
+                "payload": row.get("payload"),
+            }
+
+            conn.execute(_UPSERT_SQL, params)
 
             rows_upserted += 1
 
     return rows_upserted
 
 
-# LOG EXECUTION ========================================================
 def register_sync(status, rows_upserted=0, error_message=None):
 
     with engine.begin() as conn:
 
-        conn.execute(text("""
-
+        conn.execute(
+            text(
+                """
             INSERT INTO bigin_sync_deals_run (
 
                 finished_at,
@@ -239,20 +262,21 @@ def register_sync(status, rows_upserted=0, error_message=None):
                 'manual'
             )
 
-        """), {
+        """
+            ),
+            {
+                "status": status,
+                "rows_upserted": rows_upserted,
+                "error_message": error_message,
+            },
+        )
 
-            "status": status,
-            "rows_upserted": rows_upserted,
-            "error_message": error_message
-        })
 
-
-# MAIN ETL ========================================================
 def run_sync():
 
     try:
 
-        print("\nEnsuring PostgreSQL schema (bigin_deal, bigin_sync_deals_run)...\n")
+        print("\nEnsuring PostgreSQL schema (Bigin deals + activities + sync logs)...\n")
         ensure_bigin_schema(engine)
 
         print("\nEXTRACTING DEALS...\n")
@@ -267,13 +291,17 @@ def run_sync():
 
         print(clean_df.head())
 
-        print("\nUPSERTING TO POSTGRESQL...\n")
+        print("\nUPSERTING TO POSTGRESQL (all stages; history row on Stage change)...\n")
 
         rows = upsert_deals(clean_df)
 
+        print("\nRefreshing bigin_deal_analytics...\n")
+        n_an = refresh_bigin_deal_analytics(engine)
+        print(f"Analytics rows written: {n_an}")
+
         register_sync(
             status="success",
-            rows_upserted=rows
+            rows_upserted=rows,
         )
 
         print(f"\nSYNC SUCCESS - ROWS: {rows}")
@@ -290,7 +318,7 @@ def run_sync():
 
         register_sync(
             status="error",
-            error_message=str(e)
+            error_message=str(e),
         )
 
         raise e

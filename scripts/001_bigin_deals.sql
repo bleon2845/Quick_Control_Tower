@@ -15,12 +15,9 @@ CREATE TABLE IF NOT EXISTS bigin_deal (
     amount                   numeric(18, 2),
     stage_modified_time      timestamptz,
     probability              numeric(7, 4),
-    sub_pipeline             text,
     closing_date             date,
     contact_name             text,
     last_activity_time       timestamptz,
-    pipeline                 text,
-    modified_by              text,
     deal_name                text,
     stage                    text,
     account_name             text,
@@ -35,9 +32,6 @@ CREATE INDEX IF NOT EXISTS idx_bigin_deal_stage
 
 CREATE INDEX IF NOT EXISTS idx_bigin_deal_closing_date
     ON bigin_deal (closing_date);
-
-CREATE INDEX IF NOT EXISTS idx_bigin_deal_pipeline
-    ON bigin_deal (pipeline);
 
 CREATE INDEX IF NOT EXISTS idx_bigin_deal_owner_name
     ON bigin_deal (owner_name);

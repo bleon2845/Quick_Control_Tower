@@ -1,0 +1,4 @@
+# Dependencias adicionales para el scheduler ETL (Bigin → PostgreSQL).
+# Instalar sobre el mismo venv del proyecto:
+#   pip install -r requirements-etl.txt
+APScheduler>=3.10.4
