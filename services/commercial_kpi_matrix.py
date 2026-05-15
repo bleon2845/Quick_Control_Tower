@@ -41,7 +41,12 @@ _OPEN_FUNNEL_STAGE_DEFINITIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Negociación", ("Negociación", "Negociacion")),
 )
 
-OPEN_FUNNEL_STAGES_DISPLAY: tuple[str, ...] = tuple(c for c, _ in _OPEN_FUNNEL_STAGE_DEFINITIONS)
+OPEN_FUNNEL_STAGES_DISPLAY: tuple[str, ...] = (
+    "Clasificación",
+    "Necesita análisis",
+    "Cotización de propuesta/precio",
+    "Negociación",
+)
 
 
 def _open_funnel_fold_lookup() -> dict[str, str]:
@@ -83,12 +88,25 @@ _LOST_KEYS_FOLD: frozenset[str] = frozenset(_fold_accents(s.casefold()) for s in
 MONTH_OPTIONS_ENGLISH: tuple[str, ...] = ("Todos",) + tuple(calendar.month_name[i] for i in range(1, 13))
 
 
-def load_analytics_minimal_sql() -> str:
-    return """
-        SELECT zoho_id, owner_name, deal_name, business_line_normalized, stage,
-               amount, created_time, modified_time, stage_modified_time
-        FROM bigin_deal_analytics
-    """
+_ANALYTICS_BASE_COLS: tuple[str, ...] = (
+    "zoho_id",
+    "owner_name",
+    "deal_name",
+    "business_line_normalized",
+    "stage",
+    "amount",
+    "created_time",
+    "modified_time",
+    "stage_modified_time",
+)
+_ANALYTICS_OPTIONAL_COLS: tuple[str, ...] = ("account_name", "probability")
+
+
+def load_analytics_minimal_sql(*, include_optional: bool = True) -> str:
+    cols = list(_ANALYTICS_BASE_COLS)
+    if include_optional:
+        cols.extend(_ANALYTICS_OPTIONAL_COLS)
+    return f"SELECT {', '.join(cols)} FROM bigin_deal_analytics"
 
 
 def apply_calendar_filters(
@@ -342,9 +360,11 @@ def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
     """
     Una entrada por etapa en ``OPEN_FUNNEL_STAGES_DISPLAY``:
     ``count``, ``pct_of_pool`` (% sobre total de deals en el pool),
-    ``owners``: lista ``(nombre, pct_dentro_de_la_etapa)`` ordenada desc.
+    ``owners``: lista ``(nombre, pct_dentro_de_la_etapa)`` por **conteo**;
+    ``amount_in_stage``, ``pct_amount_of_pool``, ``owners_amount``: misma lógica por **amount**.
     """
     empty_owners: list[tuple[str, float]] = []
+    empty_amt: list[tuple[str, float]] = []
     if pool.empty:
         return [
             {
@@ -352,10 +372,14 @@ def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
                 "count": 0,
                 "pct_of_pool": 0.0,
                 "owners": list(empty_owners),
+                "amount_in_stage": 0.0,
+                "pct_amount_of_pool": 0.0,
+                "owners_amount": list(empty_amt),
             }
             for lab in OPEN_FUNNEL_STAGES_DISPLAY
         ]
     total = len(pool)
+    amt_pool = float(pd.to_numeric(pool.get("amount"), errors="coerce").fillna(0.0).sum())
     cards: list[dict[str, object]] = []
     for lab in OPEN_FUNNEL_STAGES_DISPLAY:
         part = pool.loc[pool["_funnel_stage"] == lab]
@@ -369,7 +393,30 @@ def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
             p2 = part.assign(_ow=on)
             g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
             owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
-        cards.append({"stage": lab, "count": cnt, "pct_of_pool": pct, "owners": owners})
+        part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
+        amount_stage = float(part_amt.sum())
+        pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
+        if amount_stage > 0 and cnt > 0:
+            on2 = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+            on2 = on2.replace("", "(sin owner)")
+            p3 = part.assign(_ow=on2, _am=part_amt)
+            ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
+            owners_amount = [
+                (str(name), round(float(v) / amount_stage * 100.0, 1)) for name, v in ga.items()
+            ]
+        else:
+            owners_amount = []
+        cards.append(
+            {
+                "stage": lab,
+                "count": cnt,
+                "pct_of_pool": pct,
+                "owners": owners,
+                "amount_in_stage": amount_stage,
+                "pct_amount_of_pool": pct_amt,
+                "owners_amount": owners_amount,
+            }
+        )
     return cards
 
 
@@ -387,9 +434,22 @@ def prepare_closed_won_lost_pool(closed_df: pd.DataFrame) -> pd.DataFrame:
 
 def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
     labels = ("Cerrado ganado", "Cerrado perdido")
+    empty: list[tuple[str, float]] = []
     if pool.empty:
-        return [{"stage": lab, "count": 0, "pct_of_pool": 0.0, "owners": []} for lab in labels]
+        return [
+            {
+                "stage": lab,
+                "count": 0,
+                "pct_of_pool": 0.0,
+                "owners": [],
+                "amount_in_stage": 0.0,
+                "pct_amount_of_pool": 0.0,
+                "owners_amount": list(empty),
+            }
+            for lab in labels
+        ]
     total = len(pool)
+    amt_pool = float(pd.to_numeric(pool.get("amount"), errors="coerce").fillna(0.0).sum())
     cards: list[dict[str, object]] = []
     for lab in labels:
         part = pool.loc[pool["_bucket"] == lab]
@@ -403,7 +463,30 @@ def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
             p2 = part.assign(_ow=on)
             g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
             owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
-        cards.append({"stage": lab, "count": cnt, "pct_of_pool": pct, "owners": owners})
+        part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
+        amount_stage = float(part_amt.sum())
+        pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
+        if amount_stage > 0 and cnt > 0:
+            on2 = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+            on2 = on2.replace("", "(sin owner)")
+            p3 = part.assign(_ow=on2, _am=part_amt)
+            ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
+            owners_amount = [
+                (str(name), round(float(v) / amount_stage * 100.0, 1)) for name, v in ga.items()
+            ]
+        else:
+            owners_amount = []
+        cards.append(
+            {
+                "stage": lab,
+                "count": cnt,
+                "pct_of_pool": pct,
+                "owners": owners,
+                "amount_in_stage": amount_stage,
+                "pct_amount_of_pool": pct_amt,
+                "owners_amount": owners_amount,
+            }
+        )
     return cards
 
 
@@ -531,6 +614,78 @@ def deals_created_pivot_and_totals(
         }
     )
     return pivot, totals_df
+
+
+def probability_as_percent_series(s: pd.Series | None) -> pd.Series:
+    """Normaliza ``Probability`` a porcentaje 0–100 para visualización."""
+    if s is None:
+        return pd.Series(dtype=float)
+    v = pd.to_numeric(s, errors="coerce")
+    out = pd.Series(np.nan, index=v.index, dtype=float)
+    m = v.notna()
+    if not m.any():
+        return out
+    mx = float(v.loc[m].max())
+    if 0 <= mx <= 1.0001:
+        out.loc[m] = v.loc[m] * 100.0
+    else:
+        out.loc[m] = v.loc[m]
+    return out
+
+
+def prepare_priority_work_open(open_df: pd.DataFrame, *, limit: int = 5) -> pd.DataFrame:
+    """
+    Deals abiertos con ``probability`` conocida, orden por mayor % (prioridad).
+    Por defecto las **5** primeras filas para la sección PRIORITY WORK.
+    """
+    cols = [
+        "account_name",
+        "deal_name",
+        "owner_name",
+        "amount",
+        "business_line",
+        "days_open",
+        "probability_pct",
+    ]
+    if open_df.empty:
+        return pd.DataFrame(columns=cols)
+    d = open_df.copy()
+    d["probability_pct"] = probability_as_percent_series(d.get("probability"))
+    d = d.loc[d["probability_pct"].notna()].copy()
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    now = pd.Timestamp.now(tz="UTC").normalize()
+    ct = pd.to_datetime(d["created_time"], utc=True, errors="coerce")
+    d["days_open"] = (now - ct.dt.normalize()).dt.days
+    d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce")
+    d["business_line"] = (
+        d.get("business_line_normalized", pd.Series("", index=d.index)).fillna("—").astype(str)
+    )
+    d["account_name"] = d.get("account_name", pd.Series("", index=d.index)).fillna("(sin cuenta)").astype(str)
+    d["deal_name"] = d.get("deal_name", pd.Series("", index=d.index)).fillna("(sin nombre)").astype(str)
+    d["owner_name"] = d.get("owner_name", pd.Series("", index=d.index)).fillna("(sin owner)").astype(str)
+    d = d.sort_values(["probability_pct", "amount"], ascending=[False, False]).head(int(limit))
+    return d[cols].reset_index(drop=True)
+
+
+def prepare_closed_deals_ranked(pool: pd.DataFrame, *, won: bool) -> pd.DataFrame:
+    """Detalle de deals cerrados ganados o perdidos, orden por ``amount`` descendente."""
+    cols = ["account_name", "business_line", "owner_name", "amount", "deal_name"]
+    if pool.empty or "_bucket" not in pool.columns:
+        return pd.DataFrame(columns=cols)
+    lab = "Cerrado ganado" if won else "Cerrado perdido"
+    p = pool.loc[pool["_bucket"] == lab].copy()
+    if p.empty:
+        return pd.DataFrame(columns=cols)
+    p["amount"] = pd.to_numeric(p.get("amount"), errors="coerce").fillna(0.0)
+    p["business_line"] = (
+        p.get("business_line_normalized", pd.Series("", index=p.index)).fillna("—").astype(str)
+    )
+    p["account_name"] = p.get("account_name", pd.Series("", index=p.index)).fillna("(sin cuenta)").astype(str)
+    p["deal_name"] = p.get("deal_name", pd.Series("", index=p.index)).fillna("(sin nombre)").astype(str)
+    p["owner_name"] = p.get("owner_name", pd.Series("", index=p.index)).fillna("(sin owner)").astype(str)
+    p = p.sort_values("amount", ascending=False).head(80)
+    return p[cols].reset_index(drop=True)
 
 
 def style_line_pivot_red_heatmap(pivot: pd.DataFrame) -> object:

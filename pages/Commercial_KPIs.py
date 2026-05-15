@@ -4,12 +4,16 @@ KPIs comerciales Bigin: embudo abierto, cierres, líneas de negocio y series tem
 
 from __future__ import annotations
 
+import html
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.colors import qualitative
 import streamlit as st
+import streamlit.components.v1 as components
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 import utils.ui as ui
 from services.commercial_kpi_matrix import (
@@ -25,6 +29,8 @@ from services.commercial_kpi_matrix import (
     load_analytics_minimal_sql,
     prepare_closed_won_lost_pool,
     prepare_open_funnel_pool,
+    prepare_closed_deals_ranked,
+    prepare_priority_work_open,
     split_open_closed,
     style_line_pivot_red_heatmap,
 )
@@ -41,17 +47,55 @@ ui.apply_global_styles()
 ui.render_sidebar_brand()
 
 ui.page_header(
-    title="Commercial KPIs — Bigin",
-    subtitle="Embudo operativo, ranking por amount, líneas de negocio y deals creados en el tiempo",
+    title="Commercial KPIs",
+    subtitle="Operational funnel, sales ranking, business lines and deals created over time",
 )
 
 
+def _analytics_engine(database_url: str):
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_size=2,
+        max_overflow=2,
+        pool_reset_on_return="rollback",
+        connect_args={"connect_timeout": 15},
+    )
+
+# Cache analytics engine
+@st.cache_resource(show_spinner=False)
+def _cached_analytics_engine(database_url: str):
+    return _analytics_engine(database_url)
+
+# Read analytics table from database    
+def _read_analytics_table(eng) -> pd.DataFrame:
+    def _query(conn, *, include_optional: bool) -> pd.DataFrame:
+        conn.execute(text("SET statement_timeout = '90s'"))
+        df = pd.read_sql(
+            text(load_analytics_minimal_sql(include_optional=include_optional)),
+            conn,
+        )
+        conn.commit()
+        return df
+
+    try:
+        with eng.connect() as conn:
+            return _query(conn, include_optional=True)
+    except ProgrammingError as exc:
+        err = str(exc).lower()
+        if "account_name" in err or "probability" in err or "does not exist" in err:
+            with eng.connect() as conn:
+                return _query(conn, include_optional=False)
+        raise
+
+# Cache analytics table
 @st.cache_data(ttl=120, show_spinner=False)
 def _load_analytics_cached(database_url: str) -> pd.DataFrame:
-    eng = create_engine(database_url, pool_pre_ping=True)
-    return pd.read_sql(text(load_analytics_minimal_sql()), eng)
+    eng = _cached_analytics_engine(database_url)
+    return _read_analytics_table(eng)
 
-
+# Year, month and day options
 def _year_month_day_options(df: pd.DataFrame) -> tuple[list[str], tuple[str, ...], list[str]]:
     years = ["Todos"]
     if not df.empty and "created_time" in df.columns:
@@ -63,7 +107,7 @@ def _year_month_day_options(df: pd.DataFrame) -> tuple[list[str], tuple[str, ...
     days = ["Todos"] + [str(d) for d in range(1, 32)]
     return years, months, days
 
-
+# Filter date row
 def _filter_date_row(prefix: str, years: list[str], months: tuple[str, ...], days: list[str]) -> tuple[str, str, str]:
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -74,36 +118,175 @@ def _filter_date_row(prefix: str, years: list[str], months: tuple[str, ...], day
         d = st.selectbox("Día", days, key=f"{prefix}_day")
     return y, m, d
 
+# Escape string
+def _esc(x: object) -> str:
+    return html.escape(str(x), quote=True)
 
-def _render_stage_cards(cards: list[dict], *, columns: int) -> None:
-    cols = st.columns(columns)
-    for i, card in enumerate(cards):
-        with cols[i % columns]:
-            title = str(card["stage"])
-            cnt = int(card["count"])
-            pct = float(card["pct_of_pool"])
-            owners: list[tuple[str, float]] = list(card.get("owners") or [])
-            lines = "".join(
-                f"<div style='font-size:0.78rem;color:#D9D9D9;padding:2px 0;'>{name} · <strong style=\"color:#FDD402;\">{p}%</strong></div>"
-                for name, p in owners[:10]
-            )
-            if not lines:
-                lines = "<div style='font-size:0.78rem;color:#666;'>Sin reparto</div>"
-            st.markdown(
-                f"""
-                <div style="border:1px solid rgba(253,212,2,0.28);border-radius:12px;padding:14px 12px;
-                    background:linear-gradient(165deg,#1B1B1B 0%,#141414 100%);min-height:200px;">
-                    <div style="color:#FDD402;font-weight:800;font-size:0.88rem;letter-spacing:0.03em;margin-bottom:10px;
-                        line-height:1.25;">{title}</div>
-                    <div style="font-size:1.85rem;color:#FFFFFF;font-weight:900;line-height:1;">{cnt}</div>
-                    <div style="font-size:0.82rem;color:#999;margin-bottom:10px;">{pct}% del total de estas tarjetas</div>
-                    <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:8px;max-height:140px;overflow-y:auto;">
-                        {lines}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+# Funnel owner lines HTML
+def _funnel_owner_lines_html(owners: list[tuple[str, float]]) -> str:
+    if not owners:
+        return '<div class="qct-funnel-card-owners"><div class="qct-owner-line muted">Sin reparto</div></div>'
+    lines = "".join(
+        f'<div class="qct-owner-line">{_esc(name)} · <strong>{p}%</strong></div>'
+        for name, p in owners[:10]
+    )
+    return f'<div class="qct-funnel-card-owners">{lines}</div>'
+
+# Funnel card front HTML
+def _funnel_card_front_html(card: dict) -> str:
+    title = _esc(card["stage"])
+    cnt = int(card["count"])
+    pct = float(card["pct_of_pool"])
+    owners_html = _funnel_owner_lines_html(list(card.get("owners") or []))
+    return (
+        f'<div class="qct-funnel-card">'
+        f'<div class="qct-funnel-card-head">{title}</div>'
+        f'<div class="qct-funnel-card-metric">{cnt}</div>'
+        f'<div class="qct-funnel-card-sub">{pct}% del total de deals</div>'
+        f"{owners_html}</div>"
+    )
+
+# Funnel card back HTML
+def _funnel_card_back_html(card: dict) -> str:
+    title = _esc(card["stage"])
+    amt = float(card.get("amount_in_stage") or 0.0)
+    pct_pool = float(card.get("pct_amount_of_pool") or 0.0)
+    owners_html = _funnel_owner_lines_html(list(card.get("owners_amount") or []))
+    return (
+        f'<div class="qct-funnel-card">'
+        f'<div class="qct-funnel-card-head">{title}</div>'
+        f'<div class="qct-funnel-card-metric">${amt:,.0f}</div>'
+        f'<div class="qct-funnel-card-sub">{pct_pool}% del amount total</div>'
+        f"{owners_html}</div>"
+    )
+
+
+_FUNNEL_CARD_HEIGHT = 250
+
+
+def _render_funnel_flip_cards(cards: list[dict], *, root_id: str) -> None:
+    """Volteo CSS al clic; tarjetas iguales en alto/ancho repartidas en todo el ancho."""
+    if not cards:
+        return
+    rid = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in root_id)
+    scenes: list[str] = []
+    for card in cards:
+        front = _funnel_card_front_html(card)
+        back = _funnel_card_back_html(card)
+        scenes.append(
+            f'<div class="flip-scene" title="Clic para ver amount / conteo">'
+            f'<div class="flip-inner">'
+            f'<div class="flip-face flip-front">{front}</div>'
+            f'<div class="flip-face flip-back">{back}</div>'
+            f"</div></div>"
+        )
+    row_html = "".join(scenes)
+    h = _FUNNEL_CARD_HEIGHT
+    doc = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"/>
+<style>
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 0; background: transparent; font-family: Arial, sans-serif; }}
+  .funnel-root {{
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }}
+  .flip-scene {{
+    flex: 1 1 0;
+    width: 0;
+    height: {h}px;
+    perspective: 1100px;
+    cursor: pointer;
+    position: relative;
+  }}
+  .flip-inner {{
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transition: transform 0.22s ease;
+  }}
+  .funnel-root.is-flipped .flip-inner {{
+    transform: rotateY(180deg);
+  }}
+  .flip-face {{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    overflow: hidden;
+  }}
+  .flip-back {{ transform: rotateY(180deg); }}
+  .qct-funnel-card {{
+    border: 1px solid rgba(253,212,2,0.28);
+    border-radius: 12px;
+    padding: 14px 12px;
+    background: linear-gradient(165deg,#1B1B1B 0%,#141414 100%);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+  }}
+  .flip-scene:hover .qct-funnel-card {{
+    transform: translateY(-4px);
+    box-shadow: 0 14px 32px rgba(0,0,0,0.48);
+  }}
+  .qct-funnel-card-head {{
+    color: #FDD402;
+    font-weight: 800;
+    font-size: 0.88rem;
+    letter-spacing: 0.03em;
+    margin-bottom: 10px;
+    line-height: 1.25;
+    flex-shrink: 0;
+  }}
+  .qct-funnel-card-metric {{
+    color: #FFFFFF;
+    font-weight: 900;
+    font-size: 1.85rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }}
+  .qct-funnel-card-sub {{
+    font-size: 0.82rem;
+    color: #999;
+    margin: 8px 0 10px;
+    flex-shrink: 0;
+  }}
+  .qct-funnel-card-owners {{
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding-top: 8px;
+  }}
+  .qct-owner-line {{
+    font-size: 0.78rem;
+    color: #D9D9D9;
+    padding: 2px 0;
+  }}
+  .qct-owner-line strong {{ color: #FDD402; }}
+  .qct-owner-line.muted {{ color: #666; }}
+</style></head>
+<body>
+  <div class="funnel-root" id="{rid}">{row_html}</div>
+  <script>
+    (function () {{
+      var root = document.getElementById("{rid}");
+      if (!root) return;
+      root.addEventListener("click", function () {{
+        root.classList.toggle("is-flipped");
+      }});
+    }})();
+  </script>
+</body></html>"""
+    components.html(doc, height=h + 4, scrolling=False)
 
 
 def _medal_circle_html(rank: int) -> str:
@@ -247,6 +430,8 @@ def _verification_columns() -> list[str]:
         "business_line_normalized",
         "stage",
         "amount",
+        "account_name",
+        "probability",
         "created_time",
         "stage_modified_time",
         "days_open",
@@ -265,23 +450,48 @@ if not db_url:
         "Las vistas comerciales requieren PostgreSQL con `bigin_deal_analytics` poblada por el ETL."
     )
 else:
+    load_error: str | None = None
     try:
         with st.spinner("Cargando `bigin_deal_analytics`…"):
             raw = _load_analytics_cached(db_url)
-    except Exception as exc:
-        st.error(f"No se pudo leer `bigin_deal_analytics`: {exc}")
+    except OperationalError as exc:
+        load_error = "connection"
         raw = pd.DataFrame()
-
-    if raw.empty:
-        st.info(
-            "La tabla `bigin_deal_analytics` está vacía o no existe. Ejecuta `python -m services.etl.sync_bigin_deals` "
-            "tras configurar la base."
+        err_s = str(exc).lower()
+        st.error(
+            f"No se pudo leer `bigin_deal_analytics` (conexión cerrada o inestable): {exc}"
         )
-    else:
+        if "timeout" in err_s or "querycanceled" in err_s:
+            st.warning(
+                "La consulta fue cancelada o esperó demasiado. Suele ocurrir si un **ALTER/migración** "
+                "o el **sync** tienen la tabla bloqueada, o quedaron sesiones `idle in transaction` "
+                "desde Streamlit. Cierra Streamlit, ejecuta `python scripts/diag_bigin_analytics.py` "
+                "y termina en PostgreSQL las sesiones colgadas antes de reintentar."
+            )
+        else:
+            st.caption(
+                "Reinicia Streamlit y comprueba que `.streamlit/secrets.toml` use la misma "
+                "`DATABASE_URL` que el terminal. No ejecutes el sync en paralelo con el dashboard."
+            )
+        if st.button("Reintentar carga", key="retry_analytics_load"):
+            _load_analytics_cached.clear()
+            _cached_analytics_engine.clear()
+            st.rerun()
+    except (DBAPIError, Exception) as exc:
+        load_error = "query"
+        raw = pd.DataFrame()
+        st.error(f"No se pudo leer `bigin_deal_analytics`: {exc}")
+
+    if load_error is None and raw.empty:
+        st.info(
+            "La tabla `bigin_deal_analytics` está vacía. Ejecuta "
+            "`python -m services.etl.sync_bigin_deals` para poblarla."
+        )
+    elif load_error is None:
         st.caption(
             f"Datos en caché (~2 min): **{len(raw)}** deals. "
-            "Embudo abierto: etapas según Bigin (Clasificación, Cotización de propuesta/precio, Necesita análisis, Negociación) "
-            "con coincidencia flexible de mayúsculas y acentos."
+            "Embudo abierto (orden): Clasificación → Necesita análisis → Cotización de propuesta/precio → Negociación; "
+            "coincidencia flexible de mayúsculas y acentos."
         )
         years, months, days = _year_month_day_options(raw)
 
@@ -297,7 +507,7 @@ else:
                 "Comprueba los valores de `stage` en la base."
             )
         cards_open = build_funnel_stage_cards(pool_open)
-        _render_stage_cards(cards_open, columns=4)
+        _render_funnel_flip_cards(cards_open, root_id="funnel_open_flip")
 
         st.markdown("### Ranking por amount — deals abiertos")
         rank_open = build_sales_ranking_by_owner(open_part)
@@ -306,6 +516,28 @@ else:
             deals_label="deals abiertos",
             empty_msg="No hay deals abiertos con los filtros seleccionados.",
         )
+
+        st.markdown("### PRIORITY WORK")
+        st.caption(
+            "Top **5** deals **abiertos** con probabilidad informada, por **Probability** (mayor % primero). "
+            "Cuenta, comercial, amount, línea de negocio y días abiertos."
+        )
+        pri_tbl = prepare_priority_work_open(open_part)
+        if pri_tbl.empty:
+            st.info("No hay deals abiertos con probabilidad para mostrar en esta sección.")
+        else:
+            disp = pri_tbl.rename(
+                columns={
+                    "account_name": "Account",
+                    "deal_name": "Deal",
+                    "owner_name": "Comercial",
+                    "amount": "Amount",
+                    "business_line": "Línea de negocio",
+                    "days_open": "Días abiertos",
+                    "probability_pct": "Probability %",
+                }
+            )
+            st.dataframe(disp, use_container_width=True, hide_index=True, height=min(520, 80 + 28 * len(disp)))
 
         st.markdown("### Tabla por línea de negocio (embudo abierto)")
         st.caption("Celdas con más deals en **rojo** (gradiente). Comercial con icono 🤵.")
@@ -337,7 +569,7 @@ else:
             st.session_state["show_detail_open"] = not st.session_state.get("show_detail_open", False)
         if st.session_state.get("show_detail_open", False):
             vo = enrich_deals_for_display(open_part)
-            vcols = _verification_columns()
+            vcols = [c for c in _verification_columns() if c in vo.columns]
             show_o = vo[vcols] if not vo.empty else vo
             st.caption("`days_open` hasta hoy UTC. `days_to_close` solo aplica a cerrados.")
             st.dataframe(show_o, use_container_width=True, height=420)
@@ -357,7 +589,7 @@ else:
             )
 
         cards_cl = build_closed_won_lost_cards(pool_closed)
-        _render_stage_cards(cards_cl, columns=2)
+        _render_funnel_flip_cards(cards_cl, root_id="funnel_closed_flip")
 
         st.markdown("### Ranking por amount — deals cerrados")
         rank_closed = build_sales_ranking_by_owner(closed_part)
@@ -366,6 +598,47 @@ else:
             deals_label="deals cerrados",
             empty_msg="No hay deals cerrados con los filtros seleccionados.",
         )
+
+        st.markdown("### Cuentas — deals cerrados ganados")
+        st.caption("Orden por **amount** descendente. Columnas: cuenta, línea de negocio, comercial, deal, valor.")
+        won_df = prepare_closed_deals_ranked(pool_closed, won=True)
+        if won_df.empty:
+            st.info("Sin filas de cerrado ganado con los filtros actuales.")
+        else:
+            st.dataframe(
+                won_df.rename(
+                    columns={
+                        "account_name": "Account",
+                        "business_line": "Línea de negocio",
+                        "owner_name": "Comercial",
+                        "deal_name": "Deal",
+                        "amount": "Amount",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+                height=min(520, 80 + 26 * len(won_df)),
+            )
+
+        st.markdown("### Cuentas — deals cerrados perdidos")
+        lost_df = prepare_closed_deals_ranked(pool_closed, won=False)
+        if lost_df.empty:
+            st.info("Sin filas de cerrado perdido con los filtros actuales.")
+        else:
+            st.dataframe(
+                lost_df.rename(
+                    columns={
+                        "account_name": "Account",
+                        "business_line": "Línea de negocio",
+                        "owner_name": "Comercial",
+                        "deal_name": "Deal",
+                        "amount": "Amount",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+                height=min(520, 80 + 26 * len(lost_df)),
+            )
 
         st.markdown("### Tabla por línea de negocio (cierres)")
         pivot_c = build_owner_line_count_pivot(pool_closed)
@@ -395,7 +668,7 @@ else:
             st.session_state["show_detail_closed"] = not st.session_state.get("show_detail_closed", False)
         if st.session_state.get("show_detail_closed", False):
             vc = enrich_deals_for_display(closed_part)
-            vcols = _verification_columns()
+            vcols = [c for c in _verification_columns() if c in vc.columns]
             show_c = vc[vcols] if not vc.empty else vc
             st.caption("`days_to_close` = creación → `stage_modified_time`.")
             st.dataframe(show_c, use_container_width=True, height=420)

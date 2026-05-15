@@ -451,6 +451,20 @@ def apply_global_styles() -> None:
             box-shadow: 0 16px 35px rgba(0,0,0,0.45);
         }}
 
+        .qct-funnel-card{{
+            border:1px solid rgba(253,212,2,0.28);
+            border-radius:12px;
+            padding:14px 12px;
+            background:linear-gradient(165deg,#1B1B1B 0%,#141414 100%);
+            min-height:200px;
+            transition: all 0.25s ease-in-out;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+        }}
+        .qct-funnel-card:hover{{
+            transform: translateY(-4px);
+            box-shadow: 0 14px 32px rgba(0,0,0,0.48);
+        }}
+
         .qct-kpi-title{{
             font-size:12px;
             color:#aaa;

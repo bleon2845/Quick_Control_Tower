@@ -23,13 +23,54 @@ def main() -> int:
         return 1
 
     try:
-        engine = create_engine(url, pool_pre_ping=True)
+        engine = create_engine(
+            url,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 15},
+        )
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
-        print("OK: conexión a PostgreSQL.")
+            db = conn.execute(text("SELECT current_database()")).scalar()
+            exists = conn.execute(
+                text(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM information_schema.tables
+                        WHERE table_schema = 'public'
+                          AND table_name = 'bigin_deal_analytics'
+                    )
+                    """
+                )
+            ).scalar()
+            print(f"OK: conexión a PostgreSQL (base={db!r}).")
+            if not exists:
+                print("AVISO: la tabla public.bigin_deal_analytics no existe. Ejecuta el ETL o scripts/006.")
+                return 2
+            approx = conn.execute(
+                text(
+                    "SELECT reltuples::bigint FROM pg_class WHERE relname = 'bigin_deal_analytics'"
+                )
+            ).scalar()
+            print(f"OK: bigin_deal_analytics ~{int(approx or 0)} filas (estimado).")
+            locks = conn.execute(
+                text(
+                    """
+                    SELECT l.mode, l.granted, l.pid
+                    FROM pg_locks l
+                    JOIN pg_class c ON c.oid = l.relation
+                    WHERE c.relname = 'bigin_deal_analytics' AND NOT l.granted
+                    """
+                )
+            ).fetchall()
+            if locks:
+                print(
+                    "AVISO: hay bloqueos pendientes en bigin_deal_analytics (¿ALTER o sync?). "
+                    "Ejecuta: python scripts/diag_bigin_analytics.py"
+                )
+                return 2
         return 0
     except Exception as exc:
-        print(f"Error de conexión: {exc}")
+        print(f"Error de conexión o consulta: {exc}")
         return 1
 
 

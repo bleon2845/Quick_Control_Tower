@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import json
-import math
 import re
-from datetime import date, datetime
-from decimal import Decimal
 from typing import Any
 
 import pandas as pd
@@ -14,6 +11,7 @@ import requests
 
 from services.api.bigin_auth import get_bigin_access_token
 from services.bigin_config import BIGIN_BASE_URL
+from services.etl.json_safe import sanitize_for_jsonb
 from services.secrets_env import get_config_value
 
 _MAX_FIELDS_PER_REQUEST = 50
@@ -154,45 +152,6 @@ def _flatten_value(value: Any) -> Any:
     if isinstance(value, list):
         return str(value)
     return value
-
-
-def _sanitize_for_json(obj: Any) -> Any:
-    """Recursively coerce values so json.dumps is valid for PostgreSQL jsonb (no NaN / NaT / inf)."""
-    if obj is None:
-        return None
-    if isinstance(obj, dict):
-        return {str(k): _sanitize_for_json(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_sanitize_for_json(v) for v in obj]
-    if isinstance(obj, bool):
-        return obj
-    try:
-        if pd.api.types.is_scalar(obj) and pd.isna(obj):
-            return None
-    except (TypeError, ValueError):
-        pass
-    if isinstance(obj, pd.Timestamp):
-        return None if pd.isna(obj) else obj.isoformat()
-    if isinstance(obj, datetime):
-        return obj.isoformat()
-    if isinstance(obj, date):
-        return obj.isoformat()
-    if isinstance(obj, float):
-        return None if math.isnan(obj) or math.isinf(obj) else obj
-    if isinstance(obj, Decimal):
-        if obj.is_nan():
-            return None
-        return float(obj)
-    if isinstance(obj, (str, int)):
-        return obj
-    if isinstance(obj, (bytes, bytearray)):
-        return obj.decode("utf-8", errors="replace")
-    try:
-        if hasattr(obj, "item"):
-            return _sanitize_for_json(obj.item())
-    except Exception:
-        pass
-    return str(obj)
 
 
 def _get_records_page(
@@ -357,7 +316,7 @@ def transform_activities(df: pd.DataFrame) -> pd.DataFrame:
 
     payloads = []
     for _, row in df.iterrows():
-        clean = _sanitize_for_json(row.to_dict())
+        clean = sanitize_for_jsonb(row.to_dict())
         payloads.append(json.dumps(clean, ensure_ascii=False, allow_nan=False))
     df["payload"] = payloads
 

@@ -1,4 +1,3 @@
-import json
 import pandas as pd
 
 from sqlalchemy import text
@@ -9,6 +8,7 @@ from services.etl.bigin_deal_analytics_transform import (
     refresh_bigin_deal_analytics,
     strip_excluded_from_payload_dict,
 )
+from services.etl.json_safe import dumps_jsonb
 from services.etl.schema_bootstrap import ensure_bigin_schema
 
 
@@ -173,7 +173,7 @@ def transform_deals(df: pd.DataFrame) -> pd.DataFrame:
     for _, row in df.iterrows():
         raw = row.to_dict()
         clean = strip_excluded_from_payload_dict(raw)
-        payloads.append(json.dumps(clean, default=str))
+        payloads.append(dumps_jsonb(clean))
 
     df["payload"] = payloads
 
