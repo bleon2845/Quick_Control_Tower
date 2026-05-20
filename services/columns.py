@@ -415,7 +415,7 @@ def add_type_from_poreference_column(df: pd.DataFrame,source_column: str = "PORE
 
     out = df.copy()
     source_values = out[source_column].astype("string").fillna("").str.strip()
-    pattern = r"\b(RETURN|RETURNS|RETORNOS)\b"
+    pattern = r"\b(?:RETURN|RETURNS|RETORNOS)\b"
     is_return = source_values.str.contains(pattern, case=False, regex=True, na=False)
 
     # Rule only for LANDERS:

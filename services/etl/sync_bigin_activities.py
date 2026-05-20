@@ -10,6 +10,7 @@ from services.api.bigin_activities import (
 )
 from services.database import engine
 from services.etl.schema_bootstrap import ensure_bigin_schema
+from services.etl.sync_run_log import PIPELINE_BIGIN_ACTIVITIES, register_etl_sync
 from services.secrets_env import get_config_value
 
 
@@ -174,46 +175,11 @@ def upsert_activities(df: pd.DataFrame, promo_sql_cols: list[str]) -> int:
     return rows_upserted
 
 
-def register_sync(status, rows_upserted=0, error_message=None):
-
-    with engine.begin() as conn:
-
-        conn.execute(
-            text(
-                """
-            INSERT INTO bigin_sync_activities_run (
-
-                finished_at,
-                status,
-                rows_upserted,
-                error_message,
-                triggered_by
-            )
-
-            VALUES (
-
-                now(),
-                :status,
-                :rows_upserted,
-                :error_message,
-                'manual'
-            )
-
-        """
-            ),
-            {
-                "status": status,
-                "rows_upserted": rows_upserted,
-                "error_message": error_message,
-            },
-        )
-
-
-def run_sync():
+def run_sync(*, triggered_by: str = "manual"):
 
     try:
 
-        print("\nAsegurando esquema PostgreSQL (incl. bigin_activity, bigin_sync_activities_run)…\n")
+        print("\nAsegurando esquema PostgreSQL (incl. bigin_activity)…\n")
         ensure_bigin_schema(engine)
 
         promoted_mapping = get_promoted_activity_field_mapping()
@@ -244,7 +210,12 @@ def run_sync():
 
         rows = upsert_activities(clean_df, promo_sql_cols)
 
-        register_sync(status="success", rows_upserted=rows)
+        register_etl_sync(
+            PIPELINE_BIGIN_ACTIVITIES,
+            status="success",
+            rows_upserted=rows,
+            triggered_by=triggered_by,
+        )
 
         print(f"\nSYNC ACTIVITIES OK — filas procesadas (sentencias upsert): {rows}")
 
@@ -258,7 +229,12 @@ def run_sync():
 
     except Exception as e:
 
-        register_sync(status="error", error_message=str(e))
+        register_etl_sync(
+            PIPELINE_BIGIN_ACTIVITIES,
+            status="error",
+            error_message=str(e),
+            triggered_by=triggered_by,
+        )
 
         raise e
 

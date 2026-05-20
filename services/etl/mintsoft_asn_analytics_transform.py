@@ -1,0 +1,315 @@
+"""
+Refresco de ``mintsoft_asn_analytics`` desde ``mintsoft_asn_list``.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pandas as pd
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+
+from services.etl.json_safe import dumps_jsonb, sanitize_for_jsonb
+from services.inbound_asn_pipeline import transform_asn_detail_for_analytics
+
+_READ_BATCH_SIZE = 10_000
+_INSERT_CHUNK_SIZE = 1000
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def _sql_scalar(val: Any) -> Any:
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    if isinstance(val, float) and math.isnan(val):
+        return None
+    if isinstance(val, pd.Timestamp):
+        return None if pd.isna(val) else val.to_pydatetime().replace(microsecond=0)
+    return val
+
+
+def _parse_ts(val: Any) -> Any:
+    val = _sql_scalar(val)
+    if val is None:
+        return None
+    if isinstance(val, pd.Timestamp):
+        return None if pd.isna(val) else val.to_pydatetime().replace(microsecond=0)
+    ts = pd.to_datetime(val, utc=True, errors="coerce")
+    if pd.isna(ts):
+        return None
+    return ts.to_pydatetime().replace(microsecond=0)
+
+
+def _payloads_from_rows(rows: list[Any]) -> pd.DataFrame:
+    payloads: list[dict[str, Any]] = []
+    for client_id, asn_id, asn_item_id, payload in rows:
+        row = payload if isinstance(payload, dict) else dict(payload)
+        row = dict(row)
+        row.setdefault("REQUESTED_CLIENT_ID", client_id)
+        row.setdefault("ID", asn_id)
+        row.setdefault("ITEM_ID", asn_item_id if asn_item_id else None)
+        row["_PK_CLIENT_ID"] = client_id
+        row["_PK_ASN_ID"] = asn_id
+        row["_PK_ASN_ITEM_ID"] = asn_item_id
+        payloads.append(row)
+
+    if not payloads:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(payloads)
+    df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
+    return df
+
+
+def _row_to_db_record(
+    client_id: int,
+    asn_id: int,
+    asn_item_id: int,
+    row: dict[str, Any],
+    *,
+    refreshed_at: object,
+) -> dict[str, Any]:
+    return {
+        "client_id": client_id,
+        "asn_id": asn_id,
+        "asn_item_id": asn_item_id,
+        "client_shortname": _sql_scalar(row.get("CLIENTSHORTNAME")),
+        "po_reference": _sql_scalar(row.get("POREFERENCE")),
+        "asn_status": _sql_scalar(row.get("ASNSTATUS_NAME") or row.get("ASNSTATUS")),
+        "booked_in_date": _parse_ts(row.get("BOOKEDINDATE")),
+        "estimated_delivery": _parse_ts(row.get("ESTIMATEDDELIVERY")),
+        "estimated_time_to_dock": _parse_ts(row.get("ESTIMATEDTIMETODOCK")),
+        "type": _sql_scalar(row.get("TYPE")),
+        "on_time": _sql_scalar(row.get("ON_TIME")),
+        "days_process": _sql_scalar(row.get("DAYS_PROCESS")),
+        "sku": _sql_scalar(row.get("SKU")),
+        "quantity_expected": _sql_scalar(row.get("QUANTITYEXPECTED")),
+        "quantity_booked": _sql_scalar(row.get("QUANTITYBOOKED")),
+        "quantity_received": _sql_scalar(row.get("QUANTITYRECEIEVED")),
+        "received_pct": _sql_scalar(row.get("RECEIVED_PCT")),
+        "analytics_row": dumps_jsonb(row),
+        "refreshed_at": refreshed_at,
+    }
+
+
+def _dataframe_to_analytics_records(
+    df: pd.DataFrame,
+    *,
+    refreshed_at: object,
+) -> list[dict[str, Any]]:
+    if df.empty:
+        return []
+
+    records: list[dict[str, Any]] = []
+    for row in df.to_dict(orient="records"):
+        cid = row.get("_PK_CLIENT_ID") or row.get("REQUESTED_CLIENT_ID")
+        aid = row.get("_PK_ASN_ID") or row.get("ID")
+        item_id = row.get("_PK_ASN_ITEM_ID")
+        if cid is None or aid is None:
+            continue
+        if item_id is None or (isinstance(item_id, float) and pd.isna(item_id)):
+            item_id = 0
+        else:
+            item_id = int(item_id)
+
+        clean = sanitize_for_jsonb(
+            {
+                str(k).upper(): v
+                for k, v in row.items()
+                if not str(k).upper().startswith("_PK_")
+            }
+        )
+        records.append(
+            _row_to_db_record(int(cid), int(aid), item_id, clean, refreshed_at=refreshed_at)
+        )
+    return records
+
+
+_UPSERT_SQL = text(
+    """
+    INSERT INTO mintsoft_asn_analytics (
+        client_id, asn_id, asn_item_id,
+        client_shortname, po_reference, asn_status,
+        booked_in_date, estimated_delivery, estimated_time_to_dock,
+        type, on_time, days_process, sku,
+        quantity_expected, quantity_booked, quantity_received, received_pct,
+        analytics_row, refreshed_at
+    )
+    VALUES (
+        :client_id, :asn_id, :asn_item_id,
+        :client_shortname, :po_reference, :asn_status,
+        :booked_in_date, :estimated_delivery, :estimated_time_to_dock,
+        :type, :on_time, :days_process, :sku,
+        :quantity_expected, :quantity_booked, :quantity_received, :received_pct,
+        CAST(:analytics_row AS jsonb), :refreshed_at
+    )
+    ON CONFLICT (client_id, asn_id, asn_item_id)
+    DO UPDATE SET
+        client_shortname = EXCLUDED.client_shortname,
+        po_reference = EXCLUDED.po_reference,
+        asn_status = EXCLUDED.asn_status,
+        booked_in_date = EXCLUDED.booked_in_date,
+        estimated_delivery = EXCLUDED.estimated_delivery,
+        estimated_time_to_dock = EXCLUDED.estimated_time_to_dock,
+        type = EXCLUDED.type,
+        on_time = EXCLUDED.on_time,
+        days_process = EXCLUDED.days_process,
+        sku = EXCLUDED.sku,
+        quantity_expected = EXCLUDED.quantity_expected,
+        quantity_booked = EXCLUDED.quantity_booked,
+        quantity_received = EXCLUDED.quantity_received,
+        received_pct = EXCLUDED.received_pct,
+        analytics_row = EXCLUDED.analytics_row,
+        refreshed_at = EXCLUDED.refreshed_at
+    """
+)
+
+_DELETE_ORPHANS_SQL = text(
+    """
+    DELETE FROM mintsoft_asn_analytics AS a
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM mintsoft_asn_list AS s
+        WHERE s.client_id = a.client_id
+          AND s.asn_id = a.asn_id
+          AND s.asn_item_id = a.asn_item_id
+    )
+    """
+)
+
+
+def _upsert_records(engine: Engine, records: list[dict[str, Any]]) -> None:
+    for start in range(0, len(records), _INSERT_CHUNK_SIZE):
+        chunk = records[start : start + _INSERT_CHUNK_SIZE]
+        with engine.begin() as conn:
+            conn.execute(_UPSERT_SQL, chunk)
+
+
+def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> int:
+    """Upsert desde ``mintsoft_asn_list`` sin TRUNCATE (compatible con Streamlit abierto)."""
+    from datetime import datetime, timezone
+
+    run_marker = datetime.now(timezone.utc)
+
+    with engine.connect() as conn:
+        total_source = conn.execute(text("SELECT count(*) FROM mintsoft_asn_list")).scalar() or 0
+
+    if verbose:
+        _log(f"  Filas en mintsoft_asn_list: {total_source}")
+
+    if total_source == 0:
+        with engine.begin() as conn:
+            conn.execute(text("SET lock_timeout = '120s'"))
+            deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
+        if verbose:
+            _log(f"  mintsoft_asn_list vacia - filas analytics eliminadas: {deleted or 0}")
+        return 0
+
+    total_upserted = 0
+    offset = 0
+
+    while offset < total_source:
+        with engine.connect() as conn:
+            batch_rows = conn.execute(
+                text(
+                    """
+                    SELECT client_id, asn_id, asn_item_id, row_payload
+                    FROM mintsoft_asn_list
+                    ORDER BY client_id, asn_id, asn_item_id
+                    LIMIT :lim OFFSET :off
+                    """
+                ),
+                {"lim": _READ_BATCH_SIZE, "off": offset},
+            ).fetchall()
+
+        if not batch_rows:
+            break
+
+        raw = _payloads_from_rows(batch_rows)
+        df = transform_asn_detail_for_analytics(raw)
+        records = _dataframe_to_analytics_records(df, refreshed_at=run_marker)
+        if records:
+            _upsert_records(engine, records)
+            total_upserted += len(records)
+
+        offset += len(batch_rows)
+        if verbose:
+            _log(f"  Procesadas {offset}/{total_source} fuente -> {total_upserted} analytics")
+
+    with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '120s'"))
+        deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
+
+    if verbose:
+        _log(
+            f"  mintsoft_asn_analytics listo: {total_upserted} filas upsert; "
+            f"huerfanas eliminadas: {deleted or 0}"
+        )
+    return total_upserted
+
+
+def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
+    """DataFrame listo para filtros/gráficos (mismas columnas que post-transform API)."""
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT analytics_row
+                FROM mintsoft_asn_analytics
+                ORDER BY client_id, asn_id, asn_item_id
+                """
+            )
+        ).fetchall()
+
+    if not rows:
+        return pd.DataFrame()
+
+    payloads = [r[0] if isinstance(r[0], dict) else dict(r[0]) for r in rows]
+    df = pd.DataFrame(payloads)
+    df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
+
+    for col_name in (
+        "ESTIMATEDDELIVERY",
+        "ESTIMATEDTIMETODOCK",
+        "WAREHOUSEBOOKEDDATE",
+        "BOOKEDINDATE",
+        "LASTUPDATED",
+    ):
+        if col_name in df.columns:
+            df[col_name] = pd.to_datetime(df[col_name], errors="coerce")
+
+    return df
+
+
+if __name__ == "__main__":
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
+
+    from services.database import engine
+    from services.etl.schema_bootstrap import ensure_mintsoft_asn_analytics_only
+
+    _log("Asegurando tabla mintsoft_asn_analytics (si falta)...")
+    ensure_mintsoft_asn_analytics_only(engine)
+    _log("Refrescando mintsoft_asn_analytics...")
+    try:
+        n = refresh_mintsoft_asn_analytics(engine, verbose=True)
+        _log(f"OK - mintsoft_asn_analytics: {n} filas")
+    except Exception as exc:
+        _log(f"ERROR: {type(exc).__name__}: {exc}")
+        raise

@@ -3,6 +3,13 @@ import streamlit as st # Import streamlit for the UI
 import pandas as pd # Import pandas for data manipulation
 import numpy as np # Import numpy for numerical operations
 from services.api.asn_list import get_asn_dataframes # Import ASN API
+from services.etl.mintsoft_asn_analytics_transform import load_analytics_dataframe
+from services.inbound_asn_pipeline import (
+    COLUMNS_RENAME_API as columns_rename_from_api,
+    HISTORICAL_DATE_COLUMN,
+    ON_TIME_THRESHOLDS_BY_TYPE as on_time_thresholds_by_type,
+    transform_asn_detail_for_analytics,
+)
 from services.constants.asn_constants import ASN_DETAIL_RENAME_MAP # Import dictionary to rename columns in ASN Data
 from services import columns as col # Import functions to modify columns in DataFrames
 from services.transform import extract_asn_dataframes # Function to convert a dictionary to a DataFrame
@@ -76,12 +83,6 @@ client_filter = st.sidebar.selectbox(
 )
 
 
-on_time_thresholds_by_type = {
-    "NORMAL": 2,
-    "RETURN": 7,
-}
-
-
 orders_compliance_summary = {
     "total_orders": 0,
     "on_time_orders": 0,
@@ -104,26 +105,15 @@ orders_compliance_summary_by_type = {
 df_complete_asn = pd.DataFrame()
 df_historical_asn = pd.DataFrame()
 
-# Set historical reference date column to filters
-historical_reference_date_column = "BOOKEDINDATE"
-
-# Rename columns from API
-columns_rename_from_api = {
-    "ITEM_QUANTITYEXPECTED": "QUANTITYEXPECTED",
-    "ITEM_QUANTITYRECEIEVED": "QUANTITYRECEIEVED",
-    "ITEM_SKU": "SKU",
-    "ITEM_QUANTITYBOOKED": "QUANTITYBOOKED",
-    "ITEM_ONORDER": "QUANTITYEXPECTEDLEFT",
-}
-
+historical_reference_date_column = HISTORICAL_DATE_COLUMN
 
 ui.section_title("DATA SOURCE")
 if "asn_data_source" not in st.session_state:
-    st.session_state["asn_data_source"] = "API"
+    st.session_state["asn_data_source"] = "PostgreSQL"
 
 selected_asn_source = st.radio(
     "Choose ASN source",
-    ["API", "Excel/CSV"],
+    ["PostgreSQL", "API", "Excel/CSV"],
     horizontal=True,
     key="asn_source_selector",
 )
@@ -136,13 +126,87 @@ st.caption(f"Current ASN source: {st.session_state['asn_data_source']}")
 # CONNECT API ====================================================================
 @st.cache_data(show_spinner="Loading ASN data from API...")
 def load_asn():
-    asn_data = get_asn_dataframes(endpoint="/api/ASN/List")
+    asn_data = get_asn_dataframes()
 
     return {
         "asn_detail": asn_data["asn_detail"].copy(),
         "asn_item_allocations": asn_data["asn_item_allocations"].copy(),
         "asn_item_namevalues": asn_data["asn_item_namevalues"].copy(),
     }
+
+def _apply_inbound_sidebar_filters(df: pd.DataFrame, *, for_historical: bool) -> pd.DataFrame:
+    if df is None or df.empty:
+        return df
+    return filters.apply_analysis_filters(
+        df,
+        month_filter="All" if for_historical else month_filter,
+        client_filter=client_filter,
+        period_filter="All" if for_historical else period_filter,
+        date_column=historical_reference_date_column,
+        client_column="CLIENTSHORTNAME",
+        year_filter=year_filter,
+    )
+
+
+@st.cache_data(show_spinner="Loading ASN analytics from PostgreSQL…")
+def load_asn_from_postgres():
+    return load_analytics_dataframe()
+
+
+# TRANSFORM ASN — PostgreSQL (mintsoft_asn_analytics) =============================================
+if st.session_state["asn_data_source"] == "PostgreSQL":
+    try:
+        df_complete_asn = load_asn_from_postgres()
+        if df_complete_asn.empty:
+            st.warning(
+                "``mintsoft_asn_analytics`` está vacía. Ejecute: "
+                "`python -m services.etl.sync_mintsoft_asn`"
+            )
+        else:
+            df_asn_detail_view = col.format_datetime_columns(
+                df_complete_asn,
+                [
+                    "ESTIMATEDDELIVERY",
+                    "ESTIMATEDTIMETODOCK",
+                    "WAREHOUSEBOOKEDDATE",
+                    "BOOKEDINDATE",
+                    "LASTUPDATED",
+                    "BOOKEDINCOMMENT",
+                ],
+            )
+            df_historical_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=True)
+            df_complete_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=False)
+            df_asn_detail_view = col.format_datetime_columns(
+                df_complete_asn,
+                [
+                    "ESTIMATEDDELIVERY",
+                    "ESTIMATEDTIMETODOCK",
+                    "WAREHOUSEBOOKEDDATE",
+                    "BOOKEDINDATE",
+                    "LASTUPDATED",
+                    "BOOKEDINCOMMENT",
+                ],
+            )
+            orders_compliance_summary = asn_analysis.calculate_poreference_on_time_summary(
+                df_complete_asn,
+                order_column="POREFERENCE",
+                status_column="ON_TIME",
+                type_column="TYPE",
+            )
+            orders_compliance_summary_by_type = (
+                asn_analysis.calculate_poreference_on_time_summary_by_type(
+                    df_complete_asn,
+                    order_column="POREFERENCE",
+                    status_column="ON_TIME",
+                    type_column="TYPE",
+                )
+            )
+            st.success("ASN data loaded from PostgreSQL (mintsoft_asn_analytics)")
+            st.subheader("ASN Detail")
+            st.dataframe(df_asn_detail_view, use_container_width=True)
+    except Exception as error:
+        st.error(f"Error loading ASN from PostgreSQL: {error}")
+
 
 # TRANSFORM ASN API DATAFRAMES ====================================================================
 if st.session_state["asn_data_source"] == "API":
@@ -151,33 +215,8 @@ if st.session_state["asn_data_source"] == "API":
 
         df_asn_detail, df_allocations, df_namevalues = extract_asn_dataframes(asn_data)
 
-        df_complete_asn = df_asn_detail.copy()
+        df_complete_asn = transform_asn_detail_for_analytics(df_asn_detail)
 
-        # Delete columns that are not needed for the charts
-        df_complete_asn = col.delete_columns(df_complete_asn, ["PRODUCTSUPPLIERID", "ASNSTATUS_COLOUR", "ASNSTATUS_TEXTCOLOUR", "ASNSTATUS_ID",
-         "ASNSTATUS_LASTUPDATEDBYUSER","ASNSTATUSID","WAREHOUSEID","CLIENTID","_REQUESTED_CLIENT_ID","ITEM_ASNID","ITEM_PRODUCTID","ITEM_SSCCNUMBER",
-         "ITEM_EAN","ITEM_UPC","ITEM_HASSERIALNUMBER","ITEM_HASEXPIRYDATE","ITEM_HASBATCHNUMBER","ITEM_ID", "ITEM_LASTUPDATEDBYUSER", "ITEM_LASTUPDATED",
-          "ASNSTATUS_LASTUPDATED"])
-
-        # Rename columns same with upload file
-        df_complete_asn = col.rename_columns(df_complete_asn, columns_rename_from_api)
-
-        # Convert datetime columns to M/D/Y format to use in the charts
-        df_complete_asn = col.convert_api_datetime_columns_to_mdy(
-            df_complete_asn,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINDATE",
-                "LASTUPDATED",
-            ],
-        )
-
-        # Set historical reference date column to filters
-        historical_reference_date_column = "BOOKEDINDATE"
-
-        # Format datetime columns to M/D/Y format to display in the UI
         df_asn_detail_view = col.format_datetime_columns(
             df_complete_asn,
             [
@@ -190,56 +229,10 @@ if st.session_state["asn_data_source"] == "API":
             ],
         )
 
-        # Add business days difference column
-        df_complete_asn = col.add_business_days_diff_column(
-            df_complete_asn,
-            new_column_name="DAYS_PROCESS",
-            end_date_column="BOOKEDINDATE",
-            start_date_column="ESTIMATEDTIMETODOCK",
-            fallback_start_date_column="ESTIMATEDDELIVERY",
-        )
-
-        # classify POREFERENCE as RETURN/NORMAL
-        df_complete_asn = col.add_type_from_poreference_column(
-            df_complete_asn,
-            source_column="POREFERENCE",
-            target_column="TYPE",
-        )
-
-        # Add on time status column using TYPE thresholds
-        df_complete_asn = col.add_on_time_status_column(
-            df_complete_asn,
-            source_days_column="DAYS_PROCESS",
-            target_column="ON_TIME",
-            threshold_days=2,
-            type_column="TYPE",
-            thresholds_by_type=on_time_thresholds_by_type,
-        )
-
         # Historical trends should ignore Month/Period and use Year from main filters.
         # Build this dataset after ON_TIME is calculated.
-        df_historical_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter="All",
-            client_filter=client_filter,
-            period_filter="All",
-            date_column="BOOKEDINDATE",
-            client_column="CLIENTSHORTNAME",
-            year_filter=year_filter,
-        )
-
-        # Apply main page filters (includes Month and Period for KPI sections).
-        df_complete_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter=month_filter,
-            client_filter=client_filter,
-            period_filter=period_filter,
-            date_column="BOOKEDINDATE",
-            client_column="CLIENTSHORTNAME",
-            year_filter=year_filter,
-        )
-
-        # Format datetime columns to M/D/Y format to display in the UI
+        df_historical_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=True)
+        df_complete_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=False)
         df_asn_detail_view = col.format_datetime_columns(
             df_complete_asn,
             [

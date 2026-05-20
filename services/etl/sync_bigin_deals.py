@@ -10,6 +10,7 @@ from services.etl.bigin_deal_analytics_transform import (
 )
 from services.etl.json_safe import dumps_jsonb
 from services.etl.schema_bootstrap import ensure_bigin_schema
+from services.etl.sync_run_log import PIPELINE_BIGIN_DEALS, register_etl_sync
 
 
 def _sql_value(val: object) -> object:
@@ -237,46 +238,11 @@ def upsert_deals(df: pd.DataFrame) -> int:
     return rows_upserted
 
 
-def register_sync(status, rows_upserted=0, error_message=None):
-
-    with engine.begin() as conn:
-
-        conn.execute(
-            text(
-                """
-            INSERT INTO bigin_sync_deals_run (
-
-                finished_at,
-                status,
-                rows_upserted,
-                error_message,
-                triggered_by
-            )
-
-            VALUES (
-
-                now(),
-                :status,
-                :rows_upserted,
-                :error_message,
-                'manual'
-            )
-
-        """
-            ),
-            {
-                "status": status,
-                "rows_upserted": rows_upserted,
-                "error_message": error_message,
-            },
-        )
-
-
-def run_sync():
+def run_sync(*, triggered_by: str = "manual"):
 
     try:
 
-        print("\nEnsuring PostgreSQL schema (Bigin deals + activities + sync logs)...\n")
+        print("\nEnsuring PostgreSQL schema (Bigin deals + activities)...\n")
         ensure_bigin_schema(engine)
 
         print("\nEXTRACTING DEALS...\n")
@@ -299,9 +265,11 @@ def run_sync():
         n_an = refresh_bigin_deal_analytics(engine)
         print(f"Analytics rows written: {n_an}")
 
-        register_sync(
+        register_etl_sync(
+            PIPELINE_BIGIN_DEALS,
             status="success",
             rows_upserted=rows,
+            triggered_by=triggered_by,
         )
 
         print(f"\nSYNC SUCCESS - ROWS: {rows}")
@@ -316,9 +284,11 @@ def run_sync():
 
     except Exception as e:
 
-        register_sync(
+        register_etl_sync(
+            PIPELINE_BIGIN_DEALS,
             status="error",
             error_message=str(e),
+            triggered_by=triggered_by,
         )
 
         raise e

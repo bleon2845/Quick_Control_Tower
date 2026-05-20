@@ -1,7 +1,3 @@
-"""
-KPIs comerciales Bigin: embudo abierto, cierres, líneas de negocio y series temporales.
-"""
-
 from __future__ import annotations
 
 import html
@@ -111,11 +107,11 @@ def _year_month_day_options(df: pd.DataFrame) -> tuple[list[str], tuple[str, ...
 def _filter_date_row(prefix: str, years: list[str], months: tuple[str, ...], days: list[str]) -> tuple[str, str, str]:
     c1, c2, c3 = st.columns(3)
     with c1:
-        y = st.selectbox("Año (`created_time`)", years, key=f"{prefix}_year")
+        y = st.selectbox("Year", years, key=f"{prefix}_year")
     with c2:
-        m = st.selectbox("Month (English name)", months, key=f"{prefix}_month")
+        m = st.selectbox("Month", months, key=f"{prefix}_month")
     with c3:
-        d = st.selectbox("Día", days, key=f"{prefix}_day")
+        d = st.selectbox("Day", days, key=f"{prefix}_day")
     return y, m, d
 
 # Escape string
@@ -125,7 +121,7 @@ def _esc(x: object) -> str:
 # Funnel owner lines HTML
 def _funnel_owner_lines_html(owners: list[tuple[str, float]]) -> str:
     if not owners:
-        return '<div class="qct-funnel-card-owners"><div class="qct-owner-line muted">Sin reparto</div></div>'
+        return '<div class="qct-funnel-card-owners"><div class="qct-owner-line muted">Without Distribution</div></div>'
     lines = "".join(
         f'<div class="qct-owner-line">{_esc(name)} · <strong>{p}%</strong></div>'
         for name, p in owners[:10]
@@ -142,7 +138,7 @@ def _funnel_card_front_html(card: dict) -> str:
         f'<div class="qct-funnel-card">'
         f'<div class="qct-funnel-card-head">{title}</div>'
         f'<div class="qct-funnel-card-metric">{cnt}</div>'
-        f'<div class="qct-funnel-card-sub">{pct}% del total de deals</div>'
+        f'<div class="qct-funnel-card-sub">{pct}% Total Deals</div>'
         f"{owners_html}</div>"
     )
 
@@ -156,16 +152,16 @@ def _funnel_card_back_html(card: dict) -> str:
         f'<div class="qct-funnel-card">'
         f'<div class="qct-funnel-card-head">{title}</div>'
         f'<div class="qct-funnel-card-metric">${amt:,.0f}</div>'
-        f'<div class="qct-funnel-card-sub">{pct_pool}% del amount total</div>'
+        f'<div class="qct-funnel-card-sub">{pct_pool}% Total Amount</div>'
         f"{owners_html}</div>"
     )
 
 
-_FUNNEL_CARD_HEIGHT = 250
+_FUNNEL_CARD_HEIGHT = 200
 
 
 def _render_funnel_flip_cards(cards: list[dict], *, root_id: str) -> None:
-    """Volteo CSS al clic; tarjetas iguales en alto/ancho repartidas en todo el ancho."""
+    """Flip CSS on click; cards are equal height/width distributed across the full width."""
     if not cards:
         return
     rid = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in root_id)
@@ -322,9 +318,6 @@ def _render_medal_leaderboard(
     if ranking.empty:
         st.info(empty_msg)
         return
-    st.caption(
-        f"Orden: mayor **amount** total · luego mayor cantidad de **{deals_label}** (mismos filtros de la sección)."
-    )
     for _, row in ranking.head(12).iterrows():
         rk = int(row["rank"])
         amt = float(row["total_amount"])
@@ -343,7 +336,7 @@ def _render_medal_leaderboard(
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
                     <div style="color:#FDD402;font-weight:900;font-size:1.28rem;letter-spacing:0.02em;">${amt:,.0f}</div>
-                    <div style="color:#888;font-size:0.78rem;">amount total</div>
+                    <div style="color:#888;font-size:0.78rem;">Total Amount</div>
                 </div>
             </div>
             """,
@@ -353,11 +346,11 @@ def _render_medal_leaderboard(
 
 def _plot_created_lines(rollup: pd.DataFrame, *, title: str) -> None:
     if rollup.empty:
-        st.info("Sin datos para graficar con los filtros actuales.")
+        st.info("No data to plot with the current filters.")
         return
     pivot, totals_df = deals_created_pivot_and_totals(rollup)
     if pivot.empty or totals_df.empty:
-        st.info("Sin datos para graficar con los filtros actuales.")
+        st.info("No data to plot with the current filters.")
         return
     x = totals_df["period_start"]
     lab = totals_df["period_label"].astype(str).tolist()
@@ -372,12 +365,12 @@ def _plot_created_lines(rollup: pd.DataFrame, *, title: str) -> None:
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
-            name="Total deals",
+            name="Total Deals",
             x=x,
             y=totals_df["total_deals"],
             marker=dict(color="rgba(253, 212, 2, 0.5)", line=dict(width=0)),
             customdata=cd,
-            hovertemplate="%{customdata[0]}<br>Total deals: %{y}<extra></extra>",
+            hovertemplate="%{customdata[0]}<br>Total Deals: %{y}<extra></extra>",
         )
     )
     for i, owner in enumerate(pivot.columns):
@@ -410,10 +403,10 @@ def _plot_created_lines(rollup: pd.DataFrame, *, title: str) -> None:
             x=1,
             bgcolor="rgba(0,0,0,0)",
         ),
-        xaxis=dict(gridcolor="rgba(253,212,2,0.12)", title=dict(text="Tiempo")),
+        xaxis=dict(gridcolor="rgba(253,212,2,0.12)", title=dict(text="Time")),
         yaxis=dict(
             gridcolor="rgba(253,212,2,0.12)",
-            title=dict(text="Deals creados"),
+            title=dict(text="Deals Created"),
             tickmode="array",
             tickvals=tickvals,
             range=[0, mx + 0.15],
@@ -446,85 +439,77 @@ FREQ_LABEL_TO_CODE = {"Day": "D", "Week": "W", "Month": "M", "Year": "Y"}
 db_url = get_database_url()
 if not db_url:
     st.warning(
-        "No hay `DATABASE_URL` configurada (variables de entorno o `.streamlit/secrets.toml`). "
-        "Las vistas comerciales requieren PostgreSQL con `bigin_deal_analytics` poblada por el ETL."
+        "No `DATABASE_URL` configured (environment variables or `.streamlit/secrets.toml`). "
+        "Commercial views require PostgreSQL with `bigin_deal_analytics` populated by ETL."
     )
 else:
     load_error: str | None = None
     try:
-        with st.spinner("Cargando `bigin_deal_analytics`…"):
+        with st.spinner("Loading `bigin_deal_analytics`…"):
             raw = _load_analytics_cached(db_url)
     except OperationalError as exc:
         load_error = "connection"
         raw = pd.DataFrame()
         err_s = str(exc).lower()
         st.error(
-            f"No se pudo leer `bigin_deal_analytics` (conexión cerrada o inestable): {exc}"
+            f"No could read `bigin_deal_analytics` (connection closed or unstable): {exc}"
         )
         if "timeout" in err_s or "querycanceled" in err_s:
             st.warning(
-                "La consulta fue cancelada o esperó demasiado. Suele ocurrir si un **ALTER/migración** "
-                "o el **sync** tienen la tabla bloqueada, o quedaron sesiones `idle in transaction` "
-                "desde Streamlit. Cierra Streamlit, ejecuta `python scripts/diag_bigin_analytics.py` "
-                "y termina en PostgreSQL las sesiones colgadas antes de reintentar."
+                "The query was cancelled or waited too long. Usually happens if an **ALTER/migration** "
+                "or the **sync** have the table locked, or there are `idle in transaction` sessions "
+                "from Streamlit. Close Streamlit, run `python scripts/diag_bigin_analytics.py` "
+                "and terminate the sessions in PostgreSQL before retrying."
             )
         else:
             st.caption(
-                "Reinicia Streamlit y comprueba que `.streamlit/secrets.toml` use la misma "
-                "`DATABASE_URL` que el terminal. No ejecutes el sync en paralelo con el dashboard."
+                "Restart Streamlit and check that `.streamlit/secrets.toml` uses the same "
+                "`DATABASE_URL` that the terminal. Do not run the sync in parallel with the dashboard."
             )
-        if st.button("Reintentar carga", key="retry_analytics_load"):
+        if st.button("Retry load", key="retry_analytics_load"):
             _load_analytics_cached.clear()
             _cached_analytics_engine.clear()
             st.rerun()
     except (DBAPIError, Exception) as exc:
         load_error = "query"
         raw = pd.DataFrame()
-        st.error(f"No se pudo leer `bigin_deal_analytics`: {exc}")
+        st.error(f"No could read `bigin_deal_analytics`: {exc}")
 
     if load_error is None and raw.empty:
         st.info(
-            "La tabla `bigin_deal_analytics` está vacía. Ejecuta "
-            "`python -m services.etl.sync_bigin_deals` para poblarla."
+            "The `bigin_deal_analytics` table is empty. Run "
+            "`python -m services.etl.sync_bigin_deals` to populate it."
         )
     elif load_error is None:
-        st.caption(
-            f"Datos en caché (~2 min): **{len(raw)}** deals. "
-            "Embudo abierto (orden): Clasificación → Necesita análisis → Cotización de propuesta/precio → Negociación; "
-            "coincidencia flexible de mayúsculas y acentos."
-        )
+        
         years, months, days = _year_month_day_options(raw)
 
-        # ----- Operación abierta -----
-        st.markdown("## Operación abierta (embudo)")
+        # Open Operation
+        ui.section_title("Open Operation")
         y_o, m_o, d_o = _filter_date_row("op", years, months, days)
         df_o = apply_calendar_filters(raw, year=y_o, month=m_o, day=d_o, stages=None)
         open_part, _ = split_open_closed(df_o)
         pool_open = prepare_open_funnel_pool(open_part)
         if pool_open.empty and not open_part.empty:
             st.warning(
-                "Hay deals abiertos, pero ninguno coincide con las cuatro etapas del embudo. "
-                "Comprueba los valores de `stage` en la base."
+                "There are open deals, but none matches the four stages of the funnel. "
+                "Check the values of `stage` in the database."
             )
         cards_open = build_funnel_stage_cards(pool_open)
         _render_funnel_flip_cards(cards_open, root_id="funnel_open_flip")
 
-        st.markdown("### Ranking por amount — deals abiertos")
+        ui.section_title("Ranking by Amount — Open Deals")
         rank_open = build_sales_ranking_by_owner(open_part)
         _render_medal_leaderboard(
             rank_open,
-            deals_label="deals abiertos",
-            empty_msg="No hay deals abiertos con los filtros seleccionados.",
+            deals_label="Open Deals",
+            empty_msg="No Open Deals with the current filters.",
         )
 
-        st.markdown("### PRIORITY WORK")
-        st.caption(
-            "Top **5** deals **abiertos** con probabilidad informada, por **Probability** (mayor % primero). "
-            "Cuenta, comercial, amount, línea de negocio y días abiertos."
-        )
+        ui.section_title("Priority Work")
         pri_tbl = prepare_priority_work_open(open_part)
         if pri_tbl.empty:
-            st.info("No hay deals abiertos con probabilidad para mostrar en esta sección.")
+            st.info("No Open Deals with reported probability to show in this section.")
         else:
             disp = pri_tbl.rename(
                 columns={
@@ -539,11 +524,10 @@ else:
             )
             st.dataframe(disp, use_container_width=True, hide_index=True, height=min(520, 80 + 28 * len(disp)))
 
-        st.markdown("### Tabla por línea de negocio (embudo abierto)")
-        st.caption("Celdas con más deals en **rojo** (gradiente). Comercial con icono 🤵.")
+        ui.section_title("Business Line Table — Open Funnel")
         pivot_o = build_owner_line_count_pivot(pool_open)
         if pivot_o.empty:
-            st.info("Sin filas para la tabla (embudo vacío con los filtros).")
+            st.info("No rows for the table")
         else:
             try:
                 st.dataframe(
@@ -554,56 +538,53 @@ else:
             except Exception:
                 st.dataframe(pivot_o, use_container_width=True, height=min(520, 80 + 32 * len(pivot_o)))
 
-        st.markdown("### Deals creados por comercial (`created_time`)")
+        ui.section_title("Deals Created by Commercial")
         freq_label = st.radio(
-            "Vista temporal",
+            "Temporal View",
             options=list(FREQ_LABEL_TO_CODE.keys()),
             horizontal=True,
             key="op_freq",
-            help="Semana: inicio lunes UTC, etiqueta tipo «18W - April 2026».",
         )
         roll_o = build_deals_created_rollup(pool_open, freq=FREQ_LABEL_TO_CODE[freq_label])
-        _plot_created_lines(roll_o, title="Deals creados — operación abierta (embudo)")
+        _plot_created_lines(roll_o, title="Deals Created — Open Operation")
 
-        if st.button("Ver / ocultar detalle de deals abiertos", key="toggle_detail_open"):
+        if st.button("Show / hide open deals details", key="toggle_detail_open"):
             st.session_state["show_detail_open"] = not st.session_state.get("show_detail_open", False)
         if st.session_state.get("show_detail_open", False):
             vo = enrich_deals_for_display(open_part)
             vcols = [c for c in _verification_columns() if c in vo.columns]
             show_o = vo[vcols] if not vo.empty else vo
-            st.caption("`days_open` hasta hoy UTC. `days_to_close` solo aplica a cerrados.")
             st.dataframe(show_o, use_container_width=True, height=420)
 
         st.markdown("---")
 
         # ----- Cierres -----
-        st.markdown("## Cierres (ganado / perdido)")
+        ui.section_title("Closed Deals (Won / Lost)")
         y_c, m_c, d_c = _filter_date_row("cl", years, months, days)
         df_c = apply_calendar_filters(raw, year=y_c, month=m_c, day=d_c, stages=None)
         _, closed_part = split_open_closed(df_c)
         pool_closed = prepare_closed_won_lost_pool(closed_part)
         if pool_closed.empty and not closed_part.empty:
             st.warning(
-                "Hay deals cerrados que no son «Cerrado ganado» / «Cerrado perdido» (ni equivalentes en inglés); "
-                "no entran en estas tarjetas."
+                "There are closed deals that are not «Closed Won» / «Closed Lost» (nor equivalents in English); "
+                "do not enter these cards."
             )
 
         cards_cl = build_closed_won_lost_cards(pool_closed)
         _render_funnel_flip_cards(cards_cl, root_id="funnel_closed_flip")
 
-        st.markdown("### Ranking por amount — deals cerrados")
+        ui.section_title("Ranking by Amount — Closed Deals")
         rank_closed = build_sales_ranking_by_owner(closed_part)
         _render_medal_leaderboard(
             rank_closed,
-            deals_label="deals cerrados",
-            empty_msg="No hay deals cerrados con los filtros seleccionados.",
+            deals_label="Closed Deals",
+            empty_msg="No Closed Deals with the current filters.",
         )
 
-        st.markdown("### Cuentas — deals cerrados ganados")
-        st.caption("Orden por **amount** descendente. Columnas: cuenta, línea de negocio, comercial, deal, valor.")
+        ui.section_title("Accounts — Closed Deals Won")
         won_df = prepare_closed_deals_ranked(pool_closed, won=True)
         if won_df.empty:
-            st.info("Sin filas de cerrado ganado con los filtros actuales.")
+            st.info("No rows of closed deals won with the current filters.")
         else:
             st.dataframe(
                 won_df.rename(
@@ -620,10 +601,10 @@ else:
                 height=min(520, 80 + 26 * len(won_df)),
             )
 
-        st.markdown("### Cuentas — deals cerrados perdidos")
+        ui.section_title("Accounts — Closed Deals Lost")
         lost_df = prepare_closed_deals_ranked(pool_closed, won=False)
         if lost_df.empty:
-            st.info("Sin filas de cerrado perdido con los filtros actuales.")
+            st.info("No rows of closed deals lost with the current filters.")
         else:
             st.dataframe(
                 lost_df.rename(
@@ -640,10 +621,10 @@ else:
                 height=min(520, 80 + 26 * len(lost_df)),
             )
 
-        st.markdown("### Tabla por línea de negocio (cierres)")
+        ui.section_title("Business Line Table — Closed Deals")
         pivot_c = build_owner_line_count_pivot(pool_closed)
         if pivot_c.empty:
-            st.info("Sin filas para la tabla de cierres con los filtros actuales.")
+            st.info("No rows for the table with the current filters.")
         else:
             try:
                 st.dataframe(
@@ -654,17 +635,17 @@ else:
             except Exception:
                 st.dataframe(pivot_c, use_container_width=True, height=min(520, 80 + 32 * len(pivot_c)))
 
-        st.markdown("### Deals creados por comercial — cierres (`created_time`)")
+        ui.section_title("Deals Created by Commercial")
         freq_c = st.radio(
-            "Vista temporal",
+            "Temporal View",
             options=list(FREQ_LABEL_TO_CODE.keys()),
             horizontal=True,
             key="cl_freq",
         )
         roll_c = build_deals_created_rollup(pool_closed, freq=FREQ_LABEL_TO_CODE[freq_c])
-        _plot_created_lines(roll_c, title="Deals creados — solo cierres (ganado + perdido)")
+        _plot_created_lines(roll_c, title="Deals Created — Closed Deals (Won + Lost)")
 
-        if st.button("Ver / ocultar detalle de deals cerrados", key="toggle_detail_closed"):
+        if st.button("Show / hide closed deals details", key="toggle_detail_closed"):
             st.session_state["show_detail_closed"] = not st.session_state.get("show_detail_closed", False)
         if st.session_state.get("show_detail_closed", False):
             vc = enrich_deals_for_display(closed_part)

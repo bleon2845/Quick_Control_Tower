@@ -11,11 +11,12 @@ Ejecución desde la raíz del repositorio:
   python -m services.etl.scheduler.scheduler
 
 Horario por defecto (cron, hora local del servidor):
+  - sync_mintsoft_clients: 00:00 (diario)
+  - sync_mintsoft_asn: minutos 0, 30 (cada 30 min)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
-Cada job llama a ``run_sync``, que ejecuta ``ensure_bigin_schema`` (scripts 001–007:
-``bigin_deal``, ``bigin_deal_stage_history``, ``bigin_deal_analytics``, actividades, etc.)
-y luego el extract/load correspondiente.
+Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
+Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 
 from services.etl.sync_bigin_activities import run_sync as sync_activities
 from services.etl.sync_bigin_deals import run_sync as sync_deals
+from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
+from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 
 
 def _setup_logging() -> logging.Logger:
@@ -71,7 +74,7 @@ def _setup_logging() -> logging.Logger:
 def _run_deals_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_bigin_deals")
     try:
-        sync_deals()
+        sync_deals(triggered_by="scheduler")
         logger.info("Job finalizado OK: sync_bigin_deals")
     except Exception:
         logger.exception("Job fallido: sync_bigin_deals")
@@ -80,16 +83,54 @@ def _run_deals_job(logger: logging.Logger) -> None:
 def _run_activities_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_bigin_activities")
     try:
-        sync_activities()
+        sync_activities(triggered_by="scheduler")
         logger.info("Job finalizado OK: sync_bigin_activities")
     except Exception:
         logger.exception("Job fallido: sync_bigin_activities")
+
+
+def _run_mintsoft_clients_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_mintsoft_clients")
+    try:
+        sync_mintsoft_clients(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_mintsoft_clients")
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_clients")
+
+
+def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_mintsoft_asn")
+    try:
+        sync_mintsoft_asn(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_mintsoft_asn")
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_asn")
 
 
 def main() -> None:
     logger = _setup_logging()
 
     scheduler = BlockingScheduler()
+
+    scheduler.add_job(
+        lambda: _run_mintsoft_clients_job(logger),
+        trigger="cron",
+        hour=0,
+        minute=0,
+        id="mintsoft_sync_clients",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        lambda: _run_mintsoft_asn_job(logger),
+        trigger="cron",
+        minute="0,30",
+        id="mintsoft_sync_asn",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
 
     # Cada 15 minutos (hora local del proceso); actividades 5 min después de cada ventana de deals.
     scheduler.add_job(
@@ -112,8 +153,8 @@ def main() -> None:
     )
 
     logger.info(
-        "Scheduler iniciado: deals en :00,:15,:30,:45; activities en :05,:20,:35,:50 "
-        "(Ctrl+C para detener). Logs en %s",
+        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; "
+        "deals :00,:15,:30,:45; activities :05,:20,:35,:50 (Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",
     )
     try:

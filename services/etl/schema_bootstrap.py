@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from sqlalchemy import Engine, text
 
+from services.etl.sync_run_log import ensure_etl_log_schema
+
 
 # PROJECT ROOT ========================================================
 def _project_root() -> Path:
@@ -27,13 +29,12 @@ def _sql_statements(sql: str) -> list[str]:
 
 # ENSURE BIGIN SCHEMA ================================================
 def ensure_bigin_schema(engine: Engine) -> None:
-    """Create Bigin DDL objects if missing (deals + activities + sync logs; idempotent)."""
+    """Create Bigin DDL objects if missing (deals + activities; idempotent)."""
+    ensure_etl_log_schema(engine)
     scripts_dir = _project_root() / "scripts"
     for fname in (
         "001_bigin_deals.sql",
-        "002_bigin_sync_deals_run.sql",
         "003_bigin_activity.sql",
-        "004_bigin_sync_activities_run.sql",
         "005_bigin_deal_stage_history.sql",
         "006_bigin_deal_analytics.sql",
         "007_bigin_deal_drop_unused_columns.sql",
@@ -46,3 +47,66 @@ def ensure_bigin_schema(engine: Engine) -> None:
         with engine.begin() as conn:
             for stmt in _sql_statements(body):
                 conn.execute(text(stmt))
+
+
+def ensure_mintsoft_schema(engine: Engine) -> None:
+    """Create Mintsoft client catalog DDL if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in (
+        "009_mintsoft_client.sql",
+    ):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
+def ensure_mintsoft_asn_schema(engine: Engine) -> None:
+    """Create Mintsoft ASN list DDL if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in (
+        "012_mintsoft_asn_list.sql",
+        "013_mintsoft_asn_list_columns.sql",
+        "014_mintsoft_asn_list_indexes.sql",
+        "015_mintsoft_asn_analytics.sql",
+    ):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            conn.execute(text("SET lock_timeout = '90s'"))
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
+def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:
+    """Solo crea ``mintsoft_asn_analytics`` si no existe (evita DDL pesado en cada refresh)."""
+    ensure_etl_log_schema(engine)
+    with engine.connect() as conn:
+        exists = conn.execute(
+            text(
+                """
+                SELECT 1
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
+                  AND table_name = 'mintsoft_asn_analytics'
+                """
+            )
+        ).scalar()
+    if exists:
+        return
+    scripts_dir = _project_root() / "scripts"
+    path = scripts_dir / "015_mintsoft_asn_analytics.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '90s'"))
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
