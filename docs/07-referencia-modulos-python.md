@@ -16,39 +16,44 @@ Convención de ficha (por archivo):
 | Ruta | Propósito (resumen) | Llamado desde |
 |------|---------------------|---------------|
 | `Home.py` | Landing Streamlit | `streamlit run` |
-| `analysis.py` | Script local de ejemplo (Excel) | Manual |
-| `core/config.py` | Rutas `BASE_DIR`, `ASSETS_DIR`, `LOGO_PATH` | `utils.ui` (indirecto) |
 | `generate_refresh_token.py` | OAuth authorization_code → tokens | Manual / CI |
 | `pages/Commercial_KPIs.py` | UI deals Bigin | Streamlit |
-| `pages/Inbound_Client_KPIs.py` | Dashboard inbound ASN | Streamlit |
-| `pages/Outbound_Client_KPIs.py` | Dashboard outbound órdenes | Streamlit |
-| `pages/Rates_EasyPost.py` | Tarifas EasyPost | Streamlit |
+| `pages/Inbound_Client_KPIs.py` | Dashboard inbound ASN (PG/API) | Streamlit |
+| `pages/Outbound_Client_KPIs.py` | Dashboard outbound (PG/API) | Streamlit |
+| `pages/Rates_EasyPost.py` | Maestra + cotizaciones EasyPost | Streamlit |
+| `pages/Inventory.py` | Pistoleo inventario offline/online | Streamlit |
 | `scripts/check_database.py` | Test conexión PostgreSQL | CLI |
-| `services/asn_analysis.py` | KPIs y resúmenes ASN | `Inbound_Client_KPIs` |
+| `services/asn_analysis.py` | KPIs ASN, late ASN, top productos | `Inbound_Client_KPIs`, `kpi_measurement_help` |
+| `services/inbound_asn_pipeline.py` | Normalización detail ASN para analytics | Inbound, ETL ASN |
+| `services/outbound_orders_pipeline.py` | Normalización detail órdenes | Outbound, ETL orders |
+| `services/inventory_lookup.py` | Catálogo escaneo, match fila inventario | `Inventory.py` |
+| `services/inventory_db.py` | Snapshot y validaciones en PostgreSQL | `Inventory.py` (online) |
+| `services/easypost_rates_service.py` | Maestra, cotización API, persistencia PG | `Rates_EasyPost`, ETL semanal |
+| `services/kpi_measurement_help.py` | Ayudas UI on-time, tablas late/top | Inbound/Outbound |
 | `services/bigin_config.py` | Constantes OAuth Bigin | `bigin_*` API y ETL |
-| `services/columns.py` | Transformaciones de columnas DataFrame | Páginas KPI, análisis |
+| `services/columns.py` | Transformaciones de columnas DataFrame | Páginas KPI, pipelines |
 | `services/config.py` | `BASE_URL`, `API_KEY` WMS (.env) | `orders_list`, `asn_list` |
-| `services/database.py` | `engine` SQLAlchemy | ETL sync Bigin |
+| `services/database.py` | `engine` SQLAlchemy | ETL, PG en páginas/servicios |
 | `services/filters.py` | Filtros por fecha/cliente/periodo | Páginas KPI |
 | `services/loader.py` | CSV/Excel upload pipeline | Páginas KPI |
 | `services/out_analysis.py` | KPIs outbound, gráficos Plotly | `Outbound_Client_KPIs` |
 | `services/secrets_env.py` | Resolución secrets/env | Casi todos los servicios |
-| `services/transform.py` | Separa dict API en DataFrames | Páginas KPI |
-| `services/api/asn_list.py` | Cliente ASN multi-cliente | Inbound |
-| `services/api/base_api.py` | Cliente HTTP genérico | `asn_list`, `orders_list` |
-| `services/api/bigin_activities.py` | Extract/transform actividades Bigin | ETL activities |
-| `services/api/bigin_auth.py` | Token OAuth cacheado | `bigin_*` |
-| `services/api/bigin_deals.py` | Extract deals Bigin | ETL deals, Commercial KPIs |
-| `services/api/bigin_fields.py` | Metadata campos Pipelines | Utilidad / debug |
-| `services/api/orders_list.py` | Cliente órdenes multi-cliente/página | Outbound |
-| `services/api/utils.py` | `flatten_dict`, `normalize_columns` | `asn_list`, `orders_list` |
-| `services/constants/asn_constants.py` | Mapas renombrado ASN | Inbound |
-| `services/etl/__init__.py` | Paquete ETL (vacío) | — |
-| `services/etl/schema_bootstrap.py` | DDL desde `scripts/` | Sync deals y activities |
-| `services/etl/sync_bigin_deals.py` | Job ETL deals | CLI |
-| `services/etl/sync_bigin_activities.py` | Job ETL activities | CLI |
-| `services/tests/test_asn_api.py` | Tests ASN | pytest |
-| `services/tests/test_orders_api.py` | Tests órdenes | pytest |
+| `services/transform.py` | Separa dict API en DataFrames | Páginas KPI (modo API) |
+| `services/api/asn_list.py` | Cliente ASN multi-cliente | Inbound (API) |
+| `services/api/orders_list.py` | Cliente órdenes multi-cliente | Outbound (API) |
+| `services/api/client_list.py` | Lista clientes Mintsoft | ETL clients |
+| `services/api/base_api.py` | Cliente HTTP genérico | APIs WMS |
+| `services/api/bigin_*.py` | Bigin deals/activities/auth | Commercial, ETL |
+| `services/api/utils.py` | `flatten_dict`, `normalize_columns` | APIs WMS |
+| `services/constants/*.py` | Mapas renombrado y columnas EasyPost | Páginas y ETL |
+| `services/etl/schema_bootstrap.py` | DDL `scripts/001–023` | Todos los sync |
+| `services/etl/sync_mintsoft_*.py` | ETL Mintsoft list + analytics | CLI, scheduler |
+| `services/etl/mintsoft_*_analytics_transform.py` | Refresh tablas analytics | Sync + Inbound/Outbound PG |
+| `services/etl/sync_easypost_weekly_rates.py` | Job domingo cotizaciones | CLI, scheduler |
+| `services/etl/sync_run_log.py` | `etl_sync_run` | ETL Mintsoft/EasyPost |
+| `services/etl/scheduler/scheduler.py` | APScheduler jobs ETL | Proceso largo / ops |
+| `utils/ui.py` | Estilos, KPI cards, ranking productos | Todas las páginas |
+| `utils/formatters.py` | Formato numérico UI | Inbound principalmente |
 
 ---
 
@@ -61,13 +66,7 @@ Convención de ficha (por archivo):
 - **Parámetros / retornos:** N/A (script Streamlit).
 - **Dependencias:** `streamlit`, `utils.ui`.
 - **Quién lo llama:** `streamlit run Home.py`.
-- **Riesgos:** Cambios de rutas en `core/config` si se referencian assets.
 - **Ejemplo:** `streamlit run Home.py`
-
-### `analysis.py`
-
-- **Propósito:** Script de exploración local (`read_excel`); **no** conectado al flujo de la app.
-- **Riesgos:** Rutas hardcodeadas; no usar como referencia de producción.
 
 ### `generate_refresh_token.py`
 
@@ -76,18 +75,6 @@ Convención de ficha (por archivo):
 - **Retornos:** imprime JSON; `SystemExit` si error.
 - **Dependencias:** `requests`.
 - **Riesgos:** Código de autorización de un solo uso; no commitear salida con tokens.
-
----
-
-## `core/`
-
-### `core/config.py`
-
-- **Propósito:** `BASE_DIR`, `ASSETS_DIR`, `LOGO_PATH` basados en `Path`.
-- **Retornos:** constantes de ruta.
-- **Dependencias:** `pathlib`.
-- **Quién lo llama:** típicamente UI que cargue logo.
-- **Riesgos:** Cambiar `parent.parent` rompe rutas si se mueve el archivo.
 
 ---
 
@@ -102,23 +89,31 @@ Convención de ficha (por archivo):
 
 ### `pages/Inbound_Client_KPIs.py`
 
-- **Propósito:** Dashboard inbound: carga de archivo, API ASN, filtros, métricas Plotly.
-- **Funciones:** `load_tabular_file` local; orquesta llamadas a `get_asn_dataframes`, `extract_asn_dataframes`, funciones de `columns`, `filters`, `asn_analysis`.
-- **Dependencias:** APIs, `loader`, `transform`, `plotly`, `utils.ui`, `formatters`.
-- **Riesgos:** Archivo muy grande; imports requieren `.env` válido si se usa API.
+- **Propósito:** KPIs inbound ASN con pestañas TOTAL / NORMAL / RETURN; fuente **PostgreSQL** (`load_analytics_dataframe`) o **API** (`get_asn_dataframes`).
+- **Flujo:** `transform_asn_detail_for_analytics` → filtros sidebar → `asn_analysis` (on-time, expected vs received) → gráficos → **Late ASN table** + **Top 3 productos** (si cliente ≠ All y hay URLs de imagen).
+- **Dependencias:** `inbound_asn_pipeline`, `mintsoft_asn_analytics_transform`, `asn_analysis`, `kpi_measurement_help`, `columns`, `filters`, `utils.ui` (`render_product_ranking_cards`).
+- **Riesgos:** Sin ETL previo el modo PG está vacío; caché Streamlit — botón refresh PG.
 
 ### `pages/Outbound_Client_KPIs.py`
 
-- **Propósito:** Análogo a inbound para órdenes salientes.
-- **Funciones:** `load_tabular_file`, `build_orders_detail_export_view`, orquestación de KPIs.
-- **Dependencias:** `orders_list`, `out_analysis`, `columns`, `filters`, `loader`, `utils`.
-- **Riesgos:** `MAX_PAGES_PER_CLIENT` en `orders_list` limita datos en pruebas.
+- **Propósito:** KPIs outbound; default **`mintsoft_orders_analytics`** vía `load_orders_analytics_dataframe` o API `get_orders_dataframes`.
+- **Dependencias:** `mintsoft_orders_analytics_transform`, `out_analysis`, `outbound_orders_pipeline`, `columns`, `filters`, `kpi_measurement_help`.
+- **Riesgos:** `MAX_PAGES_PER_CLIENT` en API; analytics no recalcula pedidos DESPATCHED/CANCELLED salvo `ETL_ORDERS_ANALYTICS_REFRESH_ALL`.
 
 ### `pages/Rates_EasyPost.py`
 
-- **Propósito:** Flujos de cotización con EasyPost (formularios, tablas).
-- **Dependencias:** `streamlit`, `pandas`, openpyxl donde aplique.
-- **Riesgos:** Revisar claves en secrets al rotar API key.
+- **Propósito:** Subir/reemplazar maestra `easypost_rates`, cotización ad-hoc, historial de corridas (`easypost_rate_quote_run`).
+- **Dependencias:** `easypost_rates_service` (`replace_master_rates`, `quote_dataframe`, `persist_quote_run`, `load_quotes_for_run`), `easypost_constants`, `database.engine`.
+- **Riesgos:** Requiere `DATABASE_URL` y DDL EasyPost; API key en secrets.
+
+### `pages/Inventory.py`
+
+- **Propósito:** Validación por pistoleo **ubicación → SKU** contra archivo maestro (Excel/CSV).
+- **Modos:** `inventory_mode` en session — **Offline** (solo `inventory_scanned_rows` en sesión) u **Online** (snapshot + `insert_scan_validation` en PG).
+- **Flujo:** subir archivo → `inventory_lookup.load_inventory_file` / `build_scan_catalog` → escaneos → `lookup_inventory_row_by_location_sku` → fila en `st.data_editor` → `_sync_captures_from_dataframe`.
+- **Online:** `save_inventory_snapshot` al cargar archivo; `load_latest_inventory_snapshot` si no hay archivo en sesión; `ensure_online_inventory_schema` al elegir modo.
+- **Dependencias:** `inventory_lookup`, `inventory_db` (import diferido), `utils.ui`.
+- **Riesgos:** `database.py` falla al importar sin `DATABASE_URL` — modo online solo si está configurada.
 
 ---
 
@@ -146,7 +141,8 @@ Convención de ficha (por archivo):
 ### `services/database.py`
 
 - **Propósito:** `engine` global SQLAlchemy.
-- **Riesgos:** **`raise` al importar** si falta `DATABASE_URL` — no importar en páginas ligeras.
+- **Quién lo llama:** ETL, `easypost_rates_service`, `inventory_db`, transforms analytics, Inbound/Outbound/Rates en modo PG.
+- **Riesgos:** **`raise` al importar** si falta `DATABASE_URL` — en Inventory importar `inventory_db` solo en rama online.
 
 ### `services/config.py`
 
@@ -184,9 +180,40 @@ Convención de ficha (por archivo):
 
 ### `services/asn_analysis.py`
 
-- **Propósito:** Resúmenes de puntualidad y cantidades esperadas vs recibidas por periodo / tipo.
-- **Dependencias:** `pandas`, `numpy`.
-- **Quién lo llama:** `Inbound_Client_KPIs`.
+- **Propósito:** Agregaciones on-time por PO reference, expected vs received, tablas derivadas para UI.
+- **Funciones clave:** `calculate_poreference_on_time_summary`, `calculate_poreference_on_time_summary_by_type`, `calculate_expected_vs_received_by_period`, `build_late_asn_table` (ASN con línea `ON_TIME == LATE`, agrupado por `ID`), `build_top_received_products_table` (default `top_n=3`), `client_has_product_images`.
+- **Quién lo llama:** `Inbound_Client_KPIs`, `kpi_measurement_help`.
+
+### `services/inbound_asn_pipeline.py` / `services/outbound_orders_pipeline.py`
+
+- **Propósito:** Alinear columnas y reglas de negocio del detail antes de analytics/KPIs (`transform_asn_detail_for_analytics`, equivalente orders).
+- **Quién lo llama:** Páginas KPI (API) y ETL `mintsoft_*_analytics_transform`.
+
+### `services/inventory_lookup.py`
+
+- **Propósito:** Validación de columnas del archivo, catálogo de ubicaciones/SKU/pallets, match de fila al escanear.
+- **Funciones clave:** `load_inventory_file`, `build_scan_catalog`, `validate_scanned_location` / `validate_scanned_sku`, `lookup_inventory_row_by_location_sku`, `export_scanned_rows_to_documents`.
+- **Constantes:** `INVENTORY_FILE_COLUMNS`, formatos pallet.
+- **Quién lo llama:** `pages/Inventory.py`.
+
+### `services/inventory_db.py`
+
+- **Propósito:** Persistencia modo online: snapshots de carga y validaciones OK por pistoleo.
+- **Funciones:** `ensure_online_inventory_schema`, `save_inventory_snapshot`, `load_latest_inventory_snapshot`, `insert_scan_validation`.
+- **Tablas:** `inventory_upload_run`, `inventory_upload_row`, `inventory_scan_validation` (script `023`).
+- **Riesgos:** Llama `ensure_inventory_schema` vía bootstrap; requiere `DATABASE_URL`.
+
+### `services/easypost_rates_service.py`
+
+- **Propósito:** Maestra de lanes, cotización EasyPost API, export Excel, upsert PG y corridas semanales.
+- **Funciones clave:** `replace_master_rates`, `load_master_rates_dataframe`, `quote_dataframe`, `persist_quote_run`, `run_weekly_master_quotes`, `get_rates_from_easypost`.
+- **Tablas:** `easypost_rates`, `easypost_rate_quote_run`, `easypost_rate_quotes`.
+- **Quién lo llama:** `Rates_EasyPost.py`, `sync_easypost_weekly_rates`.
+
+### `services/kpi_measurement_help.py`
+
+- **Propósito:** Textos de ayuda y secciones Streamlit reutilizables (on-time, late ASN, top productos).
+- **Quién lo llama:** Inbound y Outbound KPI pages.
 
 ### `services/out_analysis.py`
 
@@ -228,11 +255,6 @@ Convención de ficha (por archivo):
 - **Funciones clave:** `get_activity_modules`, `get_module_field_api_names`, `fetch_all_activity_records`, `activities_to_dataframe`, `transform_activities`, `get_promoted_activity_field_mapping`, `api_name_to_sql_column`, `_sanitize_for_json`.
 - **Riesgos:** Paginación intensiva; payload debe seguir siendo JSON válido.
 
-### `services/api/bigin_fields.py`
-
-- **Propósito:** Utilidad para inspeccionar metadata de campos (`settings/fields`).
-- **Quién lo llama:** principalmente ejecución manual `__main__`.
-
 ### `services/api/orders_list.py`
 
 - **Funciones:** `_build_params_with_client_id`, `_fetch_orders_by_clients`, `get_orders_dataframes(endpoint, params, client_ids)`.
@@ -259,9 +281,29 @@ Convención de ficha (por archivo):
 
 ### `services/etl/schema_bootstrap.py`
 
-- **Función:** `ensure_bigin_schema(engine: Engine)`.
-- **Propósito:** Ejecuta DDL desde `scripts/001…008` en transacciones por archivo.
-- **Riesgos:** `_sql_statements` quita líneas que son solo comentarios `--` y luego divide por `;`. Evitar `;` dentro de strings literales en DDL; comentarios de línea con `;` ya no rompen el parseo.
+- **Funciones:** `ensure_bigin_schema`, `ensure_mintsoft_schema`, `ensure_mintsoft_asn_schema`, `ensure_mintsoft_orders_schema`, `ensure_easypost_schema`, `ensure_inventory_schema`, variantes `*_analytics_only`.
+- **Propósito:** Ejecuta DDL idempotente desde `scripts/` (001–023 según dominio).
+- **Riesgos:** Parser SQL por `;` — evitar `;` dentro de literales en DDL.
+
+### `services/etl/mintsoft_asn_analytics_transform.py` / `mintsoft_orders_analytics_transform.py`
+
+- **Propósito:** `refresh_mintsoft_*_analytics`, `load_analytics_dataframe` / `load_orders_analytics_dataframe` para UI.
+- **Tablas:** `mintsoft_asn_analytics`, `mintsoft_orders_analytics`.
+- **Quién lo llama:** sync Mintsoft, páginas Inbound/Outbound (modo PG).
+
+### `services/etl/sync_mintsoft_clients.py` / `sync_mintsoft_asn.py` / `sync_mintsoft_orders.py`
+
+- **Propósito:** Upsert listas crudas + refresh analytics + log `etl_sync_run`.
+- **Ejemplo:** `python -m services.etl.sync_mintsoft_asn`
+
+### `services/etl/sync_easypost_weekly_rates.py`
+
+- **Propósito:** Job que invoca `run_weekly_master_quotes` sobre toda la maestra activa.
+- **Programación:** `services/etl/scheduler/scheduler.py` (domingo 00:00, según config del repo).
+
+### `services/etl/sync_run_log.py`
+
+- **Propósito:** `register_etl_sync`, constantes `PIPELINE_*` para `etl_sync_run`.
 
 ### `services/etl/sync_bigin_deals.py`
 
@@ -282,20 +324,11 @@ Convención de ficha (por archivo):
 
 ---
 
-## `services/tests/`
-
-### `test_orders_api.py` / `test_asn_api.py`
-
-- **Propósito:** Tests de integración/smoke contra API real o mocks según implementación.
-- **Riesgos:** Requieren credenciales o stubs; no ejecutar en CI sin configuración.
-
----
-
 ## `utils/`
 
 ### `utils/ui.py`
 
-- **Propósito:** HTML/CSS de marca, sidebar, banners, componentes de página usados por `Home` y páginas KPI.
+- **Propósito:** HTML/CSS de marca, sidebar, banners, tarjetas KPI, **`render_product_ranking_cards`** (top productos inbound con `st.image`).
 - **Riesgos:** `unsafe_allow_html=True` — sanitizar entradas si en el futuro hay contenido dinámico de usuario.
 
 ### `utils/formatters.py`
@@ -313,22 +346,35 @@ flowchart TD
         CK[Commercial_KPIs]
         IK[Inbound_Client_KPIs]
         OK[Outbound_Client_KPIs]
+        RE[Rates_EasyPost]
+        INV[Inventory]
     end
     subgraph api [services.api]
         BD[bigin_deals]
-        BA[bigin_activities]
         OL[orders_list]
         AL[asn_list]
     end
+    subgraph pg [PostgreSQL readers]
+        AASN[mintsoft_asn_analytics_transform]
+        AORD[mintsoft_orders_analytics_transform]
+        EP[easypost_rates_service]
+        IDB[inventory_db]
+    end
     subgraph etl [services.etl]
         SD[sync_bigin_deals]
-        SA[sync_bigin_activities]
+        SM[sync_mintsoft_*]
+        SEP[sync_easypost_weekly_rates]
     end
     CK --> BD
+    IK --> AASN
     IK --> AL
+    OK --> AORD
     OK --> OL
+    RE --> EP
+    INV --> IDB
+    SM --> pg
+    SEP --> EP
     SD --> BD
-    SA --> BA
 ```
 
 Para más relaciones tabla ↔ proceso, ver [11-relaciones-internas.md](11-relaciones-internas.md) y [03-base-de-datos.md](03-base-de-datos.md).

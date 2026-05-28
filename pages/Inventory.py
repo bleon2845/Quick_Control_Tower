@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 import utils.ui as ui
+from utils.auth import require_login
 from services.inventory_lookup import (
     CASES_COLUMN,
     LOCATION_COLUMN,
@@ -33,6 +34,8 @@ AUTO_EXPORT_THRESHOLD = 20
 
 SCAN_STEP_LOCATION = "location"
 SCAN_STEP_SKU = "sku"
+INVENTORY_MODE_OFFLINE = "Offline (archivo local)"
+INVENTORY_MODE_ONLINE = "Online (PostgreSQL)"
 
 REGISTERED_TABLE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("LOCATION", "Location"),
@@ -49,6 +52,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+require_login()
 ui.apply_global_styles()
 ui.render_sidebar_brand()
 
@@ -76,8 +80,12 @@ INVENTORY_FILE_HELP = (
 
 def _init_session_state() -> None:
     defaults: dict[str, object] = {
+        "inventory_mode": INVENTORY_MODE_OFFLINE,
         "inventory_df": None,
         "inventory_file_name": "",
+        "inventory_source": "file",
+        "inventory_active_upload_id": None,
+        "inventory_db_bootstrapped": False,
         "inventory_scanned_rows": [],
         "inventory_export_path": None,
         "inventory_scan_location": "",
@@ -98,6 +106,41 @@ def _init_session_state() -> None:
 
 
 _init_session_state()
+
+
+def _is_online_mode() -> bool:
+    return st.session_state.get("inventory_mode") == INVENTORY_MODE_ONLINE
+
+
+def _ensure_inventory_db_schema_once() -> None:
+    if st.session_state.get("inventory_db_bootstrapped"):
+        return
+    from services import inventory_db
+
+    inventory_db.ensure_online_inventory_schema()
+    st.session_state["inventory_db_bootstrapped"] = True
+
+
+def _try_load_latest_inventory_from_db() -> bool:
+    """Carga el último snapshot desde PostgreSQL cuando no hay archivo en sesión."""
+    from services import inventory_db
+
+    latest = inventory_db.load_latest_inventory_snapshot()
+    if not latest:
+        return False
+
+    df_latest, meta = latest
+    if df_latest.empty:
+        return False
+
+    catalog = build_scan_catalog_from_inventory(df_latest)
+    st.session_state["inventory_df"] = df_latest
+    st.session_state["inventory_scan_catalog"] = catalog
+    st.session_state["inventory_file_name"] = str(meta.get("source_filename") or "DB snapshot")
+    st.session_state["inventory_source"] = "database"
+    st.session_state["inventory_active_upload_id"] = meta.get("upload_id")
+    st.session_state["inventory_last_uploaded_hash"] = meta.get("file_hash")
+    return True
 
 
 def _build_alert_tone_wav(*, freq: int = 880, duration_ms: int = 180, volume: float = 0.35) -> bytes:
@@ -234,14 +277,32 @@ def _sync_captures_from_dataframe(edited_df: pd.DataFrame) -> None:
 
 
 def _register_capture_from_match(*, location: str, sku: str, source_row: dict) -> None:
+    cases = _to_float(source_row.get(CASES_COLUMN))
+    units = _to_float(source_row.get(UNITS_COLUMN))
+    pallet_qty = _to_float(source_row.get(PALLET_QTY_COLUMN))
     registered = _build_registered_row(
         location=location,
         sku=sku,
-        cases=_to_float(source_row.get(CASES_COLUMN)),
-        units=_to_float(source_row.get(UNITS_COLUMN)),
-        pallet_qty=_to_float(source_row.get(PALLET_QTY_COLUMN)),
+        cases=cases,
+        units=units,
+        pallet_qty=pallet_qty,
     )
     st.session_state["inventory_scanned_rows"].append(registered)
+    if _is_online_mode():
+        try:
+            from services import inventory_db
+
+            _ensure_inventory_db_schema_once()
+            inventory_db.insert_scan_validation(
+                inventory_upload_id=st.session_state.get("inventory_active_upload_id"),
+                location=location,
+                sku=sku,
+                cases=cases,
+                units=units,
+                pallet_qty=pallet_qty,
+            )
+        except Exception as exc:
+            st.warning(f"No se pudo guardar la validación en PostgreSQL: {exc}")
     _trigger_success_sound()
     _reset_scan_sequence()
 
@@ -322,6 +383,30 @@ def _on_sku_scanned() -> None:
 # --- Archivo de inventario -----------------------------------------------------
 ui.section_title("ARCHIVO DE INVENTARIO")
 
+mode_col, source_col = st.columns([2, 3])
+with mode_col:
+    selected_mode = st.radio(
+        "Modo de trabajo",
+        [INVENTORY_MODE_OFFLINE, INVENTORY_MODE_ONLINE],
+        key="inventory_mode_selector",
+        horizontal=False,
+    )
+if selected_mode != st.session_state.get("inventory_mode"):
+    st.session_state["inventory_mode"] = selected_mode
+    st.session_state["inventory_scanned_rows"] = []
+    st.session_state["inventory_export_path"] = None
+    _reset_scan_sequence()
+
+with source_col:
+    if _is_online_mode():
+        st.caption("Modo Online: guarda snapshots y validaciones en PostgreSQL.")
+        try:
+            _ensure_inventory_db_schema_once()
+        except Exception as exc:
+            st.error(f"No se pudo preparar PostgreSQL para Inventory: {exc}")
+    else:
+        st.caption("Modo Offline: trabaja solo con el archivo cargado en esta sesión.")
+
 st.caption(INVENTORY_FILE_HELP)
 
 uploaded_file = st.file_uploader(
@@ -341,23 +426,54 @@ if uploaded_file is not None:
             st.session_state["inventory_df"] = df
             st.session_state["inventory_scan_catalog"] = catalog
             st.session_state["inventory_file_name"] = uploaded_file.name
+            st.session_state["inventory_source"] = "file"
+            st.session_state["inventory_active_upload_id"] = None
             st.session_state["inventory_scanned_rows"] = []
             st.session_state["inventory_export_path"] = None
             st.session_state["inventory_last_uploaded_hash"] = file_hash
             _reset_scan_sequence()
+            upload_note = ""
+            if _is_online_mode():
+                try:
+                    from services import inventory_db
+
+                    _ensure_inventory_db_schema_once()
+                    upload_id = inventory_db.save_inventory_snapshot(
+                        df,
+                        source_filename=uploaded_file.name,
+                        file_hash=file_hash,
+                    )
+                    st.session_state["inventory_active_upload_id"] = upload_id
+                    st.session_state["inventory_source"] = "database"
+                    upload_note = f" Guardado en PostgreSQL (snapshot #{upload_id})."
+                except Exception as exc:
+                    st.warning(f"No se pudo guardar snapshot en PostgreSQL: {exc}")
             st.success(
                 f"Archivo cargado: **{uploaded_file.name}** — {len(df):,} filas. "
                 f"Pistoleo: {len(catalog['locations']):,} ubicaciones, "
                 f"{len(catalog['skus']):,} SKU."
+                f"{upload_note}"
             )
     except Exception as exc:
         st.error(f"No se pudo cargar el archivo: {exc}")
+
+if _is_online_mode() and (st.session_state.get("inventory_df") is None):
+    try:
+        loaded = _try_load_latest_inventory_from_db()
+        if loaded:
+            st.info(
+                f"Inventario cargado desde PostgreSQL: **{st.session_state['inventory_file_name']}** "
+                "(último snapshot disponible)."
+            )
+    except Exception as exc:
+        st.warning(f"No se pudo leer snapshot de inventario desde PostgreSQL: {exc}")
 
 if not _inventory_ready():
     st.info("Cargue el archivo de inventario para habilitar el pistoleo.")
     st.stop()
 
-st.caption(f"Archivo activo: **{st.session_state['inventory_file_name']}**")
+source_label = "PostgreSQL" if st.session_state.get("inventory_source") == "database" else "Archivo local"
+st.caption(f"Archivo activo: **{st.session_state['inventory_file_name']}** · Origen: **{source_label}**")
 
 # --- Escaneo -------------------------------------------------------------------
 ui.section_title("ESCANEO")

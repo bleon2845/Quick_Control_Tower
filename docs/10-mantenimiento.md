@@ -23,7 +23,31 @@
 1. Crear `pages/Nombre_Descriptivo.py`.
 2. `st.set_page_config` al inicio.
 3. Importar `utils.ui` para consistencia visual si aplica.
-4. Evitar `from services.database import engine` en páginas que deban abrirse sin `DATABASE_URL`, o cargar import dentro de un `if`.
+4. Preferir `services.database.get_engine()` o import perezoso; `engine` es un proxy que no conecta hasta el primer uso.
+5. Mintsoft: usar `require_mintsoft_config()` antes de llamadas API; no depender de `config` al importar el módulo.
+6. Llamar `require_login()` tras `st.set_page_config` en cada página nueva.
+7. Documentar en [05-streamlit.md](05-streamlit.md) y [11-relaciones-internas.md](11-relaciones-internas.md).
+
+## Inventory (modo online)
+
+| Cambio | Archivos |
+|--------|----------|
+| Nuevas columnas en snapshot | `023_inventory_validation.sql`, `inventory_db.save_inventory_snapshot`, `inventory_lookup.INVENTORY_FILE_COLUMNS` |
+| Nuevo dato en validación | `inventory_scan_validation` + `insert_scan_validation` |
+| DDL en entornos existentes | Ejecutar `ensure_inventory_schema(engine)` o script `023` manual |
+
+## EasyPost
+
+| Cambio | Archivos |
+|--------|----------|
+| Nueva columna maestra | `020_easypost_rates.sql`, `easypost_constants`, `easypost_rates_service` |
+| Cotización | `easypost_rate_quotes`, página `Rates_EasyPost.py` |
+
+## Mintsoft KPIs (PostgreSQL)
+
+1. Tras cambiar transform inbound/outbound: re-ejecutar ETL analytics o sync completo.
+2. En UI: **Refresh PostgreSQL data** para limpiar caché Streamlit.
+3. Variables: `ETL_ORDERS_ANALYTICS_REFRESH_ALL` para backfill outbound analytics.
 
 ## Cómo agregar nuevos campos persistidos (Bigin)
 
@@ -53,7 +77,7 @@ En Windows se puede registrar la misma línea en el **Programador de tareas** pa
 
 ## Tests
 
-- `services/tests/test_orders_api.py`, `test_asn_api.py`: ejecutar con `pytest` y credenciales/mocks según evolución del proyecto.
+- Smoke API: probar con `python scripts/check_database.py` y carga manual en Streamlit.
 
 ## Limpieza de columnas de prueba (activities)
 

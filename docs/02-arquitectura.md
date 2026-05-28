@@ -23,6 +23,8 @@ flowchart TB
     subgraph etl [ETL]
         SYNC_D[services/etl/sync_bigin_deals.py]
         SYNC_A[services/etl/sync_bigin_activities.py]
+        SYNC_M[services/etl/sync_mintsoft_*]
+        SYNC_EP[services/etl/sync_easypost_weekly_rates]
         BOOT[services/etl/schema_bootstrap.py]
     end
     subgraph data [Datos]
@@ -41,6 +43,9 @@ flowchart TB
     ST --> ASN_A
     ST --> OUT_A
     ST --> UI
+    ST --> PG
+    SYNC_M --> PG
+    SYNC_EP --> PG
     API_W --> BASE
     API_W --> CFG
     API_B --> CFG
@@ -63,13 +68,13 @@ flowchart TB
 | Zoho Bigin v2 | `services/api/bigin_*.py` | OAuth refresh (`bigin_auth.py`) + `bigin_config.py` | Deals en UI; ETL deals/activities |
 | WMS / interna (órdenes) | `services/api/orders_list.py` | `ms-apikey` + `BASE_URL` (`services/config.py`, `.env`) | Outbound KPIs |
 | WMS / interna (ASN) | `services/api/asn_list.py` | Igual | Inbound KPIs |
-| EasyPost | `pages/Rates_EasyPost.py` (clave en secrets) | API key propia de EasyPost | Tarifas |
+| EasyPost | `services/easypost_rates_service.py` | API key en secrets | Tarifas + tablas `easypost_*` |
 
 ### PostgreSQL
 
-- **Motor SQLAlchemy:** `services/database.py` crea `engine` a partir de `DATABASE_URL` (**falla al importar** si no está definida: diseño estricto para jobs que usan BD).
-- **Escritura:** solo los ETL `sync_bigin_deals` y `sync_bigin_activities` (y DDL vía `schema_bootstrap`).
-- **Lectura en app:** en la versión actual del repo, las páginas Streamlit **no** importan `database.py` de forma habitual; el consumo de PG está pensado para reporting futuro o herramientas externas.
+- **Motor SQLAlchemy:** `services/database.py` — `engine` desde `DATABASE_URL` (**falla al importar** si falta).
+- **Escritura:** ETL Bigin, Mintsoft, EasyPost; Inventory online (`inventory_db`); Rates EasyPost (maestra/cotizaciones).
+- **Lectura:** Inbound/Outbound (analytics), Rates EasyPost, Inventory online (último snapshot); Commercial sigue en API live.
 
 ### Streamlit
 
@@ -81,9 +86,13 @@ flowchart TB
 
 | Script | Entrada | Salida |
 |--------|---------|--------|
-| `services/etl/sync_bigin_deals.py` | Bigin API Pipelines | `bigin_deal`, `bigin_sync_deals_run` |
-| `services/etl/sync_bigin_activities.py` | Bigin Calls/Tasks/Events | `bigin_activity`, `bigin_sync_activities_run` |
-| `services/etl/schema_bootstrap.py` | SQL en `scripts/*.sql` | DDL idempotente |
+| `sync_bigin_deals.py` | Bigin API | `bigin_deal`, `bigin_sync_deals_run` |
+| `sync_bigin_activities.py` | Bigin API | `bigin_activity`, `bigin_sync_activities_run` |
+| `sync_mintsoft_clients.py` | Mintsoft Client | `mintsoft_client` |
+| `sync_mintsoft_asn.py` | ASN List | `mintsoft_asn_list`, `mintsoft_asn_analytics` |
+| `sync_mintsoft_orders.py` | Order List | `mintsoft_orders_list`, `mintsoft_orders_analytics` |
+| `sync_easypost_weekly_rates.py` | `easypost_rates` + API | `easypost_rate_quotes` |
+| `schema_bootstrap.py` | `scripts/*.sql` | DDL idempotente |
 
 ### Scripts utilitarios
 
@@ -103,8 +112,8 @@ flowchart TB
 
 | Ruta | Rol |
 |------|-----|
-| `core/config.py` | Rutas base del proyecto y assets |
-| `analysis.py` | Script local de ejemplo (lectura Excel); no integrado en la app |
+| `generate_refresh_token.py` | Utilidad OAuth Bigin (one-shot) |
+| `scripts/diag_bigin_analytics.py` | Diagnóstico BD Commercial KPIs |
 | `utils/` | UI y formateo compartido con Streamlit |
 
 ## Dependencias entre paquetes (importación)

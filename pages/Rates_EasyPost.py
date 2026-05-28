@@ -4,6 +4,12 @@ from __future__ import annotations
 
 import streamlit as st
 
+from utils.auth import require_login, render_logout_button
+
+st.set_page_config(page_title="Rates EasyPost", layout="wide")
+require_login()
+render_logout_button()
+
 from services.constants.easypost_constants import RUN_TYPE_IMMEDIATE, RUN_TYPE_WEEKLY
 from services.easypost_rates_service import (
     count_master_rates,
@@ -20,7 +26,6 @@ from services.easypost_rates_service import (
     run_weekly_master_quotes,
     validate_fedex_account,
 )
-st.set_page_config(page_title="Rates EasyPost", layout="wide")
 st.title("Rates EasyPost")
 st.caption(
     "Base maestra en PostgreSQL (`easypost_rates`). "

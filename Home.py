@@ -1,4 +1,5 @@
 import streamlit as st
+from utils.auth import require_login
 from utils.ui import apply_global_styles, render_sidebar_brand, hero_banner, section_title, feature_card
 
 st.set_page_config(
@@ -8,6 +9,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+require_login()
 apply_global_styles()
 render_sidebar_brand()
 

@@ -17,3 +17,17 @@
 | [11-relaciones-internas.md](11-relaciones-internas.md) | Llamadas página→servicio, ETL→tablas, cadenas API |
 
 **Raíz del repositorio:** asumir comandos ejecutados desde el directorio del proyecto (`Quick_Control_Tower`).
+
+**Despliegue Docker / IT:** [DEPLOY.md](../DEPLOY.md) (variables, compose, ETL inicial, autenticación, **go-live y usuarios finales**).
+
+## Alcance documentado (referencia rápida)
+
+| Área | Páginas | Tablas principales | Doc clave |
+|------|---------|-------------------|-----------|
+| Inbound KPIs | `Inbound_Client_KPIs.py` | `mintsoft_asn_analytics` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
+| Outbound KPIs | `Outbound_Client_KPIs.py` | `mintsoft_orders_analytics` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
+| Inventory | `Inventory.py` | `inventory_upload_*`, `inventory_scan_validation` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
+| EasyPost | `Rates_EasyPost.py` | `easypost_rates`, `easypost_rate_quotes` | [03](03-base-de-datos.md), [06](06-apis-externas-y-config.md) |
+| Comercial | `Commercial_KPIs.py` | (API live; opcional `bigin_deal`) | [05](05-streamlit.md) |
+
+Para **cada tabla y cada flujo de página**, usar [03-base-de-datos.md](03-base-de-datos.md) + [05-streamlit.md](05-streamlit.md) + [11-relaciones-internas.md](11-relaciones-internas.md) en conjunto.

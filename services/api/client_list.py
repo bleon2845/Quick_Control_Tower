@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from services.api.base_api import BaseApiService
-from services.config import API_KEY, BASE_URL
+from services.config import require_mintsoft_config
 
 CLIENT_LIST_ENDPOINT = "/api/Client"
 
@@ -19,7 +19,8 @@ def fetch_all_clients(*, timeout: int = 120) -> list[dict[str, Any]]:
     Returns:
         Lista de dicts con la forma devuelta por la API (campo ``ID``, ``Active``, etc.).
     """
-    api = BaseApiService(base_url=BASE_URL, api_key=API_KEY, timeout=timeout)
+    base_url, api_key = require_mintsoft_config()
+    api = BaseApiService(base_url=base_url, api_key=api_key, timeout=timeout)
     response = api.get(endpoint=CLIENT_LIST_ENDPOINT)
 
     if response is None:

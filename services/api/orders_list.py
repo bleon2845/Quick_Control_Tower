@@ -15,7 +15,7 @@ import requests
 
 from services.api.base_api import BaseApiService
 from services.api.utils import flatten_dict, normalize_columns
-from services.config import BASE_URL, API_KEY
+from services.config import require_mintsoft_config
 
 ORDERS_LIST_ENDPOINT = "/api/Order/List"
 
@@ -52,9 +52,10 @@ def _api_for_current_thread() -> BaseApiService:
     api = getattr(_thread_local, "api", None)
     if api is None:
         session = requests.Session()
+        base_url, api_key = require_mintsoft_config()
         api = BaseApiService(
-            base_url=BASE_URL,
-            api_key=API_KEY,
+            base_url=base_url,
+            api_key=api_key,
             timeout=int(os.environ.get("ETL_ORDERS_API_TIMEOUT", "90")),
             session=session,
         )

@@ -8,7 +8,7 @@ from services.api.base_api import BaseApiService
 
 from services.api.utils import flatten_dict, normalize_columns
 
-from services.config import BASE_URL, API_KEY
+from services.config import require_mintsoft_config
 
 
 
@@ -111,7 +111,8 @@ def fetch_asn_list_for_client(
 
     """Una llamada API por ``client_id`` (máx. ~100 ASN recientes por cliente)."""
 
-    api = BaseApiService(base_url=BASE_URL, api_key=API_KEY, timeout=timeout)
+    base_url, api_key = require_mintsoft_config()
+    api = BaseApiService(base_url=base_url, api_key=api_key, timeout=timeout)
 
     current_params = _build_params_with_client_id(params, client_id)
 

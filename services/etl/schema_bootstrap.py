@@ -150,6 +150,20 @@ def ensure_easypost_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
+def ensure_inventory_schema(engine: Engine) -> None:
+    """Create Inventory online-mode tables if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in ("023_inventory_validation.sql",):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
 def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:
     """Solo crea ``mintsoft_asn_analytics`` si no existe (evita DDL pesado en cada refresh)."""
     ensure_etl_log_schema(engine)

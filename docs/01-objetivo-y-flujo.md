@@ -6,8 +6,9 @@
 
 - **Analítica operativa y comercial:** dashboards de KPIs para procesos *inbound* (ASN/recepciones) y *outbound* (órdenes / despachos), con métricas de puntualidad, tiempos de proceso y volúmenes.
 - **Datos comerciales CRM (Zoho Bigin):** consulta de *deals* y sincronización opcional hacia PostgreSQL para reporting estable.
-- **Tarifas / envíos (EasyPost):** página dedicada a flujos de cotización cuando está configurada.
-- **Automatización de datos:** carga de CSV/Excel, normalización de columnas, validación y unión con APIs externas.
+- **Tarifas / envíos (EasyPost):** maestra de lanes, cotización inmediata y corridas semanales persistidas en PostgreSQL.
+- **Inventario por pistoleo:** validación ubicación → SKU contra un archivo maestro; modo offline (solo sesión) u online (PostgreSQL).
+- **Automatización de datos:** ETL Mintsoft (ASN/órdenes), Bigin, EasyPost; dashboards leen tablas analíticas por defecto.
 
 La arquitectura actual prioriza **velocidad de entrega en Streamlit** con lógica de negocio en módulos Python reutilizables (`services/`), dejando preparado el camino hacia un backend desacoplado y más frontends (ver `README.md` raíz).
 
@@ -15,9 +16,9 @@ La arquitectura actual prioriza **velocidad de entrega en Streamlit** con lógic
 
 1. **Configuración:** credenciales y URLs vía `.streamlit/secrets.toml` y/o variables de entorno (Bigin, PostgreSQL, API WMS, EasyPost, etc.).
 2. **Ingesta:**
-   - **On-demand en Streamlit:** el usuario sube archivos o pulsa “consultar”; las páginas llaman a `services.api.*` y/o `services.loader`.
-   - **Jobs ETL (línea de comandos):** `python -m services.etl.sync_bigin_deals` y `python -m services.etl.sync_bigin_activities` extraen de Bigin y escriben en PostgreSQL.
-3. **Transformación y reglas:** `services/transform`, `services/columns`, `services/filters`, `services/asn_analysis`, `services/out_analysis` aplican reglas de columnas, filtros y cálculos de KPIs.
+   - **On-demand en Streamlit:** subida de archivos, pistoleo Inventory, consulta Bigin live, KPIs desde PostgreSQL o API.
+   - **Jobs ETL (CLI):** Bigin (`sync_bigin_*`), Mintsoft (`sync_mintsoft_*`), EasyPost semanal (`sync_easypost_weekly_rates`).
+3. **Transformación y reglas:** pipelines inbound/outbound, `columns`, `filters`, `asn_analysis` / `out_analysis`; Inventory usa `inventory_lookup` para match de escaneos.
 4. **Presentación:** `pages/*.py` + `utils/ui.py` renderizan tablas, gráficos (Plotly) y descargas CSV/Excel.
 
 ```mermaid
@@ -47,8 +48,9 @@ flowchart LR
 
 | Actor | Rol |
 |-------|-----|
-| Analista / operaciones | Usa dashboards Inbound/Outbound, sube plantillas, filtra por cliente/fecha. |
-| Comercial | Usa página Bigin Deals o consume datos ya volcados en BD. |
-| Plataforma / datos | Programa ETL Bigin contra PostgreSQL para reporting centralizado. |
+| Analista / operaciones | Dashboards Inbound/Outbound (PostgreSQL por defecto), filtros por cliente/fecha. |
+| Operador almacén | Página Inventory: pistoleo y capturas; opcional persistencia en BD. |
+| Comercial | Commercial KPIs (API Bigin) o reporting sobre tablas `bigin_*`. |
+| Plataforma / datos | ETL programado: Mintsoft, Bigin, EasyPost; scheduler en `services/etl/scheduler`. |
 
-El flujo **no** obliga a usar PostgreSQL para las páginas KPI de órdenes/ASN: esas rutas viven en memoria (DataFrames) salvo que en el futuro se lean tablas materializadas desde la BD.
+**Inbound y Outbound** usan por defecto **`mintsoft_*_analytics`** en PostgreSQL (requieren ETL previo). Modo **API** sigue disponible en sidebar. **Inventory online** guarda snapshots y validaciones en `inventory_*`.

@@ -145,60 +145,7 @@ def calculate_poreference_on_time_summary_by_type(
 
     return summary_by_type
 
-# Funtion to calculate expected vs received quantities by period and use in graphs
-def calculate_expected_vs_received_by_period(
-    df: pd.DataFrame,
-    date_column: str = "ESTIMATEDDELIVERY",
-    expected_column: str = "QUANTITYEXPECTED",
-    received_column: str = "QUANTITYBOOKED",
-    period: str = "month",
-) -> pd.DataFrame:
-    """
-    Build historical expected vs received quantities by period.
-    period can be: day, week, month
-    """
-    if df is None or df.empty:
-        return pd.DataFrame(columns=["PERIOD", "QUANTITY_EXPECTED", "QUANTITY_RECEIVED"])
 
-    required_columns = [date_column, expected_column, received_column]
-    missing_columns = [col for col in required_columns if col not in df.columns]
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {missing_columns}")
-
-    working_df = df.copy()
-    working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
-    working_df[expected_column] = pd.to_numeric(working_df[expected_column], errors="coerce").fillna(0)
-    working_df[received_column] = pd.to_numeric(working_df[received_column], errors="coerce").fillna(0)
-    working_df = working_df.dropna(subset=[date_column])
-
-    period = str(period).lower().strip()
-    if period == "day":
-        working_df["PERIOD"] = working_df[date_column].dt.strftime("%Y-%m-%d")
-    elif period == "week":
-        iso = working_df[date_column].dt.isocalendar()
-        working_df["PERIOD"] = iso["year"].astype(str) + "-W" + iso["week"].astype(str).str.zfill(2)
-    elif period == "month":
-        working_df["PERIOD"] = working_df[date_column].dt.to_period("M").astype(str)
-    else:
-        raise ValueError("period must be 'day', 'week', or 'month'")
-
-    result_df = (
-        working_df
-        .groupby("PERIOD", as_index=False)
-        .agg(
-            QUANTITY_EXPECTED=(expected_column, "sum"),
-            QUANTITY_RECEIVED=(received_column, "sum"),
-        )
-        .sort_values("PERIOD")
-        .reset_index(drop=True)
-    )
-
-    result_df["QUANTITY_EXPECTED"] = result_df["QUANTITY_EXPECTED"].round(2)
-    result_df["QUANTITY_RECEIVED"] = result_df["QUANTITY_RECEIVED"].round(2)
-    return result_df
-
-
-# Funtion to calculate expected vs received quantities by period and type and use in graphs
 def calculate_expected_vs_received_by_period(
     df: pd.DataFrame,
     date_column: str = "ESTIMATEDDELIVERY",

@@ -1,7 +1,6 @@
 # UPLOAD FRAMEWORKS ====================================================================
 import streamlit as st
 import pandas as pd
-from services.api.asn_list import get_asn_dataframes
 from services.etl.mintsoft_asn_analytics_transform import (
     get_analytics_client_options,
     get_analytics_refresh_token,
@@ -25,6 +24,7 @@ from utils.formatters import format_number
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import utils.ui as ui
+from utils.auth import require_login
 
 # PAGE CONFIG ====================================================================
 st.set_page_config(
@@ -34,6 +34,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+require_login()
 ui.apply_global_styles()
 ui.render_sidebar_brand()
 
@@ -48,6 +49,8 @@ if "asn_data_source" not in st.session_state:
 
 @st.cache_data(show_spinner="Loading ASN data from API...")
 def load_asn():
+    from services.api.asn_list import get_asn_dataframes
+
     asn_data = get_asn_dataframes()
     return {
         "asn_detail": asn_data["asn_detail"].copy(),

@@ -7,3 +7,12 @@ venv/
 .env
 .idea/
 logs/
+*.log
+
+# Datos locales / exportaciones (no versionar)
+*.xlsx
+*.xls
+# Artefactos de desarrollo
+_transcript_extract/
+agent-transcripts/
+.dockerignonre

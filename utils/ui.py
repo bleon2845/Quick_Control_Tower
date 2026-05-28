@@ -1095,6 +1095,14 @@ def render_sidebar_brand() -> None:
     st.sidebar.markdown("---")
     st.sidebar.caption("Corporate Intelligence • Automation • Analytics")
 
+    try:
+        from utils.auth import render_logout_button
+
+        render_logout_button()
+    except ImportError:
+        pass
+
+
 def hero_banner(title: str, subtitle: str, badge: str) -> None:
     st.markdown(
         f"""

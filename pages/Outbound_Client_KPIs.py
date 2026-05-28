@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 import utils.ui as ui
-from services.api.orders_list import get_orders_dataframes
+from utils.auth import require_login
 from services.constants.outbound_constants import HISTORICAL_DATE_COLUMN
 from services.etl.mintsoft_orders_analytics_transform import (
     get_analytics_client_options,
@@ -47,6 +47,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+require_login()
 ui.apply_global_styles()
 ui.render_sidebar_brand()
 
@@ -61,6 +62,8 @@ if "orders_data_source" not in st.session_state:
 
 @st.cache_data(show_spinner="Loading Orders data from API...")
 def load_orders():
+    from services.api.orders_list import get_orders_dataframes
+
     orders_data = get_orders_dataframes(endpoint="/api/Order/List")
     return {
         "orders_header": orders_data["orders_header"].copy(),

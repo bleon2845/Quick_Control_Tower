@@ -1,0 +1,48 @@
+# Desarrollo / referencia para IT. No commitear `.env` con secretos reales.
+# Uso: cp .env.example .env  →  editar valores  →  docker compose up -d
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-qct}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qct_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-qct}
+    volumes:
+      - qct_pgdata:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-qct} -d ${POSTGRES_DB:-qct}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    ports:
+      - "${STREAMLIT_PORT:-8501}:8501"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    command: ["python", "-m", "services.etl.scheduler.scheduler"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  qct_pgdata:

@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 import utils.ui as ui
+from utils.auth import require_login
 from services.commercial_kpi_matrix import (
     MONTH_OPTIONS_ENGLISH,
     apply_calendar_filters,
@@ -39,6 +40,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+require_login()
 ui.apply_global_styles()
 ui.render_sidebar_brand()
 

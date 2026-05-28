@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.idea
+.env
+.streamlit/secrets.toml
+logs/
+*.md
+_transcript_extract/
+agent-transcripts/

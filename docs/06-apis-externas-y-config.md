@@ -7,7 +7,8 @@
 | Zoho Bigin | `BIGIN_*` o `[bigin]` en `secrets.toml`; opcional `ZOHO_ACCOUNTS_BASE` en `generate_refresh_token.py` | `bigin_config.py`, `bigin_auth.py`, `api/bigin_*.py` |
 | WMS / API interna | `.env`: `BASE_URL`, `API_KEY` (carga `python-dotenv` en `services/config.py`) | `api/base_api.py`, `orders_list.py`, `asn_list.py` |
 | PostgreSQL | `DATABASE_URL` | `secrets_env.py`, `database.py`, ETL, `check_database.py` |
-| EasyPost | Clave en secrets (ver `Rates_EasyPost.py` y `secrets.toml.example`) | Página Streamlit |
+| EasyPost | Clave en secrets (`EASYPOST_API_KEY` o sección en `secrets.toml`) | `easypost_rates_service`, `Rates_EasyPost.py` |
+| Inventory (online) | `DATABASE_URL` | `inventory_db.py` — no API externa |
 
 ## `services/secrets_env.py`
 
@@ -54,8 +55,13 @@ python -m services.etl.sync_bigin_activities
 python -m services.etl.sync_mintsoft_clients
 python -m services.etl.sync_mintsoft_asn
 python -m services.etl.sync_mintsoft_orders
+python -m services.etl.sync_easypost_weekly_rates
 
-Variables opcionales orders ETL:
+# Verificar BD
+python scripts/check_database.py
+```
+
+### Variables opcionales orders ETL
 
 | Variable | Default | Uso |
 |----------|---------|-----|
@@ -69,7 +75,3 @@ Variables opcionales orders ETL:
 | `ETL_ORDERS_ANALYTICS_REFRESH_ALL` | `false` | `true` = recalcula **todo** ``mintsoft_orders_analytics``; por defecto solo pedidos **no** DESPATCHED/CANCELLED |
 
 Por defecto misma llamada que Outbound (sin fechas, 10 páginas); clientes desde ``active='Y'``. Upsert actualiza existentes sin borrar historial. El refresh de analytics deja intactas las filas terminales ya calculadas (salvo backfill con ``ETL_ORDERS_ANALYTICS_REFRESH_ALL``).
-
-# BD
-python scripts/check_database.py
-```
