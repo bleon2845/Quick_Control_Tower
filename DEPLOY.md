@@ -2,6 +2,8 @@
 
 Guía para **IT / plataforma** y checklist de variables. La aplicación es **Streamlit multipágina** con **ETL en proceso separado** (contenedor `scheduler`).
 
+**Acceso web (configuración actual del proyecto):** URL **pública** — quien tenga el enlace puede usar las páginas **sin login de aplicación** (`QCT_AUTH_DISABLED=true`). La protección debe venir de **HTTPS**, red corporativa, VPN o controles del reverse proxy si el negocio lo exige.
+
 ---
 
 ## Arquitectura en producción
@@ -18,14 +20,15 @@ No ejecutar el scheduler dentro del mismo proceso que Streamlit en producción.
 
 ## Checklist de variables (obligatorias según uso)
 
-### Siempre en producción pública
+### Acceso a la aplicación (sin login)
 
-| Variable | Descripción |
-|----------|-------------|
-| `QCT_AUTH_USERNAME` | Usuario de acceso a la app |
-| `QCT_AUTH_PASSWORD` | Contraseña (usar secret manager del orchestrator) |
-| **o** `QCT_AUTH_USERS` | Varios usuarios: `user1:pass1,user2:pass2` |
-| ~~`QCT_AUTH_DISABLED`~~ | **No** usar `true` en producción |
+| Variable | Valor en producción (actual) |
+|----------|------------------------------|
+| `QCT_AUTH_DISABLED` | **`true`** — acceso abierto con la URL |
+| `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` | **No requeridos** si `QCT_AUTH_DISABLED=true` |
+| `QCT_AUTH_USERS` | **No requerido** |
+
+Si en el futuro se requiere login en la app, poner `QCT_AUTH_DISABLED=false` y definir `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` (o `QCT_AUTH_USERS`). Ver sección [Autenticación opcional](#autenticación-opcional).
 
 ### Base de datos (casi todas las páginas)
 
@@ -33,12 +36,16 @@ No ejecutar el scheduler dentro del mismo proceso que Streamlit en producción.
 |----------|-------------|
 | `DATABASE_URL` | `postgresql+psycopg2://user:pass@host:5432/dbname` |
 
+Usar las **mismas credenciales** del entorno actual si IT despliega contra la misma instancia PostgreSQL (entregar por canal seguro, no en Git).
+
 ### Mintsoft WMS (modo API en KPIs + ETL)
 
 | Variable | Descripción |
 |----------|-------------|
 | `BASE_URL` | URL base de la API (sin barra final) |
 | `API_KEY` | Clave `ms-apikey` |
+
+Mismos valores que el entorno actual si aplica.
 
 ### EasyPost (página Rates + job domingo)
 
@@ -81,6 +88,7 @@ Si Mintsoft restringe por IP, registrar la IP pública del servidor de despliegu
 ```bash
 cp .env.example .env
 # Editar .env con valores reales (no commitear)
+# Confirmar: QCT_AUTH_DISABLED=true
 
 docker compose build
 docker compose up -d
@@ -88,7 +96,7 @@ docker compose up -d
 
 Servicios:
 
-- **app** → http://localhost:8501 (login con `QCT_AUTH_*`)
+- **app** → puerto **8501** (sin pantalla de login si `QCT_AUTH_DISABLED=true`)
 - **scheduler** → logs en volumen `logs/` del host si se monta
 - **db** → solo para entornos de prueba; en producción usar RDS/PostgreSQL gestionado
 
@@ -133,39 +141,60 @@ Luego validar en la UI: Inbound/Outbound en modo **PostgreSQL**.
 
 IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyectar **secrets** como variables de entorno → configurar **TLS** (ingress/reverse proxy) delante de Streamlit.
 
+**Credenciales:** PostgreSQL, Mintsoft, Bigin y EasyPost son las del **entorno actual**; IT las configura en el servidor según `.env.example` (recibir por vault/ticket, no por Git).
+
 ---
 
-## Go-live para IT: publicación y usuarios finales
+## Go-live para IT: URL pública sin login
 
-**Quick Control Tower no queda abierta sin login** cuando se despliega en producción con la configuración prevista. Al abrir la URL, cada persona verá primero la pantalla *Inicio de sesión — Quick Control Tower* (usuario y contraseña). Solo después de validar credenciales podrá usar Home, KPIs, Rates e Inventory. Si alguien entra sin pedir login, revise el entorno: casi siempre `QCT_AUTH_DISABLED=true` está activo por error (variable solo para desarrollo) o se desplegó un `.env` de prueba. Si nadie puede entrar y solo aparece un error rojo sobre autenticación, faltan `QCT_AUTH_USERNAME` y `QCT_AUTH_PASSWORD` (o `QCT_AUTH_USERS`) en el secret manager / variables del contenedor — la app **bloquea el acceso**, no lo deja público.
+Con la configuración prevista (`QCT_AUTH_DISABLED=true` en `.env` o variables del contenedor), al abrir la URL los usuarios entran **directo** a Home y al menú de páginas (Inbound, Outbound, Commercial, Rates, Inventory). **No** aparece formulario de usuario/contraseña de la aplicación.
 
-Antes de comunicar la URL al negocio, IT debe: (1) definir usuarios en secrets y confirmar `QCT_AUTH_DISABLED=false`; (2) publicar la app detrás de **HTTPS**; (3) completar `DATABASE_URL` y el **ETL inicial** para que los dashboards no salgan vacíos; (4) entregar a cada usuario (o equipo) su **URL**, **usuario** y **contraseña** por canal seguro — no por email masivo sin cifrar si los datos son sensibles. Los usuarios pueden cerrar sesión desde el sidebar (*Cerrar sesión*). La sesión es por navegador: al cerrar la pestaña o tras inactividad puede volver a pedirse login (comportamiento normal de Streamlit). Este login **no es SSO** (Azure AD / Google); es control de acceso a la aplicación. Para SSO corporativo, planificar reverse proxy con OIDC delante del servicio en una fase posterior.
+Antes de comunicar la URL al negocio, IT debe:
+
+1. Confirmar **`QCT_AUTH_DISABLED=true`** (valor por defecto en `docker-compose.yml` y `.env.example`).
+2. Configurar **`DATABASE_URL`** y APIs (Mintsoft, Bigin, EasyPost) — mismas que el entorno actual salvo que IT provisione otra BD.
+3. Publicar detrás de **HTTPS** si la URL es accesible desde internet.
+4. Ejecutar el **ETL inicial** para que los dashboards no salgan vacíos.
+5. Comunicar solo la **URL** a los usuarios (no hay credenciales de app que repartir).
 
 ### Checklist rápido antes de abrir la URL
 
 | Paso | Verificación |
 |------|----------------|
-| 1 | `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` definidos (o `QCT_AUTH_USERS`) |
-| 2 | `QCT_AUTH_DISABLED` **no** está en `true` |
-| 3 | Prueba manual: abrir URL en ventana privada → debe aparecer login, no el dashboard |
-| 4 | HTTPS activo en el dominio público |
+| 1 | `QCT_AUTH_DISABLED=true` en el entorno de despliegue |
+| 2 | `DATABASE_URL` y APIs configuradas (mismas credenciales acordadas con negocio) |
+| 3 | Prueba en ventana privada: abrir URL → **debe verse el dashboard**, no login |
+| 4 | HTTPS activo si la URL es pública en internet |
 | 5 | ETL Mintsoft (y Bigin si aplica) ejecutado al menos una vez |
-| 6 | Comunicación a usuarios: URL + credenciales + contacto de soporte IT |
+| 6 | Comunicar URL a usuarios + contacto de soporte IT |
+
+### Riesgo de acceso abierto
+
+Cualquier persona con el enlace puede ver KPIs y datos mostrados en la app. Si el negocio requiere restricción, usar VPN/IP allowlist en el proxy o activar login (sección siguiente).
 
 ---
 
-## Autenticación y exposición pública
+## Autenticación opcional
 
-La app incluye **login por formulario** (`utils/auth.py`, llamado en `Home.py` y en cada archivo de `pages/`). Sin usuarios configurados, la app **no muestra** el contenido (solo mensaje de error y se detiene con `st.stop()`).
+El código incluye login opcional en `utils/auth.py` (todas las páginas llaman `require_login()`). Solo aplica si **`QCT_AUTH_DISABLED` no es `true`**.
 
-Recomendaciones adicionales para URL pública:
+Para **activar login** en el futuro:
 
-1. **HTTPS** obligatorio (nginx, Traefik, Application Gateway, etc.)
-2. Contraseñas fuertes solo en secret manager
-3. Valorar **VPN** o IP allowlist si los datos son sensibles
-4. No depender solo de “seguridad por oscuridad” de la URL
+| Variable | Uso |
+|----------|-----|
+| `QCT_AUTH_DISABLED` | `false` |
+| `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` | Un usuario |
+| o `QCT_AUTH_USERS` | `user1:pass1,user2:pass2` |
 
-`st.login` / SSO corporativo se puede añadir después vía reverse proxy (OAuth2/OIDC) delante del servicio.
+Sin usuarios configurados y con auth activada, la app muestra error y no carga contenido.
+
+Recomendaciones si se expone en internet **sin** login de app:
+
+1. **HTTPS** obligatorio en el dominio.
+2. Valorar **VPN** o allowlist de IP en el balanceador.
+3. No depender de que la URL sea “secreta”.
+
+SSO corporativo puede añadirse después vía reverse proxy (OAuth2/OIDC).
 
 ---
 
@@ -175,15 +204,20 @@ Recomendaciones adicionales para URL pública:
 pip install -r requirements.txt
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 # Completar secrets + .env con BASE_URL/API_KEY si se usa modo API
+```
 
-# Solo desarrollo: desactivar login
-set QCT_AUTH_DISABLED=true   # Windows
-export QCT_AUTH_DISABLED=true  # Linux/macOS
+Por defecto, con `QCT_AUTH_DISABLED=true` en `.env` o `secrets.toml`, no hace falta login local.
 
+Para **probar el formulario de login** localmente:
+
+```powershell
+$env:QCT_AUTH_DISABLED="false"
+$env:QCT_AUTH_USERNAME="admin"
+$env:QCT_AUTH_PASSWORD="tu_clave"
 streamlit run Home.py
 ```
 
-En **desarrollo local**, `.streamlit/config.toml` usa `headless=false` (abre el navegador). En **Docker**, el `Dockerfile` fuerza `headless=true` y `0.0.0.0` independientemente del TOML.
+En **desarrollo local**, `.streamlit/config.toml` usa `headless=false` (abre el navegador). En **Docker**, el `Dockerfile` fuerza `headless=true` y `0.0.0.0`.
 
 ---
 
@@ -191,8 +225,8 @@ En **desarrollo local**, `.streamlit/config.toml` usa `headless=false` (abre el 
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| Pantalla de login sin fin / error de auth | Faltan `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` |
-| Cualquiera entra sin login | `QCT_AUTH_DISABLED=true` en producción — corregir y redesplegar |
+| Pide login / error de auth | `QCT_AUTH_DISABLED` no está en `true`, o faltan `QCT_AUTH_*` con auth activada |
+| Pantalla roja “no hay usuarios configurados” | `QCT_AUTH_DISABLED=false` sin definir `QCT_AUTH_USERNAME`/`PASSWORD` → poner `QCT_AUTH_DISABLED=true` o configurar usuarios |
 | Usuarios ven dashboards vacíos | ETL no ejecutado o `DATABASE_URL` incorrecta |
 | KPIs PG vacíos | ETL Mintsoft no ejecutado |
 | Error al abrir Rates / Inventory online | `DATABASE_URL` incorrecta o DDL no aplicado |

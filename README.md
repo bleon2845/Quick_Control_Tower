@@ -26,12 +26,10 @@ cp .env.example .env
 # Edit secrets.toml and .env
 
 # Local only — skip login form:
-# set QCT_AUTH_DISABLED=true  (Windows)  or  export QCT_AUTH_DISABLED=true
-
 streamlit run Home.py
 ```
 
-La app queda en **http://localhost:8501** (el navegador debería abrirse solo). Si no abre, entra manualmente a esa URL.
+La app queda en **http://localhost:8501** (el navegador debería abrirse solo). Acceso **sin login** por defecto (`QCT_AUTH_DISABLED=true` en `.env.example`).
 
 ## Production deployment
 
@@ -40,7 +38,7 @@ See **[DEPLOY.md](DEPLOY.md)** for:
 - Docker / `docker-compose` (app + scheduler + optional Postgres)
 - Checklist of environment variables for IT
 - Initial ETL commands
-- Authentication (`QCT_AUTH_*`) for public URLs
+- Public URL access (`QCT_AUTH_DISABLED=true` by default; optional app login)
 
 ```bash
 docker compose up -d --build
@@ -60,9 +58,9 @@ Secrets are **not** stored in Python modules. Use environment variables (recomme
 | `EASYPOST_API_KEY` | EasyPost rates |
 | `BIGIN_CLIENT_ID` / `SECRET` / `REFRESH_TOKEN` | Zoho Bigin OAuth |
 | `BIGIN_BASE_URL` | Optional Bigin API host |
-| `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` | App login (production) |
-| `QCT_AUTH_USERS` | Optional multi-user `user:pass,...` |
-| `QCT_AUTH_DISABLED` | `true` only for local dev |
+| `QCT_AUTH_DISABLED` | `true` = acceso abierto con la URL (default producción) |
+| `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` | Solo si `QCT_AUTH_DISABLED=false` |
+| `QCT_AUTH_USERS` | Opcional multi-usuario si login activado |
 
 Full list and networking notes: **DEPLOY.md** and `docs/06-apis-externas-y-config.md`.
 

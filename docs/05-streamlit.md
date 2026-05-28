@@ -16,7 +16,7 @@
 
 ## Autenticación
 
-Login obligatorio en despliegues públicos vía `utils/auth.py` (`QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` o `QCT_AUTH_USERS`). En desarrollo local: `QCT_AUTH_DISABLED=true`. Ver [DEPLOY.md](../DEPLOY.md).
+Por defecto **sin login de aplicación** (`QCT_AUTH_DISABLED=true`): quien tenga la URL accede a las páginas. Login opcional vía `utils/auth.py` si IT define `QCT_AUTH_DISABLED=false` y `QCT_AUTH_*`. Ver [DEPLOY.md](../DEPLOY.md).
 
 Los secretos (`secrets.toml` / variables de entorno) autentican hacia APIs externas y PostgreSQL.
 

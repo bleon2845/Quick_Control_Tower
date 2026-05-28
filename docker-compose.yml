@@ -26,7 +26,7 @@ services:
       - .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
-      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-false}
+      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-true}
     depends_on:
       db:
         condition: service_healthy
