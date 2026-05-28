@@ -21,11 +21,7 @@ _LEGACY_CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]
 
 
 # Claves posibles de ítems en la respuesta Mintsoft (PascalCase / camelCase).
-
 _ASN_ITEMS_KEYS = ("Items", "items", "ASNItems", "asnItems")
-
-
-
 
 
 def get_asn_client_ids_from_db() -> List[int]:

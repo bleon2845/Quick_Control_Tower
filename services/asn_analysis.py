@@ -334,3 +334,178 @@ def calculate_orders_on_time_by_period(
         result_df.loc[valid_mask, "TOTAL_ORDERS"] * 100
     ).round(1)
     return result_df
+
+
+LATE_ASN_TABLE_COLUMNS = (
+    "ID",
+    "POREFERENCE",
+    "TYPE",
+    "BOOKEDINDATE",
+    "QUANTITYEXPECTED",
+    "QUANTITYBOOKED",
+    "ASNSTATUS",
+)
+
+
+def _normalize_on_time_series(series: pd.Series) -> pd.Series:
+    return series.astype("string").str.upper().str.strip()
+
+
+def _resolve_group_on_time_status(status_series: pd.Series) -> str | None:
+    statuses = set(_normalize_on_time_series(status_series).dropna().tolist())
+    if "LATE" in statuses:
+        return "LATE"
+    if "ON TIME" in statuses:
+        return "ON TIME"
+    return None
+
+
+def _asn_status_column(df: pd.DataFrame) -> str | None:
+    if "ASNSTATUS" in df.columns:
+        return "ASNSTATUS"
+    if "ASNSTATUS_NAME" in df.columns:
+        return "ASNSTATUS_NAME"
+    return None
+
+
+def build_late_asn_table(
+    df: pd.DataFrame,
+    *,
+    id_column: str = "ID",
+    status_column: str = "ON_TIME",
+    type_filter: str | None = None,
+) -> pd.DataFrame:
+    """ASN con al menos una línea en estado LATE (mismos criterios que el KPI on-time)."""
+    empty = pd.DataFrame(columns=list(LATE_ASN_TABLE_COLUMNS))
+    if df is None or df.empty:
+        return empty
+
+    required = {id_column, status_column}
+    if not required.issubset(df.columns):
+        return empty
+
+    work = df.copy()
+    if type_filter and "TYPE" in work.columns:
+        work["TYPE"] = work["TYPE"].astype("string").str.upper().str.strip()
+        work = work[work["TYPE"] == str(type_filter).upper().strip()]
+
+    work[status_column] = _normalize_on_time_series(work[status_column])
+    work = work[work[status_column].isin({"ON TIME", "LATE"})]
+    if work.empty:
+        return empty
+
+    for quantity_column in ("QUANTITYEXPECTED", "QUANTITYBOOKED"):
+        if quantity_column in work.columns:
+            work[quantity_column] = pd.to_numeric(work[quantity_column], errors="coerce").fillna(0)
+
+    asn_status_col = _asn_status_column(work)
+    agg_spec: dict[str, tuple[str, str]] = {
+        "POREFERENCE": ("POREFERENCE", "first"),
+        "TYPE": ("TYPE", "first"),
+        "BOOKEDINDATE": ("BOOKEDINDATE", "first"),
+        "QUANTITYEXPECTED": ("QUANTITYEXPECTED", "sum"),
+        "QUANTITYBOOKED": ("QUANTITYBOOKED", "sum"),
+        "_ASN_ON_TIME": (status_column, _resolve_group_on_time_status),
+    }
+    if asn_status_col:
+        agg_spec["ASNSTATUS"] = (asn_status_col, "first")
+
+    asn_level = work.groupby(id_column, as_index=False, dropna=False).agg(**agg_spec)
+    late_asns = asn_level[asn_level["_ASN_ON_TIME"] == "LATE"].drop(columns=["_ASN_ON_TIME"])
+    late_asns = late_asns.rename(columns={id_column: "ID"})
+    late_asns = late_asns.sort_values("BOOKEDINDATE", ascending=False, na_position="last")
+
+    for column in LATE_ASN_TABLE_COLUMNS:
+        if column not in late_asns.columns:
+            late_asns[column] = None
+
+    return late_asns[list(LATE_ASN_TABLE_COLUMNS)].reset_index(drop=True)
+
+
+def client_has_product_images(
+    df: pd.DataFrame,
+    image_column: str = "ITEM_PRODUCTIMAGEURL",
+) -> bool:
+    if df is None or df.empty or image_column not in df.columns:
+        return False
+    values = df[image_column].astype("string").str.strip()
+    has_image = values.notna() & (values != "") & (values.str.lower() != "nan")
+    return bool(has_image.any())
+
+
+def build_top_received_products_table(
+    df: pd.DataFrame,
+    *,
+    top_n: int = 3,
+    sku_column: str = "SKU",
+    image_column: str = "ITEM_PRODUCTIMAGEURL",
+    quantity_column: str = "QUANTITYBOOKED",
+    id_column: str = "ID",
+    type_filter: str | None = None,
+) -> pd.DataFrame:
+    """Top productos recibidos (unidades y ASNs distintos) cuando hay URL de imagen."""
+    empty = pd.DataFrame(
+        columns=["IMAGE_URL", "SKU", "PRODUCT_NAME", "UNITS_RECEIVED", "ASN_COUNT"]
+    )
+    if df is None or df.empty or not client_has_product_images(df, image_column=image_column):
+        return empty
+
+    work = df.copy()
+    if type_filter and "TYPE" in work.columns:
+        work["TYPE"] = work["TYPE"].astype("string").str.upper().str.strip()
+        work = work[work["TYPE"] == str(type_filter).upper().strip()]
+
+    if sku_column not in work.columns or id_column not in work.columns:
+        return empty
+
+    image_mask = work[image_column].astype("string").str.strip()
+    image_mask = image_mask.notna() & (image_mask != "") & (image_mask.str.lower() != "nan")
+    work = work[image_mask].copy()
+    if work.empty:
+        return empty
+
+    work[quantity_column] = pd.to_numeric(work[quantity_column], errors="coerce").fillna(0)
+    work[sku_column] = work[sku_column].astype("string").str.strip()
+    work = work[work[sku_column].notna() & (work[sku_column] != "")]
+    if work.empty:
+        return empty
+
+    def _first_image_url(series: pd.Series) -> str | None:
+        for value in series:
+            text = str(value).strip() if value is not None else ""
+            if text and text.lower() != "nan":
+                return text
+        return None
+
+    def _first_non_empty_text(series: pd.Series) -> str | None:
+        for value in series:
+            text = str(value).strip() if value is not None else ""
+            if text and text.lower() != "nan":
+                return text
+        return None
+
+    name_column = next(
+        (col for col in ("ITEM_NAME", "NAME", "ITEM_DESCRIPTION", "DESCRIPTION") if col in work.columns),
+        None,
+    )
+    agg_spec: dict[str, tuple[str, object]] = {
+        "IMAGE_URL": (image_column, _first_image_url),
+        "UNITS_RECEIVED": (quantity_column, "sum"),
+        "ASN_COUNT": (id_column, "nunique"),
+    }
+    if name_column:
+        agg_spec["PRODUCT_NAME"] = (name_column, _first_non_empty_text)
+
+    ranked = (
+        work.groupby(sku_column, as_index=False, dropna=False)
+        .agg(**agg_spec)
+        .rename(columns={sku_column: "SKU"})
+        .sort_values(["UNITS_RECEIVED", "ASN_COUNT"], ascending=[False, False])
+        .head(top_n)
+    )
+    if "PRODUCT_NAME" not in ranked.columns:
+        ranked["PRODUCT_NAME"] = None
+
+    ranked["UNITS_RECEIVED"] = ranked["UNITS_RECEIVED"].round(0)
+    ranked["ASN_COUNT"] = ranked["ASN_COUNT"].astype(int)
+    return ranked.reset_index(drop=True)

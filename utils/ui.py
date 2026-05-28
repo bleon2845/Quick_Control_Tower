@@ -715,6 +715,362 @@ def apply_global_styles() -> None:
         .qct-kpi-card-compact .qct-kpi-value{{
             font-size: 30px;
         }}
+
+        .qct-product-rank-list {{
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            margin: 8px 0 4px 0;
+        }}
+
+        .qct-product-rank-item {{
+            display: grid;
+            grid-template-columns: 56px minmax(200px, 280px) 1fr;
+            gap: 22px;
+            align-items: stretch;
+            padding: 18px 22px;
+            border-radius: 20px;
+            background: linear-gradient(135deg, rgba(22, 22, 22, 0.96) 0%, rgba(14, 14, 14, 0.98) 100%);
+            border: 1px solid rgba(253, 212, 2, 0.14);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }}
+
+        .qct-product-rank-item:hover {{
+            border-color: rgba(253, 212, 2, 0.32);
+            transform: translateY(-1px);
+        }}
+
+        .qct-product-rank-item--featured {{
+            border-color: rgba(253, 212, 2, 0.42);
+            box-shadow:
+                0 0 0 1px rgba(253, 212, 2, 0.08),
+                0 16px 40px rgba(0, 0, 0, 0.35),
+                inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        }}
+
+        .qct-product-rank-badge {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            align-self: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            background: rgba(253, 212, 2, 0.12);
+            border: 1px solid rgba(253, 212, 2, 0.35);
+            color: var(--quick-yellow);
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }}
+
+        .qct-product-rank-item--featured .qct-product-rank-badge {{
+            background: linear-gradient(145deg, rgba(253, 212, 2, 0.28), rgba(253, 212, 2, 0.08));
+            color: #111111;
+        }}
+
+        .qct-product-rank-media {{
+            position: relative;
+            min-height: 200px;
+            border-radius: 16px;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 30% 20%, rgba(253, 212, 2, 0.08), transparent 55%),
+                #0f0f0f;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }}
+
+        .qct-product-rank-item--featured .qct-product-rank-media {{
+            min-height: 220px;
+        }}
+
+        .qct-product-rank-media img {{
+            width: 100%;
+            height: 100%;
+            min-height: 200px;
+            object-fit: contain;
+            object-position: center;
+            padding: 14px;
+            display: block;
+        }}
+
+        .qct-product-rank-placeholder {{
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            min-height: 200px;
+            color: rgba(253, 212, 2, 0.55);
+            font-size: 2.4rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+        }}
+
+        .qct-product-rank-body {{
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 14px;
+            min-width: 0;
+        }}
+
+        .qct-product-rank-eyebrow {{
+            font-size: 0.72rem;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: rgba(253, 212, 2, 0.75);
+            font-weight: 700;
+        }}
+
+        .qct-product-rank-sku {{
+            font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+            line-height: 1.15;
+            color: var(--quick-white);
+            font-weight: 800;
+            word-break: break-word;
+        }}
+
+        .qct-product-rank-metrics {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(140px, 1fr));
+            gap: 14px;
+            margin-top: 4px;
+        }}
+
+        .qct-product-rank-metric {{
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }}
+
+        .qct-product-rank-metric-label {{
+            font-size: 0.72rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--quick-text-soft);
+            margin-bottom: 6px;
+            font-weight: 600;
+        }}
+
+        .qct-product-rank-metric-value {{
+            font-size: clamp(1.6rem, 2.5vw, 2.15rem);
+            line-height: 1;
+            color: var(--quick-yellow);
+            font-weight: 800;
+        }}
+
+        @media (max-width: 900px) {{
+            .qct-product-rank-item {{
+                grid-template-columns: 48px 1fr;
+                grid-template-rows: auto auto;
+            }}
+            .qct-product-rank-media {{
+                grid-column: 1 / -1;
+            }}
+            .qct-product-rank-badge {{
+                grid-row: 1;
+            }}
+            .qct-product-rank-body {{
+                grid-column: 2;
+            }}
+        }}
+
+        .qct-product-rank-placeholder-native {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 90px;
+            border-radius: 16px;
+            background: #0f0f0f;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            color: rgba(253, 212, 2, 0.55);
+            font-size: 1.6rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+        }}
+
+        .qct-product-rank-compact-marker {{
+            display: none;
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-compact-marker
+        ) {{
+            padding: 14px 12px 16px 12px;
+            background: linear-gradient(
+                165deg,
+                rgba(26, 26, 26, 0.98) 0%,
+                rgba(10, 10, 10, 0.99) 100%
+            );
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-compact-marker--featured
+        ) {{
+            border-color: rgba(253, 212, 2, 0.5) !important;
+            box-shadow:
+                0 0 0 1px rgba(253, 212, 2, 0.12),
+                0 12px 28px rgba(0, 0, 0, 0.35) !important;
+        }}
+
+        .qct-product-rank-compact-header {{
+            display: flex;
+            justify-content: center;
+            margin-bottom: 12px;
+        }}
+
+        .qct-product-rank-compact-badge {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 56px;
+            height: 56px;
+            padding: 0 16px;
+            border-radius: 16px;
+            background: rgba(253, 212, 2, 0.1);
+            border: 1px solid rgba(253, 212, 2, 0.32);
+            color: var(--quick-yellow);
+            font-size: 1.45rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            line-height: 1;
+        }}
+
+        .qct-product-rank-compact-badge--featured {{
+            background: linear-gradient(
+                145deg,
+                rgba(253, 212, 2, 0.95) 0%,
+                rgba(253, 212, 2, 0.55) 100%
+            );
+            color: #111111;
+            border-color: rgba(253, 212, 2, 0.85);
+            box-shadow: 0 6px 18px rgba(253, 212, 2, 0.28);
+        }}
+
+        .qct-product-rank-compact-badge--silver {{
+            background: linear-gradient(145deg, rgba(200, 200, 200, 0.22), rgba(120, 120, 120, 0.12));
+            border-color: rgba(200, 200, 200, 0.35);
+            color: #e8e8e8;
+        }}
+
+        .qct-product-rank-compact-badge--bronze {{
+            background: linear-gradient(145deg, rgba(205, 140, 70, 0.25), rgba(120, 80, 40, 0.12));
+            border-color: rgba(205, 140, 70, 0.4);
+            color: #e8c89a;
+        }}
+
+        .qct-product-rank-compact-media-start {{
+            display: none;
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-compact-marker
+        ) [data-testid="stImage"] {{
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            min-height: 118px;
+            padding: 10px;
+            border-radius: 14px;
+            background:
+                radial-gradient(circle at 30% 20%, rgba(253, 212, 2, 0.07), transparent 55%),
+                #0c0c0c;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-compact-marker
+        ) [data-testid="stImage"] img {{
+            max-height: 108px !important;
+            width: auto !important;
+            max-width: 100%;
+            margin: 0 auto;
+            object-fit: contain;
+        }}
+
+        .qct-product-rank-compact-sku {{
+            font-size: 1.12rem;
+            line-height: 1.2;
+            color: var(--quick-white);
+            font-weight: 800;
+            margin-bottom: 5px;
+            word-break: break-word;
+        }}
+
+        .qct-product-rank-compact-desc {{
+            font-size: 0.82rem;
+            line-height: 1.35;
+            color: var(--quick-text-soft);
+            font-weight: 500;
+            margin-bottom: 12px;
+            word-break: break-word;
+            min-height: 2.5em;
+        }}
+
+        .qct-product-rank-compact-stat {{
+            margin-bottom: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }}
+
+        .qct-product-rank-compact-stat-label {{
+            font-size: 0.64rem;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: rgba(217, 217, 217, 0.8);
+            font-weight: 600;
+            margin-bottom: 3px;
+        }}
+
+        .qct-product-rank-compact-stat-value {{
+            font-size: 1.22rem;
+            line-height: 1.1;
+            color: var(--quick-yellow);
+            font-weight: 800;
+        }}
+
+        .qct-product-rank-placeholder-compact {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 118px;
+            border-radius: 14px;
+            background: #0c0c0c;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: rgba(253, 212, 2, 0.55);
+            font-size: 1.4rem;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-native-card--featured
+        ) {{
+            border-color: rgba(253, 212, 2, 0.45) !important;
+            box-shadow:
+                0 0 0 1px rgba(253, 212, 2, 0.1),
+                0 14px 36px rgba(0, 0, 0, 0.32) !important;
+        }}
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(
+            .qct-product-rank-native-marker
+        ) {{
+            margin-bottom: 14px;
+            background: linear-gradient(
+                135deg,
+                rgba(22, 22, 22, 0.96) 0%,
+                rgba(14, 14, 14, 0.98) 100%
+            );
+        }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -933,4 +1289,97 @@ def late_cutoff_orders_card(percentage, orders_count, total_orders):
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
+
+
+def render_product_ranking_cards(
+    ranked_df,
+    *,
+    title: str = "Top received products",
+    subtitle: str | None = None,
+    max_items: int = 3,
+    image_width: int = 120,
+) -> None:
+    """Top SKUs en una fila: imagen + datos apilados al lado."""
+    from html import escape
+
+    from utils.formatters import format_number
+
+    if ranked_df is None or getattr(ranked_df, "empty", True):
+        return
+
+    top_df = ranked_df.head(max_items)
+    if top_df.empty:
+        return
+
+    st.markdown(f"#### {escape(title)}")
+    if subtitle:
+        st.caption(subtitle)
+
+    row_cols = st.columns(max_items, gap="medium")
+    for col, (rank, (_, row)) in zip(row_cols, enumerate(top_df.iterrows(), start=1)):
+        image_url = str(row.get("IMAGE_URL") or "").strip()
+        sku = str(row.get("SKU") or "—").strip()
+        product_name = str(row.get("PRODUCT_NAME") or "").strip()
+        units = format_number(row.get("UNITS_RECEIVED", 0))
+        asns = format_number(row.get("ASN_COUNT", 0))
+        sku_esc = escape(sku)
+        product_name_esc = escape(product_name) if product_name else "—"
+        initials = escape((sku[:3] if sku else "—").upper())
+        featured_class = (
+            "qct-product-rank-compact-marker--featured" if rank == 1 else ""
+        )
+        if rank == 1:
+            badge_class = "qct-product-rank-compact-badge--featured"
+        elif rank == 2:
+            badge_class = "qct-product-rank-compact-badge--silver"
+        else:
+            badge_class = "qct-product-rank-compact-badge--bronze"
+
+        with col:
+            with st.container(border=True):
+                st.markdown(
+                    f'<div class="qct-product-rank-compact-marker {featured_class}"></div>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown(
+                    f"""
+                    <div class="qct-product-rank-compact-header">
+                        <div class="qct-product-rank-compact-badge {badge_class}">#{rank}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                img_col, info_col = st.columns(
+                    [1, 1.15],
+                    gap="medium",
+                    vertical_alignment="top",
+                )
+                with img_col:
+                    st.markdown(
+                        '<div class="qct-product-rank-compact-media-start"></div>',
+                        unsafe_allow_html=True,
+                    )
+                    if image_url:
+                        st.image(image_url, width=image_width)
+                    else:
+                        st.markdown(
+                            f'<div class="qct-product-rank-placeholder-compact">{initials}</div>',
+                            unsafe_allow_html=True,
+                        )
+                with info_col:
+                    st.markdown(
+                        f"""
+                        <div class="qct-product-rank-compact-sku">{sku_esc}</div>
+                        <div class="qct-product-rank-compact-desc">{product_name_esc}</div>
+                        <div class="qct-product-rank-compact-stat">
+                            <div class="qct-product-rank-compact-stat-label">Units received</div>
+                            <div class="qct-product-rank-compact-stat-value">{units}</div>
+                        </div>
+                        <div class="qct-product-rank-compact-stat">
+                            <div class="qct-product-rank-compact-stat-label">Inbound ASNs</div>
+                            <div class="qct-product-rank-compact-stat-value">{asns}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 

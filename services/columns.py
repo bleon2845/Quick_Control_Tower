@@ -749,6 +749,7 @@ def add_ontime_by_client_rules(
     client_column: str = "CLIENTSHORTNAME",
     target_column: str = "ONTIME",
     rules: dict | None = None,
+    default_rule: dict | None = None,
 ) -> pd.DataFrame:
     """
     Apply ONTIME rules per client using a configurable rules dictionary.
@@ -841,6 +842,21 @@ def add_ontime_by_client_rules(
             valid_days = mask_client & day_values.notna()
             out.loc[valid_days, target_column] = np.where(
                 day_values[valid_days] <= max_days,
+                "On Time",
+                "Late",
+            )
+
+    if default_rule and str(default_rule.get("type", "")).strip().lower() == "max_days":
+        configured_clients = {str(name).upper().strip() for name in rules}
+        source_days_column = str(default_rule.get("source_days_column", "")).strip()
+        max_days = int(default_rule.get("max_days", 0))
+        if source_days_column and source_days_column in out.columns:
+            not_configured = ~normalized_clients.isin(configured_clients)
+            pending = out[target_column].isna()
+            day_values = pd.to_numeric(out[source_days_column], errors="coerce")
+            mask_default = not_configured & pending & day_values.notna()
+            out.loc[mask_default, target_column] = np.where(
+                day_values[mask_default] <= max_days,
                 "On Time",
                 "Late",
             )

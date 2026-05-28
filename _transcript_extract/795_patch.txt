@@ -1,0 +1,331 @@
+*** Begin Patch
+*** Update File: c:\Users\Quick\OneDrive - BlueJay Trucking\Escritorio\Quick_Control_Tower\pages\Inventory.py
+@@
+-"""Pistoleo de pallets para inventario y registro de transferencias."""
++"""Pistoleo de pallets para inventario y registro de transferencias."""
+ 
+ from __future__ import annotations
+ 
++import io
++import math
++import struct
++import wave
++
+ import pandas as pd
+ import streamlit as st
+ import utils.ui as ui
+ from services.inventory_lookup import (
+-    detect_inventory_columns,
+     ensure_inventory_columns,
+     export_scanned_rows_to_documents,
+     load_inventory_file,
+     lookup_pallet,
+ )
+@@
+ ui.page_header(
+     title="Inventory",
+     subtitle="Pistolee PALLET para consultar y registrar FROM LOCATION, SKU, DESCRIPTION y UNITS",
+ )
+ 
++PALLET_COLUMN = "PALLET"
++FROM_LOCATION_COLUMN = "FROM_LOCATION"
++TO_LOCATION_COLUMN = "TO_LOCATION_(TRANSFER)"
++TRANSFER_COLUMN = "TRANSFER"
++SKU_COLUMN = "SKU"
++DESCRIPTION_COLUMN = "DESCRIPTION"
++TYPE_COLUMN = "TYPE"
++CASES_COLUMN = "CASES"
++UNITS_COLUMN = "UNITS"
++PALLETQTY_COLUMN = "PALLETQTY"
++USER_COLUMN = "USER"
++
+ if "inventory_df" not in st.session_state:
+     st.session_state["inventory_df"] = None
+ if "inventory_file_name" not in st.session_state:
+     st.session_state["inventory_file_name"] = ""
+ if "inventory_last_scan" not in st.session_state:
+     st.session_state["inventory_last_scan"] = None
+ if "inventory_scanned_rows" not in st.session_state:
+     st.session_state["inventory_scanned_rows"] = []
+ if "inventory_export_path" not in st.session_state:
+     st.session_state["inventory_export_path"] = None
+-if "inventory_pending_duplicate" not in st.session_state:
+-    st.session_state["inventory_pending_duplicate"] = None
++if "inventory_scan_input" not in st.session_state:
++    st.session_state["inventory_scan_input"] = ""
++if "inventory_alert_play" not in st.session_state:
++    st.session_state["inventory_alert_play"] = False
++if "inventory_alert_message" not in st.session_state:
++    st.session_state["inventory_alert_message"] = None
++if "inventory_alert_level" not in st.session_state:
++    st.session_state["inventory_alert_level"] = "error"
++
++
++def _build_alert_tone_wav(*, freq: int = 880, duration_ms: int = 180, volume: float = 0.35) -> bytes:
++    sample_rate = 44_100
++    n_samples = int(sample_rate * (duration_ms / 1000.0))
++    buffer = io.BytesIO()
++    with wave.open(buffer, "wb") as wav:
++        wav.setnchannels(1)
++        wav.setsampwidth(2)
++        wav.setframerate(sample_rate)
++        for i in range(n_samples):
++            amplitude = int(32767 * volume * math.sin(2 * math.pi * freq * i / sample_rate))
++            wav.writeframes(struct.pack("<h", amplitude))
++    return buffer.getvalue()
++
++
++def _trigger_alert(message: str, *, level: str = "error") -> None:
++    st.session_state["inventory_alert_message"] = message
++    st.session_state["inventory_alert_level"] = level
++    st.session_state["inventory_alert_play"] = True
++
++
++def _normalize_units(value: object) -> float:
++    try:
++        return float(value)
++    except (TypeError, ValueError):
++        return 0.0
++
++
++def _register_scanned_pallet() -> None:
++    df_inventory = st.session_state.get("inventory_df")
++    scanned = str(st.session_state.get("inventory_scan_input", "")).strip()
++
++    if df_inventory is None or df_inventory.empty or not scanned:
++        return
++
++    result = lookup_pallet(df_inventory, scanned, pallet_column=PALLET_COLUMN)
++    if result is None:
++        st.session_state["inventory_last_scan"] = {"scanned": scanned, "found": False, "row": None}
++        _trigger_alert(f"PALLET {scanned} no encontrado en el archivo.", level="error")
++        st.session_state["inventory_scan_input"] = ""
++        return
++
++    pallet_value = str(result.get(PALLET_COLUMN, "")).strip()
++    scanned_rows = st.session_state["inventory_scanned_rows"]
++    already_exists = any(str(item.get("PALLET", "")).strip() == pallet_value for item in scanned_rows)
++    if already_exists:
++        st.session_state["inventory_last_scan"] = {"scanned": scanned, "found": True, "row": result}
++        _trigger_alert(
++            f"PALLET repetido detectado: {pallet_value}. No se registró de nuevo.",
++            level="warning",
++        )
++        st.session_state["inventory_scan_input"] = ""
++        return
++
++    candidate_row = {
++        "USER": result.get(USER_COLUMN, ""),
++        "PALLET": result.get(PALLET_COLUMN, ""),
++        "FROM LOCATION": result.get(FROM_LOCATION_COLUMN, ""),
++        "TO LOCATION (TRANSFER)": result.get(TO_LOCATION_COLUMN, ""),
++        "TRANSFER": result.get(TRANSFER_COLUMN, ""),
++        "SKU": result.get(SKU_COLUMN, ""),
++        "DESCRIPTION": result.get(DESCRIPTION_COLUMN, ""),
++        "TYPE": result.get(TYPE_COLUMN, ""),
++        "CASES": result.get(CASES_COLUMN, ""),
++        "UNITS": _normalize_units(result.get(UNITS_COLUMN)),
++        "PALLETQTY": result.get(PALLETQTY_COLUMN, ""),
++    }
++    scanned_rows.append(candidate_row)
++    st.session_state["inventory_scanned_rows"] = scanned_rows
++    st.session_state["inventory_last_scan"] = {"scanned": scanned, "found": True, "row": result}
++    st.session_state["inventory_scan_input"] = ""
+ 
+ ui.section_title("ARCHIVO DE INVENTARIO")
+@@
+         st.session_state["inventory_file_name"] = uploaded_file.name
+         st.session_state["inventory_last_scan"] = None
+         st.session_state["inventory_scanned_rows"] = []
+         st.session_state["inventory_export_path"] = None
+-        st.session_state["inventory_pending_duplicate"] = None
++        st.session_state["inventory_scan_input"] = ""
+         st.success(
+             f"Archivo cargado: **{uploaded_file.name}** — {len(df):,} filas, "
+             f"{len(df.columns)} columnas."
+         )
+@@
+ if df_inventory is None or df_inventory.empty:
+     st.info("Cargue un archivo de inventario para habilitar el escaneo de códigos de barras.")
+     st.stop()
+-
+-columns = list(df_inventory.columns)
+-detected = detect_inventory_columns(df_inventory)
+-
+-col_cfg1, col_cfg2, col_cfg3, col_cfg4 = st.columns(4)
+-with col_cfg1:
+-    pallet_column = st.selectbox(
+-        "Columna PALLET (búsqueda)",
+-        options=columns,
+-        index=columns.index(detected["pallet_column"])
+-        if detected["pallet_column"] in columns
+-        else 0,
+-    )
+-with col_cfg2:
+-    from_location_column = st.selectbox(
+-        "Columna FROM LOCATION",
+-        options=columns,
+-        index=columns.index(detected["from_location_column"])
+-        if detected["from_location_column"] in columns
+-        else 0,
+-    )
+-with col_cfg3:
+-    sku_column = st.selectbox(
+-        "Columna SKU",
+-        options=columns,
+-        index=columns.index(detected["sku_column"])
+-        if detected["sku_column"] in columns
+-        else 0,
+-    )
+-with col_cfg4:
+-    quantity_column = st.selectbox(
+-        "Columna UNITS",
+-        options=columns,
+-        index=columns.index(detected["quantity_column"])
+-        if detected["quantity_column"] in columns
+-        else 0,
+-    )
+-description_column = st.selectbox(
+-    "Columna DESCRIPTION",
+-    options=columns,
+-    index=columns.index(detected["description_column"])
+-    if detected["description_column"] in columns
+-    else 0,
+-)
+ 
+ st.caption(f"Archivo activo: **{st.session_state['inventory_file_name']}**")
+ 
+ ui.section_title("ESCANEO")
+ 
+-with st.form("inventory_scan_form", clear_on_submit=True):
+-    scanned_code = st.text_input(
+-        "Pistolee o escriba el PALLET",
+-        placeholder="Enfoque aquí y escanee…",
+-        help="Los lectores suelen enviar el PALLET seguido de Enter.",
+-    )
+-    submitted = st.form_submit_button("Buscar", type="primary", use_container_width=True)
+-
+-if submitted and scanned_code.strip():
+-    result = lookup_pallet(
+-        df_inventory,
+-        scanned_code,
+-        pallet_column=pallet_column,
+-    )
+-    st.session_state["inventory_last_scan"] = {
+-        "scanned": scanned_code.strip(),
+-        "found": result is not None,
+-        "pallet_column": pallet_column,
+-        "from_location_column": from_location_column,
+-        "sku_column": sku_column,
+-        "description_column": description_column,
+-        "quantity_column": quantity_column,
+-        "row": result,
+-    }
+-    st.session_state["inventory_pending_duplicate"] = None
++st.text_input(
++    "Pistolee o escriba el PALLET (se registra automáticamente con Enter)",
++    key="inventory_scan_input",
++    placeholder="Enfoque aquí y escanee…",
++    on_change=_register_scanned_pallet,
++)
++
++if st.session_state.get("inventory_alert_message"):
++    if st.session_state.get("inventory_alert_level") == "warning":
++        st.warning(st.session_state["inventory_alert_message"])
++    else:
++        st.error(st.session_state["inventory_alert_message"])
++    st.session_state["inventory_alert_message"] = None
++
++if st.session_state.get("inventory_alert_play"):
++    st.audio(_build_alert_tone_wav(), format="audio/wav", autoplay=True)
++    st.session_state["inventory_alert_play"] = False
+ 
+ last_scan = st.session_state.get("inventory_last_scan")
+ 
+ if last_scan:
+     ui.section_title("RESULTADO")
+     if not last_scan["found"]:
+         st.error(f"PALLET **{last_scan['scanned']}** no encontrado en el archivo.")
+     else:
+         row = last_scan["row"]
+-        pallet_value = row.get(last_scan["pallet_column"])
+-        current_from_location = row.get(last_scan["from_location_column"])
+-        current_sku = row.get(last_scan["sku_column"])
+-        current_description = row.get(last_scan["description_column"])
+-        current_units = row.get(last_scan["quantity_column"])
++        pallet_value = row.get(PALLET_COLUMN)
++        current_from_location = row.get(FROM_LOCATION_COLUMN)
++        current_sku = row.get(SKU_COLUMN)
++        current_description = row.get(DESCRIPTION_COLUMN)
++        current_units = row.get(UNITS_COLUMN)
+@@
+         with m4:
+             ui.stat_card("UNITS", str(current_units) if current_units is not None else "—")
+ 
+         st.caption(f"DESCRIPTION: **{current_description}**")
+-
+-        with st.form("inventory_register_form", clear_on_submit=False):
+-            edited_from_location = st.text_input(
+-                "FROM LOCATION (editable)",
+-                value="" if current_from_location is None else str(current_from_location),
+-            )
+-            edited_units = st.number_input(
+-                "UNITS (editable)",
+-                min_value=0.0,
+-                value=float(current_units) if current_units not in (None, "") else 0.0,
+-                step=1.0,
+-            )
+-            register_submitted = st.form_submit_button(
+-                "Registrar pallet",
+-                use_container_width=True,
+-                type="primary",
+-            )
+-
+-        if register_submitted:
+-            scanned_rows = st.session_state["inventory_scanned_rows"]
+-            already_exists = any(
+-                str(item.get("PALLET", "")).strip() == str(pallet_value).strip()
+-                for item in scanned_rows
+-            )
+-            candidate_row = {
+-                "USER": row.get("USER", ""),
+-                "PALLET": pallet_value,
+-                "FROM LOCATION": edited_from_location,
+-                "TO LOCATION (TRANSFER)": row.get("TO_LOCATION_(TRANSFER)", ""),
+-                "TRANSFER": row.get("TRANSFER", ""),
+-                "SKU": current_sku,
+-                "DESCRIPTION": current_description,
+-                "TYPE": row.get("TYPE", ""),
+-                "CASES": row.get("CASES", ""),
+-                "UNITS": edited_units,
+-                "PALLETQTY": row.get("PALLETQTY", ""),
+-            }
+-            if already_exists:
+-                st.session_state["inventory_pending_duplicate"] = candidate_row
+-                st.warning(
+-                    "PALLET repetido detectado. ¿Desea registrarlo nuevamente?"
+-                )
+-            else:
+-                scanned_rows.append(candidate_row)
+-                st.session_state["inventory_scanned_rows"] = scanned_rows
+-                st.success("Pallet registrado correctamente.")
+-
+-pending_duplicate = st.session_state.get("inventory_pending_duplicate")
+-if pending_duplicate:
+-    d1, d2 = st.columns(2)
+-    with d1:
+-        if st.button("Sí, registrar repetido", type="primary"):
+-            scanned_rows = st.session_state["inventory_scanned_rows"]
+-            scanned_rows.append(pending_duplicate)
+-            st.session_state["inventory_scanned_rows"] = scanned_rows
+-            st.session_state["inventory_pending_duplicate"] = None
+-            st.success("Pallet repetido registrado por confirmación del usuario.")
+-            st.rerun()
+-    with d2:
+-        if st.button("No registrar repetido"):
+-            st.session_state["inventory_pending_duplicate"] = None
+-            st.info("Registro duplicado cancelado.")
+-            st.rerun()
+ 
+ ui.section_title("PALLETS REGISTRADOS")
+*** End Patch

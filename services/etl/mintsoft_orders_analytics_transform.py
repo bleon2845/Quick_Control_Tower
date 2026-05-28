@@ -1,0 +1,622 @@
+"""
+Refresco de ``mintsoft_orders_analytics`` desde ``mintsoft_orders_list`` + namevalues.
+
+Por defecto solo recalcula filas cuyo estado no es DESPATCHED ni CANCELLED
+(ver ``TERMINAL_ORDER_STATUS_*`` en ``order_constants``).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from typing import Any
+
+import pandas as pd
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+
+from services.constants.order_constants import (
+    TERMINAL_ORDER_STATUS_IDS,
+    TERMINAL_ORDER_STATUS_NAMES,
+)
+from services.etl.json_safe import dumps_jsonb, sanitize_for_jsonb
+from services.outbound_orders_pipeline import (
+    prepare_analytics_dataframe_for_outbound,
+    transform_orders_detail_for_analytics,
+)
+
+_READ_BATCH_SIZE = 10_000
+_INSERT_CHUNK_SIZE = 1000
+
+# Excluye DESPATCHED / CANCELLED por nombre en payload, columna SQL o ORDERSTATUSID.
+_LIST_ROW_NOT_TERMINAL_WHERE = """
+    NOT (
+        UPPER(TRIM(COALESCE(row_payload->>'ORDER_STATUS_NAME', '')))
+            IN ('DESPATCHED', 'CANCELLED')
+        OR UPPER(TRIM(COALESCE(order_status_name, '')))
+            IN ('DESPATCHED', 'CANCELLED')
+        OR order_status_id IN (3, 4)
+        OR (
+            CASE
+                WHEN row_payload ? 'ORDERSTATUSID'
+                     AND jsonb_typeof(row_payload->'ORDERSTATUSID') = 'number'
+                    THEN (row_payload->>'ORDERSTATUSID')::int
+                WHEN NULLIF(TRIM(row_payload->>'ORDERSTATUSID'), '') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    THEN TRIM(row_payload->>'ORDERSTATUSID')::numeric::int
+                ELSE NULL
+            END
+        ) IN (3, 4)
+    )
+"""
+
+_COUNT_REFRESHABLE_SQL = text(
+    f"""
+    SELECT count(*)
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
+    """
+)
+
+_SELECT_REFRESHABLE_BATCH_SQL = text(
+    f"""
+    SELECT client_id, order_id, order_item_id, row_payload
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
+    ORDER BY client_id, order_id, order_item_id
+    LIMIT :lim OFFSET :off
+    """
+)
+
+
+def _analytics_refresh_includes_terminal() -> bool:
+    """``ETL_ORDERS_ANALYTICS_REFRESH_ALL=true`` recalcula todo el historial (backfill)."""
+    return os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_ALL", "false").lower() in (
+        "1",
+        "true",
+        "yes",
+        "y",
+    )
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def _sql_scalar(val: Any) -> Any:
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    if isinstance(val, float) and math.isnan(val):
+        return None
+    if isinstance(val, pd.Timestamp):
+        return None if pd.isna(val) else val.to_pydatetime().replace(microsecond=0)
+    return val
+
+
+def _parse_ts(val: Any) -> Any:
+    val = _sql_scalar(val)
+    if val is None:
+        return None
+    if isinstance(val, pd.Timestamp):
+        return None if pd.isna(val) else val.to_pydatetime().replace(microsecond=0)
+    ts = pd.to_datetime(val, utc=True, errors="coerce")
+    if pd.isna(ts):
+        return None
+    return ts.to_pydatetime().replace(microsecond=0)
+
+
+def _payloads_from_rows(rows: list[Any]) -> pd.DataFrame:
+    payloads: list[dict[str, Any]] = []
+    for client_id, order_id, order_item_id, payload in rows:
+        row = payload if isinstance(payload, dict) else dict(payload)
+        row = dict(row)
+        row.setdefault("REQUESTED_CLIENT_ID", client_id)
+        row.setdefault("ID", order_id)
+        row.setdefault("ITEM_ID", order_item_id if order_item_id else None)
+        row["_PK_CLIENT_ID"] = client_id
+        row["_PK_ORDER_ID"] = order_id
+        row["_PK_ORDER_ITEM_ID"] = order_item_id
+        payloads.append(row)
+
+    if not payloads:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(payloads)
+    df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
+    return df
+
+
+def _load_namevalues_lookup(engine: Engine) -> dict[tuple[int, int], pd.DataFrame]:
+    """Mapa (client_id, order_id) → DataFrame de namevalues."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT client_id, order_id, namevalues_payload
+                FROM mintsoft_orders_namevalues_list
+                """
+            )
+        ).fetchall()
+
+    lookup: dict[tuple[int, int], pd.DataFrame] = {}
+    all_nv: list[dict[str, Any]] = []
+    for client_id, order_id, payload in rows:
+        arr = payload if isinstance(payload, list) else []
+        for nv in arr:
+            if not isinstance(nv, dict):
+                continue
+            rec = {str(k).upper(): v for k, v in nv.items()}
+            rec.setdefault("REQUESTED_CLIENT_ID", client_id)
+            rec.setdefault("ORDER_ID", order_id)
+            all_nv.append(rec)
+
+    if not all_nv:
+        return lookup
+
+    df_all = pd.DataFrame(all_nv)
+    df_all.columns = [str(c).strip().replace(".", "_").upper() for c in df_all.columns]
+
+    if "REQUESTED_CLIENT_ID" not in df_all.columns or "ORDER_ID" not in df_all.columns:
+        return lookup
+
+    for (cid, oid), group in df_all.groupby(["REQUESTED_CLIENT_ID", "ORDER_ID"], dropna=False):
+        if cid is None or oid is None:
+            continue
+        try:
+            key = (int(cid), int(oid))
+        except (TypeError, ValueError):
+            continue
+        lookup[key] = group.reset_index(drop=True)
+
+    return lookup
+
+
+def _namevalues_for_batch(
+    df_detail: pd.DataFrame,
+    lookup: dict[tuple[int, int], pd.DataFrame],
+) -> pd.DataFrame:
+    if df_detail.empty or not lookup:
+        return pd.DataFrame()
+
+    keys: set[tuple[int, int]] = set()
+    cid_col = df_detail.get("_PK_CLIENT_ID", df_detail.get("REQUESTED_CLIENT_ID"))
+    oid_col = df_detail.get("_PK_ORDER_ID", df_detail.get("ID"))
+    if cid_col is None or oid_col is None:
+        return pd.DataFrame()
+
+    for cid, oid in zip(cid_col, oid_col, strict=False):
+        if cid is None or oid is None:
+            continue
+        try:
+            keys.add((int(cid), int(oid)))
+        except (TypeError, ValueError):
+            continue
+
+    frames = [lookup[k] for k in keys if k in lookup]
+    if not frames:
+        return pd.DataFrame()
+    return pd.concat(frames, ignore_index=True)
+
+
+def _row_to_db_record(
+    client_id: int,
+    order_id: int,
+    order_item_id: int,
+    row: dict[str, Any],
+    *,
+    refreshed_at: object,
+) -> dict[str, Any]:
+    return {
+        "client_id": client_id,
+        "order_id": order_id,
+        "order_item_id": order_item_id,
+        "client_shortname": _sql_scalar(row.get("CLIENTSHORTNAME")),
+        "order_number": _sql_scalar(row.get("ORDERNUMBER")),
+        "order_status_name": _sql_scalar(row.get("ORDER_STATUS_NAME")),
+        "order_date": _parse_ts(row.get("ORDERDATE")),
+        "despatch_date": _parse_ts(row.get("DESPATCHDATE")),
+        "required_despatch_date": _parse_ts(row.get("REQUIREDDESPATCHDATE")),
+        "picking_finish_time": _parse_ts(
+            row.get("PICKINGFINISHTIME_EFFECTIVE") or row.get("PICKINGFINISHTIME")
+        ),
+        "channel_name": _sql_scalar(row.get("CHANNEL_NAME") or row.get("CHANNEL")),
+        "item_sku": _sql_scalar(row.get("ITEM_SKU")),
+        "item_quantity": _sql_scalar(row.get("ITEM_QUANTITY")),
+        "ontime": _sql_scalar(row.get("ONTIME")),
+        "cutoff_time_compliance": _sql_scalar(row.get("CUTOFFTIMECOMPLIANCE")),
+        "processcomplete_days": _sql_scalar(row.get("PROCESSCOMPLETE_DAYS")),
+        "timestartpicking_days": _sql_scalar(row.get("TIMESTARTPICKING_DAYS")),
+        "totaltimepicking_days": _sql_scalar(row.get("TOTALTIMEPICKING_DAYS")),
+        "timestage_days": _sql_scalar(row.get("TIMESTAGE_DAYS")),
+        "analytics_row": dumps_jsonb(row),
+        "refreshed_at": refreshed_at,
+    }
+
+
+def _dataframe_to_analytics_records(
+    df: pd.DataFrame,
+    *,
+    refreshed_at: object,
+) -> list[dict[str, Any]]:
+    if df.empty:
+        return []
+
+    records: list[dict[str, Any]] = []
+    for row in df.to_dict(orient="records"):
+        cid = row.get("_PK_CLIENT_ID") or row.get("REQUESTED_CLIENT_ID")
+        oid = row.get("_PK_ORDER_ID") or row.get("ID")
+        item_id = row.get("_PK_ORDER_ITEM_ID")
+        if cid is None or oid is None:
+            continue
+        if item_id is None or (isinstance(item_id, float) and pd.isna(item_id)):
+            item_id = 0
+        else:
+            item_id = int(item_id)
+
+        clean = sanitize_for_jsonb(
+            {
+                str(k).upper(): v
+                for k, v in row.items()
+                if not str(k).upper().startswith("_PK_")
+            }
+        )
+        records.append(
+            _row_to_db_record(int(cid), int(oid), item_id, clean, refreshed_at=refreshed_at)
+        )
+    return records
+
+
+_UPSERT_SQL = text(
+    """
+    INSERT INTO mintsoft_orders_analytics (
+        client_id, order_id, order_item_id,
+        client_shortname, order_number, order_status_name,
+        order_date, despatch_date, required_despatch_date, picking_finish_time,
+        channel_name, item_sku, item_quantity,
+        ontime, cutoff_time_compliance,
+        processcomplete_days, timestartpicking_days, totaltimepicking_days, timestage_days,
+        analytics_row, refreshed_at
+    )
+    VALUES (
+        :client_id, :order_id, :order_item_id,
+        :client_shortname, :order_number, :order_status_name,
+        :order_date, :despatch_date, :required_despatch_date, :picking_finish_time,
+        :channel_name, :item_sku, :item_quantity,
+        :ontime, :cutoff_time_compliance,
+        :processcomplete_days, :timestartpicking_days, :totaltimepicking_days, :timestage_days,
+        CAST(:analytics_row AS jsonb), :refreshed_at
+    )
+    ON CONFLICT (client_id, order_id, order_item_id)
+    DO UPDATE SET
+        client_shortname = EXCLUDED.client_shortname,
+        order_number = EXCLUDED.order_number,
+        order_status_name = EXCLUDED.order_status_name,
+        order_date = EXCLUDED.order_date,
+        despatch_date = EXCLUDED.despatch_date,
+        required_despatch_date = EXCLUDED.required_despatch_date,
+        picking_finish_time = EXCLUDED.picking_finish_time,
+        channel_name = EXCLUDED.channel_name,
+        item_sku = EXCLUDED.item_sku,
+        item_quantity = EXCLUDED.item_quantity,
+        ontime = EXCLUDED.ontime,
+        cutoff_time_compliance = EXCLUDED.cutoff_time_compliance,
+        processcomplete_days = EXCLUDED.processcomplete_days,
+        timestartpicking_days = EXCLUDED.timestartpicking_days,
+        totaltimepicking_days = EXCLUDED.totaltimepicking_days,
+        timestage_days = EXCLUDED.timestage_days,
+        analytics_row = EXCLUDED.analytics_row,
+        refreshed_at = EXCLUDED.refreshed_at
+    """
+)
+
+_DELETE_ORPHANS_SQL = text(
+    """
+    DELETE FROM mintsoft_orders_analytics AS a
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM mintsoft_orders_list AS s
+        WHERE s.client_id = a.client_id
+          AND s.order_id = a.order_id
+          AND s.order_item_id = a.order_item_id
+    )
+    """
+)
+
+
+def _upsert_records(engine: Engine, records: list[dict[str, Any]]) -> None:
+    for start in range(0, len(records), _INSERT_CHUNK_SIZE):
+        chunk = records[start : start + _INSERT_CHUNK_SIZE]
+        with engine.begin() as conn:
+            conn.execute(_UPSERT_SQL, chunk)
+
+
+def refresh_mintsoft_orders_analytics(engine: Engine, *, verbose: bool = True) -> int:
+    """
+    Upsert desde ``mintsoft_orders_list`` sin TRUNCATE.
+
+    Rutinario: solo filas no terminales (estado distinto de DESPATCHED y CANCELLED).
+    Backfill completo: ``ETL_ORDERS_ANALYTICS_REFRESH_ALL=true``.
+    """
+    from datetime import datetime, timezone
+
+    run_marker = datetime.now(timezone.utc)
+    refresh_all = _analytics_refresh_includes_terminal()
+
+    with engine.connect() as conn:
+        total_list = conn.execute(text("SELECT count(*) FROM mintsoft_orders_list")).scalar() or 0
+        if refresh_all:
+            total_refreshable = total_list
+        else:
+            total_refreshable = conn.execute(_COUNT_REFRESHABLE_SQL).scalar() or 0
+
+    if verbose:
+        _log(f"  Filas en mintsoft_orders_list: {total_list}")
+        if refresh_all:
+            _log("  Modo refresh: TODAS las filas (ETL_ORDERS_ANALYTICS_REFRESH_ALL)")
+        else:
+            _log(
+                f"  Modo refresh: solo no terminales "
+                f"({', '.join(sorted(TERMINAL_ORDER_STATUS_NAMES))} excluidos) "
+                f"-> {total_refreshable} filas"
+            )
+
+    if total_list == 0:
+        with engine.begin() as conn:
+            conn.execute(text("SET lock_timeout = '120s'"))
+            deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
+        if verbose:
+            _log(f"  mintsoft_orders_list vacia - filas analytics eliminadas: {deleted or 0}")
+        return 0
+
+    nv_lookup = _load_namevalues_lookup(engine)
+    if verbose:
+        _log(f"  Ordenes con namevalues: {len(nv_lookup)}")
+
+    total_upserted = 0
+    offset = 0
+
+    if total_refreshable == 0:
+        if verbose:
+            _log("  Sin filas abiertas que refrescar (analytics historicas sin cambios)")
+    else:
+        select_sql = (
+            text(
+                """
+                SELECT client_id, order_id, order_item_id, row_payload
+                FROM mintsoft_orders_list
+                ORDER BY client_id, order_id, order_item_id
+                LIMIT :lim OFFSET :off
+                """
+            )
+            if refresh_all
+            else _SELECT_REFRESHABLE_BATCH_SQL
+        )
+
+        while offset < total_refreshable:
+            with engine.connect() as conn:
+                batch_rows = conn.execute(
+                    select_sql,
+                    {"lim": _READ_BATCH_SIZE, "off": offset},
+                ).fetchall()
+
+            if not batch_rows:
+                break
+
+            raw = _payloads_from_rows(batch_rows)
+            if not refresh_all:
+                raw = _filter_non_terminal_dataframe(raw)
+            if raw.empty:
+                offset += len(batch_rows)
+                continue
+
+            df_nv = _namevalues_for_batch(raw, nv_lookup)
+            df = transform_orders_detail_for_analytics(raw, df_nv)
+            records = _dataframe_to_analytics_records(df, refreshed_at=run_marker)
+            if records:
+                _upsert_records(engine, records)
+                total_upserted += len(records)
+
+            offset += len(batch_rows)
+            if verbose:
+                _log(
+                    f"  Procesadas {offset}/{total_refreshable} elegibles "
+                    f"-> {total_upserted} analytics upsert"
+                )
+
+    with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '120s'"))
+        deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
+
+    if verbose:
+        _log(
+            f"  mintsoft_orders_analytics listo: {total_upserted} filas upsert; "
+            f"huerfanas eliminadas: {deleted or 0}"
+        )
+    return total_upserted
+
+
+def _coerce_status_id(val: object) -> int | None:
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_terminal_row(row: dict[str, Any]) -> bool:
+    name = str(row.get("ORDER_STATUS_NAME") or "").strip().upper()
+    if name in TERMINAL_ORDER_STATUS_NAMES:
+        return True
+    status_id = _coerce_status_id(row.get("ORDERSTATUSID"))
+    return status_id in TERMINAL_ORDER_STATUS_IDS
+
+
+def _filter_non_terminal_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Respaldo en Python por si el filtro SQL no cubre un formato de payload."""
+    if df.empty:
+        return df
+    mask = ~df.apply(lambda r: _is_terminal_row(r.to_dict()), axis=1)
+    return df.loc[mask].copy()
+
+
+_SQL_OVERLAY_TO_DF: tuple[tuple[str, str], ...] = (
+    ("client_shortname", "CLIENTSHORTNAME"),
+    ("order_number", "ORDERNUMBER"),
+    ("order_status_name", "ORDER_STATUS_NAME"),
+    ("order_date", "ORDERDATE"),
+    ("despatch_date", "DESPATCHDATE"),
+    ("required_despatch_date", "REQUIREDDESPATCHDATE"),
+    ("picking_finish_time", "PICKINGFINISHTIME_EFFECTIVE"),
+    ("channel_name", "CHANNEL_NAME"),
+    ("item_sku", "ITEM_SKU"),
+    ("item_quantity", "ITEM_QUANTITY"),
+    ("ontime", "ONTIME"),
+    ("cutoff_time_compliance", "CUTOFFTIMECOMPLIANCE"),
+    ("processcomplete_days", "PROCESSCOMPLETE_DAYS"),
+    ("timestartpicking_days", "TIMESTARTPICKING_DAYS"),
+    ("totaltimepicking_days", "TOTALTIMEPICKING_DAYS"),
+    ("timestage_days", "TIMESTAGE_DAYS"),
+)
+
+_LOAD_ANALYTICS_SQL = text(
+    """
+    SELECT
+        client_id,
+        order_id,
+        order_item_id,
+        client_shortname,
+        order_number,
+        order_status_name,
+        order_date,
+        despatch_date,
+        required_despatch_date,
+        picking_finish_time,
+        channel_name,
+        item_sku,
+        item_quantity,
+        ontime,
+        cutoff_time_compliance,
+        processcomplete_days,
+        timestartpicking_days,
+        totaltimepicking_days,
+        timestage_days,
+        analytics_row
+    FROM mintsoft_orders_analytics
+    ORDER BY client_id, order_id, order_item_id
+    """
+)
+
+
+def _merge_sql_into_analytics_row(record: dict[str, Any]) -> dict[str, Any]:
+    raw = record.get("analytics_row")
+    row = dict(raw) if isinstance(raw, dict) else dict(raw or {})
+    for sql_key, df_key in _SQL_OVERLAY_TO_DF:
+        val = record.get(sql_key)
+        if val is not None:
+            row[df_key] = val
+    row["_PK_CLIENT_ID"] = record.get("client_id")
+    row["_PK_ORDER_ID"] = record.get("order_id")
+    row["_PK_ORDER_ITEM_ID"] = record.get("order_item_id")
+    return row
+
+
+def get_analytics_refresh_token(engine: Engine | None = None) -> str:
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        refreshed_at, row_count = conn.execute(
+            text(
+                """
+                SELECT
+                    COALESCE(MAX(refreshed_at)::text, '0'),
+                    COUNT(*)::bigint
+                FROM mintsoft_orders_analytics
+                """
+            )
+        ).one()
+    return f"{refreshed_at}|{row_count}"
+
+
+def get_analytics_client_options(engine: Engine | None = None) -> list[str]:
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT DISTINCT client_shortname
+                FROM mintsoft_orders_analytics
+                WHERE client_shortname IS NOT NULL
+                  AND TRIM(client_shortname) <> ''
+                ORDER BY client_shortname
+                """
+            )
+        ).fetchall()
+    names = [str(r[0]).strip().upper() for r in rows if r[0]]
+    return ["All"] + names
+
+
+def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        rows = conn.execute(_LOAD_ANALYTICS_SQL).mappings().all()
+
+    if not rows:
+        return pd.DataFrame()
+
+    payloads = [_merge_sql_into_analytics_row(dict(r)) for r in rows]
+    df = pd.DataFrame(payloads)
+    df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
+    return prepare_analytics_dataframe_for_outbound(df, normalize_dates=False)
+
+
+if __name__ == "__main__":
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
+
+    from services.database import engine
+    from services.etl.schema_bootstrap import ensure_mintsoft_orders_analytics_only
+    from services.etl.sync_run_log import (
+        PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+        register_etl_sync,
+    )
+
+    _log("Asegurando tabla mintsoft_orders_analytics (si falta)...")
+    ensure_mintsoft_orders_analytics_only(engine)
+    _log("Refrescando mintsoft_orders_analytics...")
+    try:
+        n = refresh_mintsoft_orders_analytics(engine, verbose=True)
+        register_etl_sync(
+            PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+            status="success",
+            rows_upserted=n,
+            triggered_by="manual",
+        )
+        _log(f"OK - mintsoft_orders_analytics: {n} filas")
+    except Exception as exc:
+        register_etl_sync(
+            PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+            status="error",
+            error_message=str(exc),
+            triggered_by="manual",
+        )
+        _log(f"ERROR: {type(exc).__name__}: {exc}")
+        raise

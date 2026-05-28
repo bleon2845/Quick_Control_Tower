@@ -16,6 +16,9 @@ PIPELINE_BIGIN_DEALS = "bigin_deals"
 PIPELINE_BIGIN_ACTIVITIES = "bigin_activities"
 PIPELINE_MINTSOFT_CLIENTS = "mintsoft_clients"
 PIPELINE_MINTSOFT_ASN = "mintsoft_asn"
+PIPELINE_MINTSOFT_ORDERS = "mintsoft_orders"
+PIPELINE_MINTSOFT_ORDERS_ANALYTICS = "mintsoft_orders_analytics"
+PIPELINE_EASYPOST_WEEKLY_RATES = "easypost_weekly_rates"
 
 
 def _project_root() -> Path:

@@ -2,7 +2,7 @@
 
 ## Alcance
 
-PostgreSQL se usa en este proyecto para **persistir datos sincronizados desde Zoho Bigin** (deals y actividades). Las páginas KPI de órdenes/ASN **no** escriben en estas tablas en el código actual.
+PostgreSQL persiste datos sincronizados desde **Zoho Bigin** (deals y actividades) y desde la **API Mintsoft** (clientes, ASN, órdenes). Las páginas KPI leen principalmente API o tablas analíticas según la pantalla.
 
 **Conexión:** URL en `DATABASE_URL` (`postgresql+psycopg2://...`). El módulo `services/database.py` crea el `engine` SQLAlchemy global.
 
@@ -83,8 +83,12 @@ No hay FK física entre `bigin_*` y tablas de sync; la relación es de **trazabi
 | `scripts/002_bigin_sync_deals_run.sql` | `bigin_sync_deals_run` |
 | `scripts/003_bigin_activity.sql` | `bigin_activity` + índices |
 | `scripts/004_bigin_sync_activities_run.sql` | `bigin_sync_activities_run` |
+| `scripts/009_mintsoft_client.sql` | `mintsoft_client` |
+| `scripts/011_etl_sync_run.sql` | `etl_sync_run` (log unificado ETL) |
+| `scripts/012–015_*.sql` | `mintsoft_asn_list`, `mintsoft_asn_analytics` |
+| `scripts/016–017_*.sql` | `mintsoft_orders_list` |
 
-Aplicación: `services/etl/schema_bootstrap.py` → `ensure_bigin_schema(engine)` ejecuta los cuatro en orden (idempotente).
+Aplicación: `services/etl/schema_bootstrap.py` (`ensure_bigin_schema`, `ensure_mintsoft_schema`, `ensure_mintsoft_asn_schema`, `ensure_mintsoft_orders_schema`).
 
 ## Quién lee / escribe
 
@@ -92,8 +96,11 @@ Aplicación: `services/etl/schema_bootstrap.py` → `ensure_bigin_schema(engine)
 |---------|-----|---------|
 | `sync_bigin_deals` | Bigin API | `bigin_deal`, `bigin_sync_deals_run` |
 | `sync_bigin_activities` | Bigin API | `bigin_activity` (+ ALTER columnas promovidas), `bigin_sync_activities_run` |
+| `sync_mintsoft_clients` | Mintsoft `/api/Client` | `mintsoft_client`, `etl_sync_run` |
+| `sync_mintsoft_asn` | Mintsoft `/api/ASN/List` | `mintsoft_asn_list`, `mintsoft_asn_analytics`, `etl_sync_run` |
+| `sync_mintsoft_orders` | Mintsoft `/api/Order/List` | `mintsoft_orders_list`, `etl_sync_run` |
 | `check_database.py` | — | — (solo `SELECT 1`) |
-| Streamlit (actual) | — (no obligatorio) | — |
+| Streamlit KPIs | API y/o PostgreSQL | — |
 
 ## Reglas de negocio en BD (Bigin)
 

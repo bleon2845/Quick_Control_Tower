@@ -103,6 +103,48 @@ def transform_asn_detail_for_analytics(df_asn_detail: pd.DataFrame) -> pd.DataFr
     return df
 
 
+def align_inbound_asn_column_order(
+    df: pd.DataFrame,
+    column_order: list[str] | None,
+) -> pd.DataFrame:
+    """Misma orden de columnas que el DataFrame transformado vía API."""
+    if df.empty or not column_order:
+        return df
+    ordered = [c for c in column_order if c in df.columns]
+    extra = [c for c in df.columns if c not in ordered]
+    return df[ordered + extra]
+
+
+def parse_inbound_datetime_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Parsea fechas sin desplazamiento UTC (datos ya transformados en analytics_row)."""
+    if df.empty:
+        return df
+    out = df.copy()
+    for col_name in DATETIME_COLUMNS_API:
+        if col_name in out.columns:
+            out[col_name] = pd.to_datetime(out[col_name], errors="coerce")
+    return out
+
+
+def prepare_analytics_dataframe_for_inbound(
+    df: pd.DataFrame,
+    *,
+    column_order: list[str] | None = None,
+    normalize_dates: bool = True,
+) -> pd.DataFrame:
+    """
+    Normalización para inbound. Con ``normalize_dates=False`` solo parsea fechas
+    (PostgreSQL / analytics_row ya pasó por transform + -6h).
+    """
+    if df.empty:
+        return df
+    if normalize_dates:
+        df = col.convert_api_datetime_columns_to_mdy(df, DATETIME_COLUMNS_API)
+    else:
+        df = parse_inbound_datetime_columns(df)
+    return align_inbound_asn_column_order(df, column_order)
+
+
 def load_asn_detail_from_mintsoft_list(eng: Engine | None = None) -> pd.DataFrame:
     """``asn_detail`` crudo (payload normalizado) desde ``mintsoft_asn_list``."""
     from services.database import engine as default_engine

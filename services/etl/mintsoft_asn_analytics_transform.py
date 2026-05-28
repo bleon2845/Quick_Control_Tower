@@ -12,7 +12,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.etl.json_safe import dumps_jsonb, sanitize_for_jsonb
-from services.inbound_asn_pipeline import transform_asn_detail_for_analytics
+from services.inbound_asn_pipeline import (
+    prepare_analytics_dataframe_for_inbound,
+    transform_asn_detail_for_analytics,
+)
 
 _READ_BATCH_SIZE = 10_000
 _INSERT_CHUNK_SIZE = 1000
@@ -257,8 +260,88 @@ def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> i
     return total_upserted
 
 
-def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
-    """DataFrame listo para filtros/gráficos (mismas columnas que post-transform API)."""
+# Columnas SQL denormalizadas: fuente de verdad si el JSON no trae el campo.
+_SQL_OVERLAY_TO_DF: tuple[tuple[str, str], ...] = (
+    ("client_shortname", "CLIENTSHORTNAME"),
+    ("po_reference", "POREFERENCE"),
+    ("asn_status", "ASNSTATUS_NAME"),
+    ("booked_in_date", "BOOKEDINDATE"),
+    ("estimated_delivery", "ESTIMATEDDELIVERY"),
+    ("estimated_time_to_dock", "ESTIMATEDTIMETODOCK"),
+    ("type", "TYPE"),
+    ("on_time", "ON_TIME"),
+    ("days_process", "DAYS_PROCESS"),
+    ("sku", "SKU"),
+    ("quantity_expected", "QUANTITYEXPECTED"),
+    ("quantity_booked", "QUANTITYBOOKED"),
+    ("quantity_received", "QUANTITYRECEIEVED"),
+    ("received_pct", "RECEIVED_PCT"),
+)
+
+_LOAD_ANALYTICS_SQL = text(
+    """
+    SELECT
+        client_id,
+        asn_id,
+        asn_item_id,
+        client_shortname,
+        po_reference,
+        asn_status,
+        booked_in_date,
+        estimated_delivery,
+        estimated_time_to_dock,
+        type,
+        on_time,
+        days_process,
+        sku,
+        quantity_expected,
+        quantity_booked,
+        quantity_received,
+        received_pct,
+        analytics_row
+    FROM mintsoft_asn_analytics
+    ORDER BY client_id, asn_id, asn_item_id
+    """
+)
+
+
+def _merge_sql_into_analytics_row(record: dict[str, Any]) -> dict[str, Any]:
+    """Combina ``analytics_row`` con columnas SQL (p. ej. ``po_reference``)."""
+    raw = record.get("analytics_row")
+    row = dict(raw) if isinstance(raw, dict) else dict(raw or {})
+    for sql_key, df_key in _SQL_OVERLAY_TO_DF:
+        val = record.get(sql_key)
+        if val is not None:
+            row[df_key] = val
+    if record.get("asn_status") is not None:
+        row.setdefault("ASNSTATUS", record["asn_status"])
+    row["_PK_CLIENT_ID"] = record.get("client_id")
+    row["_PK_ASN_ID"] = record.get("asn_id")
+    row["_PK_ASN_ITEM_ID"] = record.get("asn_item_id")
+    return row
+
+
+def get_analytics_refresh_token(engine: Engine | None = None) -> str:
+    """Token para invalidar caché Streamlit tras un sync/refresh ETL."""
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        refreshed_at, row_count = conn.execute(
+            text(
+                """
+                SELECT
+                    COALESCE(MAX(refreshed_at)::text, '0'),
+                    COUNT(*)::bigint
+                FROM mintsoft_asn_analytics
+                """
+            )
+        ).one()
+    return f"{refreshed_at}|{row_count}"
+
+
+def get_analytics_client_options(engine: Engine | None = None) -> list[str]:
+    """Clientes distintos en analytics (para filtros sidebar)."""
     from services.database import engine as default_engine
 
     db = engine or default_engine
@@ -266,31 +349,33 @@ def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
         rows = conn.execute(
             text(
                 """
-                SELECT analytics_row
+                SELECT DISTINCT client_shortname
                 FROM mintsoft_asn_analytics
-                ORDER BY client_id, asn_id, asn_item_id
+                WHERE client_shortname IS NOT NULL
+                  AND TRIM(client_shortname) <> ''
+                ORDER BY client_shortname
                 """
             )
         ).fetchall()
+    names = [str(r[0]).strip().upper() for r in rows if r[0]]
+    return ["All"] + names
+
+
+def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
+    """DataFrame listo para filtros/gráficos (mismas columnas que post-transform API)."""
+    from services.database import engine as default_engine
+
+    db = engine or default_engine
+    with db.connect() as conn:
+        rows = conn.execute(_LOAD_ANALYTICS_SQL).mappings().all()
 
     if not rows:
         return pd.DataFrame()
 
-    payloads = [r[0] if isinstance(r[0], dict) else dict(r[0]) for r in rows]
+    payloads = [_merge_sql_into_analytics_row(dict(r)) for r in rows]
     df = pd.DataFrame(payloads)
     df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
-
-    for col_name in (
-        "ESTIMATEDDELIVERY",
-        "ESTIMATEDTIMETODOCK",
-        "WAREHOUSEBOOKEDDATE",
-        "BOOKEDINDATE",
-        "LASTUPDATED",
-    ):
-        if col_name in df.columns:
-            df[col_name] = pd.to_datetime(df[col_name], errors="coerce")
-
-    return df
+    return prepare_analytics_dataframe_for_inbound(df, normalize_dates=False)
 
 
 if __name__ == "__main__":

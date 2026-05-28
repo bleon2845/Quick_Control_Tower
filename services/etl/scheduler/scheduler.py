@@ -13,6 +13,7 @@ Ejecución desde la raíz del repositorio:
 Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_clients: 00:00 (diario)
   - sync_mintsoft_asn: minutos 0, 30 (cada 30 min)
+  - sync_mintsoft_orders: cada 15 min (:00,:15,:30,:45)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
@@ -43,6 +44,8 @@ from services.etl.sync_bigin_activities import run_sync as sync_activities
 from services.etl.sync_bigin_deals import run_sync as sync_deals
 from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
+from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
+from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 
 
 def _setup_logging() -> logging.Logger:
@@ -107,6 +110,24 @@ def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_mintsoft_asn")
 
 
+def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_easypost_weekly_rates")
+    try:
+        sync_easypost_weekly_rates(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_easypost_weekly_rates")
+    except Exception:
+        logger.exception("Job fallido: sync_easypost_weekly_rates")
+
+
+def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_mintsoft_orders")
+    try:
+        sync_mintsoft_orders(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_mintsoft_orders")
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_orders")
+
+
 def main() -> None:
     logger = _setup_logging()
 
@@ -131,8 +152,28 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
+    scheduler.add_job(
+        lambda: _run_mintsoft_orders_job(logger),
+        trigger="cron",
+        minute="0,15,30,45",
+        id="mintsoft_sync_orders",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
 
     # Cada 15 minutos (hora local del proceso); actividades 5 min después de cada ventana de deals.
+    scheduler.add_job(
+        lambda: _run_easypost_weekly_rates_job(logger),
+        trigger="cron",
+        day_of_week="sun",
+        hour=0,
+        minute=0,
+        id="easypost_weekly_rates",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
     scheduler.add_job(
         lambda: _run_deals_job(logger),
         trigger="cron",
@@ -153,8 +194,9 @@ def main() -> None:
     )
 
     logger.info(
-        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; "
-        "deals :00,:15,:30,:45; activities :05,:20,:35,:50 (Ctrl+C). Logs en %s",
+        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
+        "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
+        "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",
     )
     try:

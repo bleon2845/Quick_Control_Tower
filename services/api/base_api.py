@@ -3,19 +3,28 @@ from typing import Any, Dict, Optional
 
 
 class BaseApiService:
-    def __init__(self, base_url: str, api_key: str, timeout: int = 90) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        timeout: int = 90,
+        *,
+        session: Optional[requests.Session] = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.headers = {
             "ms-apikey": api_key,
             "Content-Type": "application/json",
         }
+        self._session = session
 
     def get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
 
         try:
-            response = requests.get(
+            http = self._session if self._session is not None else requests
+            response = http.get(
                 url=url,
                 headers=self.headers,
                 params=params,

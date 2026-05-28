@@ -1,0 +1,9 @@
+*** Begin Patch
+*** Update File: c:\Users\Quick\OneDrive - BlueJay Trucking\Escritorio\Quick_Control_Tower\services\inventory_lookup.py
+@@
+ def _barcode_match(stored: str, needle: str) -> bool:
+-    if stored == needle:
+-        return True
+-    return (stored.lstrip("0") or stored) == (needle.lstrip("0") or needle)
++    return stored == needle
+*** End Patch

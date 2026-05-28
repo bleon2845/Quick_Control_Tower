@@ -1,0 +1,332 @@
+"""
+Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_list`` (+ namevalues).
+
+Igual que Outbound API: ``IncludeOrderItems``, 10 páginas/cliente, sin filtro de fecha.
+Clientes desde ``mintsoft_client`` con ``active='Y'``.
+Upsert ligero (solo payload) y refresh de ``mintsoft_orders_analytics``.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+from uuid import uuid4
+
+import pandas as pd
+from sqlalchemy import text
+
+from services.api.orders_list import (
+    MAX_PAGES_PER_CLIENT,
+    ORDERS_LIST_ENDPOINT,
+    build_orders_dataframes_from_order_list,
+    fetch_orders_for_client_ids,
+    get_etl_order_client_ids,
+)
+from services.database import engine
+from services.etl.json_safe import dumps_jsonb
+from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
+from services.etl.schema_bootstrap import ensure_mintsoft_orders_schema
+from services.etl.sync_run_log import (
+    PIPELINE_MINTSOFT_ORDERS,
+    PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+    register_etl_sync,
+)
+
+_UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "2000"))
+
+_UPSERT_LIST_SQL = text(
+    """
+    INSERT INTO mintsoft_orders_list (
+        client_id, order_id, order_item_id, row_payload,
+        api_last_seen_at, db_updated_at
+    )
+    VALUES (
+        :client_id, :order_id, :order_item_id, CAST(:row_payload AS jsonb),
+        now(), now()
+    )
+    ON CONFLICT (client_id, order_id, order_item_id)
+    DO UPDATE SET
+        row_payload = EXCLUDED.row_payload,
+        api_last_seen_at = now(),
+        db_updated_at = now()
+    """
+)
+
+_UPSERT_NAMEVALUES_SQL = text(
+    """
+    INSERT INTO mintsoft_orders_namevalues_list (
+        client_id, order_id, namevalues_payload,
+        api_last_seen_at, db_updated_at
+    )
+    VALUES (
+        :client_id, :order_id, CAST(:namevalues_payload AS jsonb),
+        now(), now()
+    )
+    ON CONFLICT (client_id, order_id)
+    DO UPDATE SET
+        namevalues_payload = EXCLUDED.namevalues_payload,
+        api_last_seen_at = now(),
+        db_updated_at = now()
+    """
+)
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def _normalize_row_keys(row: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in row.items():
+        col = str(key).strip().replace(".", "_").upper()
+        out[col] = value
+    return out
+
+
+def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any] | None:
+    norm = _normalize_row_keys(row)
+    req_id = norm.get("REQUESTED_CLIENT_ID") or norm.get("_REQUESTED_CLIENT_ID") or client_id
+    norm["REQUESTED_CLIENT_ID"] = req_id
+
+    order_id = norm.get("ID")
+    if order_id is None:
+        return None
+
+    raw_item_id = norm.get("ITEM_ID")
+    if raw_item_id is None or (isinstance(raw_item_id, float) and pd.isna(raw_item_id)):
+        order_item_id = 0
+    else:
+        order_item_id = int(raw_item_id)
+
+    return {
+        "client_id": int(req_id),
+        "order_id": int(order_id),
+        "order_item_id": order_item_id,
+        "row_payload": dumps_jsonb(norm),
+    }
+
+
+def upsert_order_detail_rows(rows: list[dict[str, Any]]) -> int:
+    params_list: list[dict[str, Any]] = []
+    for row in rows:
+        client_id = (
+            row.get("REQUESTED_CLIENT_ID")
+            or row.get("_REQUESTED_CLIENT_ID")
+            or row.get("_requested_client_id")
+        )
+        if client_id is None:
+            continue
+        params = _detail_row_to_params(int(client_id), row)
+        if params is not None:
+            params_list.append(params)
+
+    if not params_list:
+        return 0
+
+    n = 0
+    with engine.begin() as conn:
+        for start in range(0, len(params_list), _UPSERT_CHUNK_SIZE):
+            chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
+            conn.execute(_UPSERT_LIST_SQL, chunk)
+            n += len(chunk)
+    return n
+
+
+def upsert_order_namevalue_rows(df_order_namevalues: pd.DataFrame) -> int:
+    if df_order_namevalues is None or df_order_namevalues.empty:
+        return 0
+
+    df = df_order_namevalues.copy()
+    df.columns = [str(c).strip().replace(".", "_").upper() for c in df.columns]
+    if "REQUESTED_CLIENT_ID" not in df.columns or "ORDER_ID" not in df.columns:
+        return 0
+
+    params_list: list[dict[str, Any]] = []
+    for (client_id, order_id), group in df.groupby(["REQUESTED_CLIENT_ID", "ORDER_ID"], dropna=False):
+        if client_id is None or order_id is None:
+            continue
+        try:
+            cid = int(client_id)
+            oid = int(order_id)
+        except (TypeError, ValueError):
+            continue
+        records = group.to_dict(orient="records")
+        clean = [_normalize_row_keys(r) for r in records]
+        params_list.append(
+            {
+                "client_id": cid,
+                "order_id": oid,
+                "namevalues_payload": dumps_jsonb(clean),
+            }
+        )
+
+    if not params_list:
+        return 0
+
+    n = 0
+    with engine.begin() as conn:
+        for start in range(0, len(params_list), _UPSERT_CHUNK_SIZE):
+            chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
+            conn.execute(_UPSERT_NAMEVALUES_SQL, chunk)
+            n += len(chunk)
+    return n
+
+
+def _count_orders_per_client(
+    raw_orders: list[dict[str, Any]],
+    client_ids: list[int],
+) -> dict[int, int]:
+    counts = {cid: 0 for cid in client_ids}
+    for order in raw_orders:
+        cid = order.get("_requested_client_id")
+        if cid is not None:
+            counts[int(cid)] = counts.get(int(cid), 0) + 1
+    return counts
+
+
+def run_sync(*, triggered_by: str = "manual") -> int:
+    batch_id = uuid4()
+    total_upserted = 0
+    try:
+        _log("\nAsegurando esquema PostgreSQL (mintsoft_orders_list)…\n")
+        ensure_mintsoft_orders_schema(engine)
+
+        client_ids = get_etl_order_client_ids()
+        if not client_ids:
+            _log(
+                "No hay clientes activos (active='Y') en mintsoft_client. "
+                "Ejecute: python -m services.etl.sync_mintsoft_clients"
+            )
+            register_etl_sync(
+                PIPELINE_MINTSOFT_ORDERS,
+                status="success",
+                rows_upserted=0,
+                triggered_by=triggered_by,
+                batch_id=batch_id,
+            )
+            register_etl_sync(
+                PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+                status="success",
+                rows_upserted=0,
+                triggered_by=triggered_by,
+                batch_id=batch_id,
+            )
+            return 0
+
+        use_date_filter = os.environ.get("ETL_ORDERS_USE_DATE_FILTER", "false").lower() in (
+            "1",
+            "true",
+            "yes",
+            "y",
+        )
+        max_pages = int(os.environ.get("ETL_ORDERS_MAX_PAGES", str(MAX_PAGES_PER_CLIENT)))
+        months_back = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", "3"))
+
+        n_clients = len(client_ids)
+        _log(
+            f"\nSincronizando Orders ({ORDERS_LIST_ENDPOINT}) — "
+            f"igual API Outbound: {max_pages} pag/cliente, IncludeOrderItems=True"
+        )
+        if use_date_filter:
+            _log(
+                f"Filtro fecha activo (ETL_ORDERS_USE_DATE_FILTER): ultimos {months_back} mes(es)"
+            )
+        else:
+            _log("Sin filtro SinceDate/ToDate (como pagina Outbound)")
+        _log(f"Clientes active='Y': {client_ids}\n")
+
+        t0 = time.perf_counter()
+        _log("Extrayendo ordenes de la API (un cliente tras otro)…\n")
+        raw_orders = fetch_orders_for_client_ids(
+            client_ids,
+            max_pages_per_client=max_pages,
+            use_date_filter=use_date_filter,
+            months_back=months_back,
+        )
+        api_elapsed = time.perf_counter() - t0
+
+        order_counts = _count_orders_per_client(raw_orders, client_ids)
+        for idx, client_id in enumerate(client_ids, start=1):
+            n_orders = order_counts.get(client_id, 0)
+            if n_orders == 0:
+                _log(f"  [{idx}/{n_clients}] Cliente {client_id}: sin ordenes")
+            else:
+                _log(f"  [{idx}/{n_clients}] Cliente {client_id}: {n_orders} orders API")
+
+        _log(f"\nAPI lista en {api_elapsed:.1f}s — transformando {len(raw_orders)} ordenes…\n")
+        frames = build_orders_dataframes_from_order_list(raw_orders)
+        df_detail = frames["orders_detail"]
+        df_namevalues = frames["order_namevalues"]
+
+        records = df_detail.to_dict(orient="records") if not df_detail.empty else []
+        _log(f"Upsert {len(records)} lineas en mintsoft_orders_list…\n")
+        t_db = time.perf_counter()
+        total_upserted = upsert_order_detail_rows(records)
+        n_namevalues = upsert_order_namevalue_rows(df_namevalues)
+        db_elapsed = time.perf_counter() - t_db
+
+        register_etl_sync(
+            PIPELINE_MINTSOFT_ORDERS,
+            status="success",
+            rows_upserted=total_upserted,
+            triggered_by=triggered_by,
+            batch_id=batch_id,
+        )
+
+        _log(
+            f"\nList sync OK — lineas: {total_upserted}; "
+            f"namevalues orders: {n_namevalues}; "
+            f"API {api_elapsed:.1f}s ({api_elapsed / 60:.2f} min) + "
+            f"BD {db_elapsed:.1f}s ({db_elapsed / 60:.2f} min)\n"
+        )
+        _log("Refrescando mintsoft_orders_analytics…\n")
+        try:
+            n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True)
+            register_etl_sync(
+                PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+                status="success",
+                rows_upserted=n_analytics,
+                triggered_by=triggered_by,
+                batch_id=batch_id,
+            )
+        except Exception as analytics_exc:
+            register_etl_sync(
+                PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
+                status="error",
+                error_message=str(analytics_exc),
+                triggered_by=triggered_by,
+                batch_id=batch_id,
+            )
+            raise
+
+        with engine.connect() as conn:
+            db_name = conn.execute(text("SELECT current_database()")).scalar()
+            n_table = conn.execute(
+                text("SELECT count(*) FROM public.mintsoft_orders_list")
+            ).scalar()
+            n_analytics_table = conn.execute(
+                text("SELECT count(*) FROM public.mintsoft_orders_analytics")
+            ).scalar()
+        total_elapsed = time.perf_counter() - t0
+        _log(
+            f"\nSYNC ORDERS OK — upsert: {total_upserted}; "
+            f"analytics: {n_analytics}; "
+            f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min); "
+            f"list: {n_table}; analytics: {n_analytics_table} (base={db_name!r})"
+        )
+        return total_upserted
+
+    except Exception as exc:
+        register_etl_sync(
+            PIPELINE_MINTSOFT_ORDERS,
+            status="error",
+            error_message=str(exc),
+            triggered_by=triggered_by,
+            batch_id=batch_id,
+        )
+        raise
+
+
+if __name__ == "__main__":
+    run_sync()

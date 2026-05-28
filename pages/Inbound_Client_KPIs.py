@@ -1,49 +1,34 @@
 # UPLOAD FRAMEWORKS ====================================================================
-import streamlit as st # Import streamlit for the UI
-import pandas as pd # Import pandas for data manipulation
-import numpy as np # Import numpy for numerical operations
-from services.api.asn_list import get_asn_dataframes # Import ASN API
-from services.etl.mintsoft_asn_analytics_transform import load_analytics_dataframe
+import streamlit as st
+import pandas as pd
+from services.api.asn_list import get_asn_dataframes
+from services.etl.mintsoft_asn_analytics_transform import (
+    get_analytics_client_options,
+    get_analytics_refresh_token,
+    load_analytics_dataframe,
+)
 from services.inbound_asn_pipeline import (
-    COLUMNS_RENAME_API as columns_rename_from_api,
     HISTORICAL_DATE_COLUMN,
-    ON_TIME_THRESHOLDS_BY_TYPE as on_time_thresholds_by_type,
     transform_asn_detail_for_analytics,
 )
-from services.constants.asn_constants import ASN_DETAIL_RENAME_MAP # Import dictionary to rename columns in ASN Data
-from services import columns as col # Import functions to modify columns in DataFrames
-from services.transform import extract_asn_dataframes # Function to convert a dictionary to a DataFrame
-from services import filters # Function to apply filters to the dataframe
-from services import asn_analysis # Function to calculate KPIs and charts
-from utils.formatters import format_number # Function to format numbers
-import plotly.graph_objects as go # Function to create charts
-from plotly.subplots import make_subplots # Function to create subplots
-import utils.ui as ui # Import UI functions
-from io import BytesIO # Import BytesIO for file handling
-from services.loader import loader_csv, normalize_columns, validate_columns # Function to load tabular files
-
-
-# COMMON FILE LOADER ============================================================
-def load_tabular_file(uploaded_file, required_columns: list) -> pd.DataFrame:
-    file_bytes = uploaded_file.read()
-    file_name = uploaded_file.name.lower()
-
-    if file_name.endswith((".xlsx", ".xls")):
-        dataframe = pd.read_excel(BytesIO(file_bytes))
-        dataframe = normalize_columns(dataframe)
-        validation = validate_columns(dataframe, required_columns)
-
-        if not validation["is_valid"]:
-            raise ValueError(f"Missing columns: {validation['missing_columns']}")
-
-        return dataframe
-
-    return loader_csv(file_bytes, required_columns)
-
+from services import columns as col
+from services.transform import extract_asn_dataframes
+from services import filters
+from services import asn_analysis
+from services.kpi_measurement_help import (
+    render_detail_table_section,
+    render_inbound_measurement_panels,
+    render_late_asn_table_section,
+    render_top_received_products_section,
+)
+from utils.formatters import format_number
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import utils.ui as ui
 
 # PAGE CONFIG ====================================================================
 st.set_page_config(
-page_title="Inbound KPIs | Quick Control Tower",
+    page_title="Inbound KPIs | Quick Control Tower",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -57,6 +42,35 @@ ui.page_header(
     subtitle="Client-level visibility of inbound KPIs, on-time performance, and volume trends",
 )
 
+if "asn_data_source" not in st.session_state:
+    st.session_state["asn_data_source"] = "PostgreSQL"
+
+
+@st.cache_data(show_spinner="Loading ASN data from API...")
+def load_asn():
+    asn_data = get_asn_dataframes()
+    return {
+        "asn_detail": asn_data["asn_detail"].copy(),
+        "asn_item_allocations": asn_data["asn_item_allocations"].copy(),
+        "asn_item_namevalues": asn_data["asn_item_namevalues"].copy(),
+    }
+
+
+@st.cache_data(show_spinner="Loading ASN analytics from PostgreSQL...")
+def load_asn_from_postgres(refresh_token: str):
+    return load_analytics_dataframe()
+
+
+@st.cache_data(show_spinner=False, ttl=300)
+def _cached_analytics_refresh_token():
+    return get_analytics_refresh_token()
+
+
+@st.cache_data(show_spinner=False, ttl=300)
+def _cached_analytics_client_options(refresh_token: str):
+    return get_analytics_client_options()
+
+
 # SIDEBAR FILTERS ====================================================================
 st.sidebar.markdown("### Filters")
 
@@ -65,23 +79,74 @@ _year_options = ["All"] + [str(y) for y in range(2020, _current_year + 2)]
 year_filter = st.sidebar.selectbox(
     "Year",
     _year_options,
+    index=0,
 )
 
 month_filter = st.sidebar.selectbox(
     "Month",
-    ["All", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    ["All", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
 )
 
 period_filter = st.sidebar.selectbox(
     "Period",
-    ["All", "Q1", "Q2", "Q3", "Q4"]
+    ["All", "Q1", "Q2", "Q3", "Q4"],
 )
 
-client_filter = st.sidebar.selectbox(
-    "Client",
-    ["All", "BENECASA", "LANDERS", "SALONIN"]
+_pg_refresh_token = (
+    _cached_analytics_refresh_token()
+    if st.session_state["asn_data_source"] == "PostgreSQL"
+    else "api"
+)
+_client_options = (
+    _cached_analytics_client_options(_pg_refresh_token)
+    if st.session_state["asn_data_source"] == "PostgreSQL"
+    else ["All", "BENECASA", "LANDERS", "SALONIN"]
+)
+client_filter = st.sidebar.selectbox("Client", _client_options)
+
+filter_table = st.sidebar.checkbox(
+    "Apply sidebar filters to ASN detail table",
+    value=False,
+    help="If unchecked, the detail table shows every row loaded from the source.",
 )
 
+if st.sidebar.button("Refresh PostgreSQL data"):
+    load_asn_from_postgres.clear()
+    _cached_analytics_refresh_token.clear()
+    _cached_analytics_client_options.clear()
+    st.rerun()
+
+with st.sidebar.expander("Data connection", expanded=False):
+    st.caption(
+        f"Active: **{st.session_state['asn_data_source']}** "
+        "(PostgreSQL is the default connection)"
+    )
+    _source_options = ["PostgreSQL", "API Mintsoft"]
+    _current_source = st.session_state["asn_data_source"]
+    _source_index = 0 if _current_source == "PostgreSQL" else 1
+    selected_asn_source = st.radio(
+        "Connection type",
+        _source_options,
+        index=_source_index,
+        key="asn_source_selector",
+    )
+    if st.button("Apply connection", key="apply_asn_connection"):
+        mapped_source = "PostgreSQL" if selected_asn_source == "PostgreSQL" else "API"
+        if mapped_source != st.session_state["asn_data_source"]:
+            st.session_state["asn_data_source"] = mapped_source
+            load_asn.clear()
+            load_asn_from_postgres.clear()
+            _cached_analytics_refresh_token.clear()
+            _cached_analytics_client_options.clear()
+            st.rerun()
+
+DISPLAY_DATE_COLUMNS = [
+    "ESTIMATEDDELIVERY",
+    "ESTIMATEDTIMETODOCK",
+    "WAREHOUSEBOOKEDDATE",
+    "BOOKEDINDATE",
+    "LASTUPDATED",
+]
 
 orders_compliance_summary = {
     "total_orders": 0,
@@ -101,38 +166,13 @@ orders_compliance_summary_by_type = {
     "RETURN": orders_compliance_summary.copy(),
 }
 
-# Initialize empty dataframe
 df_complete_asn = pd.DataFrame()
+df_filtered_asn = pd.DataFrame()
 df_historical_asn = pd.DataFrame()
+df_asn_detail_view = pd.DataFrame()
 
 historical_reference_date_column = HISTORICAL_DATE_COLUMN
 
-ui.section_title("DATA SOURCE")
-if "asn_data_source" not in st.session_state:
-    st.session_state["asn_data_source"] = "PostgreSQL"
-
-selected_asn_source = st.radio(
-    "Choose ASN source",
-    ["PostgreSQL", "API", "Excel/CSV"],
-    horizontal=True,
-    key="asn_source_selector",
-)
-
-if st.button("Apply ASN source"):
-    st.session_state["asn_data_source"] = selected_asn_source
-
-st.caption(f"Current ASN source: {st.session_state['asn_data_source']}")
-
-# CONNECT API ====================================================================
-@st.cache_data(show_spinner="Loading ASN data from API...")
-def load_asn():
-    asn_data = get_asn_dataframes()
-
-    return {
-        "asn_detail": asn_data["asn_detail"].copy(),
-        "asn_item_allocations": asn_data["asn_item_allocations"].copy(),
-        "asn_item_namevalues": asn_data["asn_item_namevalues"].copy(),
-    }
 
 def _apply_inbound_sidebar_filters(df: pd.DataFrame, *, for_historical: bool) -> pd.DataFrame:
     if df is None or df.empty:
@@ -145,278 +185,74 @@ def _apply_inbound_sidebar_filters(df: pd.DataFrame, *, for_historical: bool) ->
         date_column=historical_reference_date_column,
         client_column="CLIENTSHORTNAME",
         year_filter=year_filter,
+        date_dayfirst=False,
     )
 
 
-@st.cache_data(show_spinner="Loading ASN analytics from PostgreSQL…")
-def load_asn_from_postgres():
-    return load_analytics_dataframe()
+def _finalize_inbound_views(
+    df: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """KPIs/gráficos usan datos filtrados; tabla puede mostrar el total cargado."""
+    df_historical = _apply_inbound_sidebar_filters(df, for_historical=True)
+    df_filtered = _apply_inbound_sidebar_filters(df, for_historical=False)
+    df_table = df_filtered if filter_table else df
+    df_view = col.format_datetime_columns(df_table, DISPLAY_DATE_COLUMNS)
+    return df_filtered, df_historical, df_view
 
 
-# TRANSFORM ASN — PostgreSQL (mintsoft_asn_analytics) =============================================
+# LOAD + TRANSFORM =================================================================
 if st.session_state["asn_data_source"] == "PostgreSQL":
     try:
-        df_complete_asn = load_asn_from_postgres()
-        if df_complete_asn.empty:
+        df_raw = load_asn_from_postgres(_pg_refresh_token)
+        if df_raw.empty:
             st.warning(
-                "``mintsoft_asn_analytics`` está vacía. Ejecute: "
+                "``mintsoft_asn_analytics`` is empty. Run: "
                 "`python -m services.etl.sync_mintsoft_asn`"
             )
         else:
-            df_asn_detail_view = col.format_datetime_columns(
-                df_complete_asn,
-                [
-                    "ESTIMATEDDELIVERY",
-                    "ESTIMATEDTIMETODOCK",
-                    "WAREHOUSEBOOKEDDATE",
-                    "BOOKEDINDATE",
-                    "LASTUPDATED",
-                    "BOOKEDINCOMMENT",
-                ],
-            )
-            df_historical_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=True)
-            df_complete_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=False)
-            df_asn_detail_view = col.format_datetime_columns(
-                df_complete_asn,
-                [
-                    "ESTIMATEDDELIVERY",
-                    "ESTIMATEDTIMETODOCK",
-                    "WAREHOUSEBOOKEDDATE",
-                    "BOOKEDINDATE",
-                    "LASTUPDATED",
-                    "BOOKEDINCOMMENT",
-                ],
+            df_all_asn = df_raw
+            df_filtered_asn, df_historical_asn, df_asn_detail_view = _finalize_inbound_views(
+                df_all_asn
             )
             orders_compliance_summary = asn_analysis.calculate_poreference_on_time_summary(
-                df_complete_asn,
+                df_filtered_asn,
                 order_column="POREFERENCE",
                 status_column="ON_TIME",
                 type_column="TYPE",
             )
             orders_compliance_summary_by_type = (
                 asn_analysis.calculate_poreference_on_time_summary_by_type(
-                    df_complete_asn,
+                    df_filtered_asn,
                     order_column="POREFERENCE",
                     status_column="ON_TIME",
                     type_column="TYPE",
                 )
             )
-            st.success("ASN data loaded from PostgreSQL (mintsoft_asn_analytics)")
-            st.subheader("ASN Detail")
-            st.dataframe(df_asn_detail_view, use_container_width=True)
     except Exception as error:
         st.error(f"Error loading ASN from PostgreSQL: {error}")
 
-
-# TRANSFORM ASN API DATAFRAMES ====================================================================
-if st.session_state["asn_data_source"] == "API":
+elif st.session_state["asn_data_source"] == "API":
     try:
         asn_data = load_asn()
-
-        df_asn_detail, df_allocations, df_namevalues = extract_asn_dataframes(asn_data)
-
-        df_complete_asn = transform_asn_detail_for_analytics(df_asn_detail)
-
-        df_asn_detail_view = col.format_datetime_columns(
-            df_complete_asn,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINDATE",
-                "LASTUPDATED",
-                "BOOKEDINCOMMENT",
-            ],
+        df_asn_detail, _df_allocations, _df_namevalues = extract_asn_dataframes(asn_data)
+        df_all_asn = transform_asn_detail_for_analytics(df_asn_detail)
+        df_filtered_asn, df_historical_asn, df_asn_detail_view = _finalize_inbound_views(
+            df_all_asn
         )
-
-        # Historical trends should ignore Month/Period and use Year from main filters.
-        # Build this dataset after ON_TIME is calculated.
-        df_historical_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=True)
-        df_complete_asn = _apply_inbound_sidebar_filters(df_complete_asn, for_historical=False)
-        df_asn_detail_view = col.format_datetime_columns(
-            df_complete_asn,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINDATE",
-                "LASTUPDATED",
-                "BOOKEDINCOMMENT",
-            ],
-        )
-
-        # Calculate count and sum to cards
         orders_compliance_summary = asn_analysis.calculate_poreference_on_time_summary(
-            df_complete_asn,
+            df_filtered_asn,
             order_column="POREFERENCE",
             status_column="ON_TIME",
             type_column="TYPE",
         )
         orders_compliance_summary_by_type = asn_analysis.calculate_poreference_on_time_summary_by_type(
-            df_complete_asn,
+            df_filtered_asn,
             order_column="POREFERENCE",
             status_column="ON_TIME",
             type_column="TYPE",
         )
-
-        st.success("ASN data loaded successfully from API")
-
-        st.subheader("ASN Detail")
-        st.dataframe(df_asn_detail_view, use_container_width=True)
-
-        #st.subheader("ASN Item Allocations")
-        #st.dataframe(df_allocations, use_container_width=True)
-
-        #st.subheader("ASN Item NameValues")
-        #st.dataframe(df_namevalues, use_container_width=True)
-
     except Exception as error:
         st.error(f"Error loading ASN data: {error}")
-
-
-# TRANSFORM EXCEL/CSV ASN DATAFRAMES =====================================
-uploaded_file_asn = None
-if st.session_state["asn_data_source"] == "Excel/CSV":
-    uploaded_file_asn = st.file_uploader(
-        "Upload ASN file (Excel or CSV)",
-        type=["csv", "xlsx", "xls"],
-    )
-
-
-# ASN FILE UPLOAD =================================
-required_columns_asn = [
-    "CLIENT","ASNID","ASNSTATUS","POREFERENCE","WAREHOUSE","ESTIMATEDDELIVERY","ESTIMATEDTIMETODOCK",
-    "WAREHOUSEBOOKEDDATE","BOOKEDINCOMMENT","SUPPLIER","SKU","NAME","EAN","QUANTITYEXPECTED","QUANTITYBOOKED",
-    "QUANTITYEXPECTEDLEFT","CATEGORIES","BATCHNOS","HOURSLOGGED"
-]
-
-if uploaded_file_asn is not None:
-
-    try:
-        dataframe = load_tabular_file(uploaded_file_asn, required_columns_asn)
-
-        # Convert datetime columns to M/D/Y format to use in the charts 
-        df_complete_asn = col.convert_api_datetime_columns_to_mdy(
-            dataframe,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINDATE",
-                "BOOKEDINCOMMENT",
-            ],
-        )
-
-        # Format datetime columns to M/D/Y format to display in the UI
-        df_asn_detail_view = col.format_datetime_columns(
-            df_complete_asn,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINDATE",
-                "BOOKEDINCOMMENT",
-            ],
-        )
-
-        historical_reference_date_column = "BOOKEDINCOMMENT"
-
-        # Add business days difference column
-        df_complete_asn = col.add_business_days_diff_column(
-            df_complete_asn,
-            new_column_name="DAYS_PROCESS",
-            end_date_column="BOOKEDINCOMMENT",
-            start_date_column="ESTIMATEDTIMETODOCK",
-            fallback_start_date_column="ESTIMATEDDELIVERY",
-        )
-
-        # classify POREFERENCE as RETURN/NORMAL
-        df_complete_asn = col.add_type_from_poreference_column(
-            df_complete_asn,
-            source_column="POREFERENCE",
-            target_column="TYPE",
-        )
-
-        # Add on time status column using TYPE thresholds
-        df_complete_asn = col.add_on_time_status_column(
-            df_complete_asn,
-            source_days_column="DAYS_PROCESS",
-            target_column="ON_TIME",
-            threshold_days=2,
-            type_column="TYPE",
-            thresholds_by_type={
-                "NORMAL": 2,
-                "RETURN": 7,
-            },
-        )
-
-        # Historical trends should ignore Month/Period and use Year from main filters.
-        # Build this dataset after ON_TIME is calculated.
-        df_historical_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter="All",
-            client_filter=client_filter,
-            period_filter="All",
-            date_column="BOOKEDINCOMMENT",
-            client_column="CLIENT",
-            year_filter=year_filter,
-        )
-
-        # Apply main page filters (includes Month and Period for KPI sections).
-        df_complete_asn = filters.apply_analysis_filters(
-            df_complete_asn,
-            month_filter=month_filter,
-            client_filter=client_filter,
-            period_filter=period_filter,
-            date_column="BOOKEDINCOMMENT",
-            client_column="CLIENT",
-            year_filter=year_filter,
-        )
-
-        # Format datetime columns to M/D/Y format to display in the UI
-        df_asn_detail_view = col.format_datetime_columns(
-            df_complete_asn,
-            [
-                "ESTIMATEDDELIVERY",
-                "ESTIMATEDTIMETODOCK",
-                "WAREHOUSEBOOKEDDATE",
-                "BOOKEDINCOMMENT",
-                "BOOKEDINDATE",
-            ],
-        )
-
-        # Calculate count and sum to cards
-        orders_compliance_summary = asn_analysis.calculate_poreference_on_time_summary(
-            df_complete_asn,
-            order_column="POREFERENCE",
-            status_column="ON_TIME",
-            type_column="TYPE",
-        )
-
-        # Calculate count and sum to cards by TYPE
-        orders_compliance_summary_by_type = asn_analysis.calculate_poreference_on_time_summary_by_type(
-            df_complete_asn,
-            order_column="POREFERENCE",
-            status_column="ON_TIME",
-            type_column="TYPE",
-        )
-
-        # Add received percentage column
-        df_complete_asn = col.add_received_pct_column(
-            df_complete_asn,
-            expected_column="QUANTITYEXPECTED",
-            received_column="QUANTITYBOOKED",
-            target_column="RECEIVED_PCT",
-            decimals=1,
-            default_value=0,
-        )
-    
-        st.success("File loaded successfully")
-        st.subheader("ASN Detail")
-        st.dataframe(df_asn_detail_view, use_container_width=True)
-
-    except Exception as error:
-        st.error(f"Error loading file: {error}")
 
 
 # Funtion to render historical charts by type
@@ -433,10 +269,13 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         df_for_tab["TYPE"] = df_for_tab["TYPE"].astype("string").str.upper().str.strip()
         df_for_tab = df_for_tab[df_for_tab["TYPE"] == str(type_filter).upper().strip()]
 
-    # Reinforce date filters for chart consistency (axis must match selected filters).
-    reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+    reference_dates = pd.to_datetime(
+        df_for_tab[historical_reference_date_column], errors="coerce"
+    )
     df_for_tab = df_for_tab[reference_dates.notna()].copy()
-    reference_dates = pd.to_datetime(df_for_tab[historical_reference_date_column], errors="coerce")
+    reference_dates = pd.to_datetime(
+        df_for_tab[historical_reference_date_column], errors="coerce"
+    )
 
     if year_filter != "All":
         df_for_tab = df_for_tab[reference_dates.dt.year == int(year_filter)].copy()
@@ -461,23 +300,27 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         st.info("No historical data available for the selected filters.")
         return
 
-    # Normalize axis labels/order for exact period rendering.
     if period_option == "Month":
-        expected_received_df["PERIOD_SORT"] = pd.PeriodIndex(expected_received_df["PERIOD"], freq="M").to_timestamp()
-        orders_period_df["PERIOD_SORT"] = pd.PeriodIndex(orders_period_df["PERIOD"], freq="M").to_timestamp()
-        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime("%b %Y")
+        expected_received_df["PERIOD_SORT"] = pd.PeriodIndex(
+            expected_received_df["PERIOD"], freq="M"
+        ).to_timestamp()
+        orders_period_df["PERIOD_SORT"] = pd.PeriodIndex(
+            orders_period_df["PERIOD"], freq="M"
+        ).to_timestamp()
+        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime(
+            "%b %Y"
+        )
         orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%b %Y")
-    elif period_option == "Week":
-        exp_parts = expected_received_df["PERIOD"].str.extract(r"(?P<YEAR>\d{4})-W(?P<WEEK>\d{2})").astype(int)
-        ord_parts = orders_period_df["PERIOD"].str.extract(r"(?P<YEAR>\d{4})-W(?P<WEEK>\d{2})").astype(int)
-        expected_received_df["PERIOD_SORT"] = exp_parts["YEAR"] * 100 + exp_parts["WEEK"]
-        orders_period_df["PERIOD_SORT"] = ord_parts["YEAR"] * 100 + ord_parts["WEEK"]
-        expected_received_df["PERIOD_LABEL"] = "W" + exp_parts["WEEK"].astype(str).str.zfill(2) + " " + exp_parts["YEAR"].astype(str)
-        orders_period_df["PERIOD_LABEL"] = "W" + ord_parts["WEEK"].astype(str).str.zfill(2) + " " + ord_parts["YEAR"].astype(str)
     else:
-        expected_received_df["PERIOD_SORT"] = pd.to_datetime(expected_received_df["PERIOD"], errors="coerce")
-        orders_period_df["PERIOD_SORT"] = pd.to_datetime(orders_period_df["PERIOD"], errors="coerce")
-        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime("%d %b %Y")
+        expected_received_df["PERIOD_SORT"] = pd.to_datetime(
+            expected_received_df["PERIOD"], errors="coerce"
+        )
+        orders_period_df["PERIOD_SORT"] = pd.to_datetime(
+            orders_period_df["PERIOD"], errors="coerce"
+        )
+        expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime(
+            "%d %b %Y"
+        )
         orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%d %b %Y")
 
     expected_received_df = expected_received_df.sort_values("PERIOD_SORT").reset_index(drop=True)
@@ -617,6 +460,31 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         key=f"historical_orders_chart_{key_suffix}",
     )
 
+    if df_filtered_asn is None or df_filtered_asn.empty:
+        return
+
+    df_tab_filtered = df_filtered_asn.copy()
+    if type_filter and "TYPE" in df_tab_filtered.columns:
+        df_tab_filtered["TYPE"] = (
+            df_tab_filtered["TYPE"].astype("string").str.upper().str.strip()
+        )
+        df_tab_filtered = df_tab_filtered[
+            df_tab_filtered["TYPE"] == str(type_filter).upper().strip()
+        ]
+
+    render_late_asn_table_section(
+        df_tab_filtered,
+        type_filter=None,
+        key_suffix=key_suffix,
+        date_columns=DISPLAY_DATE_COLUMNS,
+    )
+    render_top_received_products_section(
+        df_tab_filtered,
+        client_filter=client_filter,
+        type_filter=None,
+        key_suffix=key_suffix,
+    )
+
 
 ui.section_title("ORDERS BY TYPE")
 type_total_tab, type_normal_tab, type_return_tab = st.tabs(["TOTAL", "NORMAL", "RETURN"])
@@ -639,33 +507,34 @@ with type_total_tab:
             orders_compliance_summary["total_orders"],
         )
 
+    render_inbound_measurement_panels(client_filter)
+
     st.markdown("#### Orders Quantities")
     tq1, tq2, tq3, tq4, tq5 = st.columns(5)
     with tq1:
         ui.dispatch_total_card(
             "QUANTITY EXPECTED",
-            format_number(orders_compliance_summary["quantity_expected"])
+            format_number(orders_compliance_summary["quantity_expected"]),
         )
-
     with tq2:
         ui.dispatch_total_card(
             "QUANTITY RECEIVED",
-            format_number(orders_compliance_summary["quantity_received"])
+            format_number(orders_compliance_summary["quantity_received"]),
         )
     with tq3:
         ui.dispatch_total_card(
             "QUANTITY PENDING",
-            format_number(orders_compliance_summary["quantity_pending"])
+            format_number(orders_compliance_summary["quantity_pending"]),
         )
     with tq4:
         ui.dispatch_total_card(
             "LINES",
-            format_number(orders_compliance_summary["total_lines"])
+            format_number(orders_compliance_summary["total_lines"]),
         )
     with tq5:
         ui.dispatch_total_card(
             "% QUANTITY RECEIVED",
-            f"{orders_compliance_summary['quantity_received_pct']}%"
+            f"{orders_compliance_summary['quantity_received_pct']}%",
         )
     render_type_historical_charts(type_filter=None, key_suffix="total")
 
@@ -693,29 +562,30 @@ with type_normal_tab:
     with nq1:
         ui.dispatch_total_card(
             "QUANTITY EXPECTED",
-            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_expected"])
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_expected"]),
         )
     with nq2:
         ui.dispatch_total_card(
             "QUANTITY RECEIVED",
-            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_received"])
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_received"]),
         )
     with nq3:
         ui.dispatch_total_card(
             "QUANTITY PENDING",
-            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_pending"])
+            format_number(orders_compliance_summary_by_type["NORMAL"]["quantity_pending"]),
         )
     with nq4:
         ui.dispatch_total_card(
             "LINES",
-            format_number(orders_compliance_summary_by_type["NORMAL"]["total_lines"])
+            format_number(orders_compliance_summary_by_type["NORMAL"]["total_lines"]),
         )
     with nq5:
         ui.dispatch_total_card(
             "% QUANTITY RECEIVED",
-            f"{orders_compliance_summary_by_type['NORMAL']['quantity_received_pct']}%"
+            f"{orders_compliance_summary_by_type['NORMAL']['quantity_received_pct']}%",
         )
     render_type_historical_charts(type_filter="NORMAL", key_suffix="normal")
+
 
 with type_return_tab:
     st.markdown("#### Orders Compliance")
@@ -740,26 +610,34 @@ with type_return_tab:
     with rq1:
         ui.dispatch_total_card(
             "QUANTITY EXPECTED",
-            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_expected"])
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_expected"]),
         )
     with rq2:
         ui.dispatch_total_card(
             "QUANTITY RECEIVED",
-            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_received"])
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_received"]),
         )
     with rq3:
         ui.dispatch_total_card(
             "QUANTITY PENDING",
-            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_pending"])
+            format_number(orders_compliance_summary_by_type["RETURN"]["quantity_pending"]),
         )
     with rq4:
         ui.dispatch_total_card(
             "LINES",
-            format_number(orders_compliance_summary_by_type["RETURN"]["total_lines"])
+            format_number(orders_compliance_summary_by_type["RETURN"]["total_lines"]),
         )
     with rq5:
         ui.dispatch_total_card(
             "% QUANTITY RECEIVED",
-            f"{orders_compliance_summary_by_type['RETURN']['quantity_received_pct']}%"
+            f"{orders_compliance_summary_by_type['RETURN']['quantity_received_pct']}%",
         )
     render_type_historical_charts(type_filter="RETURN", key_suffix="return")
+
+render_detail_table_section(
+    df_asn_detail_view,
+    section_title="ASN Detail",
+    download_filename="asn_detail_report.csv",
+    session_key="inbound_asn_detail",
+    download_key="download_asn_detail",
+)

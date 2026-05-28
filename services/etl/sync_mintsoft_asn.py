@@ -7,6 +7,7 @@ La API devuelve como máximo ~100 ASN recientes por cliente; upsert sin borrar h
 
 from __future__ import annotations
 
+import time
 from typing import Any, Literal
 
 import pandas as pd
@@ -240,14 +241,16 @@ def upsert_asn_detail_rows(rows: list[dict[str, Any]]) -> int:
     return n
 
 
-def sync_asn_for_client(client_id: int) -> tuple[int, int, int]:
+def sync_asn_for_client(client_id: int) -> tuple[int, int, int, float]:
+    t_api = time.perf_counter()
     raw = fetch_asn_list_for_client(client_id)
+    api_elapsed = time.perf_counter() - t_api
     tagged = [{**dict(a), "_requested_client_id": client_id} for a in raw]
     frames = build_asn_dataframes_from_asn_list(tagged)
     df_detail = frames["asn_detail"]
 
     if df_detail.empty:
-        return len(raw), 0, 0
+        return len(raw), 0, 0, api_elapsed
 
     if "REQUESTED_CLIENT_ID" not in df_detail.columns:
         df_detail = df_detail.copy()
@@ -259,12 +262,14 @@ def sync_asn_for_client(client_id: int) -> tuple[int, int, int]:
 
     records = df_detail.to_dict(orient="records")
     upserted = upsert_asn_detail_rows(records)
-    return len(raw), with_items, upserted
+    return len(raw), with_items, upserted, api_elapsed
 
 
 def run_sync(*, triggered_by: str = "manual") -> int:
     total_upserted = 0
+    total_api_elapsed = 0.0
     try:
+        t0 = time.perf_counter()
         print("\nAsegurando esquema PostgreSQL (mintsoft_asn_list)…\n")
         ensure_mintsoft_asn_schema(engine)
 
@@ -289,11 +294,13 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         for client_id in client_ids:
             try:
-                api_count, lines_with_items, upserted = sync_asn_for_client(client_id)
+                api_count, lines_with_items, upserted, api_elapsed = sync_asn_for_client(client_id)
                 total_upserted += upserted
+                total_api_elapsed += api_elapsed
                 print(
                     f"  Cliente {client_id}: {api_count} ASN en API -> "
-                    f"{lines_with_items} lineas con ITEM_ID -> {upserted} filas upsert"
+                    f"{lines_with_items} lineas con ITEM_ID -> {upserted} filas upsert; "
+                    f"API {api_elapsed:.1f}s ({api_elapsed / 60:.2f} min)"
                 )
             except Exception as exc:
                 print(f"  Cliente {client_id}: ERROR — {exc}")
@@ -311,10 +318,14 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(text("SELECT count(*) FROM public.mintsoft_asn_list")).scalar()
+        total_elapsed = time.perf_counter() - t0
         print(
             f"\nSYNC ASN OK — upsert filas: {total_upserted}; "
             f"total mintsoft_asn_list: {n_table}; "
-            f"mintsoft_asn_analytics: {n_analytics} (base={db_name!r})"
+            f"mintsoft_asn_analytics: {n_analytics}; "
+            f"API total {total_api_elapsed:.1f}s ({total_api_elapsed / 60:.2f} min); "
+            f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min) "
+            f"(base={db_name!r})"
         )
         return total_upserted
 

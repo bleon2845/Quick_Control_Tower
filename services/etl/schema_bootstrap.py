@@ -85,6 +85,71 @@ def ensure_mintsoft_asn_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
+def ensure_mintsoft_orders_schema(engine: Engine) -> None:
+    """Create Mintsoft orders list DDL if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in (
+        "016_mintsoft_orders_list.sql",
+        "017_mintsoft_orders_list_indexes.sql",
+        "018_mintsoft_orders_namevalues_list.sql",
+        "019_mintsoft_orders_analytics.sql",
+    ):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            conn.execute(text("SET lock_timeout = '90s'"))
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
+def ensure_mintsoft_orders_analytics_only(engine: Engine) -> None:
+    """Solo crea ``mintsoft_orders_analytics`` si no existe."""
+    ensure_etl_log_schema(engine)
+    with engine.connect() as conn:
+        exists = conn.execute(
+            text(
+                """
+                SELECT 1
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
+                  AND table_name = 'mintsoft_orders_analytics'
+                """
+            )
+        ).scalar()
+    if exists:
+        return
+    scripts_dir = _project_root() / "scripts"
+    path = scripts_dir / "019_mintsoft_orders_analytics.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '90s'"))
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
+
+
+def ensure_easypost_schema(engine: Engine) -> None:
+    """Create EasyPost master rates and quote tables if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in (
+        "020_easypost_rates.sql",
+        "021_easypost_rate_quotes.sql",
+        "022_easypost_rate_quotes_master_index.sql",
+    ):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
 def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:
     """Solo crea ``mintsoft_asn_analytics`` si no existe (evita DDL pesado en cada refresh)."""
     ensure_etl_log_schema(engine)

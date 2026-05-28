@@ -51,6 +51,24 @@ streamlit run Home.py
 # ETL
 python -m services.etl.sync_bigin_deals
 python -m services.etl.sync_bigin_activities
+python -m services.etl.sync_mintsoft_clients
+python -m services.etl.sync_mintsoft_asn
+python -m services.etl.sync_mintsoft_orders
+
+Variables opcionales orders ETL:
+
+| Variable | Default | Uso |
+|----------|---------|-----|
+| `ETL_ORDERS_USE_DATE_FILTER` | `false` | `true` = ``SinceDate``/``ToDate`` (3 meses); por defecto igual Outbound |
+| `ETL_ORDERS_MONTHS_BACK` | `3` | Solo si ``ETL_ORDERS_USE_DATE_FILTER=true`` |
+| `ETL_ORDERS_MAX_PAGES` | `10` | Igual que Outbound (`MAX_PAGES_PER_CLIENT`) |
+| (clientes) | `mintsoft_client` `active='Y'` | Por defecto todos los activos en BD |
+| `ETL_ORDERS_CLIENT_IDS` | — | p. ej. `42,52` (solo pruebas) |
+| `ETL_ORDERS_USE_OUTBOUND_CLIENTS` | — | `true` = solo `[42, 52]` como la página KPI |
+| `ETL_ORDERS_UPSERT_CHUNK` | `2000` | Tamaño lote upsert |
+| `ETL_ORDERS_ANALYTICS_REFRESH_ALL` | `false` | `true` = recalcula **todo** ``mintsoft_orders_analytics``; por defecto solo pedidos **no** DESPATCHED/CANCELLED |
+
+Por defecto misma llamada que Outbound (sin fechas, 10 páginas); clientes desde ``active='Y'``. Upsert actualiza existentes sin borrar historial. El refresh de analytics deja intactas las filas terminales ya calculadas (salvo backfill con ``ETL_ORDERS_ANALYTICS_REFRESH_ALL``).
 
 # BD
 python scripts/check_database.py

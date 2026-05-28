@@ -4,10 +4,11 @@ Sincroniza el catálogo Mintsoft ``GET /api/Client`` → tabla ``mintsoft_client
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 
 from services.api.client_list import fetch_all_clients
@@ -26,6 +27,21 @@ def _sql_value(val: object) -> object:
     except TypeError:
         pass
     return val
+
+
+def _normalize_active_flag(val: object) -> str | None:
+    """Mintsoft ``Active`` → ``Y`` / ``N``."""
+    val = _sql_value(val)
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return "Y" if val else "N"
+    s = str(val).strip().upper()
+    if s in ("Y", "YES", "TRUE", "1"):
+        return "Y"
+    if s in ("N", "NO", "FALSE", "0"):
+        return "N"
+    return s
 
 
 def _row_to_db_params(row: dict[str, Any]) -> dict[str, Any]:
@@ -68,7 +84,7 @@ def _row_to_db_params(row: dict[str, Any]) -> dict[str, Any]:
         "country_id": _sql_value(row.get("CountryId")),
         "currency_id": _sql_value(row.get("CurrencyId")),
         "packaging_instructions": _sql_value(row.get("PackagingInstructions")),
-        "active": _sql_value(row.get("Active")),
+        "active": _normalize_active_flag(row.get("Active")),
         "on_stop": _sql_value(row.get("OnStop")),
         "accounting_integration_type": _sql_value(row.get("AccountingIntegrationType")),
         "customer_registration_number": _sql_value(row.get("CustomerRegistrationNumber")),
@@ -143,10 +159,12 @@ _UPSERT_SQL = text(
 )
 
 
-def upsert_clients(rows: list[dict[str, Any]]) -> int:
+def upsert_clients(rows: list[dict[str, Any]]) -> tuple[int, list[int]]:
+    """Upsert por fila API. Devuelve (cantidad, mintsoft_id vistos en esta corrida)."""
     if not rows:
-        return 0
+        return 0, []
     n = 0
+    seen_ids: list[int] = []
     with engine.begin() as conn:
         for row in rows:
             if not isinstance(row, dict):
@@ -156,8 +174,37 @@ def upsert_clients(rows: list[dict[str, Any]]) -> int:
             except ValueError:
                 continue
             conn.execute(_UPSERT_SQL, params)
+            seen_ids.append(int(params["mintsoft_id"]))
             n += 1
-    return n
+    return n, seen_ids
+
+
+def deactivate_clients_not_in_api(
+    seen_ids: list[int],
+    eng: Engine | None = None,
+) -> int:
+    """
+    Clientes que ya no vienen en ``GET /api/Client`` → ``active = 'N'``.
+
+    La API solo devolvió ``seen_ids`` en esta corrida; el resto con ``Y`` queda obsoleto.
+    """
+    if not seen_ids:
+        return 0
+    db = eng or engine
+    stmt = (
+        text(
+            """
+            UPDATE mintsoft_client
+            SET active = 'N',
+                db_updated_at = now()
+            WHERE mintsoft_id NOT IN :seen_ids
+              AND upper(trim(coalesce(active, ''))) = 'Y'
+            """
+        ).bindparams(bindparam("seen_ids", expanding=True))
+    )
+    with db.begin() as conn:
+        result = conn.execute(stmt, {"seen_ids": seen_ids})
+        return int(result.rowcount or 0)
 
 
 def get_all_client_ids_from_db(eng: Engine | None = None) -> list[int]:
@@ -195,15 +242,25 @@ def get_active_client_ids_from_db(eng: Engine | None = None) -> list[int]:
 
 def run_sync(*, triggered_by: str = "manual") -> int:
     try:
+        t0 = time.perf_counter()
         print("\nAsegurando esquema PostgreSQL (mintsoft_client)…\n")
         ensure_mintsoft_schema(engine)
 
         print("\nEXTRAYENDO CLIENTES (GET /api/Client)…\n")
+        t_api = time.perf_counter()
         clients = fetch_all_clients()
+        api_elapsed = time.perf_counter() - t_api
         print(f"Clientes recibidos de la API: {len(clients)}")
+        print(f"Tiempo API clients: {api_elapsed:.1f}s ({api_elapsed / 60:.2f} min)")
 
         print("\nUPSERT en mintsoft_client…\n")
-        rows = upsert_clients(clients)
+        t_db = time.perf_counter()
+        rows, seen_ids = upsert_clients(clients)
+
+        print("Marcando active='N' en clientes que no vinieron en esta respuesta API…\n")
+        deactivated = deactivate_clients_not_in_api(seen_ids)
+        db_elapsed = time.perf_counter() - t_db
+        total_elapsed = time.perf_counter() - t0
 
         register_etl_sync(
             PIPELINE_MINTSOFT_CLIENTS,
@@ -213,7 +270,13 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         )
 
         active_n = len(get_active_client_ids_from_db())
-        print(f"\nSYNC CLIENTS OK — filas upsert: {rows}; activos (Active=Y): {active_n}")
+        print(
+            f"\nSYNC CLIENTS OK — upsert API: {rows}; "
+            f"desactivados en BD (ausentes en API): {deactivated}; "
+            f"activos (active=Y) ahora: {active_n}; "
+            f"BD {db_elapsed:.1f}s ({db_elapsed / 60:.2f} min); "
+            f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min)"
+        )
 
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()

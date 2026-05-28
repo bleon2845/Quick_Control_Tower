@@ -9,11 +9,14 @@ def apply_analysis_filters(
     date_column: str = "CREATION_DATE",
     client_column: str = "COMPANY_NAME",
     year_filter: str = "All",
+    date_dayfirst: bool = True,
 ) -> pd.DataFrame:
     df = dataframe.copy()
 
     if date_column in df.columns:
-        df[date_column] = pd.to_datetime(df[date_column], errors="coerce", dayfirst=True)
+        df[date_column] = pd.to_datetime(
+            df[date_column], errors="coerce", dayfirst=date_dayfirst
+        )
 
     if year_filter != "All" and date_column in df.columns:
         try:

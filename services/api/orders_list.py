@@ -1,110 +1,353 @@
-import pandas as pd
+"""
+Mintsoft Orders API — misma lógica que ``pages/Outbound_Client_KPIs.py`` (``/api/Order/List``).
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time as time_module
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+
+import pandas as pd
+import requests
 
 from services.api.base_api import BaseApiService
 from services.api.utils import flatten_dict, normalize_columns
 from services.config import BASE_URL, API_KEY
 
-# List of clients
-CLIENT_IDS = [42, 52] # This list is on Mintsoft, list of clients to production: [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]
+ORDERS_LIST_ENDPOINT = "/api/Order/List"
+
+_LEGACY_CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]
 DEFAULT_PAGE_PARAM = "PageNo"
-MAX_PAGES_PER_CLIENT = 10 # This is for testing purposes, change to 1000 for production
+# UI / pruebas locales (Outbound puede seguir con pocos clientes vía CLIENT_IDS).
+MAX_PAGES_PER_CLIENT = 10
+# ETL alineado con Outbound: mismas páginas por cliente que la página KPI.
+MAX_PAGES_ETL = MAX_PAGES_PER_CLIENT
+# Parar paginación si la página trae menos filas (evita páginas vacías repetidas).
+ETL_PAGE_SHORT_LIMIT = 50
+# Ventana por defecto del ETL (``SinceDate`` / ``ToDate`` en Mintsoft).
+ETL_MONTHS_BACK_DEFAULT = 3
+
+CLIENT_IDS = [42, 52]
+
+_thread_local = threading.local()
+
+
+def _normalize_record_keys(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        str(k)
+        .strip()
+        .replace(".", "_")
+        .replace(" ", "_")
+        .replace("-", "_")
+        .upper(): v
+        for k, v in row.items()
+    }
+
+
+def _api_for_current_thread() -> BaseApiService:
+    """``requests.Session`` por hilo (seguro con ThreadPoolExecutor)."""
+    api = getattr(_thread_local, "api", None)
+    if api is None:
+        session = requests.Session()
+        api = BaseApiService(
+            base_url=BASE_URL,
+            api_key=API_KEY,
+            timeout=int(os.environ.get("ETL_ORDERS_API_TIMEOUT", "90")),
+            session=session,
+        )
+        _thread_local.api = api
+    return api
+
+
+def orders_date_range_params(
+    *,
+    months_back: int | None = None,
+    since_date: datetime | None = None,
+    to_date: datetime | None = None,
+) -> Dict[str, str]:
+    """
+    Parámetros Mintsoft ``/api/Order/List`` por ``OrderDate``.
+
+    - ``SinceDate``: OrderDate >= since
+    - ``ToDate``: OrderDate <= to
+
+    Ver: Mintsoft Help — parámetros opcionales en Order/List (v2026.1.4+).
+    """
+    months = months_back
+    if months is None:
+        months = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", str(ETL_MONTHS_BACK_DEFAULT)))
+
+    to_dt = to_date or datetime.now(timezone.utc)
+    if since_date is not None:
+        since_dt = since_date
+    else:
+        since_dt = (to_dt - timedelta(days=max(1, months) * 30)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+
+    return {
+        "SinceDate": since_dt.strftime("%Y-%m-%dT00:00:00"),
+        "ToDate": to_dt.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+
+
+def etl_orders_list_params(
+    *,
+    months_back: int | None = None,
+    extra_params: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Params base del ETL: rango de fechas + opcionales (p. ej. desde env)."""
+    params = orders_date_range_params(months_back=months_back)
+    if extra_params:
+        params.update(extra_params)
+    return params
+
+
+def get_order_client_ids_from_db() -> List[int]:
+    """``mintsoft_id`` con ``active = 'Y'`` en ``mintsoft_client``."""
+    try:
+        from services.etl.sync_mintsoft_clients import get_active_client_ids_from_db
+
+        return get_active_client_ids_from_db()
+    except Exception:
+        return list(_LEGACY_CLIENT_IDS)
+
+
+def get_etl_order_client_ids() -> List[int]:
+    """
+    Clientes del ETL — por defecto ``mintsoft_client`` con ``active = 'Y'``.
+
+    - ``ETL_ORDERS_CLIENT_IDS=42,52`` — lista explícita (pruebas)
+    - ``ETL_ORDERS_USE_OUTBOUND_CLIENTS=true`` — solo ``CLIENT_IDS`` de la página KPI
+    """
+    raw = os.environ.get("ETL_ORDERS_CLIENT_IDS", "").strip()
+    if raw:
+        return [int(part.strip()) for part in raw.split(",") if part.strip()]
+    if os.environ.get("ETL_ORDERS_USE_OUTBOUND_CLIENTS", "").lower() in (
+        "1",
+        "true",
+        "yes",
+        "y",
+    ):
+        return list(CLIENT_IDS)
+    return get_order_client_ids_from_db()
 
 
 def _build_params_with_client_id(
     base_params: Optional[Dict[str, Any]],
     client_id: int,
 ) -> Dict[str, Any]:
-    """
-    Build request params for each client call.
-    Always includes:
-    - ClientId
-    - IncludeOrderItems = True
-    """
     params = dict(base_params or {})
     params["ClientId"] = client_id
     params["IncludeOrderItems"] = True
     return params
 
 
+def _resolve_page_param_name(base_params: Optional[Dict[str, Any]]) -> str:
+    if not base_params:
+        return DEFAULT_PAGE_PARAM
+    for key in base_params.keys():
+        normalized = str(key).strip().lower()
+        if normalized in {"pageno", "page", "page_no"}:
+            return key
+    return DEFAULT_PAGE_PARAM
+
+
+def fetch_orders_list_for_client(
+    client_id: int,
+    *,
+    endpoint: str = ORDERS_LIST_ENDPOINT,
+    params: Optional[Dict[str, Any]] = None,
+    max_pages: int = MAX_PAGES_ETL,
+    api: Optional[BaseApiService] = None,
+    use_date_filter: bool | None = None,
+    months_back: int | None = None,
+) -> List[Dict[str, Any]]:
+    """``GET /api/Order/List`` paginado para un ``ClientId``."""
+    http = api or _api_for_current_thread()
+    base_params = dict(params or {})
+    if use_date_filter is None:
+        # Igual que Outbound: sin rango de fechas salvo que se pida explícitamente (ETL env).
+        use_date_filter = os.environ.get("ETL_ORDERS_USE_DATE_FILTER", "false").lower() in (
+            "1",
+            "true",
+            "yes",
+            "y",
+        )
+    if use_date_filter and "SinceDate" not in base_params:
+        base_params.update(orders_date_range_params(months_back=months_back))
+
+    page_param_name = _resolve_page_param_name(base_params)
+    rows: List[Dict[str, Any]] = []
+    short_limit = int(os.environ.get("ETL_ORDERS_PAGE_SHORT_LIMIT", str(ETL_PAGE_SHORT_LIMIT)))
+
+    max_retries = int(os.environ.get("ETL_ORDERS_API_RETRIES", "2"))
+
+    for page_number in range(1, max_pages + 1):
+        current_params = _build_params_with_client_id(base_params, client_id)
+        current_params[page_param_name] = page_number
+
+        response = None
+        last_error: Exception | None = None
+        for attempt in range(max_retries + 1):
+            try:
+                response = http.get(endpoint=endpoint, params=current_params)
+                last_error = None
+                break
+            except Exception as error:
+                last_error = error
+                retryable = "Connection" in str(error) or "Timeout" in str(error)
+                if attempt < max_retries and retryable:
+                    time_module.sleep(1.5 * (attempt + 1))
+                    continue
+                print(
+                    f"Error loading Orders for client {client_id} page {page_number}: {error}",
+                    flush=True,
+                )
+                break
+        if last_error is not None:
+            break
+
+        if response is None:
+            break
+
+        if not isinstance(response, list):
+            print(
+                f"Unexpected Orders response type for client {client_id} "
+                f"page {page_number}: {type(response)}",
+                flush=True,
+            )
+            break
+
+        page_len = len(response)
+        if page_len == 0:
+            break
+
+        for row in response:
+            if isinstance(row, dict):
+                row_copy = dict(row)
+                row_copy["_requested_client_id"] = client_id
+                rows.append(row_copy)
+
+        if page_len < short_limit:
+            break
+
+    return rows
+
+
+def build_orders_detail_records(
+    orders: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Filas detalle (cabecera + ITEM_*) sin pandas — ruta rápida para ETL.
+    """
+    detail_rows: List[Dict[str, Any]] = []
+
+    for order in orders:
+        if not isinstance(order, dict):
+            continue
+
+        order_copy = dict(order)
+        order_items = order_copy.pop("OrderItems", None) or []
+        order_copy.pop("OrderNameValues", None)
+
+        flat_header = flatten_dict(order_copy)
+        flat_header["_requested_client_id"] = flat_header.get(
+            "_requested_client_id"
+        ) or order.get("_requested_client_id")
+
+        if not order_items:
+            detail_rows.append(_normalize_record_keys(flat_header))
+            continue
+
+        for item in order_items:
+            if not isinstance(item, dict):
+                continue
+            item_copy = dict(item)
+            item_copy.pop("OrderItemNameValues", None)
+            flat_item = flatten_dict(item_copy)
+            merged = {
+                **flat_header,
+                **{f"ITEM_{k}": v for k, v in flat_item.items()},
+            }
+            detail_rows.append(_normalize_record_keys(merged))
+
+    return detail_rows
+
+
 def _fetch_orders_by_clients(
     endpoint: str,
     params: Optional[Dict[str, Any]] = None,
     client_ids: Optional[List[int]] = None,
+    *,
+    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+    use_date_filter: bool = False,
+    months_back: int | None = None,
 ) -> List[Dict[str, Any]]:
-    """
-    Calls Orders API once per client and consolidates rows.
-    """
-    api = BaseApiService(base_url=BASE_URL, api_key=API_KEY, timeout=90)
+    """Llama la API una vez por cliente y consolida filas (misma secuencia que Outbound)."""
     all_rows: List[Dict[str, Any]] = []
     client_ids = client_ids or CLIENT_IDS
 
-    def resolve_page_param_name(base_params: Optional[Dict[str, Any]]) -> str:
-        if not base_params:
-            return DEFAULT_PAGE_PARAM
-
-        for key in base_params.keys():
-            normalized = str(key).strip().lower()
-            if normalized in {"pageno", "page", "page_no"}:
-                return key
-
-        return DEFAULT_PAGE_PARAM
-
     for client_id in client_ids:
-        page_param_name = resolve_page_param_name(params)
-
-        for page_number in range(1, MAX_PAGES_PER_CLIENT + 1):
-            current_params = _build_params_with_client_id(params, client_id)
-            current_params[page_param_name] = page_number
-
-            try:
-                response = api.get(endpoint=endpoint, params=current_params)
-            except Exception as error:
-                print(f"Error loading Orders for client {client_id} page {page_number}: {error}")
-                break
-
-            if response is None:
-                break
-
-            if not isinstance(response, list):
-                print(
-                    f"Unexpected Orders response type for client {client_id} "
-                    f"page {page_number}: {type(response)}"
-                )
-                break
-
-            # Stop paging when API returns no more rows.
-            if len(response) == 0:
-                break
-
-            for row in response:
-                if isinstance(row, dict):
-                    row_copy = dict(row)
-                    row_copy["_requested_client_id"] = client_id
-                    all_rows.append(row_copy)
+        all_rows.extend(
+            fetch_orders_list_for_client(
+                client_id,
+                endpoint=endpoint,
+                params=params,
+                max_pages=max_pages_per_client,
+                use_date_filter=use_date_filter,
+                months_back=months_back,
+            )
+        )
 
     return all_rows
 
 
-def get_orders_dataframes(
-    endpoint: str,
-    params: Dict[str, Any] | None = None,
-    client_ids: List[int] | None = None,
-) -> Dict[str, pd.DataFrame]:
-    response = _fetch_orders_by_clients(
+def fetch_orders_for_client_ids(
+    client_ids: List[int],
+    *,
+    endpoint: str = ORDERS_LIST_ENDPOINT,
+    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+    use_date_filter: bool = False,
+    months_back: int | None = None,
+) -> List[Dict[str, Any]]:
+    """
+    Misma carga que ``get_orders_dataframes`` / Outbound, con la lista de clientes indicada.
+    ETL: ``client_ids`` = ``mintsoft_client`` con ``active='Y'``.
+    """
+    params = (
+        etl_orders_list_params(months_back=months_back) if use_date_filter else None
+    )
+    return _fetch_orders_by_clients(
         endpoint=endpoint,
         params=params,
         client_ids=client_ids,
+        max_pages_per_client=max_pages_per_client,
+        use_date_filter=use_date_filter,
+        months_back=months_back,
     )
 
+
+def build_orders_dataframes_from_order_list(
+    orders: List[Dict[str, Any]],
+) -> Dict[str, pd.DataFrame]:
+    """
+    Cabecera aplanada + ``ITEM_*`` por línea (misma forma que Outbound / ETL).
+    Órdenes sin ítems generan una fila de cabecera (``ITEM_ID`` ausente).
+    """
     header_rows: List[Dict[str, Any]] = []
     detail_rows: List[Dict[str, Any]] = []
     order_namevalue_rows: List[Dict[str, Any]] = []
     order_item_namevalue_rows: List[Dict[str, Any]] = []
 
-    for order in response:
-        order_copy = dict(order)
+    for order in orders:
+        if not isinstance(order, dict):
+            continue
 
+        order_copy = dict(order)
         order_items = order_copy.pop("OrderItems", None) or []
         order_name_values = order_copy.pop("OrderNameValues", None) or []
 
@@ -120,15 +363,20 @@ def get_orders_dataframes(
         for nv in order_name_values:
             if not isinstance(nv, dict):
                 continue
-
             flat_nv = flatten_dict(nv)
-            order_namevalue_rows.append({
-                "ORDER_ID": order_id,
-                "ORDER_NUMBER": order_number,
-                "CLIENT_CODE": client_code,
-                "REQUESTED_CLIENT_ID": requested_client_id,
-                **flat_nv,
-            })
+            order_namevalue_rows.append(
+                {
+                    "ORDER_ID": order_id,
+                    "ORDER_NUMBER": order_number,
+                    "CLIENT_CODE": client_code,
+                    "REQUESTED_CLIENT_ID": requested_client_id,
+                    **flat_nv,
+                }
+            )
+
+        if not order_items:
+            detail_rows.append(dict(flat_header))
+            continue
 
         for item in order_items:
             if not isinstance(item, dict):
@@ -141,30 +389,35 @@ def get_orders_dataframes(
             item_id = flat_item.get("ID")
             item_sku = flat_item.get("SKU")
 
-            detail_rows.append({
-                **flat_header,
-                **{f"ITEM_{k}": v for k, v in flat_item.items()},
-            })
+            detail_rows.append(
+                {
+                    **flat_header,
+                    **{f"ITEM_{k}": v for k, v in flat_item.items()},
+                }
+            )
 
             for item_nv in item_name_values:
                 if not isinstance(item_nv, dict):
                     continue
-
                 flat_item_nv = flatten_dict(item_nv)
-                order_item_namevalue_rows.append({
-                    "ORDER_ID": order_id,
-                    "ORDER_NUMBER": order_number,
-                    "CLIENT_CODE": client_code,
-                    "REQUESTED_CLIENT_ID": requested_client_id,
-                    "ORDER_ITEM_ID": item_id,
-                    "ITEM_SKU": item_sku,
-                    **flat_item_nv,
-                })
+                order_item_namevalue_rows.append(
+                    {
+                        "ORDER_ID": order_id,
+                        "ORDER_NUMBER": order_number,
+                        "CLIENT_CODE": client_code,
+                        "REQUESTED_CLIENT_ID": requested_client_id,
+                        "ORDER_ITEM_ID": item_id,
+                        "ITEM_SKU": item_sku,
+                        **flat_item_nv,
+                    }
+                )
 
     df_orders_header = normalize_columns(pd.DataFrame(header_rows))
     df_orders_detail = normalize_columns(pd.DataFrame(detail_rows))
     df_order_namevalues = normalize_columns(pd.DataFrame(order_namevalue_rows))
-    df_order_item_namevalues = normalize_columns(pd.DataFrame(order_item_namevalue_rows))
+    df_order_item_namevalues = normalize_columns(
+        pd.DataFrame(order_item_namevalue_rows)
+    )
 
     return {
         "orders_header": df_orders_header,
@@ -172,3 +425,20 @@ def get_orders_dataframes(
         "order_namevalues": df_order_namevalues,
         "order_item_namevalues": df_order_item_namevalues,
     }
+
+
+def get_orders_dataframes(
+    endpoint: str,
+    params: Dict[str, Any] | None = None,
+    client_ids: List[int] | None = None,
+    *,
+    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+) -> Dict[str, pd.DataFrame]:
+    response = _fetch_orders_by_clients(
+        endpoint=endpoint,
+        params=params,
+        client_ids=client_ids,
+        max_pages_per_client=max_pages_per_client,
+        use_date_filter=False,
+    )
+    return build_orders_dataframes_from_order_list(response)
