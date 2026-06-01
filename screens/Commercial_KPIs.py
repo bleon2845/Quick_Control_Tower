@@ -42,7 +42,6 @@ st.set_page_config(
 
 require_login()
 ui.apply_global_styles()
-ui.render_sidebar_brand()
 
 ui.page_header(
     title="Commercial KPIs",

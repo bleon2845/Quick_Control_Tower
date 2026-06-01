@@ -1,0 +1,1 @@
+# Las pantallas viven en ``screens/`` y se listan desde ``Home.py`` (st.navigation).

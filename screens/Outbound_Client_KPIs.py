@@ -49,7 +49,6 @@ st.set_page_config(
 
 require_login()
 ui.apply_global_styles()
-ui.render_sidebar_brand()
 
 ui.page_header(
     title="Outbound KPI Dashboard",
@@ -127,12 +126,6 @@ _client_options = (
     else ["All", "BENECASA", "LANDERS", "SALONIN"]
 )
 client_filter = st.sidebar.selectbox("Client", _client_options)
-
-filter_table = st.sidebar.checkbox(
-    "Apply sidebar filters to Orders detail table",
-    value=False,
-    help="If unchecked, the detail table shows every row loaded from the source.",
-)
 
 if st.sidebar.button("Refresh PostgreSQL data"):
     load_orders_from_postgres.clear()
@@ -226,7 +219,7 @@ def _compute_outbound_kpis(df: pd.DataFrame) -> None:
 def _finalize_outbound_views(
     df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """KPIs/gráficos usan datos filtrados; tabla puede mostrar el total cargado."""
+    """KPIs, gráficos y tabla de detalle usan los mismos filtros del sidebar (año, mes, periodo, cliente)."""
     global df_complete_orders, df_before_sidebar_time_filters
     global df_outbound_monthly_chart, df_outbound_volume_trends
 
@@ -262,8 +255,7 @@ def _finalize_outbound_views(
         year_filter=year_filter,
     )
 
-    df_table = df_complete_orders if filter_table else df
-    df_view = build_orders_detail_export_view(df_table)
+    df_view = build_orders_detail_export_view(df_complete_orders)
     return df_complete_orders, df_outbound_monthly_chart, df_outbound_volume_trends, df_view
 
 
