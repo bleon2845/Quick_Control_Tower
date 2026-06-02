@@ -46,6 +46,7 @@ from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
+from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 
 
 def _setup_logging() -> logging.Logger:
@@ -128,6 +129,15 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_mintsoft_orders")
 
 
+def _run_services_report_all_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_services_report_all")
+    try:
+        sync_services_report_all(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_services_report_all")
+    except Exception:
+        logger.exception("Job fallido: sync_services_report_all")
+
+
 def main() -> None:
     logger = _setup_logging()
 
@@ -157,6 +167,16 @@ def main() -> None:
         trigger="cron",
         minute="0,15,30,45",
         id="mintsoft_sync_orders",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        lambda: _run_services_report_all_job(logger),
+        trigger="cron",
+        hour=5,
+        minute=0,
+        id="bi_smart_services_report_all",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -195,6 +215,7 @@ def main() -> None:
 
     logger.info(
         "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
+        "bi_smart services 05:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

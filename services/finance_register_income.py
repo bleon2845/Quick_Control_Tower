@@ -1,0 +1,86 @@
+"""Totales del registro contable (Amount × Business Line) → columna FACTURADO."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+from services.finance_business_line import (
+    BUSINESS_LINE_DEDICATED,
+    BUSINESS_LINE_DRAYAGE,
+    BUSINESS_LINE_FTL,
+    BUSINESS_LINE_LTL,
+    BUSINESS_LINE_TRANSFER,
+    BUSINESS_LINE_WAREHOUSE_QUICK,
+)
+from services.finance_services_summary import COL_FACTURADO, _append_total_row
+
+COL_AMOUNT = "Amount"
+COL_BUSINESS_LINE = "Business Line"
+
+# Business Line del registro → fila de la matriz de ingresos (columna FACTURADO).
+BUSINESS_LINE_TO_INCOME_ROW: dict[str, str] = {
+    BUSINESS_LINE_TRANSFER: "INGRESO TRANSFER",
+    BUSINESS_LINE_DEDICATED: "INGRESO DEDICATED",
+    BUSINESS_LINE_DRAYAGE: "INGRESO DRAYAGE",
+    BUSINESS_LINE_FTL: "INGRESO INTERSTATE FTL",
+    BUSINESS_LINE_LTL: "INGRESO INTERSTATE LTL",
+    BUSINESS_LINE_WAREHOUSE_QUICK: "INGRESO BODEGA QUICK",
+}
+
+
+def _coerce_amount(series: pd.Series) -> pd.Series:
+    return pd.to_numeric(series, errors="coerce")
+
+
+def summarize_amount_by_business_line(consolidated: pd.DataFrame) -> pd.Series:
+    """Suma Amount agrupado por Business Line."""
+    if consolidated.empty:
+        return pd.Series(dtype=float)
+    if COL_AMOUNT not in consolidated.columns:
+        raise ValueError(f"Falta la columna «{COL_AMOUNT}» en el registro consolidado.")
+    if COL_BUSINESS_LINE not in consolidated.columns:
+        raise ValueError(f"Falta la columna «{COL_BUSINESS_LINE}» en el registro consolidado.")
+
+    working = consolidated.copy()
+    working["_amount"] = _coerce_amount(working[COL_AMOUNT])
+    return working.groupby(COL_BUSINESS_LINE, dropna=False)["_amount"].sum(min_count=1)
+
+
+def build_register_facturado_detail(consolidated: pd.DataFrame) -> pd.DataFrame:
+    """Tabla de validación: Business Line → fila resumen y total FACTURADO."""
+    totals = summarize_amount_by_business_line(consolidated)
+    if totals.empty:
+        return pd.DataFrame(
+            columns=[COL_BUSINESS_LINE, "Fila resumen (BL)", COL_FACTURADO]
+        )
+
+    rows: list[dict[str, object]] = []
+    for business_line, amount in totals.items():
+        bl_label = str(business_line)
+        rows.append(
+            {
+                COL_BUSINESS_LINE: bl_label,
+                "Fila resumen (BL)": BUSINESS_LINE_TO_INCOME_ROW.get(bl_label),
+                COL_FACTURADO: float(amount) if pd.notna(amount) else float("nan"),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def apply_register_facturado_to_matrix(
+    matrix: pd.DataFrame,
+    consolidated: pd.DataFrame,
+) -> pd.DataFrame:
+    """Registra sumas de Amount por Business Line en FACTURADO de cada fila de ingreso."""
+    totals = summarize_amount_by_business_line(consolidated)
+    body = matrix.drop(index=["TOTAL"], errors="ignore").copy()
+
+    for business_line, amount in totals.items():
+        income_row = BUSINESS_LINE_TO_INCOME_ROW.get(str(business_line))
+        if income_row is None or income_row not in body.index:
+            continue
+        if pd.isna(amount):
+            continue
+        body.at[income_row, COL_FACTURADO] = float(amount)
+
+    return _append_total_row(body)
