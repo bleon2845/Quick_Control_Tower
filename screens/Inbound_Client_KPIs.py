@@ -108,12 +108,6 @@ _client_options = (
 )
 client_filter = st.sidebar.selectbox("Client", _client_options)
 
-filter_table = st.sidebar.checkbox(
-    "Apply sidebar filters to ASN detail table",
-    value=False,
-    help="If unchecked, the detail table shows every row loaded from the source.",
-)
-
 if st.sidebar.button("Refresh PostgreSQL data"):
     load_asn_from_postgres.clear()
     _cached_analytics_refresh_token.clear()
@@ -196,11 +190,10 @@ def _apply_inbound_sidebar_filters(df: pd.DataFrame, *, for_historical: bool) ->
 def _finalize_inbound_views(
     df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """KPIs/gráficos usan datos filtrados; tabla puede mostrar el total cargado."""
+    """KPIs, gráficos y tabla ASN Detail usan los mismos filtros del sidebar."""
     df_historical = _apply_inbound_sidebar_filters(df, for_historical=True)
     df_filtered = _apply_inbound_sidebar_filters(df, for_historical=False)
-    df_table = df_filtered if filter_table else df
-    df_view = col.format_datetime_columns(df_table, DISPLAY_DATE_COLUMNS)
+    df_view = col.format_datetime_columns(df_filtered, DISPLAY_DATE_COLUMNS)
     return df_filtered, df_historical, df_view
 
 

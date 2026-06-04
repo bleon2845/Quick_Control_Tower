@@ -179,13 +179,21 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
 
 
 def ensure_finance_registers_schema(engine: Engine) -> None:
-    """Tablas ``quickbooks``, ``primus``, ``quickbooks_analytics`` y ``customer_quickbooks``."""
+    """Tablas finance: quickbooks, primus, analytics y catálogo de clientes."""
     from services.finance_db import ensure_finance_registers_schema as _ensure
     from services.finance_customer_quickbooks import ensure_customer_quickbooks_schema
     from services.finance_quickbooks_analytics import ensure_quickbooks_analytics_schema
+    from services.finance_quickbooks_customer_analytics import (
+        ensure_quickbooks_customer_analytics_schema,
+    )
+    from services.finance_quickbooks_customer_bl_analytics import (
+        ensure_quickbooks_customer_bl_analytics_schema,
+    )
 
     _ensure(engine)
     ensure_quickbooks_analytics_schema(engine)
+    ensure_quickbooks_customer_analytics_schema(engine)
+    ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)
 
 

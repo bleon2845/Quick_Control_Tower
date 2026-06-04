@@ -20,7 +20,12 @@ def get_engine() -> Engine:
                 "DATABASE_URL not configured. Set it in the environment or "
                 ".streamlit/secrets.toml (see DEPLOY.md)."
             )
-        _engine = create_engine(url, pool_pre_ping=True)
+        _engine = create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_recycle=1800,
+            connect_args={"connect_timeout": 30},
+        )
     return _engine
 
 

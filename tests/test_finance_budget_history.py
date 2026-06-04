@@ -16,13 +16,13 @@ from services.finance_budget import (
 def test_merge_budget_and_invoiced_interleaves_columns() -> None:
     budget = pd.DataFrame(
         {
-            "BL": ["INGRESO TRANSFER"],
+            "BL": ["TRANSFER"],
             f"Jan 2026{BUDGET_COLUMN_SUFFIX}": [1000.0],
         }
     )
     invoiced = pd.DataFrame(
         {
-            "BL": ["INGRESO TRANSFER"],
+            "BL": ["TRANSFER"],
             f"Jan 2026{INVOICED_COLUMN_SUFFIX}": [500.0],
         }
     )
@@ -39,7 +39,7 @@ def test_merge_budget_and_invoiced_interleaves_columns() -> None:
 def test_append_totals_execution() -> None:
     frame = pd.DataFrame(
         {
-            "BL": ["INGRESO TRANSFER"],
+            "BL": ["TRANSFER"],
             f"Jan 2026{BUDGET_COLUMN_SUFFIX}": [200.0],
             f"Jan 2026{INVOICED_COLUMN_SUFFIX}": [100.0],
             f"Jan 2026{EXECUTION_COLUMN_SUFFIX}": [50.0],

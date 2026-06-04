@@ -5,12 +5,22 @@ from __future__ import annotations
 from datetime import datetime
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
+from plotly.colors import qualitative
 
 import utils.ui as ui
 from services.finance_business_line import run_finance_analysis
 from services.finance_db import insert_new_primus, insert_new_quickbooks
 from services.finance_quickbooks_analytics import refresh_quickbooks_analytics
+from services.finance_quickbooks_customer_analytics import (
+    build_customer_history_display,
+    merge_analysis_month_into_customer_analytics,
+)
+from services.finance_quickbooks_customer_bl_analytics import (
+    build_customer_bl_history_display,
+    merge_analysis_month_into_customer_bl_analytics,
+)
 from services.finance_primus_parser import (
     build_primus_contribution_summary,
     build_primus_validation_detail,
@@ -42,11 +52,23 @@ from services.finance_customer_quickbooks import (
     upsert_customer_rows,
     validate_customer_df,
 )
+from services.finance_bl_lines import BL_LTL, BL_WH_QUICK, INCOME_ROWS
+from services.finance_compliance_history import (
+    build_ytd_executed_by_bl,
+    compliance_growth_alerts,
+    ytd_executed_for_display,
+    ytd_executed_long_for_chart,
+)
 from services.finance_services_summary import (
+    BUDGET_COMPLIANCE_DISPLAY_NAMES,
+    COL_CUMPLIMIENTO,
     ServicesSummaryResult,
     available_month_options,
+    bl_compliance_summary_for_display,
+    budget_compliance_summary_totals,
     build_bi_smart_contribution_summary,
     matrix_for_display,
+    parse_compliance_pct_label,
     run_services_summary,
 )
 from utils.auth import require_login
@@ -241,6 +263,132 @@ def _format_register_df(df: pd.DataFrame) -> pd.DataFrame:
     return display
 
 
+_COMPLIANCE_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO]
+
+
+def _compliance_pct_cell_style(value: object) -> str:
+    pct = parse_compliance_pct_label(str(value))
+    if pct is None:
+        return ""
+    if pct < 80:
+        return "color: #ff5c5c; font-weight: 700;"
+    if pct < 95:
+        return "color: #FDD402; font-weight: 700;"
+    return "color: #4ade80; font-weight: 700;"
+
+
+def _render_budget_compliance_summary_cards(pivot) -> None:
+    totals = budget_compliance_summary_totals(pivot)
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1:
+        ui.dispatch_total_card(
+            "TOTAL BUDGET",
+            format_number(totals["total_budget"], decimals=0),
+        )
+    with c2:
+        ui.dispatch_total_card(
+            "TOTAL INVOICED",
+            format_number(totals["total_invoiced"], decimals=0),
+        )
+    with c3:
+        ui.dispatch_total_card(
+            "TOTAL IN PROGRESS",
+            format_number(totals["total_in_progress"], decimals=0),
+        )
+    with c4:
+        ui.dispatch_total_card(
+            "TOTAL EXECUTED",
+            format_number(totals["total_executed"], decimals=0),
+        )
+    with c5:
+        ui.dispatch_total_card(
+            "COMPLIANCE",
+            f"{format_number(totals['compliance'] * 100, decimals=2)}%",
+        )
+
+
+def _render_bl_compliance_summary_table(pivot) -> None:
+    bl_summary = bl_compliance_summary_for_display(pivot)
+    if bl_summary.empty:
+        st.info("No business-line summary for this period.")
+        return
+    ui.render_finance_dataframe(
+        bl_summary,
+        label_column="BL",
+        use_container_width=False,
+        column_cell_style={_COMPLIANCE_DISPLAY_COL: _compliance_pct_cell_style},
+    )
+
+
+def _render_ytd_executed_section(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    st.markdown("##### Monthly Accumulated (YTD)")
+    with st.spinner("Loading monthly totals from QuickBooks analytics…"):
+        ytd = build_ytd_executed_by_bl(year_sel, month_sel)
+
+    if ytd.empty:
+        st.info(
+            "No QuickBooks analytics for this year. Load Quick Books files, run **Analysis**, "
+            "or refresh ``quickbooks_analytics`` from the register."
+        )
+        return
+
+    ui.render_finance_dataframe(
+        ytd_executed_for_display(ytd),
+        label_column="BL",
+        download_label="Download YTD by BL (CSV)",
+        download_file_name=f"ytd_executed_{year_sel}.csv",
+        download_key="finance_download_ytd_bl",
+        download_df=ytd,
+    )
+
+    long_df = ytd_executed_long_for_chart(ytd)
+    if not long_df.empty:
+        fig = go.Figure()
+        palette = tuple(qualitative.Plotly) + tuple(qualitative.Safe)
+        month_order = [c for c in ytd.columns if c != "BL"]
+        for idx, bl in enumerate(INCOME_ROWS):
+            subset = long_df[long_df["BL"] == bl]
+            if subset.empty:
+                continue
+            color = palette[idx % len(palette)]
+            fig.add_trace(
+                go.Bar(
+                    name=bl,
+                    x=subset["Month"],
+                    y=subset["Executed"],
+                    marker=dict(color=color),
+                    hovertemplate="<b>%{x}</b><br>%{fullData.name}: %{y:,.0f}<extra></extra>",
+                )
+            )
+        fig.update_layout(
+            template="plotly_dark",
+            barmode="stack",
+            paper_bgcolor="#0A0A0A",
+            plot_bgcolor="#111111",
+            font=dict(color="#F5F5F5"),
+            xaxis=dict(
+                title="Month",
+                categoryorder="array",
+                categoryarray=month_order,
+            ),
+            yaxis=dict(title="Invoiced (QuickBooks)"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        )
+        st.plotly_chart(fig, use_container_width=True, key="finance_ytd_bl_stack")
+
+    ytd_alerts, mom_alerts = compliance_growth_alerts(ytd, through_month=month_sel)
+    if ytd_alerts:
+        st.success("**Highest YTD growth (accumulated total):**  \n" + "  \n".join(ytd_alerts))
+    if mom_alerts:
+        st.warning("**Highest growth vs previous month:**  \n" + "  \n".join(mom_alerts))
+    if not ytd_alerts and not mom_alerts:
+        st.caption("No positive growth alerts for this period.")
+
+
 @st.fragment
 def _show_budget_compliance_section(
     *,
@@ -249,23 +397,31 @@ def _show_budget_compliance_section(
 ) -> None:
     ui.section_title("BUDGET COMPLIANCE")
 
+    pivot = st.session_state[_SESSION_SERVICES_SUMMARY]
+    _render_budget_compliance_summary_cards(pivot)
+
     metrics = compute_month_business_metrics(year_sel, month_sel)
     metrics_df = month_business_metrics_table(metrics)
-    ui.render_finance_dataframe(metrics_df, label_column="", use_container_width=False)
+    ui.render_finance_dataframe(
+        metrics_df,
+        label_column="",
+        use_container_width=False,
+        compact=True,
+    )
 
-    pivot = st.session_state[_SESSION_SERVICES_SUMMARY]
-    display = matrix_for_display(pivot)
+    _render_bl_compliance_summary_table(pivot)
 
-    dl_col, _ = st.columns([1.4, 5])
-    with dl_col:
-        st.download_button(
-            label="Download Budget Compliance (CSV)",
-            data=display.to_csv(index=False).encode("utf-8-sig"),
-            file_name=f"budget_compliance_{year_sel}_{month_sel:02d}.csv",
-            mime="text/csv",
-            key="finance_download_services_summary",
+    with st.expander("Show budget compliance detail", expanded=False):
+        display = matrix_for_display(pivot)
+        ui.render_finance_dataframe(
+            display,
+            label_column="BL",
+            download_label="Download Budget Compliance (CSV)",
+            download_file_name=f"budget_compliance_{year_sel}_{month_sel:02d}.csv",
+            download_key="finance_download_services_summary",
         )
-    ui.render_finance_dataframe(display, label_column="BL")
+
+    _render_ytd_executed_section(year_sel=year_sel, month_sel=month_sel)
 
 
 def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str) -> None:
@@ -277,7 +433,12 @@ def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str)
         if reg_detail is None or reg_detail.empty:
             st.info("No Quick Books totals available.")
         else:
-            st.dataframe(reg_detail, use_container_width=True, hide_index=True)
+            ui.render_exportable_dataframe(
+                reg_detail,
+                download_label="Download Quick Books totals (CSV)",
+                download_file_name="quickbooks_totals.csv",
+                download_key="finance_download_reg_detail",
+            )
 
         st.markdown("##### QuickApp")
         st.caption(f"Database snapshot — **{period_label}**.")
@@ -285,16 +446,26 @@ def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str)
         if bi_summary.empty:
             st.info("No QuickApp totals for this month.")
         else:
-            st.dataframe(bi_summary, use_container_width=True, hide_index=True)
+            ui.render_exportable_dataframe(
+                bi_summary,
+                download_label="Download QuickApp totals (CSV)",
+                download_file_name="quickapp_totals.csv",
+                download_key="finance_download_bi_summary",
+            )
 
         st.markdown("##### Primus")
-        st.caption("Totals → **INGRESO INTERSTATE LTL** (APROBADO / EN EJECUCIÓN).")
+        st.caption(f"Totals → **{BL_LTL}** (APROBADO / EN EJECUCIÓN).")
         primus_detail = validation.primus_detail
         if primus_detail is None or primus_detail.empty:
             st.info("No Primus totals available.")
         else:
             primus_summary = build_primus_contribution_summary(primus_detail)
-            st.dataframe(primus_summary, use_container_width=True, hide_index=True)
+            ui.render_exportable_dataframe(
+                primus_summary,
+                download_label="Download Primus totals (CSV)",
+                download_file_name="primus_totals.csv",
+                download_key="finance_download_primus_summary",
+            )
 
     with st.expander("Show customer summary", expanded=False):
         missing = validation.customer_missing or []
@@ -302,10 +473,11 @@ def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str)
             st.warning(
                 f"{len(missing):,} Name Customer value(s) not found in customer_quickbooks:"
             )
-            st.dataframe(
+            ui.render_exportable_dataframe(
                 pd.DataFrame({"Name Customer": missing}),
-                use_container_width=True,
-                hide_index=True,
+                download_label="Download missing customers (CSV)",
+                download_file_name="missing_customers.csv",
+                download_key="finance_download_missing_customers",
             )
 
         summary = validation.customer_month_summary
@@ -322,7 +494,14 @@ def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str)
                     if pd.notna(v)
                     else "0"
                 )
-            ui.render_finance_dataframe(display, label_column="Name Customer")
+            ui.render_finance_dataframe(
+                display,
+                label_column="Name Customer",
+                download_label="Download customer summary (CSV)",
+                download_file_name="customer_summary.csv",
+                download_key="finance_download_customer_summary",
+                download_df=summary,
+            )
 
 
 def _show_file_quick_book(validation: ServicesSummaryResult) -> None:
@@ -338,17 +517,12 @@ def _show_file_quick_book(validation: ServicesSummaryResult) -> None:
         if consolidated is None or consolidated.empty:
             st.info("No consolidated register available.")
         else:
-            st.dataframe(
+            ui.render_exportable_dataframe(
                 _format_register_df(consolidated),
-                use_container_width=True,
-                hide_index=True,
-            )
-            st.download_button(
-                label="Download Quick Books (CSV)",
-                data=consolidated.to_csv(index=False).encode("utf-8-sig"),
-                file_name="finance_quickbook_consolidated.csv",
-                mime="text/csv",
-                key="finance_download_quickbook",
+                download_label="Download Quick Books (CSV)",
+                download_file_name="finance_quickbook_consolidated.csv",
+                download_key="finance_download_quickbook",
+                download_df=consolidated,
             )
 
         st.markdown("##### Primus")
@@ -359,7 +533,12 @@ def _show_file_quick_book(validation: ServicesSummaryResult) -> None:
         if primus_detail is None or primus_detail.empty:
             st.info("No Primus detail available.")
         else:
-            st.dataframe(primus_detail, use_container_width=True, hide_index=True)
+            ui.render_exportable_dataframe(
+                primus_detail,
+                download_label="Download Primus detail (CSV)",
+                download_file_name="finance_primus_detail.csv",
+                download_key="finance_download_primus_detail",
+            )
 
 
 def _show_customer_upload_controls() -> None:
@@ -475,6 +654,10 @@ def _show_budget_upload_controls() -> None:
         ui.render_finance_dataframe(
             pending_budget_to_display(pending),
             label_column="BL",
+            download_label="Download pending budget (CSV)",
+            download_file_name="pending_budget.csv",
+            download_key="finance_download_pending_budget",
+            download_df=pending,
         )
         if st.button(
             "Update Budget",
@@ -503,9 +686,7 @@ def _show_updates_section() -> None:
             _show_customer_upload_controls()
 
 
-def _show_history_budget_section() -> None:
-    ui.section_title("HISTORY BUDGET")
-
+def _render_history_budget_table() -> None:
     try:
         history_display = build_budget_history_display(
             year_filter=year_filter,
@@ -519,7 +700,70 @@ def _show_history_budget_section() -> None:
     if history_display.empty:
         st.info("No budget or invoiced data for the selected filters.")
     else:
-        ui.render_finance_dataframe(history_display, label_column="BL")
+        ui.render_finance_dataframe(
+            history_display,
+            label_column="BL",
+            download_label="Download history budget (CSV)",
+            download_file_name="history_budget.csv",
+            download_key="finance_download_history_budget",
+        )
+
+
+def _render_history_customer_table() -> None:
+    try:
+        history_display = build_customer_history_display(
+            year_filter=year_filter,
+            month_filter=month_filter,
+            period_filter=period_filter,
+        )
+    except Exception as error:
+        st.error(f"Could not load customer history: {error}")
+        history_display = pd.DataFrame()
+
+    if history_display.empty:
+        st.info("No customer analytics for the selected filters.")
+    else:
+        ui.render_finance_dataframe(
+            history_display,
+            label_column="Name Customer",
+            download_label="Download history customer (CSV)",
+            download_file_name="history_customer.csv",
+            download_key="finance_download_history_customer",
+        )
+
+
+def _render_history_customer_bl_table() -> None:
+    try:
+        history_display = build_customer_bl_history_display(
+            year_filter=year_filter,
+            month_filter=month_filter,
+            period_filter=period_filter,
+        )
+    except Exception as error:
+        st.error(f"Could not load BL & customer history: {error}")
+        history_display = pd.DataFrame()
+
+    if history_display.empty:
+        st.info("No BL & customer analytics for the selected filters.")
+    else:
+        ui.render_finance_dataframe(
+            history_display,
+            label_column="Name Customer",
+            download_label="Download history BL & customer (CSV)",
+            download_file_name="history_customer_bl.csv",
+            download_key="finance_download_history_customer_bl",
+        )
+
+
+def _show_financial_history_section() -> None:
+    ui.section_title("FINANCIAL HISTORY")
+    with st.expander("View financial history tables", expanded=False):
+        with st.expander("HISTORY BUDGET", expanded=False):
+            _render_history_budget_table()
+        with st.expander("HISTORY CUSTOMER", expanded=False):
+            _render_history_customer_table()
+        with st.expander("HISTORY BL & CUSTOMER", expanded=False):
+            _render_history_customer_bl_table()
 
 
 def _show_post_analysis(
@@ -627,12 +871,12 @@ st.caption(
 # --- Analysis ---
 with st.expander("Summary rules (conditions)", expanded=False):
     st.markdown(
-        """
+        f"""
         - **BUDGET:** tabla ``budget`` por **BL**, mes y año del análisis (columna antes de FACTURADO).
         - **FACTURADO (Quick Books):** suma de **Amount** por **Business Line**
-          (**Warehouse Quick** → INGRESO BODEGA QUICK; **Warehouse Leasing** no se registra).
+          (**Warehouse Quick** → {BL_WH_QUICK}; **Warehouse Leasing** no se registra).
         - **QuickApp:** columnas APROBADO / FINALIZADO / EN EJECUCIÓN (tabla local, ETL 05:00).
-        - **Primus:** INTERSTATE LTL en APROBADO NO FACTURADO y EN EJECUCIÓN.
+        - **Primus:** {BL_LTL} en APROBADO NO FACTURADO y EN EJECUCIÓN.
         - **TOTAL ACUMULADO:** suma de FACTURADO + APROBADO + FINALIZADO + EN EJECUCIÓN por fila.
         - **% CUMPLIMIENTO:** TOTAL ACUMULADO / BUDGET por fila.
         - **PROMEDIO DIA:** TOTAL ACUMULADO / Cutoff Days del mes.
@@ -683,10 +927,12 @@ if run_analysis and all_files_ready:
                 st.session_state[_SESSION_BJ],
                 st.session_state[_SESSION_QL],
             )
-            enriched, customer_missing, customer_summary = enrich_consolidated_with_customers(
-                consolidated,
-                year=year_sel,
-                month=month_sel,
+            enriched, customer_missing, customer_summary, customer_bl_summary = (
+                enrich_consolidated_with_customers(
+                    consolidated,
+                    year=year_sel,
+                    month=month_sel,
+                )
             )
             try:
                 inserted_qb = insert_new_quickbooks(enriched)
@@ -720,6 +966,27 @@ if run_analysis and all_files_ready:
             )
             result.customer_missing = customer_missing
             result.customer_month_summary = customer_summary
+            try:
+                merge_analysis_month_into_customer_analytics(
+                    year=year_sel,
+                    month=month_sel,
+                    file_summary=customer_summary,
+                )
+            except Exception as db_error:
+                st.warning(
+                    f"Analysis completed; could not update quickbooks_customer_analytics: {db_error}"
+                )
+            try:
+                merge_analysis_month_into_customer_bl_analytics(
+                    year=year_sel,
+                    month=month_sel,
+                    file_summary=customer_bl_summary,
+                )
+            except Exception as db_error:
+                st.warning(
+                    "Analysis completed; could not update "
+                    f"quickbooks_customer_bl_analytics: {db_error}"
+                )
             st.session_state[_SESSION_SERVICES_SUMMARY] = result.matrix
             st.session_state[_SESSION_SERVICES_VALIDATION] = result
             st.session_state[_SESSION_SERVICES_PERIOD] = selected_label
@@ -746,4 +1013,4 @@ else:
         )
 
 st.markdown("---")
-_show_history_budget_section()
+_show_financial_history_section()

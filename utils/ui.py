@@ -2,6 +2,7 @@ from pathlib import Path
 import base64
 import html as html_module
 from textwrap import dedent
+from typing import Any, Callable
 
 import pandas as pd
 import streamlit as st
@@ -54,6 +55,19 @@ _FINANCE_TABLE_CSS = """
         }
         table.qct-fin-table thead th.qct-fin-right {
             text-align: right !important;
+        }
+        .qct-fin-table-wrap.qct-fin-compact {
+            display: inline-block;
+            max-width: 100%;
+        }
+        .qct-fin-table-wrap.qct-fin-compact table.qct-fin-table {
+            width: max-content;
+            table-layout: auto;
+        }
+        .qct-fin-table-wrap.qct-fin-compact table.qct-fin-table th,
+        .qct-fin-table-wrap.qct-fin-compact table.qct-fin-table td {
+            white-space: nowrap;
+            padding: 8px 14px;
         }
 """
 
@@ -1202,16 +1216,84 @@ def _inject_finance_table_styles() -> None:
     st.markdown(f"<style>{_FINANCE_TABLE_CSS}</style>", unsafe_allow_html=True)
 
 
+def _render_csv_download_row(
+    df: pd.DataFrame,
+    *,
+    label: str,
+    file_name: str,
+    key: str,
+) -> None:
+    """Fila de descarga CSV (mismo layout que Budget Compliance)."""
+    if df is None or df.empty:
+        return
+    dl_col, _ = st.columns([1.4, 5])
+    with dl_col:
+        st.download_button(
+            label=label,
+            data=df.to_csv(index=False).encode("utf-8-sig"),
+            file_name=file_name,
+            mime="text/csv",
+            key=key,
+        )
+
+
+def render_exportable_dataframe(
+    df: pd.DataFrame,
+    *,
+    download_label: str,
+    download_file_name: str,
+    download_key: str,
+    label_column: str | None = None,
+    use_finance_table: bool = False,
+    use_container_width: bool = True,
+    download_df: pd.DataFrame | None = None,
+) -> None:
+    """Tabla con botón CSV; ``use_finance_table`` usa el estilo financiero unificado."""
+    if df is None or df.empty:
+        st.info("No data to display.")
+        return
+
+    csv_source = download_df if download_df is not None else df
+    _render_csv_download_row(
+        csv_source,
+        label=download_label,
+        file_name=download_file_name,
+        key=download_key,
+    )
+    if use_finance_table:
+        render_finance_dataframe(
+            df,
+            label_column=label_column or "BL",
+            use_container_width=use_container_width,
+        )
+    else:
+        st.dataframe(df, use_container_width=use_container_width, hide_index=True)
+
+
 def render_finance_dataframe(
     df: pd.DataFrame,
     *,
     label_column: str = "BL",
     use_container_width: bool = True,
+    compact: bool = False,
+    column_cell_style: dict[str, Callable[[object], str]] | None = None,
+    download_label: str | None = None,
+    download_file_name: str | None = None,
+    download_key: str | None = None,
+    download_df: pd.DataFrame | None = None,
 ) -> None:
     """Tabla financiera unificada (mismo formato que Budget Compliance)."""
     if df is None or df.empty:
         st.info("No data to display.")
         return
+
+    if download_label and download_file_name and download_key:
+        _render_csv_download_row(
+            download_df if download_df is not None else df,
+            label=download_label,
+            file_name=download_file_name,
+            key=download_key,
+        )
 
     _inject_finance_table_styles()
 
@@ -1220,7 +1302,8 @@ def render_finance_dataframe(
             return "qct-fin-left"
         return "qct-fin-right"
 
-    parts: list[str] = ['<div class="qct-fin-table-wrap"><table class="qct-fin-table">']
+    wrap_class = "qct-fin-table-wrap qct-fin-compact" if compact else "qct-fin-table-wrap"
+    parts: list[str] = [f'<div class="{wrap_class}"><table class="qct-fin-table">']
     parts.append("<thead><tr>")
     for col in df.columns:
         parts.append(
@@ -1236,7 +1319,14 @@ def render_finance_dataframe(
                 text = "0"
             else:
                 text = html_module.escape(str(value))
-            parts.append(f'<td class="{_cell_class(col)}">{text}</td>')
+            extra_style = ""
+            if column_cell_style and col in column_cell_style:
+                style_fn = column_cell_style[col]
+                if callable(style_fn):
+                    extra = style_fn(value)
+                    if extra:
+                        extra_style = f' style="{extra}"'
+            parts.append(f'<td class="{_cell_class(col)}"{extra_style}>{text}</td>')
         parts.append("</tr>")
 
     parts.append("</tbody></table></div>")

@@ -8,7 +8,9 @@ from typing import Any
 
 import pandas as pd
 
-ROW_INTERSTATE_LTL = "INGRESO INTERSTATE LTL"
+from services.finance_bl_lines import BL_LTL
+
+ROW_INTERSTATE_LTL = BL_LTL
 COL_APROBADO = "APROBADO NO FACTURADO"
 COL_EN_EJECUCION = "EN EJECUCIÓN"
 

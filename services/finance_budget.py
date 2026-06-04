@@ -14,7 +14,11 @@ from sqlalchemy.engine import Engine
 
 from services.database import engine
 from services.finance_quickbooks_analytics import load_facturado_analytics_long
-from services.finance_services_summary import INCOME_ROWS
+from services.finance_bl_lines import (
+    INCOME_ROWS,
+    migrate_legacy_bl_in_database,
+    normalize_bl_name,
+)
 
 FACTURADO_COLUMN_SUFFIX = " Invoiced"
 INVOICED_COLUMN_SUFFIX = FACTURADO_COLUMN_SUFFIX
@@ -25,12 +29,12 @@ BUDGET_COLUMNS: tuple[str, ...] = ("BL", "BUDGET", "MONTH", "YEAR")
 
 # Filas de ejemplo en la plantilla (BL alineados al resumen de ingresos).
 _BUDGET_TEMPLATE_SAMPLE_ROWS: tuple[tuple[str, str, int, int], ...] = (
-    ("INGRESO TRANSFER", "", 6, 2026),
-    ("INGRESO DEDICATED", "", 6, 2026),
-    ("INGRESO DRAYAGE", "", 6, 2026),
-    ("INGRESO INTERSTATE LTL", "", 6, 2026),
-    ("INGRESO INTERSTATE FTL", "", 6, 2026),
-    ("INGRESO BODEGA QUICK", "", 6, 2026),
+    (INCOME_ROWS[0], "", 6, 2026),
+    (INCOME_ROWS[1], "", 6, 2026),
+    (INCOME_ROWS[2], "", 6, 2026),
+    (INCOME_ROWS[3], "", 6, 2026),
+    (INCOME_ROWS[4], "", 6, 2026),
+    (INCOME_ROWS[5], "", 6, 2026),
 )
 
 
@@ -63,6 +67,10 @@ def ensure_budget_schema(eng: Engine | None = None) -> None:
     with db.begin() as conn:
         for stmt in statements:
             conn.execute(text(stmt))
+    try:
+        migrate_legacy_bl_in_database(eng=db)
+    except Exception:
+        pass
 
 
 def _normalize_header(value: Any) -> str:
@@ -189,7 +197,7 @@ def normalize_budget_df(df: pd.DataFrame) -> pd.DataFrame:
     """Convierte el archivo validado a tipos listos para persistir."""
     rows: list[dict[str, Any]] = []
     for _, row in df.iterrows():
-        bl = str(row["BL"]).strip()
+        bl = normalize_bl_name(str(row["BL"]).strip())
         budget = _coerce_budget(row["BUDGET"])
         month = _coerce_month(row["MONTH"])
         year = _coerce_year(row["YEAR"])
@@ -248,7 +256,7 @@ def load_budget_for_period(
 
     result: dict[str, float] = {}
     for row in rows:
-        bl = str(row["bl"] or "").strip()
+        bl = normalize_bl_name(str(row["bl"] or "").strip())
         if bl:
             result[bl] = float(row["budget"])
     return result
@@ -324,6 +332,10 @@ def _apply_year_month_filters(
 def _reindex_income_bl_rows(pivot: pd.DataFrame) -> pd.DataFrame:
     if pivot.empty or "BL" not in pivot.columns:
         return pivot
+    pivot = pivot.copy()
+    pivot["BL"] = pivot["BL"].map(
+        lambda v: normalize_bl_name(str(v)) if pd.notna(v) and str(v).strip() != "TOTAL" else v
+    )
     pivot = pivot.set_index("BL")
     known_rows = [r for r in INCOME_ROWS if r in pivot.index]
     other_rows = [r for r in pivot.index if r not in INCOME_ROWS and r != "TOTAL"]
@@ -399,7 +411,7 @@ def load_budget_history_pivot(
     df = pd.DataFrame(
         [
             {
-                "BL": str(r["bl"]).strip(),
+                "BL": normalize_bl_name(str(r["bl"]).strip()),
                 "BUDGET": float(r["budget"]),
                 "MONTH": int(r["month"]),
                 "YEAR": int(r["year"]),

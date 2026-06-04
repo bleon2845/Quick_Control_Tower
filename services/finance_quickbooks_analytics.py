@@ -11,6 +11,7 @@ from sqlalchemy.engine import Engine
 from services.database import engine
 from services.finance_business_line import classify_business_line
 from services.finance_db import ensure_finance_registers_schema
+from services.finance_bl_lines import migrate_legacy_bl_in_database, normalize_bl_name
 from services.finance_register_income import BUSINESS_LINE_TO_INCOME_ROW
 
 
@@ -27,6 +28,10 @@ def ensure_quickbooks_analytics_schema(eng: Engine | None = None) -> None:
     with db.begin() as conn:
         for stmt in statements:
             conn.execute(text(stmt))
+    try:
+        migrate_legacy_bl_in_database(eng=db)
+    except Exception:
+        pass
 
 
 def refresh_quickbooks_analytics(*, eng: Engine | None = None) -> int:
@@ -150,7 +155,7 @@ def load_facturado_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
-                "BL": str(r["bl"]).strip(),
+                "BL": normalize_bl_name(str(r["bl"]).strip()),
                 "YEAR": int(r["year"]),
                 "MONTH": int(r["month"]),
                 "FACTURADO": float(r["facturado"] or 0),

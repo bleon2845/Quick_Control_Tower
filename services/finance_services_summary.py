@@ -13,6 +13,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.finance_bl_lines import (
+    BL_DEDICATED,
+    BL_DRAYAGE,
+    BL_FTL,
+    BL_LTL,
+    BL_TRANSFER,
+    INCOME_ROWS,
+)
 from utils.formatters import format_number
 
 LINE_FLORIDA = "FLORIDA LOCAL INLAND FREIGHT"
@@ -22,15 +30,6 @@ SERVICE_LINES: tuple[str, ...] = (LINE_FLORIDA, LINE_INTERSTATE)
 
 PAYLOAD_TIPO_SERVICIO = "Tipo de Servicio"
 PAYLOAD_PRECIO_TOTAL = "Precio Total"
-
-INCOME_ROWS: tuple[str, ...] = (
-    "INGRESO TRANSFER",
-    "INGRESO DEDICATED",
-    "INGRESO DRAYAGE",
-    "INGRESO INTERSTATE LTL",
-    "INGRESO INTERSTATE FTL",
-    "INGRESO BODEGA QUICK",
-)
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
     "BUDGET",
@@ -51,6 +50,16 @@ COL_EN_EJECUCION = "EN EJECUCIÓN"
 COL_TOTAL_ACUM = "TOTAL ACUMULADO"
 COL_CUMPLIMIENTO = "% CUMPLIMIENTO"
 COL_PROMEDIO_DIA = "PROMEDIO DIA"
+
+BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
+    COL_FACTURADO: "INVOICED",
+    COL_APROBADO: "APPROVED – PENDING INVOICING",
+    COL_FINALIZADO: "COMPLETED - PENDING APPROVAL",
+    COL_EN_EJECUCION: "IN PROGRESS",
+    COL_TOTAL_ACUM: "ACCUMULATED TOTAL",
+    COL_CUMPLIMIENTO: "COMPLIANCE %",
+    COL_PROMEDIO_DIA: "AVG DAY",
+}
 
 _COLS_FOR_TOTAL_ACUM: tuple[str, ...] = (
     COL_FACTURADO,
@@ -194,18 +203,18 @@ def _resolve_income_row(services_line: str, tipo_servicio: str) -> str | None:
 
     if line == LINE_FLORIDA:
         if tipo in _TRANSFER_TIPOS:
-            return "INGRESO TRANSFER"
+            return BL_TRANSFER
         if tipo in _DEDICATED_TIPOS:
-            return "INGRESO DEDICATED"
+            return BL_DEDICATED
         return None
 
     if line == LINE_INTERSTATE:
         if tipo == "DRAYAGE":
-            return "INGRESO DRAYAGE"
+            return BL_DRAYAGE
         if tipo == "FTL":
-            return "INGRESO INTERSTATE FTL"
+            return BL_FTL
         if tipo == "LTL":
-            return "INGRESO INTERSTATE LTL"
+            return BL_LTL
         return None
 
     return None
@@ -372,9 +381,9 @@ def apply_primus_interstate_ltl(
     aprobado_no_facturado: float,
     en_ejecucion: float,
 ) -> pd.DataFrame:
-    """Suma totales Primus en INGRESO INTERSTATE LTL (APROBADO / EN EJECUCIÓN)."""
+    """Suma totales Primus en LTL (APROBADO / EN EJECUCIÓN)."""
     out = matrix.copy()
-    row = "INGRESO INTERSTATE LTL"
+    row = BL_LTL
 
     for col_name, amount in (
         (COL_APROBADO, aprobado_no_facturado),
@@ -453,6 +462,107 @@ def _format_cumplimiento_display(value: Any) -> str:
     return f"{format_number(_coerce_display_amount(value) * 100, decimals=2)}%"
 
 
+def _bl_row_card_metrics(row: pd.Series) -> dict[str, float]:
+    return {
+        "budget": _numeric_cell(row.get(COL_BUDGET)),
+        "invoiced": _numeric_cell(row.get(COL_FACTURADO)),
+        "in_progress": (
+            _numeric_cell(row.get(COL_APROBADO))
+            + _numeric_cell(row.get(COL_FINALIZADO))
+            + _numeric_cell(row.get(COL_EN_EJECUCION))
+        ),
+        "executed": _numeric_cell(row.get(COL_TOTAL_ACUM)),
+        "compliance": _numeric_cell(row.get(COL_CUMPLIMIENTO)),
+    }
+
+
+def build_bl_compliance_summary(matrix: pd.DataFrame) -> pd.DataFrame:
+    """Resumen por BL (mismas métricas que las tarjetas), sin fila TOTAL."""
+    if matrix is None or matrix.empty:
+        return pd.DataFrame()
+
+    rows: list[dict[str, object]] = []
+    for bl in INCOME_ROWS:
+        if bl not in matrix.index:
+            continue
+        metrics = _bl_row_card_metrics(matrix.loc[bl])
+        rows.append(
+            {
+                "BL": bl,
+                COL_BUDGET: metrics["budget"],
+                COL_FACTURADO: metrics["invoiced"],
+                "IN_PROGRESS": metrics["in_progress"],
+                COL_TOTAL_ACUM: metrics["executed"],
+                COL_CUMPLIMIENTO: metrics["compliance"],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def bl_compliance_summary_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
+    """Tabla por BL con etiquetas en inglés y formato de montos / %."""
+    summary = build_bl_compliance_summary(matrix)
+    if summary.empty:
+        return summary
+
+    display = summary.copy()
+    for col in (COL_BUDGET, COL_FACTURADO, "IN_PROGRESS", COL_TOTAL_ACUM):
+        if col in display.columns:
+            display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
+
+    if COL_CUMPLIMIENTO in display.columns:
+        display[COL_CUMPLIMIENTO] = display[COL_CUMPLIMIENTO].map(
+            _coerce_display_amount
+        ).map(_format_cumplimiento_display)
+
+    rename = {
+        COL_BUDGET: "BUDGET",
+        COL_FACTURADO: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_FACTURADO],
+        "IN_PROGRESS": "IN PROGRESS",
+        COL_TOTAL_ACUM: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
+        COL_CUMPLIMIENTO: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO],
+    }
+    return display.rename(columns={k: v for k, v in rename.items() if k in display.columns})
+
+
+def parse_compliance_pct_label(value: str) -> float | None:
+    """Convierte etiqueta «12,34%» a número 12.34."""
+    text = str(value or "").strip().replace("%", "").strip()
+    if not text:
+        return None
+    text = text.replace(".", "").replace(",", ".") if text.count(",") == 1 else text
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def budget_compliance_summary_totals(matrix: pd.DataFrame) -> dict[str, float]:
+    """Valores de la fila TOTAL para tarjetas resumen (matriz numérica)."""
+    empty = {
+        "total_budget": 0.0,
+        "total_invoiced": 0.0,
+        "total_in_progress": 0.0,
+        "total_executed": 0.0,
+        "compliance": 0.0,
+    }
+    if matrix is None or matrix.empty or "TOTAL" not in matrix.index:
+        return empty
+
+    row = matrix.loc["TOTAL"]
+    return {
+        "total_budget": _numeric_cell(row.get(COL_BUDGET)),
+        "total_invoiced": _numeric_cell(row.get(COL_FACTURADO)),
+        "total_in_progress": (
+            _numeric_cell(row.get(COL_APROBADO))
+            + _numeric_cell(row.get(COL_FINALIZADO))
+            + _numeric_cell(row.get(COL_EN_EJECUCION))
+        ),
+        "total_executed": _numeric_cell(row.get(COL_TOTAL_ACUM)),
+        "compliance": _numeric_cell(row.get(COL_CUMPLIMIENTO)),
+    }
+
+
 def matrix_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
     """Matriz plana: montos enteros (1.234), % con 2 decimales; vacíos como 0."""
     display = matrix.reset_index()
@@ -467,6 +577,12 @@ def matrix_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
         display[COL_CUMPLIMIENTO] = display[COL_CUMPLIMIENTO].map(
             _coerce_display_amount
         ).map(_format_cumplimiento_display)
+
+    rename = {
+        old: new for old, new in BUDGET_COMPLIANCE_DISPLAY_NAMES.items() if old in display.columns
+    }
+    if rename:
+        display = display.rename(columns=rename)
 
     return display
 

@@ -8,7 +8,7 @@ import pandas as pd
 
 from services.finance_business_line import COL_NAME_CUSTOMER
 from services.finance_customer_quickbooks import load_customer_bdm_lookup
-from services.finance_register_income import filter_register_for_period
+from services.finance_register_income import COL_BUSINESS_LINE, filter_register_for_period
 
 COL_BDM = "BDM"
 COL_AMOUNT = "Amount"
@@ -19,15 +19,15 @@ def enrich_consolidated_with_customers(
     *,
     year: int,
     month: int,
-) -> tuple[pd.DataFrame, list[str], pd.DataFrame]:
+) -> tuple[pd.DataFrame, list[str], pd.DataFrame, pd.DataFrame]:
     """
     Join ``Name Customer`` → ``customer_quickbooks`` (BDM).
 
     Returns:
-        enriched register, sorted missing customer names, monthly summary table.
+        enriched register, missing customer names, customer summary, BL summary.
     """
     if consolidated is None or consolidated.empty:
-        return consolidated, [], pd.DataFrame()
+        return consolidated, [], pd.DataFrame(), pd.DataFrame()
 
     lookup = load_customer_bdm_lookup()
     enriched = consolidated.copy()
@@ -50,7 +50,76 @@ def enrich_consolidated_with_customers(
 
     period_df = filter_register_for_period(enriched, year=year, month=month)
     summary = build_customer_month_summary(period_df, year=year, month=month)
-    return enriched, missing, summary
+    bl_summary = build_customer_bl_month_summary(period_df, year=year, month=month)
+    return enriched, missing, summary, bl_summary
+
+
+def build_customer_bl_month_summary(
+    register: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+) -> pd.DataFrame:
+    """Resumen Name Customer, BDM, Business Line y Amount del mes analizado."""
+    period_label = f"{calendar.month_abbr[int(month)]} {int(year)}"
+    columns = [COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE, period_label]
+
+    if register is None or register.empty:
+        return pd.DataFrame(columns=columns)
+
+    working = register.copy()
+    if COL_NAME_CUSTOMER not in working.columns:
+        return pd.DataFrame(columns=columns)
+    if COL_BUSINESS_LINE not in working.columns:
+        working[COL_BUSINESS_LINE] = ""
+
+    working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
+    working = working[working["_amount"].notna()].copy()
+    working = working[working[COL_BDM].astype(str).str.strip() != ""]
+    working[COL_BUSINESS_LINE] = working[COL_BUSINESS_LINE].astype(str).str.strip()
+
+    if working.empty:
+        return pd.DataFrame(columns=columns)
+
+    grouped = (
+        working.groupby(
+            [COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE],
+            dropna=False,
+        )["_amount"]
+        .sum(min_count=1)
+        .reset_index()
+        .rename(columns={"_amount": period_label})
+    )
+    return append_customer_bl_summary_totals(
+        grouped.sort_values(
+            [COL_BDM, COL_NAME_CUSTOMER, COL_BUSINESS_LINE]
+        ).reset_index(drop=True)
+    )
+
+
+def append_customer_bl_summary_totals(summary: pd.DataFrame) -> pd.DataFrame:
+    """Añade fila TOTAL con la suma del mes analizado."""
+    if summary.empty:
+        return summary
+
+    label_cols = (COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE)
+    value_cols = [c for c in summary.columns if c not in label_cols]
+    if not value_cols:
+        return summary
+
+    out = summary.copy()
+    for col in value_cols:
+        out[col] = pd.to_numeric(out[col], errors="coerce").fillna(0)
+
+    totals = out[value_cols].sum(numeric_only=True, min_count=1)
+    total_row: dict[str, object] = {
+        COL_NAME_CUSTOMER: "TOTAL",
+        COL_BDM: "",
+        COL_BUSINESS_LINE: "",
+    }
+    for col in value_cols:
+        total_row[col] = float(totals[col])
+    return pd.concat([out, pd.DataFrame([total_row])], ignore_index=True)
 
 
 def build_customer_month_summary(
