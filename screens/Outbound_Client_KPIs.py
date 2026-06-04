@@ -15,6 +15,8 @@ from services import filters
 from services import out_analysis
 from services.kpi_measurement_help import (
     render_detail_table_section,
+    render_late_cutoff_orders_table_section,
+    render_late_ontime_orders_table_section,
     render_outbound_measurement_panels,
 )
 
@@ -386,6 +388,10 @@ else:
         "Load orders from PostgreSQL or the API to see monthly DESPATCHED volume, "
         "On Time % (line), trend line, and detailed hover on each bar."
     )
+
+if not df_complete_orders.empty:
+    render_late_ontime_orders_table_section(df_complete_orders)
+    render_late_cutoff_orders_table_section(df_complete_orders)
 
 # DESPATCHED ORDERS BY CHANNEL (PIE) ====================================================================
 ui.section_title("DESPATCHED ORDERS BY CHANNEL")

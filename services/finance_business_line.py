@@ -100,6 +100,27 @@ def classify_business_line(name: Any, memo: Any) -> str:
     return BUSINESS_LINE_PENDING
 
 
+COL_NAME_CUSTOMER = "Name Customer"
+
+
+def extract_name_customer(name: Any) -> str:
+    """Texto de ``Name`` antes de ``:``; si no hay separador, el valor completo."""
+    text = _text(name).strip()
+    if ":" in text:
+        return text.split(":", 1)[0].strip()
+    return text
+
+
+def assign_name_customer(dataframe: pd.DataFrame) -> pd.DataFrame:
+    """Añade columna ``Name Customer`` derivada de ``Name``."""
+    df = dataframe.copy()
+    if "Name" in df.columns:
+        df[COL_NAME_CUSTOMER] = df["Name"].map(extract_name_customer)
+    else:
+        df[COL_NAME_CUSTOMER] = ""
+    return df
+
+
 def assign_business_line(dataframe: pd.DataFrame) -> pd.DataFrame:
     """Añade columna ``Business Line`` al DataFrame de registro."""
     df = dataframe.copy()
@@ -126,6 +147,6 @@ def run_finance_analysis(
     blue_jay: pd.DataFrame,
     quick_logistics: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Consolida los dos registros y aplica clasificación Business Line."""
+    """Consolida los dos registros, clasifica Business Line y Name Customer."""
     consolidated = consolidate_finance_registers(blue_jay, quick_logistics)
-    return assign_business_line(consolidated)
+    return assign_name_customer(assign_business_line(consolidated))

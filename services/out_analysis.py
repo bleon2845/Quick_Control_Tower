@@ -92,6 +92,156 @@ def calculate_despatched_ontime_summary(
     }
 
 
+LATE_ONTIME_ORDER_TABLE_COLUMNS = (
+    "ORDERNUMBER",
+    "COMPANYNAME",
+    "CHANNEL_NAME",
+    "ORDERDATE",
+    "PICKINGFINISHTIME",
+    "REQUIREDDESPATCHDATE",
+    "DESPATCHDATE",
+)
+
+LATE_CUTOFF_ORDER_TABLE_COLUMNS = (
+    "ORDERNUMBER",
+    "COMPANYNAME",
+    "CHANNEL_NAME",
+    "ORDERDATE",
+)
+
+
+def _normalize_compliance_series(series: pd.Series) -> pd.Series:
+    return series.astype("string").str.upper().str.strip()
+
+
+def _despatched_orders_subset(
+    df: pd.DataFrame,
+    *,
+    status_column: str = "ORDER_STATUS_NAME",
+    despatched_value: str = "DESPATCHED",
+) -> pd.DataFrame:
+    if df is None or df.empty or status_column not in df.columns:
+        return pd.DataFrame()
+    work = df.copy()
+    work[status_column] = _normalize_compliance_series(work[status_column])
+    return work[work[status_column] == str(despatched_value).upper().strip()]
+
+
+def _late_orders_at_order_level(
+    despatched_df: pd.DataFrame,
+    *,
+    order_column: str,
+    compliance_column: str,
+    late_value: str = "LATE",
+) -> pd.DataFrame:
+    """One row per order where any line is LATE for the given compliance column."""
+    empty_columns = list(despatched_df.columns) if not despatched_df.empty else []
+    if despatched_df.empty or compliance_column not in despatched_df.columns:
+        return pd.DataFrame(columns=empty_columns)
+
+    work = despatched_df.copy()
+    work[compliance_column] = _normalize_compliance_series(work[compliance_column])
+    work = work[work[compliance_column].isin({"ON TIME", late_value})]
+    if work.empty:
+        return pd.DataFrame(columns=empty_columns)
+
+    order_late = (
+        work.groupby(order_column, dropna=False)[compliance_column]
+        .apply(lambda statuses: late_value if (statuses == late_value).any() else None)
+        .dropna()
+    )
+    if order_late.empty:
+        return pd.DataFrame(columns=empty_columns)
+
+    late_order_ids = order_late.index
+    return work[work[order_column].isin(late_order_ids)]
+
+
+def build_late_ontime_orders_table(
+    df: pd.DataFrame,
+    *,
+    order_column: str = "ORDERNUMBER",
+    status_column: str = "ORDER_STATUS_NAME",
+    ontime_column: str = "ONTIME",
+    despatched_value: str = "DESPATCHED",
+) -> pd.DataFrame:
+    """DESPATCHED orders with at least one line LATE on ONTIME (same criteria as KPI)."""
+    empty = pd.DataFrame(columns=list(LATE_ONTIME_ORDER_TABLE_COLUMNS))
+    if df is None or df.empty:
+        return empty
+
+    despatched_df = _despatched_orders_subset(
+        df, status_column=status_column, despatched_value=despatched_value
+    )
+    late_lines = _late_orders_at_order_level(
+        despatched_df,
+        order_column=order_column,
+        compliance_column=ontime_column,
+    )
+    if late_lines.empty:
+        return empty
+
+    order_level = (
+        late_lines.groupby(order_column, as_index=False, dropna=False)
+        .agg(
+            COMPANYNAME=("COMPANYNAME", "first"),
+            CHANNEL_NAME=("CHANNEL_NAME", "first"),
+            ORDERDATE=("ORDERDATE", "first"),
+            PICKINGFINISHTIME=("PICKINGFINISHTIME", "first"),
+            REQUIREDDESPATCHDATE=("REQUIREDDESPATCHDATE", "first"),
+            DESPATCHDATE=("DESPATCHDATE", "first"),
+        )
+        .sort_values("DESPATCHDATE", ascending=False, na_position="last")
+    )
+
+    for column in LATE_ONTIME_ORDER_TABLE_COLUMNS:
+        if column not in order_level.columns:
+            order_level[column] = None
+
+    return order_level[list(LATE_ONTIME_ORDER_TABLE_COLUMNS)].reset_index(drop=True)
+
+
+def build_late_cutoff_orders_table(
+    df: pd.DataFrame,
+    *,
+    order_column: str = "ORDERNUMBER",
+    status_column: str = "ORDER_STATUS_NAME",
+    cutoff_compliance_column: str = "CUTOFFTIMECOMPLIANCE",
+    despatched_value: str = "DESPATCHED",
+) -> pd.DataFrame:
+    """DESPATCHED orders with at least one line LATE on CUTOFFTIMECOMPLIANCE."""
+    empty = pd.DataFrame(columns=list(LATE_CUTOFF_ORDER_TABLE_COLUMNS))
+    if df is None or df.empty:
+        return empty
+
+    despatched_df = _despatched_orders_subset(
+        df, status_column=status_column, despatched_value=despatched_value
+    )
+    late_lines = _late_orders_at_order_level(
+        despatched_df,
+        order_column=order_column,
+        compliance_column=cutoff_compliance_column,
+    )
+    if late_lines.empty:
+        return empty
+
+    order_level = (
+        late_lines.groupby(order_column, as_index=False, dropna=False)
+        .agg(
+            COMPANYNAME=("COMPANYNAME", "first"),
+            CHANNEL_NAME=("CHANNEL_NAME", "first"),
+            ORDERDATE=("ORDERDATE", "first"),
+        )
+        .sort_values("ORDERDATE", ascending=False, na_position="last")
+    )
+
+    for column in LATE_CUTOFF_ORDER_TABLE_COLUMNS:
+        if column not in order_level.columns:
+            order_level[column] = None
+
+    return order_level[list(LATE_CUTOFF_ORDER_TABLE_COLUMNS)].reset_index(drop=True)
+
+
 # summary for outbound process times
 def calculate_outbound_process_time_summary(
     df: pd.DataFrame,

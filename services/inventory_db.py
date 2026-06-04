@@ -1,12 +1,9 @@
 """Persistencia PostgreSQL para Inventory (modo online)."""
 
 from __future__ import annotations
-
 from typing import Any
-
 import pandas as pd
 from sqlalchemy import text
-
 from services.database import engine
 from services.etl.schema_bootstrap import ensure_inventory_schema
 
@@ -23,7 +20,6 @@ def _schema_ready() -> None:
 
 
 def ensure_online_inventory_schema() -> None:
-    """API pública para asegurar DDL de Inventory online."""
     _schema_ready()
 
 

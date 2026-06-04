@@ -29,14 +29,18 @@ _MAX_HEADER_SCAN_ROWS = 250
 
 _HEADER_ALIASES: dict[str, str] = {
     "date": "Date",
+    "transaction date": "Date",
     "transaction type": "Transaction Type",
     "num": "Num",
     "name": "Name",
     "memo/description": "Memo/Description",
     "memo / description": "Memo/Description",
     "memo": "Memo/Description",
+    "description": "Memo/Description",
     "account": "Account",
+    "full name": "Account",
     "split": "Split",
+    "item split account": "Split",
     "amount": "Amount",
     "balance": "Balance",
 }

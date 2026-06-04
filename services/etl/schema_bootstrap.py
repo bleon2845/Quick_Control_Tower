@@ -168,7 +168,7 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
     """Create destination table for BI Smart services extract (idempotent)."""
     ensure_etl_log_schema(engine)
     scripts_dir = _project_root() / "scripts"
-    for fname in ("024_bi_smart_services_report_all.sql",):
+    for fname in ("024_bi_smart_services_report_all.sql", "025_budget.sql"):
         path = scripts_dir / fname
         if not path.is_file():
             raise FileNotFoundError(f"Missing DDL file: {path}")
@@ -176,6 +176,17 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
         with engine.begin() as conn:
             for stmt in _sql_statements(body):
                 conn.execute(text(stmt))
+
+
+def ensure_finance_registers_schema(engine: Engine) -> None:
+    """Tablas ``quickbooks``, ``primus``, ``quickbooks_analytics`` y ``customer_quickbooks``."""
+    from services.finance_db import ensure_finance_registers_schema as _ensure
+    from services.finance_customer_quickbooks import ensure_customer_quickbooks_schema
+    from services.finance_quickbooks_analytics import ensure_quickbooks_analytics_schema
+
+    _ensure(engine)
+    ensure_quickbooks_analytics_schema(engine)
+    ensure_customer_quickbooks_schema(engine)
 
 
 def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:

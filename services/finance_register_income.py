@@ -32,6 +32,21 @@ def _coerce_amount(series: pd.Series) -> pd.Series:
     return pd.to_numeric(series, errors="coerce")
 
 
+def filter_register_for_period(
+    consolidated: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+) -> pd.DataFrame:
+    """Filtra el registro consolidado al mes/año del análisis (columna Date)."""
+    if consolidated.empty or "Date" not in consolidated.columns:
+        return consolidated
+    working = consolidated.copy()
+    working["_date"] = pd.to_datetime(working["Date"], errors="coerce")
+    mask = (working["_date"].dt.year == year) & (working["_date"].dt.month == month)
+    return working.loc[mask].drop(columns=["_date"])
+
+
 def summarize_amount_by_business_line(consolidated: pd.DataFrame) -> pd.Series:
     """Suma Amount agrupado por Business Line."""
     if consolidated.empty:

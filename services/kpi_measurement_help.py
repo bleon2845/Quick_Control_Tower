@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
 from services import asn_analysis
 from services import columns as col
+from services import out_analysis
 import utils.ui as ui
+
+OUTBOUND_LATE_TABLE_DATETIME_COLUMNS = [
+    "ORDERDATE",
+    "PICKINGFINISHTIME",
+    "REQUIREDDESPATCHDATE",
+    "DESPATCHDATE",
+]
+
+TOP_RECEIVED_PRODUCTS_CLIENTS = frozenset({"LANDERS", "SALONIN", "KERAMER"})
 
 
 def render_data_load_success(message: str) -> None:
@@ -78,6 +89,43 @@ def render_inbound_measurement_panels(client_filter: str) -> None:
     render_kpi_measurement_help(title, body)
 
 
+def _format_outbound_late_table_datetime_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    view_df = df.copy()
+    for datetime_col in columns:
+        if datetime_col in view_df.columns:
+            parsed_series = pd.to_datetime(view_df[datetime_col], errors="coerce")
+            view_df[datetime_col] = parsed_series.dt.strftime("%m/%d/%Y %H:%M").fillna("")
+    return view_df
+
+
+def render_late_ontime_orders_table_section(df: pd.DataFrame) -> None:
+    """Tabla de órdenes DESPATCHED LATE en ONTIME (mismos filtros que los KPI)."""
+    late_df = out_analysis.build_late_ontime_orders_table(df)
+    st.markdown("#### Late Orders (On-Time)")
+    if late_df.empty:
+        st.info("No late orders for the selected filters.")
+        return
+
+    display_df = _format_outbound_late_table_datetime_columns(
+        late_df, OUTBOUND_LATE_TABLE_DATETIME_COLUMNS
+    )
+    st.caption(f"{len(display_df):,} order(s) late on On-Time KPI.")
+    st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+
+def render_late_cutoff_orders_table_section(df: pd.DataFrame) -> None:
+    """Tabla de órdenes DESPATCHED LATE en CUTOFFTIMECOMPLIANCE."""
+    late_df = out_analysis.build_late_cutoff_orders_table(df)
+    st.markdown("#### Late Orders (Cutoff)")
+    if late_df.empty:
+        st.info("No late cutoff orders for the selected filters.")
+        return
+
+    display_df = _format_outbound_late_table_datetime_columns(late_df, ["ORDERDATE"])
+    st.caption(f"{len(display_df):,} order(s) late on Cutoff KPI.")
+    st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+
 def render_late_asn_table_section(
     df: pd.DataFrame,
     *,
@@ -107,9 +155,9 @@ def render_top_received_products_section(
     type_filter: str | None,
     key_suffix: str,
 ) -> None:
-    """Ranking top 3 productos recibidos (solo clientes con imagen en datos)."""
+    """Ranking top 3 productos recibidos (LANDERS, SALONIN, KERAMER con imagen en datos)."""
     client = str(client_filter or "All").strip().upper()
-    if client == "ALL":
+    if client not in TOP_RECEIVED_PRODUCTS_CLIENTS:
         return
     if not asn_analysis.client_has_product_images(df):
         return

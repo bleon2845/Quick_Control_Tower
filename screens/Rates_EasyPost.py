@@ -5,9 +5,16 @@ from __future__ import annotations
 import streamlit as st
 
 from utils.auth import require_login, render_logout_button
+import utils.ui as ui
 
-st.set_page_config(page_title="Rates EasyPost", layout="wide")
+st.set_page_config(
+    page_title="Rates EasyPost | Quick Control Tower",
+    page_icon="📦",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 require_login()
+ui.apply_global_styles()
 render_logout_button()
 
 from services.constants.easypost_constants import RUN_TYPE_IMMEDIATE, RUN_TYPE_WEEKLY
@@ -26,10 +33,12 @@ from services.easypost_rates_service import (
     run_weekly_master_quotes,
     validate_fedex_account,
 )
-st.title("Rates EasyPost")
-st.caption(
-    "Base maestra en PostgreSQL (`easypost_rates`). "
-    "Cotización semanal automática los domingos a las 00:00."
+ui.page_header(
+    title="Rates EasyPost",
+    subtitle=(
+        "Base maestra en PostgreSQL (easypost_rates). "
+        "Cotización semanal automática los domingos a las 00:00."
+    ),
 )
 
 MODE_IMMEDIATE = "Cotización inmediata"

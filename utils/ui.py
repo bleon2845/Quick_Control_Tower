@@ -1,7 +1,61 @@
 from pathlib import Path
 import base64
-import streamlit as st
+import html as html_module
 from textwrap import dedent
+
+import pandas as pd
+import streamlit as st
+
+QCT_PLATFORM_BADGE = "Enterprise Analytics Platform"
+
+# Inyectado en apply_global_styles y en cada render_finance_dataframe (p. ej. @st.fragment).
+_FINANCE_TABLE_CSS = """
+        .qct-fin-table-wrap {
+            overflow-x: auto;
+            margin: 0.25rem 0 1rem 0;
+            background: #111111;
+            border-radius: 16px;
+            border: 1px solid rgba(253, 212, 2, 0.15);
+            padding: 4px;
+        }
+        table.qct-fin-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'Gobold', Arial, sans-serif;
+            font-size: 0.92rem;
+        }
+        table.qct-fin-table thead th {
+            background-color: #FDD402 !important;
+            color: #111111 !important;
+            font-weight: 700 !important;
+            padding: 10px 12px;
+            border-bottom: 2px solid #111111 !important;
+            white-space: nowrap;
+        }
+        table.qct-fin-table tbody td {
+            background-color: #1A1A1A !important;
+            color: #F5F5F5 !important;
+            padding: 8px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        table.qct-fin-table tbody tr:hover td {
+            background-color: rgba(253, 212, 2, 0.08) !important;
+        }
+        table.qct-fin-table .qct-fin-left {
+            text-align: left !important;
+            min-width: 12rem;
+            font-weight: 700;
+        }
+        table.qct-fin-table .qct-fin-right {
+            text-align: right !important;
+        }
+        table.qct-fin-table thead th.qct-fin-left {
+            text-align: left !important;
+        }
+        table.qct-fin-table thead th.qct-fin-right {
+            text-align: right !important;
+        }
+"""
 
 
 ASSETS_DIR = Path("assets")
@@ -15,6 +69,7 @@ def _encode_file_to_base64(file_path: Path) -> str | None:
     return base64.b64encode(file_path.read_bytes()).decode("utf-8")
 
 def apply_global_styles() -> None:
+    st.session_state.pop("_qct_finance_table_css_loaded", None)
     font_b64 = _encode_file_to_base64(GOBOLD_FONT_PATH)
 
     font_face = ""
@@ -166,6 +221,7 @@ def apply_global_styles() -> None:
             box-shadow: 0 18px 45px rgba(0, 0, 0, 0.28);
             position: relative;
             overflow: hidden;
+            margin-bottom: 18px;
         }}
 
         .qct-hero::after {{
@@ -192,10 +248,11 @@ def apply_global_styles() -> None:
         }}
 
         .qct-hero-title {{
-            color: var(--quick-yellow);
+            color: var(--quick-white);
             font-size: 2.6rem;
             margin: 0;
             line-height: 1.05;
+            font-weight: 700;
         }}
 
         .qct-hero-subtitle {{
@@ -406,6 +463,16 @@ def apply_global_styles() -> None:
             color: #F5F5F5 !important;
             font-family: 'Gobold', 'Arial', sans-serif !important;
             border-bottom: 1px solid rgba(255,255,255,0.05) !important;
+        }}
+
+        div[data-testid="stDataFrame"] thead tr th:first-child,
+        div[data-testid="stDataFrame"] tbody tr td:first-child {{
+            text-align: left !important;
+        }}
+
+        div[data-testid="stDataFrame"] thead tr th:not(:first-child),
+        div[data-testid="stDataFrame"] tbody tr td:not(:first-child) {{
+            text-align: right !important;
         }}
 
         div[data-testid="stDataFrame"] tbody tr:hover td {{
@@ -1071,6 +1138,8 @@ def apply_global_styles() -> None:
                 rgba(14, 14, 14, 0.98) 100%
             );
         }}
+
+        {_FINANCE_TABLE_CSS}
         </style>
         """,
         unsafe_allow_html=True,
@@ -1103,20 +1172,79 @@ def render_sidebar_brand() -> None:
         pass
 
 
-def hero_banner(title: str, subtitle: str, badge: str) -> None:
+def page_header(title: str, subtitle: str) -> None:
+    """Encabezado corporativo unificado (mismo diseño que Home)."""
+    safe_title = html_module.escape(title)
+    safe_subtitle = html_module.escape(subtitle)
+    safe_badge = html_module.escape(QCT_PLATFORM_BADGE)
     st.markdown(
         f"""
         <div class="qct-hero">
-            <div class="qct-badge">{badge}</div>
-            <h1 class="qct-hero-title">{title}</h1>
-            <p class="qct-hero-subtitle">{subtitle}</p>
+            <div class="qct-badge">{safe_badge}</div>
+            <h1 class="qct-hero-title">{safe_title}</h1>
+            <p class="qct-hero-subtitle">{safe_subtitle}</p>
         </div>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
+
+
+def hero_banner(title: str, subtitle: str, badge: str | None = None) -> None:
+    """Alias de ``page_header``; el slogan corporativo es siempre el mismo."""
+    page_header(title, subtitle)
 
 def section_title(title: str) -> None:
     st.markdown(f'<div class="qct-section-title">{title}</div>', unsafe_allow_html=True)
+
+
+def _inject_finance_table_styles() -> None:
+    """Reinyecta CSS en cada rerun (Streamlit reconstruye el DOM; no usar session_state)."""
+    st.markdown(f"<style>{_FINANCE_TABLE_CSS}</style>", unsafe_allow_html=True)
+
+
+def render_finance_dataframe(
+    df: pd.DataFrame,
+    *,
+    label_column: str = "BL",
+    use_container_width: bool = True,
+) -> None:
+    """Tabla financiera unificada (mismo formato que Budget Compliance)."""
+    if df is None or df.empty:
+        st.info("No data to display.")
+        return
+
+    _inject_finance_table_styles()
+
+    def _cell_class(column: str) -> str:
+        if str(column) == label_column:
+            return "qct-fin-left"
+        return "qct-fin-right"
+
+    parts: list[str] = ['<div class="qct-fin-table-wrap"><table class="qct-fin-table">']
+    parts.append("<thead><tr>")
+    for col in df.columns:
+        parts.append(
+            f'<th class="{_cell_class(col)}">{html_module.escape(str(col))}</th>'
+        )
+    parts.append("</tr></thead><tbody>")
+
+    for _, row in df.iterrows():
+        parts.append("<tr>")
+        for col in df.columns:
+            value = row[col]
+            if value is None or (isinstance(value, float) and pd.isna(value)):
+                text = "0"
+            else:
+                text = html_module.escape(str(value))
+            parts.append(f'<td class="{_cell_class(col)}">{text}</td>')
+        parts.append("</tr>")
+
+    parts.append("</tbody></table></div>")
+    width_style = "width:100%;" if use_container_width else ""
+    st.markdown(
+        f'<div style="{width_style}">{"".join(parts)}</div>',
+        unsafe_allow_html=True,
+    )
 
 def feature_card(title: str, description: str) -> None:
     st.markdown(
@@ -1124,17 +1252,6 @@ def feature_card(title: str, description: str) -> None:
         <div class="qct-card">
             <div class="qct-card-title">{title}</div>
             <div class="qct-card-text">{description}</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-def page_header(title: str, subtitle: str) -> None:
-    st.markdown(
-        f"""
-        <div class="qct-page-header">
-            <h1 class="qct-page-title">{title}</h1>
-            <div class="qct-page-subtitle">{subtitle}</div>
         </div>
         """,
         unsafe_allow_html=True

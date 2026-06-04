@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from utils.formatters import format_number
 
 LINE_FLORIDA = "FLORIDA LOCAL INLAND FREIGHT"
 LINE_INTERSTATE = "INTERSTATE INLAND FREIGHT"
@@ -32,20 +33,41 @@ INCOME_ROWS: tuple[str, ...] = (
 )
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
+    "BUDGET",
     "FACTURADO",
     "APROBADO NO FACTURADO",
     "FINALIZADO NO APROBADO",
     "EN EJECUCIÓN",
     "TOTAL ACUMULADO",
     "% CUMPLIMIENTO",
+    "PROMEDIO DIA",
 )
 
+COL_BUDGET = "BUDGET"
 COL_FACTURADO = "FACTURADO"
 COL_APROBADO = "APROBADO NO FACTURADO"
 COL_FINALIZADO = "FINALIZADO NO APROBADO"
 COL_EN_EJECUCION = "EN EJECUCIÓN"
 COL_TOTAL_ACUM = "TOTAL ACUMULADO"
 COL_CUMPLIMIENTO = "% CUMPLIMIENTO"
+COL_PROMEDIO_DIA = "PROMEDIO DIA"
+
+_COLS_FOR_TOTAL_ACUM: tuple[str, ...] = (
+    COL_FACTURADO,
+    COL_APROBADO,
+    COL_FINALIZADO,
+    COL_EN_EJECUCION,
+)
+
+_AMOUNT_DISPLAY_COLUMNS: tuple[str, ...] = (
+    COL_BUDGET,
+    COL_FACTURADO,
+    COL_APROBADO,
+    COL_FINALIZADO,
+    COL_EN_EJECUCION,
+    COL_TOTAL_ACUM,
+    COL_PROMEDIO_DIA,
+)
 
 _TRANSFER_TIPOS = frozenset({"AIRPORT TRANSFER", "FTL", "LTL"})
 _DEDICATED_TIPOS = frozenset({"DEDICATED", "DISTRIBUTION"})
@@ -63,6 +85,8 @@ class ServicesSummaryResult:
     primus_detail: pd.DataFrame | None
     consolidated_register: pd.DataFrame | None
     register_facturado_detail: pd.DataFrame | None = None
+    customer_missing: list[str] | None = None
+    customer_month_summary: pd.DataFrame | None = None
 
 
 def _payload_value(payload: Any, key: str) -> Any:
@@ -214,9 +238,64 @@ def classify_income_cell(
 
 
 def _empty_value_for_column(col: str) -> float:
-    if col in (COL_TOTAL_ACUM, COL_CUMPLIMIENTO, COL_FACTURADO):
+    if col in (COL_TOTAL_ACUM, COL_CUMPLIMIENTO, COL_PROMEDIO_DIA):
         return float("nan")
     return 0.0
+
+
+def _numeric_cell(value: Any) -> float:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _row_total_acumulado(row: pd.Series) -> float:
+    return sum(_numeric_cell(row.get(col)) for col in _COLS_FOR_TOTAL_ACUM)
+
+
+def _apply_derived_to_row(
+    row: pd.Series,
+    *,
+    cutoff_days: int,
+) -> pd.Series:
+    """TOTAL ACUMULADO, % CUMPLIMIENTO y PROMEDIO DIA para una fila."""
+    out = row.copy()
+    total_acum = _row_total_acumulado(out)
+    out[COL_TOTAL_ACUM] = total_acum
+
+    budget = _numeric_cell(out.get(COL_BUDGET))
+    if budget != 0:
+        out[COL_CUMPLIMIENTO] = total_acum / budget
+    else:
+        out[COL_CUMPLIMIENTO] = 0.0
+
+    if cutoff_days > 0:
+        out[COL_PROMEDIO_DIA] = total_acum / cutoff_days
+    else:
+        out[COL_PROMEDIO_DIA] = 0.0
+
+    return out
+
+
+def finalize_compliance_matrix(
+    matrix: pd.DataFrame,
+    *,
+    cutoff_days: int,
+) -> pd.DataFrame:
+    """Calcula columnas derivadas por fila y vuelve a generar la fila TOTAL."""
+    body = matrix.drop(index=["TOTAL"], errors="ignore").copy()
+
+    for col in SUMMARY_COLUMNS:
+        if col not in body.columns:
+            body[col] = float("nan")
+
+    for bl_name in body.index:
+        body.loc[bl_name] = _apply_derived_to_row(body.loc[bl_name], cutoff_days=cutoff_days)
+
+    return _append_total_row(body, cutoff_days=cutoff_days)
 
 
 def _empty_matrix() -> pd.DataFrame:
@@ -312,18 +391,17 @@ def apply_primus_interstate_ltl(
     return out
 
 
-def _append_total_row(matrix: pd.DataFrame) -> pd.DataFrame:
+def _append_total_row(matrix: pd.DataFrame, *, cutoff_days: int = 0) -> pd.DataFrame:
     body = matrix.loc[[r for r in INCOME_ROWS if r in matrix.index]].copy()
     if body.empty:
         body = matrix.drop(index=["TOTAL"], errors="ignore")
 
     total = body.sum(numeric_only=True, min_count=1)
     for col in SUMMARY_COLUMNS:
-        if col in (COL_TOTAL_ACUM, COL_CUMPLIMIENTO, COL_FACTURADO):
-            total[col] = float("nan")
-        elif col not in total.index:
+        if col not in total.index:
             total[col] = 0.0
 
+    total = _apply_derived_to_row(total, cutoff_days=cutoff_days)
     total.name = "TOTAL"
     out = pd.concat([body, total.to_frame().T])
     out.index.name = "BL"
@@ -343,11 +421,53 @@ def build_bi_smart_contribution_summary(used: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def apply_budget_to_matrix(matrix: pd.DataFrame, budget_by_bl: dict[str, float]) -> pd.DataFrame:
+    """Rellena columna BUDGET por fila BL según tabla budget del mes/año del análisis."""
+    body = matrix.drop(index=["TOTAL"], errors="ignore").copy()
+
+    if COL_BUDGET not in body.columns:
+        ordered = [COL_BUDGET] + [c for c in SUMMARY_COLUMNS if c != COL_BUDGET]
+        for col in ordered:
+            if col not in body.columns:
+                body[col] = float("nan")
+        body = body[ordered]
+
+    for bl_name in body.index:
+        if bl_name in budget_by_bl:
+            body.at[bl_name, COL_BUDGET] = float(budget_by_bl[bl_name])
+        else:
+            body.at[bl_name, COL_BUDGET] = 0.0
+
+    return _append_total_row(body)
+
+
+def _coerce_display_amount(value: Any) -> float:
+    return _numeric_cell(value)
+
+
+def _format_amount_display(value: Any) -> str:
+    return format_number(_coerce_display_amount(value), decimals=0)
+
+
+def _format_cumplimiento_display(value: Any) -> str:
+    return f"{format_number(_coerce_display_amount(value) * 100, decimals=2)}%"
+
+
 def matrix_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
-    """Convierte matriz indexada a tabla plana para Streamlit/CSV."""
+    """Matriz plana: montos enteros (1.234), % con 2 decimales; vacíos como 0."""
     display = matrix.reset_index()
     if "index" in display.columns and "BL" not in display.columns:
         display = display.rename(columns={"index": "BL"})
+
+    for col in _AMOUNT_DISPLAY_COLUMNS:
+        if col in display.columns:
+            display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
+
+    if COL_CUMPLIMIENTO in display.columns:
+        display[COL_CUMPLIMIENTO] = display[COL_CUMPLIMIENTO].map(
+            _coerce_display_amount
+        ).map(_format_cumplimiento_display)
+
     return display
 
 
@@ -385,10 +505,26 @@ def run_services_summary(
         from services.finance_register_income import (
             apply_register_facturado_to_matrix,
             build_register_facturado_detail,
+            filter_register_for_period,
         )
 
-        register_facturado_detail = build_register_facturado_detail(consolidated_register)
-        matrix = apply_register_facturado_to_matrix(matrix, consolidated_register)
+        register_period = filter_register_for_period(
+            consolidated_register,
+            year=year,
+            month=month,
+        )
+        register_facturado_detail = build_register_facturado_detail(register_period)
+        matrix = apply_register_facturado_to_matrix(matrix, register_period)
+
+    from services.finance_budget import load_budget_for_period
+
+    budget_by_bl = load_budget_for_period(year=year, month=month, eng=eng)
+    matrix = apply_budget_to_matrix(matrix, budget_by_bl)
+
+    from services.finance_business_days import compute_month_business_metrics
+
+    cutoff_days = compute_month_business_metrics(year, month).cutoff_days
+    matrix = finalize_compliance_matrix(matrix, cutoff_days=cutoff_days)
 
     return ServicesSummaryResult(
         matrix=matrix,

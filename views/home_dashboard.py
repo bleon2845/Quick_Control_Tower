@@ -1,6 +1,6 @@
 import streamlit as st
 from utils.auth import require_login
-from utils.ui import apply_global_styles, hero_banner, section_title, feature_card
+from utils.ui import apply_global_styles, page_header, section_title, feature_card
 
 st.set_page_config(
     page_title="Quick Control Tower",
@@ -12,13 +12,12 @@ st.set_page_config(
 require_login()
 apply_global_styles()
 
-hero_banner(
+page_header(
     title="Quick Control Tower",
     subtitle=(
         "Plataforma corporativa para centralizar analítica operativa, financiera, "
         "comercial y automatización de datos empresariales."
     ),
-    badge="Enterprise Analytics Platform",
 )
 
 st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
