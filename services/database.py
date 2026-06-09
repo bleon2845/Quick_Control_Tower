@@ -5,27 +5,32 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
-from services.secrets_env import get_database_url
+from services.secrets_env import get_database_url, normalize_database_url
 
 _engine: Engine | None = None
+_engine_url: str | None = None
 
 
 def get_engine() -> Engine:
     """Devuelve el engine global; lanza si ``DATABASE_URL`` no está configurada."""
-    global _engine
-    if _engine is None:
-        url = get_database_url()
-        if not url:
-            raise RuntimeError(
-                "DATABASE_URL not configured. Set it in the environment or "
-                ".streamlit/secrets.toml (see DEPLOY.md)."
-            )
+    global _engine, _engine_url
+    url = get_database_url()
+    if not url:
+        raise RuntimeError(
+            "DATABASE_URL not configured. Set it in the environment or "
+            ".streamlit/secrets.toml (see DEPLOY.md)."
+        )
+    normalized = normalize_database_url(url)
+    if _engine is None or _engine_url != normalized:
+        if _engine is not None:
+            _engine.dispose()
         _engine = create_engine(
-            url,
+            normalized,
             pool_pre_ping=True,
             pool_recycle=1800,
             connect_args={"connect_timeout": 30},
         )
+        _engine_url = normalized
     return _engine
 
 

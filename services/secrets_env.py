@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
+
+from sqlalchemy.engine import make_url
 
 __all__ = [
     "get_config_value",
     "require_config",
     "get_database_url",
+    "describe_database_url",
+    "normalize_database_url",
 ]
+
+_SECRETS_TOML_PATH = Path(__file__).resolve().parents[1] / ".streamlit" / "secrets.toml"
 
 
 def _trim(val: str | None) -> str | None:
@@ -79,6 +86,64 @@ def require_config(
     return val
 
 
+def _database_url_from_secrets_file() -> str | None:
+    """Lee ``DATABASE_URL`` directamente de ``.streamlit/secrets.toml``."""
+    if not _SECRETS_TOML_PATH.is_file():
+        return None
+    try:
+        import tomllib
+
+        with _SECRETS_TOML_PATH.open("rb") as handle:
+            data = tomllib.load(handle)
+    except Exception:
+        return None
+    raw = data.get("DATABASE_URL")
+    return _trim(str(raw)) if raw is not None else None
+
+
+def normalize_database_url(url: str) -> str:
+    """Añade ``sslmode=require`` en hosts RDS AWS cuando falta."""
+    try:
+        parsed = make_url(url)
+    except Exception:
+        return url
+    host = (parsed.host or "").lower()
+    query = dict(parsed.query) if parsed.query else {}
+    if "amazonaws.com" in host and "sslmode" not in query:
+        parsed = parsed.update_query_dict({"sslmode": "require"})
+        return parsed.render_as_string(hide_password=False)
+    return url
+
+
 def get_database_url() -> str | None:
-    """PostgreSQL URL for ETL jobs and read-only dashboard queries (optional until wired)."""
-    return get_config_value("DATABASE_URL")
+    """
+    PostgreSQL URL del proyecto.
+
+    Prioridad:
+    1. ``DATABASE_URL`` en ``.streamlit/secrets.toml`` (archivo local)
+    2. Variable de entorno / secrets de Streamlit en runtime
+    """
+    from_file = _database_url_from_secrets_file()
+    if from_file:
+        return normalize_database_url(from_file)
+
+    fallback = get_config_value("DATABASE_URL")
+    if fallback:
+        return normalize_database_url(fallback)
+    return None
+
+
+def describe_database_url(url: str | None = None) -> str:
+    """Safe label ``user@host:port/database`` for error messages."""
+    resolved = url or get_database_url()
+    if not resolved:
+        return "(DATABASE_URL not configured)"
+    try:
+        parsed = make_url(resolved)
+    except Exception:
+        return "(invalid DATABASE_URL)"
+    user = parsed.username or "?"
+    host = parsed.host or "?"
+    port = parsed.port or "?"
+    db = parsed.database or "?"
+    return f"base={db!r} · {user}@{host}:{port}"

@@ -11,8 +11,28 @@ from sqlalchemy.engine import Engine
 from services.database import engine
 from services.finance_business_line import classify_business_line
 from services.finance_db import ensure_finance_registers_schema
+from services.finance_analytics_persist import (
+    bulk_upsert_records,
+    delete_analytics_months,
+    periods_to_arrays,
+    quickbooks_period_filter_sql,
+)
 from services.finance_bl_lines import migrate_legacy_bl_in_database, normalize_bl_name
 from services.finance_register_income import BUSINESS_LINE_TO_INCOME_ROW
+
+_UPSERT_ANALYTICS_SQL = text(
+    """
+    INSERT INTO quickbooks_analytics (
+        bl, year, month, facturado, pct_execution, updated_at
+    )
+    VALUES (:bl, :year, :month, :facturado, :pct_execution, now())
+    ON CONFLICT (bl, year, month)
+    DO UPDATE SET
+        facturado = EXCLUDED.facturado,
+        pct_execution = EXCLUDED.pct_execution,
+        updated_at = now()
+    """
+)
 
 
 def ensure_quickbooks_analytics_schema(eng: Engine | None = None) -> None:
@@ -34,27 +54,40 @@ def ensure_quickbooks_analytics_schema(eng: Engine | None = None) -> None:
         pass
 
 
-def refresh_quickbooks_analytics(*, eng: Engine | None = None) -> int:
-    """
-    Recalcula ``quickbooks_analytics`` desde ``quickbooks``:
-    reclasifica Business Line (Name + Memo), mapea a fila BL y suma Amount por mes/año.
-    """
-    db = eng or engine
-    ensure_quickbooks_analytics_schema(db)
-
-    sql = text(
-        """
-        SELECT date, amount, name, memo_description
-        FROM quickbooks
-        WHERE date IS NOT NULL
-        """
-    )
+def _load_budget_lookup(*, eng: Engine) -> dict[tuple[str, int, int], float]:
+    budget_lookup: dict[tuple[str, int, int], float] = {}
     try:
-        with db.connect() as conn:
-            rows = conn.execute(sql).mappings().all()
+        with eng.connect() as conn:
+            budget_rows = conn.execute(
+                text("SELECT bl, year, month, budget FROM budget")
+            ).mappings().all()
+        for row in budget_rows:
+            bl_key = str(row["bl"] or "").strip()
+            if bl_key:
+                budget_lookup[(bl_key, int(row["year"]), int(row["month"]))] = float(
+                    row["budget"] or 0
+                )
     except Exception:
-        rows = []
+        return {}
+    return budget_lookup
 
+
+def _income_bl_from_row(row) -> str | None:
+    stored = row.get("business_line")
+    if stored:
+        mapped = BUSINESS_LINE_TO_INCOME_ROW.get(str(stored).strip())
+        if mapped:
+            return mapped
+    business_line = classify_business_line(
+        row.get("name"),
+        row.get("memo_description"),
+    )
+    return BUSINESS_LINE_TO_INCOME_ROW.get(business_line)
+
+
+def _aggregate_facturado_buckets(
+    rows: list,
+) -> dict[tuple[str, int, int], float]:
     buckets: dict[tuple[str, int, int], float] = {}
     for row in rows:
         amount = row.get("amount")
@@ -69,46 +102,20 @@ def refresh_quickbooks_analytics(*, eng: Engine | None = None) -> int:
         if pd.isna(dt):
             continue
 
-        business_line = classify_business_line(
-            row.get("name"),
-            row.get("memo_description"),
-        )
-        income_bl = BUSINESS_LINE_TO_INCOME_ROW.get(business_line)
+        income_bl = _income_bl_from_row(row)
         if not income_bl:
             continue
 
         key = (income_bl, int(dt.year), int(dt.month))
         buckets[key] = buckets.get(key, 0.0) + amount_f
+    return buckets
 
-    budget_lookup: dict[tuple[str, int, int], float] = {}
-    try:
-        with db.connect() as conn:
-            budget_rows = conn.execute(
-                text("SELECT bl, year, month, budget FROM budget")
-            ).mappings().all()
-        for row in budget_rows:
-            bl_key = str(row["bl"] or "").strip()
-            if bl_key:
-                budget_lookup[(bl_key, int(row["year"]), int(row["month"]))] = float(
-                    row["budget"] or 0
-                )
-    except Exception:
-        budget_lookup = {}
 
-    upsert_sql = text(
-        """
-        INSERT INTO quickbooks_analytics (
-            bl, year, month, facturado, pct_execution, updated_at
-        )
-        VALUES (:bl, :year, :month, :facturado, :pct_execution, now())
-        ON CONFLICT (bl, year, month)
-        DO UPDATE SET
-            facturado = EXCLUDED.facturado,
-            pct_execution = EXCLUDED.pct_execution,
-            updated_at = now()
-        """
-    )
-
+def _analytics_records_from_buckets(
+    buckets: dict[tuple[str, int, int], float],
+    *,
+    budget_lookup: dict[tuple[str, int, int], float],
+) -> list[dict[str, object]]:
     records: list[dict[str, object]] = []
     for (bl, year, month), facturado in buckets.items():
         budget_val = budget_lookup.get((bl, year, month), 0.0)
@@ -122,12 +129,71 @@ def refresh_quickbooks_analytics(*, eng: Engine | None = None) -> int:
                 "pct_execution": pct_execution,
             }
         )
+    return records
+
+
+def refresh_quickbooks_analytics(
+    *,
+    affected_periods: frozenset[tuple[int, int]] | set[tuple[int, int]] | None = None,
+    eng: Engine | None = None,
+) -> int:
+    """
+    Recalcula ``quickbooks_analytics`` desde ``quickbooks``.
+    Si ``affected_periods`` se indica, solo actualiza esos meses; si no, recalcula todo.
+    """
+    db = eng or engine
+    ensure_quickbooks_analytics_schema(db)
+    budget_lookup = _load_budget_lookup(eng=db)
+
+    if affected_periods:
+        periods = sorted({(int(y), int(m)) for y, m in affected_periods})
+        if not periods:
+            return 0
+
+        years, months = periods_to_arrays(periods)
+        period_filter = quickbooks_period_filter_sql()
+        with db.begin() as conn:
+            delete_analytics_months(conn, "quickbooks_analytics", periods)
+            rows = conn.execute(
+                text(
+                    f"""
+                    SELECT date, amount, name, memo_description, business_line
+                    FROM quickbooks
+                    WHERE date IS NOT NULL
+                    {period_filter}
+                    """
+                ),
+                {"years": years, "months": months},
+            ).mappings().all()
+            buckets = _aggregate_facturado_buckets(list(rows))
+            records = _analytics_records_from_buckets(
+                buckets,
+                budget_lookup=budget_lookup,
+            )
+            if records:
+                bulk_upsert_records(conn, _UPSERT_ANALYTICS_SQL, records)
+            return len(records)
+
+    sql = text(
+        """
+        SELECT date, amount, name, memo_description, business_line
+        FROM quickbooks
+        WHERE date IS NOT NULL
+        """
+    )
+    try:
+        with db.connect() as conn:
+            rows = conn.execute(sql).mappings().all()
+    except Exception:
+        rows = []
+
+    buckets = _aggregate_facturado_buckets(list(rows))
+    records = _analytics_records_from_buckets(buckets, budget_lookup=budget_lookup)
 
     with db.begin() as conn:
         conn.execute(text("DELETE FROM quickbooks_analytics"))
         if records:
-            for record in records:
-                conn.execute(upsert_sql, record)
+            bulk_upsert_records(conn, _UPSERT_ANALYTICS_SQL, records)
 
     return len(records)
 

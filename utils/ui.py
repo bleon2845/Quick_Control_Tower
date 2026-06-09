@@ -760,41 +760,33 @@ def apply_global_styles() -> None:
         .qct-kpi-card-compact{{
             background: linear-gradient(145deg, #111111, #1a1a1a);
             border-radius:18px;
-            padding:10px 12px;
+            padding:14px 12px 18px;
             text-align:center;
             border:1px solid rgba(253,212,2,0.18);
             box-shadow: 0 10px 25px rgba(0,0,0,0.35);
             transition: all 0.25s ease-in-out;
-
-            height: 100px;
-            width: 250px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-
-        }}
-
-        .qct-kpi-card-compact{{
-            background: linear-gradient(145deg, #111111, #1a1a1a);
-            border-radius:18px;
-            padding:10px 12px;
-            text-align:center;
-            border:1px solid rgba(253,212,2,0.18);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.35);
-            transition: all 0.25s ease-in-out;
-
-            height: 100px;
-            width: calc(100% -8px);
+            min-height: 132px;
+            height: auto;
+            width: calc(100% - 8px);
             margin: 4px 4px;
-
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-
+            justify-content: flex-start;
+            gap: 8px;
+            box-sizing: border-box;
         }}
 
         .qct-kpi-card-compact .qct-kpi-value{{
             font-size: 30px;
+            line-height: 1.05;
+            margin: 2px 0;
+        }}
+
+        .qct-kpi-card-compact .qct-kpi-sub{{
+            margin-top: 0;
+            margin-bottom: 0;
+            line-height: 1.35;
+            padding-bottom: 2px;
         }}
 
         .qct-product-rank-list {{

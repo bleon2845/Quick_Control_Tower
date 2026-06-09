@@ -7,19 +7,25 @@ from datetime import datetime
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from plotly.colors import qualitative
+from sqlalchemy.exc import OperationalError
 
 import utils.ui as ui
-from services.finance_business_line import run_finance_analysis
-from services.finance_db import insert_new_primus, insert_new_quickbooks
-from services.finance_quickbooks_analytics import refresh_quickbooks_analytics
-from services.finance_quickbooks_customer_analytics import (
-    build_customer_history_display,
-    merge_analysis_month_into_customer_analytics,
+from services.finance_analytics_refresh import (
+    refresh_all_quickbooks_derived_analytics,
+    refresh_all_quickbooks_derived_analytics_from_scratch,
 )
+from services.finance_analytics_persist import finance_db_operational_hint
+from services.finance_business_line import run_finance_analysis
+from services.finance_db import (
+    load_finance_snapshot_meta,
+    sync_primus_snapshot,
+    sync_quickbooks_register,
+)
+from services.finance_multisuser import build_services_summary_from_database
+from services.finance_register_income import filter_register_for_period
+from services.finance_quickbooks_customer_analytics import build_customer_history_display
 from services.finance_quickbooks_customer_bl_analytics import (
     build_customer_bl_history_display,
-    merge_analysis_month_into_customer_bl_analytics,
 )
 from services.finance_primus_parser import (
     build_primus_contribution_summary,
@@ -55,9 +61,29 @@ from services.finance_customer_quickbooks import (
 from services.finance_bl_lines import BL_LTL, BL_WH_QUICK, INCOME_ROWS
 from services.finance_compliance_history import (
     build_ytd_executed_by_bl,
-    compliance_growth_alerts,
-    ytd_executed_for_display,
+    build_ytd_executed_table_with_growth,
+    ytd_executed_growth_table_for_display,
     ytd_executed_long_for_chart,
+)
+from services.finance_quickbooks_commercial_ytd import (
+    build_commercial_ytd_by_bdm,
+    build_commercial_ytd_table_with_growth,
+    commercial_ytd_long_for_grouped_chart,
+    commercial_ytd_mom_pct_by_bdm,
+    commercial_ytd_table_for_display,
+    commercial_ytd_totals_by_bdm,
+    spanish_month_abbr,
+)
+from services.finance_quickbooks_newcustomer_by_bdm import (
+    build_newcustomer_detail_for_display,
+    newcustomer_by_bdm_for_display,
+)
+from services.finance_quickbooks_newcustomer_summary import (
+    build_newcustomer_summary_ytd_table,
+    newcustomer_summary_amount_mom_by_bdm,
+    newcustomer_summary_long_for_chart,
+    newcustomer_summary_table_for_display,
+    refresh_newcustomer_summary_for_periods,
 )
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
@@ -193,25 +219,26 @@ def _parse_primus_upload(uploaded_file) -> str | None:
             )
             aprobado, en_ejecucion = summarize_primus_for_income_matrix(primus_df)
             detail = build_primus_validation_detail(primus_df)
-        st.session_state[_SESSION_PRIMUS_APROBADO] = aprobado
-        st.session_state[_SESSION_PRIMUS_EJECUCION] = en_ejecucion
-        st.session_state[_SESSION_PRIMUS_DETAIL] = detail
-        st.session_state[_SESSION_PRIMUS_RAW] = primus_df
-        st.session_state["finance_primus_row_count"] = len(primus_df)
-        try:
-            inserted_primus = insert_new_primus(primus_df)
-        except Exception as db_error:
-            inserted_primus = 0
-            st.session_state["finance_primus_db_error"] = str(db_error)
-        else:
+            st.session_state[_SESSION_PRIMUS_APROBADO] = aprobado
+            st.session_state[_SESSION_PRIMUS_EJECUCION] = en_ejecucion
+            st.session_state[_SESSION_PRIMUS_DETAIL] = detail
+            st.session_state[_SESSION_PRIMUS_RAW] = primus_df
+            st.session_state["finance_primus_row_count"] = len(primus_df)
             st.session_state.pop("finance_primus_db_error", None)
-        st.session_state["finance_primus_db_inserted"] = inserted_primus
+            try:
+                synced = sync_primus_snapshot(primus_df)
+                st.session_state["finance_primus_db_inserted"] = synced
+            except Exception as db_error:
+                st.session_state["finance_primus_db_error"] = _finance_db_error_message(
+                    db_error
+                )
         return None
     except Exception as error:
         st.session_state.pop(_SESSION_PRIMUS_APROBADO, None)
         st.session_state.pop(_SESSION_PRIMUS_EJECUCION, None)
         st.session_state.pop(_SESSION_PRIMUS_DETAIL, None)
         st.session_state.pop(_SESSION_PRIMUS_RAW, None)
+        st.session_state.pop("finance_primus_row_count", None)
         st.session_state.pop("finance_primus_db_inserted", None)
         return str(error)
 
@@ -264,6 +291,45 @@ def _format_register_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 _COMPLIANCE_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO]
+
+
+def _finance_db_error_message(error: Exception) -> str:
+    if isinstance(error, OperationalError):
+        return finance_db_operational_hint(error)
+    return str(error)
+
+
+def _load_budget_compliance_from_db(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> ServicesSummaryResult | None:
+    try:
+        return build_services_summary_from_database(
+            year=year_sel,
+            month=month_sel,
+        )
+    except OperationalError as error:
+        st.warning(f"Could not load Budget Compliance from database: {_finance_db_error_message(error)}")
+        return None
+    except Exception as error:
+        st.warning(f"Could not load Budget Compliance from database: {error}")
+        return None
+
+
+def _shared_finance_snapshot_available() -> bool:
+    try:
+        meta = load_finance_snapshot_meta()
+    except Exception:
+        return False
+    return bool(meta)
+
+
+def _render_database_snapshot_status() -> None:
+    """Solo avisos operativos; no mostrar metadatos de conexión ni sync en pantalla."""
+    primus_error = st.session_state.get("finance_primus_db_error")
+    if primus_error:
+        st.warning(f"Primus file parsed but could not save to database: {primus_error}")
 
 
 def _compliance_pct_cell_style(value: object) -> str:
@@ -336,19 +402,10 @@ def _render_ytd_executed_section(
         )
         return
 
-    ui.render_finance_dataframe(
-        ytd_executed_for_display(ytd),
-        label_column="BL",
-        download_label="Download YTD by BL (CSV)",
-        download_file_name=f"ytd_executed_{year_sel}.csv",
-        download_key="finance_download_ytd_bl",
-        download_df=ytd,
-    )
-
     long_df = ytd_executed_long_for_chart(ytd)
     if not long_df.empty:
         fig = go.Figure()
-        palette = tuple(qualitative.Plotly) + tuple(qualitative.Safe)
+        palette = _commercial_chart_palette(len(INCOME_ROWS))
         month_order = [c for c in ytd.columns if c != "BL"]
         for idx, bl in enumerate(INCOME_ROWS):
             subset = long_df[long_df["BL"] == bl]
@@ -375,18 +432,21 @@ def _render_ytd_executed_section(
                 categoryorder="array",
                 categoryarray=month_order,
             ),
-            yaxis=dict(title="Invoiced (QuickBooks)"),
+            yaxis=dict(title="USD (Invoiced)"),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         )
         st.plotly_chart(fig, use_container_width=True, key="finance_ytd_bl_stack")
 
-    ytd_alerts, mom_alerts = compliance_growth_alerts(ytd, through_month=month_sel)
-    if ytd_alerts:
-        st.success("**Highest YTD growth (accumulated total):**  \n" + "  \n".join(ytd_alerts))
-    if mom_alerts:
-        st.warning("**Highest growth vs previous month:**  \n" + "  \n".join(mom_alerts))
-    if not ytd_alerts and not mom_alerts:
-        st.caption("No positive growth alerts for this period.")
+    growth_table = build_ytd_executed_table_with_growth(ytd)
+    growth_display = ytd_executed_growth_table_for_display(growth_table)
+    pct_columns = [
+        c for c in growth_display.columns if c.endswith("Δ%") or c == "Acum. Δ%"
+    ]
+    ui.render_finance_dataframe(
+        growth_display,
+        label_column="BL",
+        column_cell_style={col: _commercial_growth_cell_style for col in pct_columns},
+    )
 
 
 @st.fragment
@@ -394,10 +454,14 @@ def _show_budget_compliance_section(
     *,
     year_sel: int,
     month_sel: int,
+    validation: ServicesSummaryResult,
 ) -> None:
     ui.section_title("BUDGET COMPLIANCE")
 
-    pivot = st.session_state[_SESSION_SERVICES_SUMMARY]
+    pivot = validation.matrix
+    if pivot is None or pivot.empty:
+        st.info("No Budget Compliance data for this period.")
+        return
     _render_budget_compliance_summary_cards(pivot)
 
     metrics = compute_month_business_metrics(year_sel, month_sel)
@@ -422,6 +486,228 @@ def _show_budget_compliance_section(
         )
 
     _render_ytd_executed_section(year_sel=year_sel, month_sel=month_sel)
+
+
+def _commercial_growth_cell_style(value: object) -> str:
+    text = str(value or "").strip()
+    if not text or text == "—":
+        return "color: #999;"
+    try:
+        pct = float(text.replace("%", "").replace("+", ""))
+    except ValueError:
+        return ""
+    if pct < 0:
+        return "color: #ff5c5c; font-weight: 700;"
+    if pct > 0:
+        return "color: #4ade80; font-weight: 700;"
+    return "color: #FDD402; font-weight: 700;"
+
+
+def _commercial_chart_palette(count: int) -> list[str]:
+    palette = [
+        "#5B9BD5",
+        "#70AD47",
+        "#FDD402",
+        "#ED7D31",
+        "#A5A5A5",
+        "#4472C4",
+        "#264478",
+        "#9E480E",
+    ]
+    if count <= len(palette):
+        return palette[:count]
+    return [palette[idx % len(palette)] for idx in range(count)]
+
+
+@st.fragment
+def _render_commercial_performance_ytd_section(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    ui.section_title("COMMERCIAL PERFORMANCE YTD")
+
+    with st.spinner("Loading commercial YTD from QuickBooks…"):
+        ytd = build_commercial_ytd_by_bdm(year_sel, month_sel)
+
+    if ytd.empty:
+        st.info(
+            "No commercial analytics for this year. Run **Analysis** or use "
+            "**Refresh analytics from quickbooks** in UPDATES."
+        )
+    else:
+        totals = commercial_ytd_totals_by_bdm(ytd)
+        bdms = list(totals.index)
+
+        card_cols = st.columns(max(len(bdms), 1))
+        for idx, bdm in enumerate(bdms):
+            with card_cols[idx]:
+                ui.dispatch_total_card(
+                    str(bdm),
+                    format_number(float(totals[bdm]), decimals=0),
+                    subtitle=f"YTD through {spanish_month_abbr(month_sel)} {year_sel}",
+                )
+
+        long_df = commercial_ytd_long_for_grouped_chart(ytd, year=year_sel)
+        month_order = [spanish_month_abbr(m) for m in range(1, month_sel + 1)]
+        last_month_idx = month_sel - 1
+        last_month_mom = commercial_ytd_mom_pct_by_bdm(
+            ytd,
+            month_index=last_month_idx,
+        )
+        palette = _commercial_chart_palette(len(bdms))
+
+        fig = go.Figure()
+        for idx, bdm in enumerate(bdms):
+            subset = long_df[long_df["BDM"] == bdm].sort_values("MonthOrder")
+            amounts_k = subset["Amount"] / 1000.0
+            bar_text: list[str | None] = []
+            for month_idx, amount_k in enumerate(amounts_k):
+                if month_idx != last_month_idx:
+                    bar_text.append(f"{amount_k:,.1f}K")
+                    continue
+                pct = last_month_mom.get(str(bdm))
+                if pct is None:
+                    bar_text.append(f"{amount_k:,.1f}K")
+                else:
+                    bar_text.append(f"{amount_k:,.1f}K<br>{pct:+.1f}%")
+
+            fig.add_trace(
+                go.Bar(
+                    name=str(bdm),
+                    x=subset["Month"],
+                    y=amounts_k,
+                    marker=dict(color=palette[idx % len(palette)]),
+                    text=bar_text,
+                    textposition="outside",
+                    hovertemplate=(
+                        "<b>%{fullData.name}</b><br>"
+                        "Month: %{x}<br>"
+                        "Sales: $%{y:,.1f}K<extra></extra>"
+                    ),
+                )
+            )
+
+        fig.update_layout(
+            template="plotly_dark",
+            barmode="group",
+            paper_bgcolor="#0A0A0A",
+            plot_bgcolor="#111111",
+            font=dict(color="#F5F5F5"),
+            xaxis=dict(
+                title="",
+                categoryorder="array",
+                categoryarray=month_order,
+            ),
+            yaxis=dict(title="Miles USD ($K)"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+            margin=dict(l=10, r=10, t=30, b=10),
+            height=420,
+        )
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            key="finance_commercial_ytd_grouped_bar",
+        )
+
+        growth_table = build_commercial_ytd_table_with_growth(ytd)
+        growth_display = commercial_ytd_table_for_display(growth_table)
+        pct_columns = [
+            c for c in growth_display.columns if c.endswith("Δ%") or c == "Acum. Δ%"
+        ]
+        ui.render_finance_dataframe(
+            growth_display,
+            label_column="BDM",
+            column_cell_style={col: _commercial_growth_cell_style for col in pct_columns},
+        )
+
+    new_customers = build_newcustomer_detail_for_display(year_sel, month_sel)
+    summary_table = build_newcustomer_summary_ytd_table(year_sel, month_sel)
+    if not summary_table.empty:
+        st.markdown("##### New customers by commercial")
+        summary_chart = newcustomer_summary_long_for_chart(year_sel, month_sel)
+        bdms = sorted(summary_chart["BDM"].unique()) if not summary_chart.empty else []
+        month_order = [spanish_month_abbr(m) for m in range(1, month_sel + 1)]
+        last_month_mom = newcustomer_summary_amount_mom_by_bdm(
+            summary_chart,
+            through_month=month_sel,
+        )
+        palette = _commercial_chart_palette(len(bdms))
+
+        fig_new = go.Figure()
+        for idx, bdm in enumerate(bdms):
+            subset = summary_chart[summary_chart["BDM"] == bdm].sort_values("MonthOrder")
+            amounts_k = subset["Amount"] / 1000.0
+            bar_text: list[str] = []
+            for month_idx, amount_k in enumerate(amounts_k):
+                if month_idx != month_sel - 1:
+                    bar_text.append(f"{amount_k:,.1f}K")
+                    continue
+                pct = last_month_mom.get(str(bdm))
+                if pct is None:
+                    bar_text.append(f"{amount_k:,.1f}K")
+                else:
+                    bar_text.append(f"{amount_k:,.1f}K<br>{pct:+.1f}%")
+
+            fig_new.add_trace(
+                go.Bar(
+                    name=str(bdm),
+                    x=subset["Month"],
+                    y=amounts_k,
+                    marker=dict(color=palette[idx % len(palette)]),
+                    text=bar_text,
+                    textposition="outside",
+                    hovertemplate=(
+                        "<b>%{fullData.name}</b><br>"
+                        "Month: %{x}<br>"
+                        "New customer amount: $%{y:,.1f}K<extra></extra>"
+                    ),
+                )
+            )
+
+        fig_new.update_layout(
+            template="plotly_dark",
+            barmode="group",
+            paper_bgcolor="#0A0A0A",
+            plot_bgcolor="#111111",
+            font=dict(color="#F5F5F5"),
+            xaxis=dict(
+                title="",
+                categoryorder="array",
+                categoryarray=month_order,
+            ),
+            yaxis=dict(title="Miles USD ($K) — new customers"),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+            margin=dict(l=10, r=10, t=30, b=10),
+            height=420,
+        )
+        st.plotly_chart(
+            fig_new,
+            use_container_width=True,
+            key="finance_newcustomer_summary_bar",
+        )
+
+        summary_display = newcustomer_summary_table_for_display(summary_table)
+        pct_columns = [
+            c
+            for c in summary_display.columns
+            if c.endswith("Cust Δ%") or c.endswith("Amt Δ%")
+        ]
+        ui.render_finance_dataframe(
+            summary_display,
+            label_column="BDM",
+            column_cell_style={
+                col: _commercial_growth_cell_style for col in pct_columns
+            },
+        )
+
+    if not new_customers.empty:
+        with st.expander("Show new customer detail", expanded=False):
+            new_customers_display = newcustomer_by_bdm_for_display(new_customers)
+            ui.render_finance_dataframe(
+                new_customers_display,
+                label_column="Name Customer",
+            )
 
 
 def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str) -> None:
@@ -676,6 +962,38 @@ def _show_budget_upload_controls() -> None:
                 st.error(f"Could not update the budget: {error}")
 
 
+def _show_analytics_rebuild_controls() -> None:
+    st.markdown("##### QuickBooks analytics")
+    st.caption(
+        "Rebuilds quickbooks_analytics, quickbooks_customer_analytics, "
+        "quickbooks_customer_bl_analytics, quickbooks_commercial_ytd, "
+        "quickbooks_newcustomer_by_bdm, and quickbooks_newcustomer_summary_by_bdm "
+        "from the current quickbooks table. "
+        "Use after a historical quickbooks load when analytics tables were not updated."
+    )
+    if st.button(
+        "Refresh analytics from quickbooks",
+        key="finance_refresh_qb_analytics",
+    ):
+        try:
+            with st.spinner("Rebuilding QuickBooks analytics…"):
+                counts = refresh_all_quickbooks_derived_analytics_from_scratch()
+            st.success(
+                "Analytics rebuilt: "
+                f"**{counts['quickbooks_analytics']:,}** BL rows, "
+                f"**{counts['quickbooks_customer_analytics']:,}** customer rows, "
+                f"**{counts['quickbooks_customer_bl_analytics']:,}** customer BL rows, "
+                f"**{counts['quickbooks_commercial_ytd']:,}** commercial YTD rows, "
+                f"**{counts['quickbooks_newcustomer_by_bdm']:,}** new-customer rows, "
+                f"**{counts['quickbooks_newcustomer_summary_by_bdm']:,}** summary rows "
+                f"({counts['periods_discovered']:,} months in quickbooks)."
+            )
+            _clear_analysis_outputs()
+            st.rerun()
+        except Exception as error:
+            st.error(f"Could not rebuild analytics: {error}")
+
+
 def _show_updates_section() -> None:
     ui.section_title("UPDATES")
     with st.expander("Budget and customer updates", expanded=False):
@@ -684,6 +1002,8 @@ def _show_updates_section() -> None:
             _show_budget_upload_controls()
         with col_customers:
             _show_customer_upload_controls()
+    with st.expander("QuickBooks analytics rebuild", expanded=False):
+        _show_analytics_rebuild_controls()
 
 
 def _render_history_budget_table() -> None:
@@ -776,6 +1096,11 @@ def _show_post_analysis(
     _show_budget_compliance_section(
         year_sel=year_sel,
         month_sel=month_sel,
+        validation=validation,
+    )
+    _render_commercial_performance_ytd_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
     )
     _show_detail_tables(validation, period_label=period_label)
     _show_file_quick_book(validation)
@@ -785,7 +1110,7 @@ _show_updates_section()
 
 st.markdown("---")
 
-# --- Carga de archivos operativos ---
+# --- Carga de archivos operativos (secuencial) ---
 col_bj, col_ql, col_primus = st.columns(3)
 
 with col_bj:
@@ -794,22 +1119,6 @@ with col_bj:
         type=["csv", "xlsx", "xls"],
         help=FINANCE_FILE_HELP,
         key="finance_upload_blue_jay",
-    )
-
-with col_ql:
-    file_quick = st.file_uploader(
-        "File Quick Logistics",
-        type=["csv", "xlsx", "xls"],
-        help=FINANCE_FILE_HELP,
-        key="finance_upload_quick_logistics",
-    )
-
-with col_primus:
-    file_primus = st.file_uploader(
-        "File Primus",
-        type=["csv", "xlsx", "xls", "txt"],
-        help=PRIMUS_FILE_HELP,
-        key="finance_upload_primus",
     )
 
 if file_blue_jay is not None:
@@ -826,7 +1135,20 @@ if file_blue_jay is not None:
             _clear_downstream_from_blue_jay()
             st.success(f"Blue Jay: **{len(bj_result.dataframe):,}** rows loaded.")
 
-if file_quick is not None:
+bj_ok = _SESSION_BJ in st.session_state
+
+with col_ql:
+    file_quick = st.file_uploader(
+        "File Quick Logistics",
+        type=["csv", "xlsx", "xls"],
+        help=FINANCE_FILE_HELP,
+        key="finance_upload_quick_logistics",
+        disabled=not bj_ok,
+    )
+    if not bj_ok:
+        st.caption("Load Blue Jay first.")
+
+if file_quick is not None and bj_ok:
     sig = _file_signature(file_quick)
     if st.session_state.get(_SIG_QL) != sig:
         ql_result, ql_error = _parse_register_upload(file_quick)
@@ -840,7 +1162,20 @@ if file_quick is not None:
             _clear_downstream_from_quick()
             st.success(f"Quick Logistics: **{len(ql_result.dataframe):,}** rows loaded.")
 
-if file_primus is not None:
+ql_ok = _SESSION_QL in st.session_state
+
+with col_primus:
+    file_primus = st.file_uploader(
+        "File Primus",
+        type=["csv", "xlsx", "xls", "txt"],
+        help=PRIMUS_FILE_HELP,
+        key="finance_upload_primus",
+        disabled=not ql_ok,
+    )
+    if not ql_ok:
+        st.caption("Load Quick Logistics first.")
+
+if file_primus is not None and ql_ok:
     sig = _file_signature(file_primus)
     if st.session_state.get(_SIG_PRIMUS) != sig:
         primus_error = _parse_primus_upload(file_primus)
@@ -851,10 +1186,15 @@ if file_primus is not None:
             st.session_state[_SIG_PRIMUS] = sig
             _clear_analysis_outputs()
             row_count = st.session_state.get("finance_primus_row_count", 0)
-            st.success(f"Primus: **{row_count:,}** rows loaded.")
+            synced = st.session_state.get("finance_primus_db_inserted", 0)
+            db_error = st.session_state.get("finance_primus_db_error")
+            if db_error:
+                st.warning(f"Primus parsed ({row_count:,} rows) but database sync failed: {db_error}")
+            else:
+                st.success(
+                    f"Primus: **{row_count:,}** rows loaded and synced to database (**{synced:,}** BOL#)."
+                )
 
-bj_ok = _SESSION_BJ in st.session_state
-ql_ok = _SESSION_QL in st.session_state
 primus_ok = _SESSION_PRIMUS_APROBADO in st.session_state
 all_files_ready = bj_ok and ql_ok and primus_ok
 
@@ -883,11 +1223,7 @@ with st.expander("Summary rules (conditions)", expanded=False):
         """
     )
 
-try:
-    month_options = available_month_options()
-except Exception as error:
-    st.error(f"Could not read the services snapshot: {error}")
-    st.stop()
+month_options = available_month_options()
 
 if not month_options:
     st.warning("No months available in the snapshot. Run the services ETL.")
@@ -910,6 +1246,18 @@ selected_label = st.selectbox(
 selected = next(item for item in month_options if item[2] == selected_label)
 year_sel, month_sel = selected[0], selected[1]
 
+sync_full_file = st.checkbox(
+    "Sync full uploaded file to database (slower; updates all dates in files)",
+    value=False,
+    help=(
+        "When unchecked, only the selected analysis month is written to quickbooks "
+        "and analytics tables are recalculated for that month. "
+        "When checked, large files are synced month-by-month; progress appears "
+        "in the status panel during Analysis."
+    ),
+    key="finance_sync_full_file",
+)
+
 run_analysis = st.button(
     "Analysis",
     type="primary",
@@ -920,96 +1268,136 @@ run_analysis = st.button(
 
 if run_analysis and all_files_ready:
     try:
-        with st.spinner(
-            "Consolidating registers, classifying Business Line, and building Budget Compliance…"
-        ):
-            consolidated = run_finance_analysis(
-                st.session_state[_SESSION_BJ],
-                st.session_state[_SESSION_QL],
-            )
-            enriched, customer_missing, customer_summary, customer_bl_summary = (
-                enrich_consolidated_with_customers(
-                    consolidated,
-                    year=year_sel,
-                    month=month_sel,
-                )
-            )
-            try:
-                inserted_qb = insert_new_quickbooks(enriched)
-            except Exception as db_error:
-                inserted_qb = 0
-                st.warning(f"Could not save to quickbooks: {db_error}")
-            else:
-                st.session_state["finance_quickbooks_db_inserted"] = inserted_qb
-                try:
-                    refresh_quickbooks_analytics()
-                except Exception as db_error:
-                    st.warning(
-                        f"QuickBooks saved; could not refresh quickbooks_analytics: {db_error}"
-                    )
-            primus_raw = st.session_state.get(_SESSION_PRIMUS_RAW)
-            inserted_primus = 0
-            if primus_raw is not None:
-                try:
-                    inserted_primus = insert_new_primus(primus_raw)
-                except Exception as db_error:
-                    st.warning(f"Could not save to primus: {db_error}")
-            st.session_state["finance_primus_db_inserted_analysis"] = inserted_primus
-            st.session_state[_SESSION_ANALYSIS] = enriched
-            result = run_services_summary(
+        progress = st.status("Running analysis…", expanded=True)
+        progress.write("Consolidating registers and classifying Business Line…")
+        consolidated = run_finance_analysis(
+            st.session_state[_SESSION_BJ],
+            st.session_state[_SESSION_QL],
+        )
+        enriched, customer_missing, customer_summary, _customer_bl_summary = (
+            enrich_consolidated_with_customers(
+                consolidated,
                 year=year_sel,
                 month=month_sel,
-                primus_aprobado=st.session_state.get(_SESSION_PRIMUS_APROBADO),
-                primus_en_ejecucion=st.session_state.get(_SESSION_PRIMUS_EJECUCION),
-                primus_detail=st.session_state.get(_SESSION_PRIMUS_DETAIL),
-                consolidated_register=enriched,
             )
-            result.customer_missing = customer_missing
-            result.customer_month_summary = customer_summary
-            try:
-                merge_analysis_month_into_customer_analytics(
+        )
+        primus_aprobado = st.session_state.get(_SESSION_PRIMUS_APROBADO)
+        primus_en_ejecucion = st.session_state.get(_SESSION_PRIMUS_EJECUCION)
+        primus_detail = st.session_state.get(_SESSION_PRIMUS_DETAIL)
+
+        def _report_progress(message: str) -> None:
+            progress.write(message)
+
+        try:
+            if sync_full_file:
+                qb_source = enriched
+            else:
+                qb_source = filter_register_for_period(
+                    enriched,
                     year=year_sel,
                     month=month_sel,
-                    file_summary=customer_summary,
                 )
-            except Exception as db_error:
-                st.warning(
-                    f"Analysis completed; could not update quickbooks_customer_analytics: {db_error}"
-                )
+            row_count = len(qb_source) if qb_source is not None else 0
+            progress.write(
+                f"Syncing QuickBooks ({row_count:,} rows"
+                f"{' — full file' if sync_full_file else ''})…"
+            )
+            qb_sync = sync_quickbooks_register(
+                qb_source,
+                on_progress=_report_progress,
+            )
+            inserted_qb = qb_sync.inserted
+        except Exception as db_error:
+            inserted_qb = 0
+            progress.warning(
+                f"Could not save to quickbooks: {_finance_db_error_message(db_error)}"
+            )
+        else:
+            st.session_state["finance_quickbooks_db_inserted"] = inserted_qb
+            if sync_full_file:
+                analytics_periods = qb_sync.affected_periods
+            else:
+                analytics_periods = frozenset({(year_sel, month_sel)})
             try:
-                merge_analysis_month_into_customer_bl_analytics(
-                    year=year_sel,
-                    month=month_sel,
-                    file_summary=customer_bl_summary,
+                refresh_all_quickbooks_derived_analytics(
+                    affected_periods=analytics_periods,
+                    on_progress=_report_progress,
+                )
+                progress.write(
+                    f"Refreshing new customer summary for {selected_label}…"
+                )
+                refresh_newcustomer_summary_for_periods(
+                    frozenset({(year_sel, month_sel)}),
                 )
             except Exception as db_error:
-                st.warning(
-                    "Analysis completed; could not update "
-                    f"quickbooks_customer_bl_analytics: {db_error}"
+                progress.warning(
+                    "QuickBooks saved; could not refresh analytics tables: "
+                    f"{_finance_db_error_message(db_error)}"
                 )
-            st.session_state[_SESSION_SERVICES_SUMMARY] = result.matrix
-            st.session_state[_SESSION_SERVICES_VALIDATION] = result
-            st.session_state[_SESSION_SERVICES_PERIOD] = selected_label
+        primus_raw = st.session_state.get(_SESSION_PRIMUS_RAW)
+        if primus_raw is not None:
+            try:
+                progress.write("Syncing Primus snapshot…")
+                sync_primus_snapshot(primus_raw)
+            except Exception as db_error:
+                progress.warning(
+                    f"Could not save to primus: {_finance_db_error_message(db_error)}"
+                )
+        progress.write("Building Budget Compliance view…")
+        result = run_services_summary(
+            year=year_sel,
+            month=month_sel,
+            primus_aprobado=primus_aprobado,
+            primus_en_ejecucion=primus_en_ejecucion,
+            primus_detail=primus_detail,
+            consolidated_register=enriched,
+        )
+        result.customer_missing = customer_missing
+        result.customer_month_summary = customer_summary
+        st.session_state[_SESSION_SERVICES_SUMMARY] = result.matrix
+        st.session_state[_SESSION_SERVICES_VALIDATION] = result
+        st.session_state[_SESSION_SERVICES_PERIOD] = selected_label
+        if not enriched.empty:
+            st.session_state[_SESSION_ANALYSIS] = enriched
+        progress.update(label="Analysis completed.", state="complete")
         st.success("Analysis completed.")
     except Exception as error:
-        st.error(f"Could not complete the analysis: {error}")
+        st.error(f"Could not complete the analysis: {_finance_db_error_message(error)}")
 
 if not all_files_ready:
-    st.info("Load all **three files** and click **Analysis**.")
-elif _SESSION_ANALYSIS not in st.session_state:
-    st.info("Click **Analysis** to generate **BUDGET COMPLIANCE**.")
+    st.info("Load all **three files** and click **Analysis** to update the shared database.")
 else:
-    validation: ServicesSummaryResult | None = st.session_state.get(
-        _SESSION_SERVICES_VALIDATION
+    st.caption("Files loaded in this session. Click **Analysis** to sync Quick Books and refresh Budget Compliance.")
+
+_render_database_snapshot_status()
+
+session_validation: ServicesSummaryResult | None = st.session_state.get(
+    _SESSION_SERVICES_VALIDATION
+)
+session_period = st.session_state.get(_SESSION_SERVICES_PERIOD)
+if session_validation is not None and session_period == selected_label:
+    display_validation = session_validation
+else:
+    display_validation = _load_budget_compliance_from_db(
+        year_sel=year_sel,
+        month_sel=month_sel,
     )
-    period = st.session_state.get(_SESSION_SERVICES_PERIOD, selected_label)
-    if validation is not None:
-        st.markdown("---")
-        _show_post_analysis(
-            validation,
-            period_label=period,
-            year_sel=year_sel,
-            month_sel=month_sel,
+
+if display_validation is not None:
+    st.markdown("---")
+    _show_post_analysis(
+        display_validation,
+        period_label=selected_label,
+        year_sel=year_sel,
+        month_sel=month_sel,
+    )
+elif not _shared_finance_snapshot_available():
+    if all_files_ready:
+        st.info("Click **Analysis** to sync Quick Books to the database and generate **BUDGET COMPLIANCE**.")
+    else:
+        st.info(
+            "No shared finance snapshots in the database yet. "
+            "Upload the three files and run **Analysis**."
         )
 
 st.markdown("---")

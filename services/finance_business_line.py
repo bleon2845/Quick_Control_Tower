@@ -124,9 +124,18 @@ def assign_name_customer(dataframe: pd.DataFrame) -> pd.DataFrame:
 def assign_business_line(dataframe: pd.DataFrame) -> pd.DataFrame:
     """Añade columna ``Business Line`` al DataFrame de registro."""
     df = dataframe.copy()
+    if df.empty:
+        df["Business Line"] = pd.Series(dtype=str)
+        return df
+    names = df["Name"] if "Name" in df.columns else pd.Series([""] * len(df))
+    memos = (
+        df["Memo/Description"]
+        if "Memo/Description" in df.columns
+        else pd.Series([""] * len(df))
+    )
     df["Business Line"] = [
-        classify_business_line(row.get("Name"), row.get("Memo/Description"))
-        for _, row in df.iterrows()
+        classify_business_line(name, memo)
+        for name, memo in zip(names.tolist(), memos.tolist(), strict=False)
     ]
     return df
 

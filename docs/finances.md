@@ -9,11 +9,13 @@ Página Streamlit: `screens/Finances.py`
 - **FACTURADO (histórico):** tabla **`quickbooks_analytics`** (ETL `refresh_quickbooks_analytics` tras guardar en **quickbooks**): reclasifica Name/Memo con reglas Business Line, mapea a BL y suma Amount por mes/año.
 - Filtros del sidebar (Year / Month / Period) aplican a presupuesto y FACTURADO histórico.
 
-### BUDGET COMPLIANCE (botón Analysis)
+### BUDGET COMPLIANCE (multi-usuario)
 
-- **FACTURADO** en la matriz: archivo consolidado **Blue Jay + Quick Logistics** del periodo seleccionado (mismo criterio que Primus desde archivo cargado), **no** desde `quickbooks_analytics`.
-- **Primus:** totales del archivo Primus en sesión.
-- **QuickApp:** snapshot `bi_smart_services_report_all` del mes elegido.
+- Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
+- **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
+- **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
+- **QuickApp:** snapshot **`bi_smart_services_report_all`** del mes elegido (ETL 05:00).
+- Metadatos de última sync: **`finance_snapshot_meta`** (`quickbooks`, `primus`).
 
 ## Carga secuencial de archivos
 
@@ -42,8 +44,9 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 ### Persistencia PostgreSQL (`quickbooks`)
 
 - Módulo: `services/finance_db.py` — script `scripts/026_quickbooks_primus.sql`.
-- Tras la consolidación y clasificación, al pulsar **Analysis** se insertan filas en la tabla **`quickbooks`** y se ejecuta **`refresh_quickbooks_analytics()`**.
-- Clave única: columna **`Num`** (solo registros cuyo `Num` no existía previamente; `ON CONFLICT DO NOTHING`).
+- Tras la consolidación y clasificación, al pulsar **Analysis** se sincroniza la tabla **`quickbooks`** y se ejecuta **`refresh_quickbooks_analytics()`**.
+- Sincronización: para cada par **(Date, Entity)** presente en el lote cargado, se **eliminan** las filas existentes de ese par y se **insertan** todas las del archivo (permite **`Num` repetidos**).
+- Clave técnica: **`id`** (serial). **`Num`** ya no es único.
 - Columnas: Date, Transaction Type, Num, Name, Memo/Description, Account, Split, Amount, Balance, Entity, Business Line.
 - **`quickbooks_analytics`:** agregado `(bl, year, month, facturado)` para HISTORY BUDGET (`scripts/027_quickbooks_analytics.sql`).
 
@@ -69,10 +72,10 @@ Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes
 
 ### Persistencia PostgreSQL (`primus`)
 
-- Al cargar el archivo Primus se guardan filas en la tabla **`primus`** (también se reintenta en **Analysis** por idempotencia).
+- Al cargar el archivo Primus se **reemplaza** la tabla **`primus`** (`sync_primus_snapshot`).
 - Clave única: columna **`BOL#`** del archivo (alias `BOL` aceptado en detección).
 - Cada fila se almacena como `row_data` (JSONB) con todas las columnas del export.
-- Solo se insertan `BOL#` que no existían en la tabla.
+- La UI reconstruye totales y detalle leyendo **`primus`** (no depende de la sesión del usuario que cargó).
 
 ---
 
@@ -137,3 +140,24 @@ python -m services.etl.sync_services_report_all
 ```
 
 Configuración: `BI_SMART_DATABASE_URL` (base `bi_smart`), destino `DATABASE_URL` (base del proyecto, p. ej. `usa_operation`).
+
+### Reconstruir analytics de QuickBooks desde cero
+
+Si **`quickbooks`** ya tiene histórico pero **`quickbooks_analytics`**, **`quickbooks_customer_analytics`** o **`quickbooks_customer_bl_analytics`** no se actualizaron (sync interrumpido, carga manual, etc.):
+
+**CLI (recomendado):**
+
+```bash
+python scripts/refresh_quickbooks_analytics.py
+```
+
+**Desde la UI:** sección **UPDATES** → expander **QuickBooks analytics rebuild** → **Refresh analytics from quickbooks**.
+
+Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()` en `services/finance_analytics_refresh.py`: borran y recalculan **`quickbooks_analytics`**, **`quickbooks_customer_analytics`**, **`quickbooks_customer_bl_analytics`** y **`quickbooks_commercial_ytd`** leyendo todo el contenido actual de **`quickbooks`**.
+
+### Commercial Performance YTD
+
+- Tabla PostgreSQL: **`quickbooks_commercial_ytd`** (`scripts/031_quickbooks_commercial_ytd.sql`) — montos mensuales por **BDM** (comercial).
+- Se actualiza en **Analysis** (meses afectados) y con **Refresh analytics from quickbooks**.
+- Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**.
+- Tabla PostgreSQL: **`quickbooks_newcustomer_by_bdm`** (`scripts/032_quickbooks_newcustomer_by_bdm.sql`) — un registro por **`name_customer`**, **BDM**, mes y **`amount`** (cliente sin ingresos en meses anteriores del histórico en `quickbooks_customer_analytics`). El cálculo empieza el mes siguiente al primer período con datos.

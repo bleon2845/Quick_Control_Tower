@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import calendar
 import json
+import threading
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -10,25 +14,120 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from services.database import engine
+from services.finance_analytics_persist import ProgressCallback, bulk_execute_records
 
 COL_BOL = "BOL#"
 COL_NUM = "Num"
+_SYNC_BATCH_SIZE = 500
+_DELETE_BATCH_SIZE = 200
+_SCHEMA_ADVISORY_LOCK_KEY = 7726805
+
+_SCHEMA_INIT_LOCK = threading.Lock()
+_SCHEMA_READY = False
+
+_INSERT_QUICKBOOKS_SQL = text(
+    """
+    INSERT INTO quickbooks (
+        num, date, transaction_type, name, memo_description,
+        account, split, amount, balance, entity, business_line, updated_at
+    )
+    VALUES (
+        :num, :date, :transaction_type, :name, :memo_description,
+        :account, :split, :amount, :balance, :entity, :business_line, now()
+    )
+    """
+)
+
+
+_INSERT_PRIMUS_SQL = text(
+    """
+    INSERT INTO primus (bol_number, row_data)
+    VALUES (:bol_number, CAST(:row_data AS jsonb))
+    """
+)
+
+_UPSERT_SNAPSHOT_META_SQL = text(
+    """
+    INSERT INTO finance_snapshot_meta (source, row_count, synced_at)
+    VALUES (:source, :row_count, now())
+    ON CONFLICT (source) DO UPDATE
+    SET row_count = EXCLUDED.row_count,
+        synced_at = now()
+    """
+)
+
+
+@dataclass(frozen=True)
+class QuickbooksSyncResult:
+    inserted: int
+    deleted_pairs: int
+    affected_periods: frozenset[tuple[int, int]]
 
 
 def ensure_finance_registers_schema(eng: Engine | None = None) -> None:
-    db = eng or engine
-    path = Path(__file__).resolve().parents[1] / "scripts" / "026_quickbooks_primus.sql"
-    body = path.read_text(encoding="utf-8")
-    statements = [
-        s.strip()
-        for s in body.split(";")
-        if s.strip() and not s.strip().startswith("--")
-    ]
-    with db.begin() as conn:
-        for stmt in statements:
-            conn.execute(text(stmt))
+    """Crea tablas finance y aplica migración quickbooks una sola vez por proceso."""
+    global _SCHEMA_READY
+    if _SCHEMA_READY:
+        return
+
+    with _SCHEMA_INIT_LOCK:
+        if _SCHEMA_READY:
+            return
+
+        db = eng or engine
+        path = Path(__file__).resolve().parents[1] / "scripts" / "026_quickbooks_primus.sql"
+        body = path.read_text(encoding="utf-8")
+        statements = [
+            s.strip()
+            for s in body.split(";")
+            if s.strip() and not s.strip().startswith("--")
+        ]
+        with db.begin() as conn:
+            conn.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_key)"),
+                {"lock_key": _SCHEMA_ADVISORY_LOCK_KEY},
+            )
+            for stmt in statements:
+                conn.execute(text(stmt))
+            _migrate_quickbooks_entity_date_sync(conn)
+
+        _SCHEMA_READY = True
+
+
+def _quickbooks_primary_key_columns(conn) -> list[str]:
+    return conn.execute(
+        text(
+            """
+            SELECT a.attname
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid = c.conrelid
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+            WHERE t.relname = 'quickbooks' AND c.contype = 'p'
+            ORDER BY array_position(c.conkey, a.attnum)
+            """
+        )
+    ).scalars().all()
+
+
+def _migrate_quickbooks_entity_date_sync(conn) -> None:
+    """Idempotente: PK en ``id`` (no en ``num``) e índice (date, entity)."""
+    pk_cols = _quickbooks_primary_key_columns(conn)
+    if pk_cols == ["num"]:
+        conn.execute(text("ALTER TABLE quickbooks ADD COLUMN IF NOT EXISTS id BIGSERIAL"))
+        conn.execute(text("ALTER TABLE quickbooks DROP CONSTRAINT quickbooks_pkey"))
+        conn.execute(text("ALTER TABLE quickbooks ADD PRIMARY KEY (id)"))
+    conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS idx_quickbooks_date_entity "
+            "ON quickbooks (date, entity)"
+        )
+    )
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS idx_quickbooks_num ON quickbooks (num)")
+    )
 
 
 def _normalize_key(value: Any) -> str | None:
@@ -50,16 +149,71 @@ def find_bol_column(df: pd.DataFrame) -> str:
     raise ValueError(f"Falta la columna BOL#. Columnas detectadas: {found}")
 
 
-def _existing_quickbooks_nums(eng: Engine) -> set[str]:
-    with eng.connect() as conn:
-        rows = conn.execute(text("SELECT num FROM quickbooks")).scalars().all()
-    return {str(r).strip() for r in rows if r is not None}
+def _upsert_snapshot_meta(
+    conn,
+    *,
+    source: str,
+    row_count: int,
+) -> None:
+    conn.execute(
+        _UPSERT_SNAPSHOT_META_SQL,
+        {"source": source, "row_count": int(row_count)},
+    )
 
 
-def _existing_primus_bols(eng: Engine) -> set[str]:
-    with eng.connect() as conn:
-        rows = conn.execute(text("SELECT bol_number FROM primus")).scalars().all()
-    return {str(r).strip() for r in rows if r is not None}
+def load_finance_snapshot_meta(
+    *,
+    eng: Engine | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Última sincronización por fuente (``quickbooks``, ``primus``)."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+    sql = text(
+        """
+        SELECT source, row_count, synced_at
+        FROM finance_snapshot_meta
+        ORDER BY source
+        """
+    )
+    with db.connect() as conn:
+        rows = conn.execute(sql).mappings().all()
+    return {
+        str(row["source"]): {
+            "row_count": int(row["row_count"] or 0),
+            "synced_at": row["synced_at"],
+        }
+        for row in rows
+    }
+
+
+def load_primus_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
+    """Reconstruye el snapshot Primus desde ``primus.row_data``."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+    sql = text(
+        """
+        SELECT row_data
+        FROM primus
+        ORDER BY bol_number
+        """
+    )
+    with db.connect() as conn:
+        rows = conn.execute(sql).mappings().all()
+    if not rows:
+        return pd.DataFrame()
+    records = [dict(row["row_data"] or {}) for row in rows]
+    return pd.DataFrame(records)
+
+
+def finance_table_has_rows(table: str, *, eng: Engine | None = None) -> bool:
+    if table not in {"quickbooks", "primus"}:
+        raise ValueError(f"Unsupported table: {table}")
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+    sql = text(f"SELECT EXISTS (SELECT 1 FROM {table} LIMIT 1) AS found")
+    with db.connect() as conn:
+        found = conn.execute(sql).scalar()
+    return bool(found)
 
 
 def _coerce_date(value: Any) -> date | None:
@@ -89,9 +243,12 @@ def _quickbooks_record(row: pd.Series) -> dict[str, Any] | None:
     entity = _normalize_key(row.get("Entity"))
     if not entity:
         return None
+    row_date = _coerce_date(row.get("Date"))
+    if row_date is None:
+        return None
     return {
         "num": num,
-        "date": _coerce_date(row.get("Date")),
+        "date": row_date,
         "transaction_type": _normalize_key(row.get("Transaction Type")),
         "name": _normalize_key(row.get("Name")),
         "memo_description": _normalize_key(row.get("Memo/Description")),
@@ -102,6 +259,262 @@ def _quickbooks_record(row: pd.Series) -> dict[str, Any] | None:
         "entity": entity,
         "business_line": _normalize_key(row.get("Business Line")),
     }
+
+
+def _records_from_consolidated(consolidated: pd.DataFrame) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for _, row in consolidated.iterrows():
+        record = _quickbooks_record(row)
+        if record is not None:
+            records.append(record)
+    return records
+
+
+def _date_entity_pairs(records: list[dict[str, Any]]) -> set[tuple[date, str]]:
+    pairs: set[tuple[date, str]] = set()
+    for record in records:
+        pairs.add((record["date"], record["entity"]))
+    return pairs
+
+
+def _affected_periods_from_records(records: list[dict[str, Any]]) -> frozenset[tuple[int, int]]:
+    periods: set[tuple[int, int]] = set()
+    for record in records:
+        row_date: date = record["date"]
+        periods.add((row_date.year, row_date.month))
+    return frozenset(periods)
+
+
+def _delete_date_entity_pairs(
+    conn,
+    pairs: list[tuple[date, str]],
+    *,
+    batch_size: int = _DELETE_BATCH_SIZE,
+) -> None:
+    if not pairs:
+        return
+    size = max(1, int(batch_size))
+    for offset in range(0, len(pairs), size):
+        chunk = pairs[offset : offset + size]
+        dates = [pair[0] for pair in chunk]
+        entities = [pair[1] for pair in chunk]
+        conn.execute(
+            text(
+                """
+                DELETE FROM quickbooks AS q
+                USING unnest(CAST(:dates AS date[]), CAST(:entities AS text[])) AS v(d, e)
+                WHERE q.date = v.d AND q.entity = v.e
+                """
+            ),
+            {"dates": dates, "entities": entities},
+        )
+
+
+def _insert_quickbooks_records(
+    conn,
+    records: list[dict[str, Any]],
+    *,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> None:
+    bulk_execute_records(conn, _INSERT_QUICKBOOKS_SQL, records, batch_size=batch_size)
+
+
+def _sync_quickbooks_in_transaction(
+    conn,
+    *,
+    delete_params: list[dict[str, str | date]],
+    records: list[dict[str, Any]],
+    batch_size: int,
+) -> None:
+    pair_list = sorted({(item["dt"], item["entity"]) for item in delete_params})
+    _delete_date_entity_pairs(conn, pair_list, batch_size=_DELETE_BATCH_SIZE)
+    _insert_quickbooks_records(conn, records, batch_size=batch_size)
+
+
+def _group_records_by_month(
+    records: list[dict[str, Any]],
+) -> dict[tuple[int, int], list[dict[str, Any]]]:
+    grouped: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        row_date: date = record["date"]
+        grouped[(row_date.year, row_date.month)].append(record)
+    return grouped
+
+
+def _sync_quickbooks_monthly_chunks(
+    db: Engine,
+    *,
+    records: list[dict[str, Any]],
+    batch_size: int,
+    on_progress: ProgressCallback | None = None,
+) -> None:
+    """Sync por mes calendario (transacciones más cortas; mejor para sync full)."""
+    by_month = _group_records_by_month(records)
+    month_keys = sorted(by_month.keys())
+    total_months = len(month_keys)
+
+    for index, (year, month) in enumerate(month_keys, start=1):
+        month_records = by_month[(year, month)]
+        if on_progress is not None:
+            on_progress(
+                "QuickBooks "
+                f"{calendar.month_abbr[month]} {year} "
+                f"({index}/{total_months}, {len(month_records):,} rows)…"
+            )
+        pairs = sorted(_date_entity_pairs(month_records))
+
+        def _run_month(*, batch: int) -> None:
+            with db.begin() as conn:
+                _delete_date_entity_pairs(conn, pairs, batch_size=_DELETE_BATCH_SIZE)
+                _insert_quickbooks_records(conn, month_records, batch_size=batch)
+
+        try:
+            _run_month(batch=batch_size)
+        except OperationalError as error:
+            msg = str(error).lower()
+            if "deadlock detected" in msg:
+                _run_month(batch=batch_size)
+            elif "server closed the connection" in msg:
+                _run_month(batch=max(50, batch_size // 5))
+            else:
+                raise
+
+
+def sync_quickbooks_register(
+    consolidated: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+    on_progress: ProgressCallback | None = None,
+) -> QuickbooksSyncResult:
+    """
+    Reemplaza en ``quickbooks`` las filas de cada par (date, entity) presente en el lote.
+    Permite ``Num`` repetidos. Usa lotes para cargas grandes (~20k+ filas).
+    """
+    if consolidated is None or consolidated.empty:
+        return QuickbooksSyncResult(
+            inserted=0,
+            deleted_pairs=0,
+            affected_periods=frozenset(),
+        )
+
+    records = _records_from_consolidated(consolidated)
+    if not records:
+        return QuickbooksSyncResult(
+            inserted=0,
+            deleted_pairs=0,
+            affected_periods=frozenset(),
+        )
+
+    pairs = _date_entity_pairs(records)
+    affected_periods = _affected_periods_from_records(records)
+
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+
+    by_month = _group_records_by_month(records)
+    use_monthly_chunks = len(by_month) > 1 or len(records) >= 5_000
+
+    if use_monthly_chunks:
+        if on_progress is not None:
+            on_progress(
+                f"Syncing QuickBooks in {len(by_month)} monthly batch(es), "
+                f"{len(records):,} rows total…"
+            )
+        _sync_quickbooks_monthly_chunks(
+            db,
+            records=records,
+            batch_size=batch_size,
+            on_progress=on_progress,
+        )
+    else:
+        delete_params = [{"dt": dt, "entity": entity} for dt, entity in sorted(pairs)]
+
+        def _run_sync(*, batch: int) -> None:
+            with db.begin() as conn:
+                _sync_quickbooks_in_transaction(
+                    conn,
+                    delete_params=delete_params,
+                    records=records,
+                    batch_size=batch,
+                )
+
+        try:
+            _run_sync(batch=batch_size)
+        except OperationalError as error:
+            msg = str(error).lower()
+            if "deadlock detected" in msg:
+                _run_sync(batch=batch_size)
+            elif "server closed the connection" in msg:
+                _run_sync(batch=max(50, batch_size // 5))
+            else:
+                raise
+
+    with db.begin() as conn:
+        total_rows = conn.execute(text("SELECT COUNT(*) FROM quickbooks")).scalar()
+        _upsert_snapshot_meta(
+            conn,
+            source="quickbooks",
+            row_count=int(total_rows or 0),
+        )
+
+    return QuickbooksSyncResult(
+        inserted=len(records),
+        deleted_pairs=len(pairs),
+        affected_periods=affected_periods,
+    )
+
+
+def _primus_records_from_dataframe(primus_df: pd.DataFrame) -> list[dict[str, Any]]:
+    bol_col = find_bol_column(primus_df)
+    records: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for _, row in primus_df.iterrows():
+        bol = _normalize_key(row.get(bol_col))
+        if not bol or bol in seen:
+            continue
+        seen.add(bol)
+        records.append(
+            {
+                "bol_number": bol,
+                "row_data": json.dumps(_row_to_json_dict(row), default=str),
+            }
+        )
+    return records
+
+
+def sync_primus_snapshot(
+    primus_df: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> int:
+    """Reemplaza por completo la tabla ``primus`` con el archivo cargado."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+
+    if primus_df is None or primus_df.empty:
+        with db.begin() as conn:
+            conn.execute(text("TRUNCATE TABLE primus"))
+            _upsert_snapshot_meta(conn, source="primus", row_count=0)
+        return 0
+
+    records = _primus_records_from_dataframe(primus_df)
+    with db.begin() as conn:
+        conn.execute(text("TRUNCATE TABLE primus"))
+        if records:
+            bulk_execute_records(conn, _INSERT_PRIMUS_SQL, records, batch_size=batch_size)
+        _upsert_snapshot_meta(conn, source="primus", row_count=len(records))
+    return len(records)
+
+
+def insert_new_quickbooks(
+    consolidated: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+) -> int:
+    """Compatibilidad: delega en ``sync_quickbooks_register``."""
+    return sync_quickbooks_register(consolidated, eng=eng).inserted
 
 
 def _row_to_json_dict(row: pd.Series) -> dict[str, Any]:
@@ -121,95 +534,10 @@ def _row_to_json_dict(row: pd.Series) -> dict[str, Any]:
     return payload
 
 
-def insert_new_quickbooks(
-    consolidated: pd.DataFrame,
-    *,
-    eng: Engine | None = None,
-) -> int:
-    """
-    Inserta filas del registro consolidado (post Business Line) cuyo ``Num``
-    aún no existe en ``quickbooks``.
-    """
-    if consolidated is None or consolidated.empty:
-        return 0
-
-    db = eng or engine
-    ensure_finance_registers_schema(db)
-    existing = _existing_quickbooks_nums(db)
-
-    records: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for _, row in consolidated.iterrows():
-        record = _quickbooks_record(row)
-        if record is None:
-            continue
-        num = record["num"]
-        if num in existing or num in seen:
-            continue
-        seen.add(num)
-        records.append(record)
-
-    if not records:
-        return 0
-
-    sql = text(
-        """
-        INSERT INTO quickbooks (
-            num, date, transaction_type, name, memo_description,
-            account, split, amount, balance, entity, business_line, updated_at
-        )
-        VALUES (
-            :num, :date, :transaction_type, :name, :memo_description,
-            :account, :split, :amount, :balance, :entity, :business_line, now()
-        )
-        ON CONFLICT (num) DO NOTHING
-        """
-    )
-    with db.begin() as conn:
-        for record in records:
-            conn.execute(sql, record)
-    return len(records)
-
-
 def insert_new_primus(
     primus_df: pd.DataFrame,
     *,
     eng: Engine | None = None,
 ) -> int:
-    """Inserta filas cuyo ``BOL#`` aún no existe en ``primus`` (fila completa en JSONB)."""
-    if primus_df is None or primus_df.empty:
-        return 0
-
-    bol_col = find_bol_column(primus_df)
-    db = eng or engine
-    ensure_finance_registers_schema(db)
-    existing = _existing_primus_bols(db)
-
-    records: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for _, row in primus_df.iterrows():
-        bol = _normalize_key(row.get(bol_col))
-        if not bol or bol in existing or bol in seen:
-            continue
-        seen.add(bol)
-        records.append(
-            {
-                "bol_number": bol,
-                "row_data": json.dumps(_row_to_json_dict(row), default=str),
-            }
-        )
-
-    if not records:
-        return 0
-
-    sql = text(
-        """
-        INSERT INTO primus (bol_number, row_data)
-        VALUES (:bol_number, CAST(:row_data AS jsonb))
-        ON CONFLICT (bol_number) DO NOTHING
-        """
-    )
-    with db.begin() as conn:
-        for record in records:
-            conn.execute(sql, record)
-    return len(records)
+    """Compatibilidad: delega en ``sync_primus_snapshot``."""
+    return sync_primus_snapshot(primus_df, eng=eng)

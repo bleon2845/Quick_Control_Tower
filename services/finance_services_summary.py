@@ -653,36 +653,63 @@ def run_services_summary(
 
 
 def available_month_options(eng: Engine | None = None) -> list[tuple[int, int, str]]:
+    """
+    Meses disponibles para Analysis: unión de BI Smart, quickbooks_analytics y
+    quickbooks, siempre incluye el mes calendario actual y excluye fechas futuras.
+    """
     db = eng or engine
+    today = datetime.now()
+    cap_year, cap_month = today.year, today.month
+
     sql = text(
         """
-        SELECT DISTINCT
-            EXTRACT(YEAR FROM source_created_at)::int AS y,
-            EXTRACT(MONTH FROM source_created_at)::int AS m
-        FROM bi_smart_services_report_all
-        WHERE source_created_at IS NOT NULL
+        SELECT DISTINCT y, m
+        FROM (
+            SELECT
+                EXTRACT(YEAR FROM source_created_at)::int AS y,
+                EXTRACT(MONTH FROM source_created_at)::int AS m
+            FROM bi_smart_services_report_all
+            WHERE source_created_at IS NOT NULL
+            UNION
+            SELECT year AS y, month AS m
+            FROM quickbooks_analytics
+            UNION
+            SELECT
+                EXTRACT(YEAR FROM date)::int AS y,
+                EXTRACT(MONTH FROM date)::int AS m
+            FROM quickbooks
+            WHERE date IS NOT NULL
+        ) periods
         ORDER BY y DESC, m DESC
         """
     )
+    periods: set[tuple[int, int]] = {(cap_year, cap_month)}
     try:
         with db.connect() as conn:
             rows = conn.execute(sql).mappings().all()
+        for row in rows:
+            periods.add((int(row["y"]), int(row["m"])))
     except Exception:
-        rows = []
+        pass
 
-    if rows:
+    filtered = sorted(
+        (
+            (year, month)
+            for year, month in periods
+            if (year < cap_year) or (year == cap_year and month <= cap_month)
+        ),
+        key=lambda item: (item[0], item[1]),
+        reverse=True,
+    )
+
+    if filtered:
         return [
-            (
-                int(r["y"]),
-                int(r["m"]),
-                f"{calendar.month_name[int(r['m'])]} {int(r['y'])}",
-            )
-            for r in rows
+            (year, month, f"{calendar.month_name[month]} {year}")
+            for year, month in filtered
         ]
 
-    today = datetime.now()
     options: list[tuple[int, int, str]] = []
-    y, m = today.year, today.month
+    y, m = cap_year, cap_month
     for _ in range(13):
         options.append((y, m, f"{calendar.month_name[m]} {y}"))
         m -= 1

@@ -16,7 +16,10 @@ from services.finance_db import ensure_finance_registers_schema
 from services.finance_analytics_persist import (
     bulk_upsert_records,
     delete_analytics_month,
+    delete_analytics_months,
     finance_db_operational_hint,
+    periods_to_arrays,
+    quickbooks_period_filter_sql,
 )
 from services.finance_budget import (
     _apply_year_month_filters,
@@ -48,20 +51,35 @@ def ensure_quickbooks_customer_bl_analytics_schema(eng: Engine | None = None) ->
             conn.execute(text(stmt))
 
 
-def _quickbooks_register_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
+def _quickbooks_register_dataframe(
+    *,
+    year: int | None = None,
+    month: int | None = None,
+    periods: list[tuple[int, int]] | None = None,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
     """Carga ``quickbooks`` con Name, Date, Amount y Business Line."""
     db = eng or engine
     ensure_finance_registers_schema(db)
-    sql = text(
-        """
+    sql = """
         SELECT date, amount, name, business_line
         FROM quickbooks
         WHERE date IS NOT NULL
+    """
+    params: dict[str, object] = {}
+    if periods:
+        years, months = periods_to_arrays(periods)
+        sql += quickbooks_period_filter_sql()
+        params = {"years": years, "months": months}
+    elif year is not None and month is not None:
+        sql += """
+          AND EXTRACT(YEAR FROM date)::int = :year
+          AND EXTRACT(MONTH FROM date)::int = :month
         """
-    )
+        params = {"year": int(year), "month": int(month)}
     try:
         with db.connect() as conn:
-            rows = conn.execute(sql).mappings().all()
+            rows = conn.execute(text(sql), params).mappings().all()
     except Exception:
         rows = []
 
@@ -85,10 +103,18 @@ def _quickbooks_register_dataframe(*, eng: Engine | None = None) -> pd.DataFrame
 
 def build_customer_bl_analytics_long_from_quickbooks(
     *,
+    year: int | None = None,
+    month: int | None = None,
+    periods: list[tuple[int, int]] | None = None,
     eng: Engine | None = None,
 ) -> pd.DataFrame:
     """Agrega Amount por cliente, BDM, Business Line, mes y año desde ``quickbooks``."""
-    register = _quickbooks_register_dataframe(eng=eng)
+    register = _quickbooks_register_dataframe(
+        year=year,
+        month=month,
+        periods=periods,
+        eng=eng,
+    )
     empty = pd.DataFrame(
         columns=[
             "name_customer",
@@ -236,6 +262,68 @@ def save_customer_bl_analytics_long(
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 
+    return len(records)
+
+
+def _customer_bl_analytics_records(long_df: pd.DataFrame) -> list[dict[str, object]]:
+    records: list[dict[str, object]] = []
+    if long_df is None or long_df.empty:
+        return records
+    for _, row in long_df.iterrows():
+        name = str(row.get("name_customer") or "").strip()
+        if not name:
+            continue
+        records.append(
+            {
+                "name_customer": name,
+                "bdm": str(row.get("bdm") or "").strip(),
+                "business_line": str(row.get("business_line") or "").strip(),
+                "year": int(row["year"]),
+                "month": int(row["month"]),
+                "amount": float(row.get("amount") or 0),
+            }
+        )
+    return records
+
+
+def refresh_customer_bl_analytics_for_periods(
+    affected_periods: frozenset[tuple[int, int]] | set[tuple[int, int]],
+    *,
+    eng: Engine | None = None,
+) -> int:
+    """Recalcula meses concretos en ``quickbooks_customer_bl_analytics`` desde ``quickbooks``."""
+    periods = sorted({(int(y), int(m)) for y, m in affected_periods})
+    if not periods:
+        return 0
+
+    db = eng or engine
+    ensure_quickbooks_customer_bl_analytics_schema(db)
+    upsert_sql = text(
+        """
+        INSERT INTO quickbooks_customer_bl_analytics (
+            name_customer, bdm, business_line, year, month, amount, updated_at
+        )
+        VALUES (
+            :name_customer, :bdm, :business_line, :year, :month, :amount, now()
+        )
+        ON CONFLICT (name_customer, bdm, business_line, year, month)
+        DO UPDATE SET
+            amount = EXCLUDED.amount,
+            updated_at = now()
+        """
+    )
+
+    long_df = build_customer_bl_analytics_long_from_quickbooks(
+        periods=periods,
+        eng=eng,
+    )
+    records = _customer_bl_analytics_records(long_df)
+    try:
+        with db.begin() as conn:
+            delete_analytics_months(conn, _TABLE_BL, periods)
+            bulk_upsert_records(conn, upsert_sql, records)
+    except OperationalError as error:
+        raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
 
 

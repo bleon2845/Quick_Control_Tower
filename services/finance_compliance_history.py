@@ -88,6 +88,64 @@ def ytd_executed_long_for_chart(ytd: pd.DataFrame) -> pd.DataFrame:
     return long_df
 
 
+def _pct_change(current: float, previous: float) -> float | None:
+    if previous == 0:
+        if current == 0:
+            return 0.0
+        return None
+    return (current - previous) / previous * 100.0
+
+
+def _format_pct(value: float | None) -> str:
+    if value is None:
+        return "—"
+    return f"{value:+.1f}%"
+
+
+def build_ytd_executed_table_with_growth(ytd: pd.DataFrame) -> pd.DataFrame:
+    """Tabla ancha con montos por BL/mes, Δ% mensual y crecimiento acumulado %."""
+    if ytd.empty:
+        return pd.DataFrame()
+
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    rows: list[dict[str, object]] = []
+
+    for _, row in ytd.iterrows():
+        out_row: dict[str, object] = {"BL": row["BL"]}
+        values = [_numeric_cell(row.get(col)) for col in value_cols]
+        first_value = values[0] if values else 0.0
+        last_value = values[-1] if values else 0.0
+
+        for idx, col in enumerate(value_cols):
+            out_row[col] = values[idx]
+            if idx == 0:
+                out_row[f"{col} Δ%"] = None
+            else:
+                out_row[f"{col} Δ%"] = _pct_change(values[idx], values[idx - 1])
+
+        out_row["Acum. Δ%"] = _pct_change(last_value, first_value)
+        rows.append(out_row)
+
+    return pd.DataFrame(rows)
+
+
+def ytd_executed_growth_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
+    if table.empty:
+        return table
+
+    display = table.copy()
+    for col in display.columns:
+        if col == "BL":
+            continue
+        if col.endswith("Δ%") or col == "Acum. Δ%":
+            display[col] = display[col].map(_format_pct)
+        else:
+            display[col] = display[col].map(
+                lambda v: format_number(_numeric_cell(v), decimals=0)
+            )
+    return display
+
+
 def compliance_growth_alerts(
     ytd_numeric: pd.DataFrame,
     *,

@@ -106,10 +106,31 @@ def empty_template_dataframe() -> pd.DataFrame:
     return pd.DataFrame(columns=list(INPUT_COLUMNS))
 
 
+def _strip_timezones_for_excel(df: pd.DataFrame) -> pd.DataFrame:
+    """Excel/openpyxl only accepts timezone-naive datetimes."""
+    out = df.copy()
+    for col in out.columns:
+        series = out[col]
+        if pd.api.types.is_datetime64_any_dtype(series):
+            if getattr(series.dtype, "tz", None) is not None:
+                out[col] = series.dt.tz_convert(None)
+            continue
+        if series.dtype == object and series.map(
+            lambda value: isinstance(value, pd.Timestamp) and value.tzinfo is not None
+        ).any():
+            out[col] = series.map(
+                lambda value: value.tz_convert(None)
+                if isinstance(value, pd.Timestamp) and value.tzinfo is not None
+                else value
+            )
+    return out
+
+
 def dataframe_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Rates") -> bytes:
     output = io.BytesIO()
+    excel_df = _strip_timezones_for_excel(df)
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name=sheet_name)
+        excel_df.to_excel(writer, index=False, sheet_name=sheet_name)
     output.seek(0)
     return output.getvalue()
 
