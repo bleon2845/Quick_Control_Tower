@@ -49,21 +49,6 @@ def _month_label(year: int, month: int) -> str:
     return f"{calendar.month_abbr[int(month)]} {int(year)}"
 
 
-_SPANISH_MONTH_ABBR = (
-    "ENE",
-    "FEB",
-    "MAR",
-    "ABR",
-    "MAY",
-    "JUN",
-    "JUL",
-    "AGO",
-    "SEP",
-    "OCT",
-    "NOV",
-    "DIC",
-)
-
 _EXCLUDED_COMMERCIAL_NAMES = frozenset(
     {
         "renta",
@@ -85,13 +70,6 @@ _INVALID_COMMERCIAL_NAMES = frozenset(
         ".",
     }
 )
-
-
-def spanish_month_abbr(month: int) -> str:
-    idx = int(month) - 1
-    if 0 <= idx < len(_SPANISH_MONTH_ABBR):
-        return _SPANISH_MONTH_ABBR[idx]
-    return calendar.month_abbr[int(month)].upper()
 
 
 def is_valid_commercial_bdm(name: object) -> bool:
@@ -151,33 +129,78 @@ def commercial_ytd_mom_pct_by_bdm(
     return out
 
 
+def _average_growth_before_analysis(values: list[float]) -> float | None:
+    """Promedio de Δ% MoM desde el 2.º mes hasta el mes anterior al de Analysis."""
+    if len(values) < 2:
+        return None
+    pcts: list[float] = []
+    for idx in range(1, len(values) - 1):
+        pct = _pct_change(values[idx], values[idx - 1])
+        if pct is not None:
+            pcts.append(pct)
+    if not pcts:
+        return None
+    return sum(pcts) / len(pcts)
+
+
 def build_commercial_ytd_table_with_growth(ytd: pd.DataFrame) -> pd.DataFrame:
     """
-    Tabla ancha con montos por mes, columna Δ% tras cada mes y crecimiento acumulado %.
+    Tabla ancha con montos por mes, Δ% solo hasta el mes anterior al de Analysis,
+    promedio de crecimiento histórico y monto del mes actual sin Δ%.
     """
     if ytd.empty:
         return pd.DataFrame()
 
     value_cols = _month_value_columns(ytd)
+    if not value_cols:
+        return pd.DataFrame()
+
+    analysis_col = value_cols[-1]
+    avg_col = "Avg Growth %"
     rows: list[dict[str, object]] = []
 
     for _, row in ytd.iterrows():
         out_row: dict[str, object] = {COL_COMMERCIAL: row[COL_COMMERCIAL]}
         values = [_numeric_cell(row.get(col)) for col in value_cols]
-        first_value = values[0] if values else 0.0
-        last_value = values[-1] if values else 0.0
 
-        for idx, col in enumerate(value_cols):
+        for idx, col in enumerate(value_cols[:-1]):
             out_row[col] = values[idx]
-            if idx == 0:
-                out_row[f"{col} Δ%"] = None
-            else:
+            if idx > 0:
                 out_row[f"{col} Δ%"] = _pct_change(values[idx], values[idx - 1])
 
-        out_row["Acum. Δ%"] = _pct_change(last_value, first_value)
+        if len(values) > 1:
+            out_row[avg_col] = _average_growth_before_analysis(values)
+            out_row[analysis_col] = values[-1]
+        else:
+            out_row[value_cols[0]] = values[0]
+
         rows.append(out_row)
 
-    return pd.DataFrame(rows)
+    result = pd.DataFrame(rows)
+    ordered: list[str] = [COL_COMMERCIAL]
+    for idx, col in enumerate(value_cols[:-1]):
+        ordered.append(col)
+        if idx > 0:
+            ordered.append(f"{col} Δ%")
+    if len(value_cols) > 1:
+        ordered.extend([avg_col, analysis_col])
+    return result[[c for c in ordered if c in result.columns]]
+
+
+def _format_display_amount(value: object) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "—"
+    if str(value).strip() == "—":
+        return "—"
+    return format_number(_numeric_cell(value), decimals=0)
+
+
+def _format_display_pct(value: object) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "—"
+    if str(value).strip() == "—":
+        return "—"
+    return _format_pct(_numeric_cell(value))
 
 
 def commercial_ytd_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
@@ -188,12 +211,10 @@ def commercial_ytd_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
     for col in display.columns:
         if col == COL_COMMERCIAL:
             continue
-        if col.endswith("Δ%") or col == "Acum. Δ%":
-            display[col] = display[col].map(_format_pct)
+        if col.endswith("Δ%") or col == "Avg Growth %":
+            display[col] = display[col].map(_format_display_pct)
         else:
-            display[col] = display[col].map(
-                lambda v: format_number(_numeric_cell(v), decimals=0)
-            )
+            display[col] = display[col].map(_format_display_amount)
     return display
 
 
@@ -202,14 +223,14 @@ def commercial_ytd_long_for_grouped_chart(
     *,
     year: int,
 ) -> pd.DataFrame:
-    """Formato largo: Month (ENE…), BDM, Amount (numérico)."""
+    """Formato largo: Month (Jan…), BDM, Amount (numérico)."""
     if ytd.empty:
         return pd.DataFrame(columns=["Month", COL_COMMERCIAL, "Amount"])
 
     value_cols = _month_value_columns(ytd)
     rows: list[dict[str, object]] = []
     for month_idx, col in enumerate(value_cols, start=1):
-        month_label = spanish_month_abbr(month_idx)
+        month_label = calendar.month_abbr[month_idx]
         for _, row in ytd.iterrows():
             rows.append(
                 {
@@ -446,18 +467,6 @@ def build_commercial_ytd_by_bdm(
     return filter_valid_commercial_ytd(out.reset_index())
 
 
-def commercial_ytd_for_display(ytd: pd.DataFrame) -> pd.DataFrame:
-    if ytd.empty:
-        return ytd
-    display = ytd.copy()
-    value_cols = [c for c in display.columns if c != COL_COMMERCIAL]
-    for col in value_cols:
-        display[col] = display[col].map(
-            lambda v: format_number(_numeric_cell(v), decimals=0)
-        )
-    return display
-
-
 def commercial_ytd_totals_by_bdm(ytd: pd.DataFrame) -> pd.Series:
     """Total acumulado YTD por comercial (numérico)."""
     if ytd.empty:
@@ -470,6 +479,63 @@ def commercial_ytd_totals_by_bdm(ytd: pd.DataFrame) -> pd.Series:
         axis=1,
     )
     return totals.sort_values(ascending=False)
+
+
+def commercial_bdm_card_metrics(
+    ytd: pd.DataFrame,
+    *,
+    through_month: int,
+) -> pd.DataFrame:
+    """Métricas para tarjetas BDM: total YTD, prom. mensual y Avg Growth % histórico."""
+    if ytd.empty:
+        return pd.DataFrame()
+
+    value_cols = _month_value_columns(ytd)
+    if not value_cols:
+        return pd.DataFrame()
+
+    growth_table = build_commercial_ytd_table_with_growth(ytd)
+    hist_months = max(0, int(through_month) - 1)
+    rows: list[dict[str, object]] = []
+
+    for _, row in ytd.iterrows():
+        bdm = str(row[COL_COMMERCIAL])
+        values = [_numeric_cell(row.get(col)) for col in value_cols]
+        ytd_total = float(sum(values))
+        accum_prev = (
+            float(sum(values[:-1]))
+            if len(values) > 1
+            else float(values[0] if values else 0.0)
+        )
+        if hist_months > 0:
+            avg_monthly = accum_prev / hist_months
+        else:
+            avg_monthly = ytd_total
+
+        avg_growth: float | None = None
+        if not growth_table.empty and "Avg Growth %" in growth_table.columns:
+            match = growth_table.loc[growth_table[COL_COMMERCIAL] == bdm, "Avg Growth %"]
+            if not match.empty:
+                raw = match.iloc[0]
+                if raw is not None and not (isinstance(raw, float) and pd.isna(raw)):
+                    avg_growth = float(raw)
+
+        rows.append(
+            {
+                COL_COMMERCIAL: bdm,
+                "ytd_total": ytd_total,
+                "avg_monthly": avg_monthly,
+                "avg_growth_pct": avg_growth,
+            }
+        )
+
+    metrics = pd.DataFrame(rows).set_index(COL_COMMERCIAL)
+    grand_total = float(metrics["ytd_total"].sum())
+    if grand_total > 0:
+        metrics["participation_pct"] = metrics["ytd_total"] / grand_total * 100.0
+    else:
+        metrics["participation_pct"] = 0.0
+    return metrics.sort_values("ytd_total", ascending=False)
 
 
 def commercial_ytd_growth_alerts(

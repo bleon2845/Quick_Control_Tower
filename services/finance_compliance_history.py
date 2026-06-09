@@ -1,4 +1,4 @@
-"""Histórico YTD desde quickbooks_analytics y alertas de crecimiento."""
+"""Histórico YTD desde quickbooks_analytics."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import calendar
 import pandas as pd
 
 from services.finance_bl_lines import INCOME_ROWS, normalize_bl_name
+from services.finance_budget import load_budget_for_period
 from services.finance_quickbooks_analytics import load_facturado_analytics_long
 from utils.formatters import format_number
 
@@ -24,6 +25,52 @@ def _numeric_cell(value: object) -> float:
         return 0.0
 
 
+def _filter_analytics_year(
+    long_df: pd.DataFrame,
+    *,
+    year: int,
+    through_month: int,
+) -> pd.DataFrame:
+    if long_df.empty:
+        return long_df
+    working = long_df.copy()
+    working["BL"] = working["BL"].map(normalize_bl_name)
+    return working[
+        (working["YEAR"] == int(year)) & (working["MONTH"] <= int(through_month))
+    ]
+
+
+def _build_ytd_wide_matrix(
+    filtered: pd.DataFrame,
+    *,
+    year: int,
+    through_month: int,
+    value_column: str,
+    default_value: float | None = 0.0,
+) -> pd.DataFrame:
+    columns: list[str] = []
+    data: dict[str, list[float | None]] = {bl: [] for bl in INCOME_ROWS}
+
+    for month in range(1, through_month + 1):
+        label = _month_label(year, month)
+        columns.append(label)
+        month_slice = filtered[filtered["MONTH"] == month]
+        for bl in INCOME_ROWS:
+            bl_rows = month_slice[month_slice["BL"] == bl]
+            if bl_rows.empty:
+                data[bl].append(default_value)
+                continue
+            if value_column == "FACTURADO":
+                data[bl].append(float(bl_rows["FACTURADO"].sum()))
+            else:
+                values = bl_rows[value_column].dropna()
+                data[bl].append(float(values.iloc[0]) if not values.empty else None)
+
+    out = pd.DataFrame(data, index=columns).T
+    out.index.name = "BL"
+    return out.reset_index()
+
+
 def build_ytd_executed_by_bl(
     year: int,
     through_month: int,
@@ -33,44 +80,279 @@ def build_ytd_executed_by_bl(
     Valores mensuales desde ``quickbooks_analytics.facturado`` (QuickBooks).
     """
     long_df = load_facturado_analytics_long()
-    if long_df.empty:
+    filtered = _filter_analytics_year(long_df, year=year, through_month=through_month)
+    if filtered.empty:
+        return pd.DataFrame()
+    return _build_ytd_wide_matrix(
+        filtered,
+        year=year,
+        through_month=through_month,
+        value_column="FACTURADO",
+    )
+
+
+def build_ytd_pct_execution_by_bl(
+    year: int,
+    through_month: int,
+) -> pd.DataFrame:
+    """
+    Matriz ancha: % cumplimiento de presupuesto por BL/mes desde
+    ``quickbooks_analytics.pct_execution`` (sin recalcular).
+    """
+    long_df = load_facturado_analytics_long()
+    filtered = _filter_analytics_year(long_df, year=year, through_month=through_month)
+    if filtered.empty:
+        return pd.DataFrame()
+    return _build_ytd_wide_matrix(
+        filtered,
+        year=year,
+        through_month=through_month,
+        value_column="PCT_EXECUTION",
+        default_value=None,
+    )
+
+
+# Paleta alineada con Commercial Performance (mayor YTD → amarillo corporativo).
+YTD_BL_PALETTE: tuple[str, ...] = (
+    "#FDD402",
+    "#70AD47",
+    "#5B9BD5",
+    "#ED7D31",
+    "#4472C4",
+    "#A5A5A5",
+)
+
+# Colores fijos por BL (heatmap YTD).
+YTD_BL_COLORS: dict[str, str] = {
+    "WH QUICK": "#2E7D32",
+    "TRANSFER": "#F9A825",
+    "DEDICATED": "#1565C0",
+    "DRAYAGE": "#757575",
+    "LTL": "#5E35B1",
+    "FTL": "#E65100",
+}
+
+
+def ytd_month_order(ytd: pd.DataFrame) -> list[str]:
+    return [c for c in ytd.columns if c != "BL"]
+
+
+def ytd_bl_colors_for_palette(palette: dict[str, str]) -> dict[str, str]:
+    """Color fijo por BL; fallback gris oscuro si falta la clave."""
+    return {bl: palette.get(bl, "#424242") for bl in INCOME_ROWS}
+
+
+def _month_number_from_label(label: str) -> int:
+    token = str(label).split()[0]
+    for month_idx in range(1, 13):
+        if calendar.month_abbr[month_idx] == token:
+            return month_idx
+    return 1
+
+
+def _monthly_total_budget(year: int, month: int) -> float:
+    budgets = load_budget_for_period(year=year, month=month)
+    return sum(float(v or 0) for v in budgets.values())
+
+
+def ytd_monthly_invoiced_totals(
+    ytd: pd.DataFrame,
+    *,
+    year: int | None = None,
+) -> pd.DataFrame:
+    """Suma de invoiced por mes y % cumplimiento total vs presupuesto."""
+    months = ytd_month_order(ytd)
+    if not months or ytd.empty:
+        return pd.DataFrame(columns=["Month", "Total Invoiced", "Compliance %"])
+
+    invoiced_totals: list[float] = []
+    compliance_pcts: list[float | None] = []
+    for month_label in months:
+        month_total = sum(
+            _numeric_cell(row.get(month_label))
+            for _, row in ytd.iterrows()
+        )
+        invoiced_totals.append(month_total)
+        compliance: float | None = None
+        if year is not None:
+            month_num = _month_number_from_label(month_label)
+            total_budget = _monthly_total_budget(int(year), month_num)
+            if total_budget > 0:
+                compliance = month_total / total_budget * 100.0
+        compliance_pcts.append(compliance)
+
+    return pd.DataFrame(
+        {
+            "Month": months,
+            "Total Invoiced": invoiced_totals,
+            "Compliance %": compliance_pcts,
+        }
+    )
+
+
+def ytd_heatmap_matrix(
+    ytd: pd.DataFrame,
+    *,
+    ytd_pct: pd.DataFrame | None = None,
+) -> tuple[list[str], list[str], list[list[float]], list[list[float | None]]]:
+    """Matriz BL × mes para heatmap (montos y % cumplimiento opcional)."""
+    months = ytd_month_order(ytd)
+    bl_labels: list[str] = []
+    z_matrix: list[list[float]] = []
+    pct_matrix: list[list[float | None]] = []
+    for bl in INCOME_ROWS:
+        bl_rows = ytd[ytd["BL"] == bl]
+        if bl_rows.empty:
+            continue
+        row = bl_rows.iloc[0]
+        values = [_numeric_cell(row.get(month)) for month in months]
+        if not any(values):
+            continue
+        pcts: list[float | None] = []
+        if ytd_pct is not None and not ytd_pct.empty:
+            pct_rows = ytd_pct[ytd_pct["BL"] == bl]
+            if not pct_rows.empty:
+                pct_row = pct_rows.iloc[0]
+                for month in months:
+                    raw = pct_row.get(month)
+                    if raw is None or (isinstance(raw, float) and pd.isna(raw)):
+                        pcts.append(None)
+                    else:
+                        pcts.append(float(raw))
+            else:
+                pcts = [None] * len(months)
+        else:
+            pcts = [None] * len(months)
+        bl_labels.append(bl)
+        z_matrix.append(values)
+        pct_matrix.append(pcts)
+    return bl_labels, months, z_matrix, pct_matrix
+
+
+def ytd_bl_color_map(ytd: pd.DataFrame) -> dict[str, str]:
+    """Asigna color por BL según total YTD (mayor facturado = amarillo)."""
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    totals: dict[str, float] = {}
+    for _, row in ytd.iterrows():
+        bl = str(row["BL"])
+        totals[bl] = sum(_numeric_cell(row.get(col)) for col in value_cols)
+
+    ranked = sorted(totals.keys(), key=lambda bl: totals[bl], reverse=True)
+    palette = YTD_BL_PALETTE
+    return {
+        bl: palette[min(index, len(palette) - 1)]
+        for index, bl in enumerate(ranked)
+    }
+
+
+def _average_growth_before_analysis(values: list[float]) -> float | None:
+    """Promedio de Δ% MoM desde el 2.º mes hasta el mes anterior al de Analysis."""
+    if len(values) < 2:
+        return None
+    pcts: list[float] = []
+    for idx in range(1, len(values) - 1):
+        pct = _pct_change(values[idx], values[idx - 1])
+        if pct is not None:
+            pcts.append(pct)
+    if not pcts:
+        return None
+    return sum(pcts) / len(pcts)
+
+
+def build_ytd_executed_analysis_table(ytd: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tabla YTD con Δ% históricos, promedio de crecimiento previo al mes de Analysis
+    y monto del mes actual (sin Δ% ni Pace).
+    """
+    if ytd.empty:
         return pd.DataFrame()
 
-    working = long_df.copy()
-    working["BL"] = working["BL"].map(normalize_bl_name)
-    filtered = working[
-        (working["YEAR"] == int(year)) & (working["MONTH"] <= int(through_month))
-    ]
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    if not value_cols:
+        return pd.DataFrame()
 
-    columns: list[str] = []
-    data: dict[str, list[float]] = {bl: [] for bl in INCOME_ROWS}
+    analysis_col = value_cols[-1]
+    avg_col = "Avg Growth %"
 
-    for month in range(1, through_month + 1):
-        label = _month_label(year, month)
-        columns.append(label)
-        month_slice = filtered[filtered["MONTH"] == month]
-        for bl in INCOME_ROWS:
-            bl_rows = month_slice[month_slice["BL"] == bl]
-            if bl_rows.empty:
-                data[bl].append(0.0)
-            else:
-                data[bl].append(float(bl_rows["FACTURADO"].sum()))
+    rows: list[dict[str, object]] = []
+    for _, row in ytd.iterrows():
+        out_row: dict[str, object] = {"BL": row["BL"]}
+        values = [_numeric_cell(row.get(col)) for col in value_cols]
 
-    out = pd.DataFrame(data, index=columns).T
-    out.index.name = "BL"
-    return out.reset_index()
+        for idx, col in enumerate(value_cols[:-1]):
+            out_row[col] = values[idx]
+            if idx > 0:
+                out_row[f"{col} Δ%"] = _pct_change(values[idx], values[idx - 1])
+
+        if len(values) > 1:
+            out_row[avg_col] = _average_growth_before_analysis(values)
+            out_row[analysis_col] = values[-1]
+        else:
+            out_row[value_cols[0]] = values[0]
+
+        rows.append(out_row)
+
+    result = pd.DataFrame(rows)
+    ordered: list[str] = ["BL"]
+    for idx, col in enumerate(value_cols[:-1]):
+        ordered.append(col)
+        if idx > 0:
+            ordered.append(f"{col} Δ%")
+    if len(value_cols) > 1:
+        ordered.extend([avg_col, analysis_col])
+    return result[[c for c in ordered if c in result.columns]]
 
 
-def ytd_executed_for_display(ytd: pd.DataFrame) -> pd.DataFrame:
+def ytd_bl_card_metrics(
+    ytd: pd.DataFrame,
+    *,
+    through_month: int,
+) -> pd.DataFrame:
+    """Métricas para tarjetas BL: total hasta mes anterior y Avg Growth % histórico."""
     if ytd.empty:
-        return ytd
-    display = ytd.copy()
-    value_cols = [c for c in display.columns if c != "BL"]
-    for col in value_cols:
-        display[col] = display[col].map(
-            lambda v: format_number(_numeric_cell(v), decimals=0)
+        return pd.DataFrame()
+
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    if not value_cols:
+        return pd.DataFrame()
+
+    analysis_table = build_ytd_executed_analysis_table(ytd)
+    rows: list[dict[str, object]] = []
+
+    for _, row in ytd.iterrows():
+        bl = str(row["BL"])
+        values = [_numeric_cell(row.get(col)) for col in value_cols]
+        accum_prev = (
+            float(sum(values[:-1]))
+            if len(values) > 1
+            else float(values[0] if values else 0.0)
         )
-    return display
+
+        avg_growth: float | None = None
+        if not analysis_table.empty and "Avg Growth %" in analysis_table.columns:
+            match = analysis_table.loc[analysis_table["BL"] == bl, "Avg Growth %"]
+            if not match.empty:
+                raw = match.iloc[0]
+                if raw is not None and not (isinstance(raw, float) and pd.isna(raw)):
+                    avg_growth = float(raw)
+
+        rows.append(
+            {
+                "BL": bl,
+                "accum_through_prev": accum_prev,
+                "avg_growth_pct": avg_growth,
+            }
+        )
+
+    metrics = pd.DataFrame(rows).set_index("BL")
+    grand_total = float(metrics["accum_through_prev"].sum())
+    if grand_total > 0:
+        metrics["participation_pct"] = (
+            metrics["accum_through_prev"] / grand_total * 100.0
+        )
+    else:
+        metrics["participation_pct"] = 0.0
+    return metrics.sort_values("accum_through_prev", ascending=False)
 
 
 def ytd_executed_long_for_chart(ytd: pd.DataFrame) -> pd.DataFrame:
@@ -102,33 +384,6 @@ def _format_pct(value: float | None) -> str:
     return f"{value:+.1f}%"
 
 
-def build_ytd_executed_table_with_growth(ytd: pd.DataFrame) -> pd.DataFrame:
-    """Tabla ancha con montos por BL/mes, Δ% mensual y crecimiento acumulado %."""
-    if ytd.empty:
-        return pd.DataFrame()
-
-    value_cols = [c for c in ytd.columns if c != "BL"]
-    rows: list[dict[str, object]] = []
-
-    for _, row in ytd.iterrows():
-        out_row: dict[str, object] = {"BL": row["BL"]}
-        values = [_numeric_cell(row.get(col)) for col in value_cols]
-        first_value = values[0] if values else 0.0
-        last_value = values[-1] if values else 0.0
-
-        for idx, col in enumerate(value_cols):
-            out_row[col] = values[idx]
-            if idx == 0:
-                out_row[f"{col} Δ%"] = None
-            else:
-                out_row[f"{col} Δ%"] = _pct_change(values[idx], values[idx - 1])
-
-        out_row["Acum. Δ%"] = _pct_change(last_value, first_value)
-        rows.append(out_row)
-
-    return pd.DataFrame(rows)
-
-
 def ytd_executed_growth_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
     if table.empty:
         return table
@@ -137,69 +392,10 @@ def ytd_executed_growth_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
     for col in display.columns:
         if col == "BL":
             continue
-        if col.endswith("Δ%") or col == "Acum. Δ%":
+        if col == "Avg Growth %" or col.endswith("Δ%"):
             display[col] = display[col].map(_format_pct)
         else:
             display[col] = display[col].map(
                 lambda v: format_number(_numeric_cell(v), decimals=0)
             )
     return display
-
-
-def compliance_growth_alerts(
-    ytd_numeric: pd.DataFrame,
-    *,
-    through_month: int,
-    top_n: int = 3,
-) -> tuple[list[str], list[str]]:
-    """
-    Devuelve (alertas YTD desde enero, alertas vs mes anterior).
-    Basado en facturado mensual por BL desde quickbooks_analytics.
-    """
-    if ytd_numeric.empty or through_month < 1:
-        return [], []
-
-    value_cols = [c for c in ytd_numeric.columns if c != "BL"]
-    if not value_cols:
-        return [], []
-
-    first_col = value_cols[0]
-    last_col = value_cols[-1]
-
-    ytd_rows: list[tuple[str, float]] = []
-    mom_rows: list[tuple[str, float]] = []
-
-    for _, row in ytd_numeric.iterrows():
-        bl = str(row["BL"])
-        start_val = _numeric_cell(row.get(first_col))
-        end_val = _numeric_cell(row.get(last_col))
-        ytd_delta = end_val - start_val
-        if through_month > 1 and len(value_cols) >= 2:
-            prev_col = value_cols[-2]
-            prev_val = _numeric_cell(row.get(prev_col))
-            mom_delta = end_val - prev_val
-        else:
-            mom_delta = end_val - start_val
-        ytd_rows.append((bl, ytd_delta))
-        mom_rows.append((bl, mom_delta))
-
-    ytd_rows.sort(key=lambda x: x[1], reverse=True)
-    mom_rows.sort(key=lambda x: x[1], reverse=True)
-
-    def _format_alerts(rows: list[tuple[str, float]], *, prefix: str) -> list[str]:
-        lines: list[str] = []
-        for bl, delta in rows[:top_n]:
-            if delta <= 0:
-                continue
-            lines.append(f"{prefix} **{bl}**: +{format_number(delta, decimals=0)}")
-        return lines
-
-    ytd_alerts = _format_alerts(
-        ytd_rows,
-        prefix="Since start of year",
-    )
-    mom_alerts = _format_alerts(
-        mom_rows,
-        prefix="Vs previous month",
-    )
-    return ytd_alerts, mom_alerts

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 from datetime import datetime
 
 import pandas as pd
@@ -58,21 +59,34 @@ from services.finance_customer_quickbooks import (
     upsert_customer_rows,
     validate_customer_df,
 )
-from services.finance_bl_lines import BL_LTL, BL_WH_QUICK, INCOME_ROWS
+from services.finance_bl_lines import BL_LTL, BL_WH_QUICK
 from services.finance_compliance_history import (
+    build_ytd_executed_analysis_table,
     build_ytd_executed_by_bl,
-    build_ytd_executed_table_with_growth,
+    build_ytd_pct_execution_by_bl,
+    ytd_bl_card_metrics,
     ytd_executed_growth_table_for_display,
-    ytd_executed_long_for_chart,
+)
+from services.finance_newcustomer_gauges import (
+    card_ranking_colors,
+    newcustomer_bdm_participation_metrics,
+)
+from services.finance_table_totals import (
+    append_row_and_column_totals,
+    commercial_ytd_summable_columns,
+    newcustomer_summable_columns,
+)
+from services.finance_ytd_charts import (
+    build_ytd_bl_heatmap_figure,
+    build_ytd_monthly_total_bar_figure,
 )
 from services.finance_quickbooks_commercial_ytd import (
     build_commercial_ytd_by_bdm,
     build_commercial_ytd_table_with_growth,
+    commercial_bdm_card_metrics,
     commercial_ytd_long_for_grouped_chart,
     commercial_ytd_mom_pct_by_bdm,
     commercial_ytd_table_for_display,
-    commercial_ytd_totals_by_bdm,
-    spanish_month_abbr,
 )
 from services.finance_quickbooks_newcustomer_by_bdm import (
     build_newcustomer_detail_for_display,
@@ -80,14 +94,13 @@ from services.finance_quickbooks_newcustomer_by_bdm import (
 )
 from services.finance_quickbooks_newcustomer_summary import (
     build_newcustomer_summary_ytd_table,
-    newcustomer_summary_amount_mom_by_bdm,
-    newcustomer_summary_long_for_chart,
     newcustomer_summary_table_for_display,
     refresh_newcustomer_summary_for_periods,
 )
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
     COL_CUMPLIMIENTO,
+    COL_PROGRESS_PCT,
     ServicesSummaryResult,
     available_month_options,
     bl_compliance_summary_for_display,
@@ -291,6 +304,7 @@ def _format_register_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 _COMPLIANCE_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO]
+_PROGRESS_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROGRESS_PCT]
 
 
 def _finance_db_error_message(error: Exception) -> str:
@@ -332,15 +346,24 @@ def _render_database_snapshot_status() -> None:
         st.warning(f"Primus file parsed but could not save to database: {primus_error}")
 
 
-def _compliance_pct_cell_style(value: object) -> str:
+def _compliance_pct_cell_class(value: object) -> str:
     pct = parse_compliance_pct_label(str(value))
     if pct is None:
         return ""
-    if pct < 80:
-        return "color: #ff5c5c; font-weight: 700;"
-    if pct < 95:
-        return "color: #FDD402; font-weight: 700;"
-    return "color: #4ade80; font-weight: 700;"
+    if pct < 90:
+        return "qct-fin-neg"
+    if pct < 98:
+        return "qct-fin-neutral"
+    return "qct-fin-pos"
+
+
+def _progress_pct_cell_class(value: object) -> str:
+    pct = parse_compliance_pct_label(str(value))
+    if pct is None:
+        return ""
+    if pct < 100:
+        return "qct-fin-neg"
+    return "qct-fin-neutral"
 
 
 def _render_budget_compliance_summary_cards(pivot) -> None:
@@ -373,8 +396,17 @@ def _render_budget_compliance_summary_cards(pivot) -> None:
         )
 
 
-def _render_bl_compliance_summary_table(pivot) -> None:
-    bl_summary = bl_compliance_summary_for_display(pivot)
+def _render_bl_compliance_summary_table(
+    pivot,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> None:
+    bl_summary = bl_compliance_summary_for_display(
+        pivot,
+        work_days=work_days,
+        cutoff_days=cutoff_days,
+    )
     if bl_summary.empty:
         st.info("No business-line summary for this period.")
         return
@@ -382,8 +414,17 @@ def _render_bl_compliance_summary_table(pivot) -> None:
         bl_summary,
         label_column="BL",
         use_container_width=False,
-        column_cell_style={_COMPLIANCE_DISPLAY_COL: _compliance_pct_cell_style},
+        column_cell_class={
+            _PROGRESS_DISPLAY_COL: _progress_pct_cell_class,
+            _COMPLIANCE_DISPLAY_COL: _compliance_pct_cell_class,
+        },
     )
+
+
+def _finance_avg_growth_label(pct: object) -> str:
+    if pct is None or (isinstance(pct, float) and pd.isna(pct)):
+        return "Prom. crecimiento: —"
+    return f"Prom. crecimiento: {float(pct):+.1f}%"
 
 
 def _render_ytd_executed_section(
@@ -402,50 +443,41 @@ def _render_ytd_executed_section(
         )
         return
 
-    long_df = ytd_executed_long_for_chart(ytd)
-    if not long_df.empty:
-        fig = go.Figure()
-        palette = _commercial_chart_palette(len(INCOME_ROWS))
-        month_order = [c for c in ytd.columns if c != "BL"]
-        for idx, bl in enumerate(INCOME_ROWS):
-            subset = long_df[long_df["BL"] == bl]
-            if subset.empty:
-                continue
-            color = palette[idx % len(palette)]
-            fig.add_trace(
-                go.Bar(
-                    name=bl,
-                    x=subset["Month"],
-                    y=subset["Executed"],
-                    marker=dict(color=color),
-                    hovertemplate="<b>%{x}</b><br>%{fullData.name}: %{y:,.0f}<extra></extra>",
-                )
-            )
-        fig.update_layout(
-            template="plotly_dark",
-            barmode="stack",
-            paper_bgcolor="#0A0A0A",
-            plot_bgcolor="#111111",
-            font=dict(color="#F5F5F5"),
-            xaxis=dict(
-                title="Month",
-                categoryorder="array",
-                categoryarray=month_order,
-            ),
-            yaxis=dict(title="USD (Invoiced)"),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        )
-        st.plotly_chart(fig, use_container_width=True, key="finance_ytd_bl_stack")
+    ytd_pct = build_ytd_pct_execution_by_bl(year_sel, month_sel)
 
-    growth_table = build_ytd_executed_table_with_growth(ytd)
-    growth_display = ytd_executed_growth_table_for_display(growth_table)
-    pct_columns = [
-        c for c in growth_display.columns if c.endswith("Δ%") or c == "Acum. Δ%"
-    ]
+    total_fig = build_ytd_monthly_total_bar_figure(ytd, year=year_sel)
+    st.plotly_chart(total_fig, use_container_width=True, key="finance_ytd_monthly_total")
+
+    st.markdown("##### Invoiced by business line")
+    bl_metrics = ytd_bl_card_metrics(ytd, through_month=month_sel)
+    if not bl_metrics.empty:
+        bl_names = list(bl_metrics.index)
+        bl_colors = card_ranking_colors(bl_metrics["participation_pct"])
+        bl_cols = st.columns(len(bl_names))
+        for idx, bl in enumerate(bl_names):
+            row = bl_metrics.loc[bl]
+            with bl_cols[idx]:
+                ui.finance_accent_metric_card(
+                    title=str(bl),
+                    value=format_number(float(row["accum_through_prev"]), decimals=0),
+                    accent_color=bl_colors[str(bl)],
+                    lines=[_finance_avg_growth_label(row["avg_growth_pct"])],
+                )
+
+    heat_fig = build_ytd_bl_heatmap_figure(ytd, ytd_pct=ytd_pct, title="")
+    st.plotly_chart(heat_fig, use_container_width=True, key="finance_ytd_bl_heatmap")
+
+    analysis_table = build_ytd_executed_analysis_table(ytd)
+    analysis_display = ytd_executed_growth_table_for_display(analysis_table)
+    growth_columns = {
+        col: ui.finance_growth_cell_class
+        for col in analysis_display.columns
+        if col.endswith("Δ%") or col == "Avg Growth %"
+    }
     ui.render_finance_dataframe(
-        growth_display,
+        analysis_display,
         label_column="BL",
-        column_cell_style={col: _commercial_growth_cell_style for col in pct_columns},
+        column_cell_class=growth_columns,
     )
 
 
@@ -473,7 +505,11 @@ def _show_budget_compliance_section(
         compact=True,
     )
 
-    _render_bl_compliance_summary_table(pivot)
+    _render_bl_compliance_summary_table(
+        pivot,
+        work_days=metrics.work_days,
+        cutoff_days=metrics.cutoff_days,
+    )
 
     with st.expander("Show budget compliance detail", expanded=False):
         display = matrix_for_display(pivot)
@@ -486,21 +522,6 @@ def _show_budget_compliance_section(
         )
 
     _render_ytd_executed_section(year_sel=year_sel, month_sel=month_sel)
-
-
-def _commercial_growth_cell_style(value: object) -> str:
-    text = str(value or "").strip()
-    if not text or text == "—":
-        return "color: #999;"
-    try:
-        pct = float(text.replace("%", "").replace("+", ""))
-    except ValueError:
-        return ""
-    if pct < 0:
-        return "color: #ff5c5c; font-weight: 700;"
-    if pct > 0:
-        return "color: #4ade80; font-weight: 700;"
-    return "color: #FDD402; font-weight: 700;"
 
 
 def _commercial_chart_palette(count: int) -> list[str]:
@@ -536,20 +557,26 @@ def _render_commercial_performance_ytd_section(
             "**Refresh analytics from quickbooks** in UPDATES."
         )
     else:
-        totals = commercial_ytd_totals_by_bdm(ytd)
-        bdms = list(totals.index)
+        card_metrics = commercial_bdm_card_metrics(ytd, through_month=month_sel)
+        bdms = list(card_metrics.index)
+        bdm_colors = card_ranking_colors(card_metrics["participation_pct"])
 
         card_cols = st.columns(max(len(bdms), 1))
         for idx, bdm in enumerate(bdms):
+            row = card_metrics.loc[bdm]
             with card_cols[idx]:
-                ui.dispatch_total_card(
-                    str(bdm),
-                    format_number(float(totals[bdm]), decimals=0),
-                    subtitle=f"YTD through {spanish_month_abbr(month_sel)} {year_sel}",
+                ui.finance_accent_metric_card(
+                    title=str(bdm),
+                    value=format_number(float(row["ytd_total"]), decimals=0),
+                    accent_color=bdm_colors[str(bdm)],
+                    lines=[
+                        f"Prom. mensual: {format_number(float(row['avg_monthly']), decimals=0)}",
+                        _finance_avg_growth_label(row["avg_growth_pct"]),
+                    ],
                 )
 
         long_df = commercial_ytd_long_for_grouped_chart(ytd, year=year_sel)
-        month_order = [spanish_month_abbr(m) for m in range(1, month_sel + 1)]
+        month_order = [calendar.month_abbr[m] for m in range(1, month_sel + 1)]
         last_month_idx = month_sel - 1
         last_month_mom = commercial_ytd_mom_pct_by_bdm(
             ytd,
@@ -600,9 +627,16 @@ def _render_commercial_performance_ytd_section(
                 categoryarray=month_order,
             ),
             yaxis=dict(title="Miles USD ($K)"),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-            margin=dict(l=10, r=10, t=30, b=10),
-            height=420,
+            legend=dict(
+                orientation="h",
+                yanchor="top",
+                y=-0.22,
+                x=0,
+                xanchor="left",
+                bgcolor="rgba(10,10,10,0.85)",
+            ),
+            margin=dict(l=10, r=10, t=30, b=90),
+            height=440,
         )
         st.plotly_chart(
             fig,
@@ -611,94 +645,66 @@ def _render_commercial_performance_ytd_section(
         )
 
         growth_table = build_commercial_ytd_table_with_growth(ytd)
-        growth_display = commercial_ytd_table_for_display(growth_table)
+        growth_with_totals = append_row_and_column_totals(
+            growth_table,
+            label_column="BDM",
+            sum_columns=commercial_ytd_summable_columns(
+                list(growth_table.columns),
+                label_column="BDM",
+            ),
+        )
+        growth_display = commercial_ytd_table_for_display(growth_with_totals)
         pct_columns = [
-            c for c in growth_display.columns if c.endswith("Δ%") or c == "Acum. Δ%"
+            c
+            for c in growth_display.columns
+            if c.endswith("Δ%") or c == "Avg Growth %"
         ]
         ui.render_finance_dataframe(
             growth_display,
             label_column="BDM",
-            column_cell_style={col: _commercial_growth_cell_style for col in pct_columns},
+            column_cell_class={
+                col: ui.finance_growth_cell_class for col in pct_columns
+            },
         )
 
     new_customers = build_newcustomer_detail_for_display(year_sel, month_sel)
     summary_table = build_newcustomer_summary_ytd_table(year_sel, month_sel)
     if not summary_table.empty:
         st.markdown("##### New customers by commercial")
-        summary_chart = newcustomer_summary_long_for_chart(year_sel, month_sel)
-        bdms = sorted(summary_chart["BDM"].unique()) if not summary_chart.empty else []
-        month_order = [spanish_month_abbr(m) for m in range(1, month_sel + 1)]
-        last_month_mom = newcustomer_summary_amount_mom_by_bdm(
-            summary_chart,
+        participation_metrics = newcustomer_bdm_participation_metrics(
+            summary_table,
             through_month=month_sel,
         )
-        palette = _commercial_chart_palette(len(bdms))
+        if not participation_metrics.empty:
+            card_bdms = list(participation_metrics.index)
+            card_colors = card_ranking_colors(participation_metrics["participation_pct"])
+            card_cols = st.columns(len(card_bdms))
+            for idx, bdm in enumerate(card_bdms):
+                row = participation_metrics.loc[bdm]
+                pct = float(row["participation_pct"])
+                with card_cols[idx]:
+                    ui.finance_bdm_participation_card(
+                        bdm=str(bdm),
+                        participation_pct=pct,
+                        total_amount=format_number(float(row["total_amount"]), decimals=0),
+                        avg_monthly=format_number(float(row["avg_monthly"]), decimals=0),
+                        accent_color=card_colors[str(bdm)],
+                    )
 
-        fig_new = go.Figure()
-        for idx, bdm in enumerate(bdms):
-            subset = summary_chart[summary_chart["BDM"] == bdm].sort_values("MonthOrder")
-            amounts_k = subset["Amount"] / 1000.0
-            bar_text: list[str] = []
-            for month_idx, amount_k in enumerate(amounts_k):
-                if month_idx != month_sel - 1:
-                    bar_text.append(f"{amount_k:,.1f}K")
-                    continue
-                pct = last_month_mom.get(str(bdm))
-                if pct is None:
-                    bar_text.append(f"{amount_k:,.1f}K")
-                else:
-                    bar_text.append(f"{amount_k:,.1f}K<br>{pct:+.1f}%")
-
-            fig_new.add_trace(
-                go.Bar(
-                    name=str(bdm),
-                    x=subset["Month"],
-                    y=amounts_k,
-                    marker=dict(color=palette[idx % len(palette)]),
-                    text=bar_text,
-                    textposition="outside",
-                    hovertemplate=(
-                        "<b>%{fullData.name}</b><br>"
-                        "Month: %{x}<br>"
-                        "New customer amount: $%{y:,.1f}K<extra></extra>"
-                    ),
-                )
-            )
-
-        fig_new.update_layout(
-            template="plotly_dark",
-            barmode="group",
-            paper_bgcolor="#0A0A0A",
-            plot_bgcolor="#111111",
-            font=dict(color="#F5F5F5"),
-            xaxis=dict(
-                title="",
-                categoryorder="array",
-                categoryarray=month_order,
+        summary_cols = list(summary_table.columns)
+        summary_with_totals = append_row_and_column_totals(
+            summary_table,
+            label_column="BDM",
+            sum_columns=newcustomer_summable_columns(
+                summary_cols,
+                label_column="BDM",
             ),
-            yaxis=dict(title="Miles USD ($K) — new customers"),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-            margin=dict(l=10, r=10, t=30, b=10),
-            height=420,
+            row_total_columns={},
         )
-        st.plotly_chart(
-            fig_new,
-            use_container_width=True,
-            key="finance_newcustomer_summary_bar",
-        )
-
-        summary_display = newcustomer_summary_table_for_display(summary_table)
-        pct_columns = [
-            c
-            for c in summary_display.columns
-            if c.endswith("Cust Δ%") or c.endswith("Amt Δ%")
-        ]
+        summary_display = newcustomer_summary_table_for_display(summary_with_totals)
         ui.render_finance_dataframe(
             summary_display,
             label_column="BDM",
-            column_cell_style={
-                col: _commercial_growth_cell_style for col in pct_columns
-            },
         )
 
     if not new_customers.empty:

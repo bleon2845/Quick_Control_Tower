@@ -23,6 +23,7 @@ from services.finance_quickbooks_commercial_ytd import (
     filter_valid_commercial_ytd,
     is_valid_commercial_bdm,
 )
+from services.finance_customer_name_normalize import normalize_newcustomer_records_df
 from services.finance_quickbooks_customer_analytics import load_customer_analytics_long
 from utils.formatters import format_number
 
@@ -124,6 +125,7 @@ def compute_new_customer_metrics_for_period(
     if customer_df.empty:
         return []
 
+    customer_df = normalize_newcustomer_records_df(customer_df)
     current = customer_df[
         (customer_df["year"] == int(year)) & (customer_df["month"] == int(month))
     ].copy()
@@ -157,26 +159,13 @@ def compute_new_customer_metrics_for_period(
     return records
 
 
-def compute_new_customer_counts_for_period(
-    customer_df: pd.DataFrame,
-    *,
-    year: int,
-    month: int,
-) -> list[dict[str, object]]:
-    """Alias retrocompatible."""
-    return compute_new_customer_metrics_for_period(
-        customer_df,
-        year=year,
-        month=month,
-    )
-
-
 def build_newcustomer_by_bdm_records(
     customer_df: pd.DataFrame,
     *,
     periods: list[tuple[int, int]] | None = None,
 ) -> list[dict[str, object]]:
     """Calcula clientes nuevos para todos los meses posteriores al primer mes con datos."""
+    customer_df = normalize_newcustomer_records_df(customer_df)
     all_periods = _sort_periods(
         periods
         if periods is not None
@@ -304,7 +293,7 @@ def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
             columns=["name_customer", "bdm", "year", "month", "amount"]
         )
 
-    return pd.DataFrame(
+    loaded = pd.DataFrame(
         [
             {
                 "name_customer": str(r["name_customer"] or "").strip(),
@@ -316,52 +305,7 @@ def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
             for r in rows
         ]
     )
-
-
-def build_newcustomer_by_bdm_ytd(
-    year: int,
-    through_month: int,
-    *,
-    eng: Engine | None = None,
-) -> pd.DataFrame:
-    """Matriz ancha: filas BDM, columnas mes con monto de clientes nuevos."""
-    long_df = load_newcustomer_by_bdm_long(eng=eng)
-    if long_df.empty:
-        return pd.DataFrame()
-
-    filtered = long_df[
-        (long_df["year"] == int(year)) & (long_df["month"] <= int(through_month))
-    ]
-    if filtered.empty:
-        return pd.DataFrame()
-
-    bdms = sorted(
-        {
-            bdm
-            for bdm in filtered["bdm"].astype(str).tolist()
-            if is_valid_commercial_bdm(bdm)
-        }
-    )
-    if not bdms:
-        return pd.DataFrame()
-
-    columns: list[str] = []
-    data: dict[str, list[float]] = {bdm: [] for bdm in bdms}
-
-    for month in range(1, through_month + 1):
-        label = _month_label(year, month)
-        columns.append(label)
-        month_slice = filtered[filtered["month"] == month]
-        for bdm in bdms:
-            bdm_rows = month_slice[month_slice["bdm"] == bdm]
-            if bdm_rows.empty:
-                data[bdm].append(0.0)
-            else:
-                data[bdm].append(float(bdm_rows["amount"].sum()))
-
-    out = pd.DataFrame(data, index=columns).T
-    out.index.name = COL_COMMERCIAL
-    return filter_valid_commercial_ytd(out.reset_index())
+    return normalize_newcustomer_records_df(loaded)
 
 
 def build_newcustomer_detail_for_display(

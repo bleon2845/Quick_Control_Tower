@@ -56,5 +56,7 @@ def test_build_commercial_ytd_table_with_growth() -> None:
     )
     table = build_commercial_ytd_table_with_growth(ytd)
     assert table.loc[0, "Feb 2026 Δ%"] == 50.0
-    assert table.loc[0, "Mar 2026 Δ%"] == -20.0
-    assert table.loc[0, "Acum. Δ%"] == 20.0
+    assert table.loc[0, "Avg Growth %"] == 50.0
+    assert table.loc[0, "Mar 2026"] == 120.0
+    assert "Mar 2026 Δ%" not in table.columns
+    assert "Acum. Δ%" not in table.columns

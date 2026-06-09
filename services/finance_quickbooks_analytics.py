@@ -199,24 +199,25 @@ def refresh_quickbooks_analytics(
 
 
 def load_facturado_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
-    """Devuelve BL, YEAR, MONTH, FACTURADO desde ``quickbooks_analytics``."""
+    """Devuelve BL, YEAR, MONTH, FACTURADO y PCT_EXECUTION desde ``quickbooks_analytics``."""
     db = eng or engine
     ensure_quickbooks_analytics_schema(db)
     sql = text(
         """
-        SELECT bl, year, month, facturado
+        SELECT bl, year, month, facturado, pct_execution
         FROM quickbooks_analytics
         ORDER BY year, month, bl
         """
     )
+    columns = ["BL", "YEAR", "MONTH", "FACTURADO", "PCT_EXECUTION"]
     try:
         with db.connect() as conn:
             rows = conn.execute(sql).mappings().all()
     except Exception:
-        return pd.DataFrame(columns=["BL", "YEAR", "MONTH", "FACTURADO"])
+        return pd.DataFrame(columns=columns)
 
     if not rows:
-        return pd.DataFrame(columns=["BL", "YEAR", "MONTH", "FACTURADO"])
+        return pd.DataFrame(columns=columns)
 
     return pd.DataFrame(
         [
@@ -225,6 +226,11 @@ def load_facturado_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
                 "YEAR": int(r["year"]),
                 "MONTH": int(r["month"]),
                 "FACTURADO": float(r["facturado"] or 0),
+                "PCT_EXECUTION": (
+                    None
+                    if r["pct_execution"] is None
+                    else float(r["pct_execution"])
+                ),
             }
             for r in rows
         ]

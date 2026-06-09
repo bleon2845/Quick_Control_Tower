@@ -50,6 +50,8 @@ COL_EN_EJECUCION = "EN EJECUCIÓN"
 COL_TOTAL_ACUM = "TOTAL ACUMULADO"
 COL_CUMPLIMIENTO = "% CUMPLIMIENTO"
 COL_PROMEDIO_DIA = "PROMEDIO DIA"
+COL_EST_AT_CUTOFF = "EST_AT_CUTOFF"
+COL_PROGRESS_PCT = "% PROGRESS"
 
 BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
     COL_FACTURADO: "INVOICED",
@@ -59,6 +61,8 @@ BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
     COL_TOTAL_ACUM: "ACCUMULATED TOTAL",
     COL_CUMPLIMIENTO: "COMPLIANCE %",
     COL_PROMEDIO_DIA: "AVG DAY",
+    COL_EST_AT_CUTOFF: "EST. AT CUTOFF",
+    COL_PROGRESS_PCT: "% PROGRESS",
 }
 
 _COLS_FOR_TOTAL_ACUM: tuple[str, ...] = (
@@ -476,7 +480,24 @@ def _bl_row_card_metrics(row: pd.Series) -> dict[str, float]:
     }
 
 
-def build_bl_compliance_summary(matrix: pd.DataFrame) -> pd.DataFrame:
+def _est_at_cutoff(budget: float, *, work_days: int, cutoff_days: int) -> float:
+    if work_days <= 0:
+        return 0.0
+    return budget / work_days * cutoff_days
+
+
+def _progress_vs_cutoff(accumulated: float, est_at_cutoff: float) -> float:
+    if est_at_cutoff <= 0:
+        return 0.0
+    return accumulated / est_at_cutoff
+
+
+def build_bl_compliance_summary(
+    matrix: pd.DataFrame,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> pd.DataFrame:
     """Resumen por BL (mismas métricas que las tarjetas), sin fila TOTAL."""
     if matrix is None or matrix.empty:
         return pd.DataFrame()
@@ -486,43 +507,84 @@ def build_bl_compliance_summary(matrix: pd.DataFrame) -> pd.DataFrame:
         if bl not in matrix.index:
             continue
         metrics = _bl_row_card_metrics(matrix.loc[bl])
+        budget = metrics["budget"]
+        executed = metrics["executed"]
+        est_cutoff = _est_at_cutoff(
+            budget,
+            work_days=work_days,
+            cutoff_days=cutoff_days,
+        )
         rows.append(
             {
                 "BL": bl,
-                COL_BUDGET: metrics["budget"],
+                COL_BUDGET: budget,
                 COL_FACTURADO: metrics["invoiced"],
                 "IN_PROGRESS": metrics["in_progress"],
-                COL_TOTAL_ACUM: metrics["executed"],
+                COL_TOTAL_ACUM: executed,
+                COL_EST_AT_CUTOFF: est_cutoff,
+                COL_PROGRESS_PCT: _progress_vs_cutoff(executed, est_cutoff),
                 COL_CUMPLIMIENTO: metrics["compliance"],
             }
         )
     return pd.DataFrame(rows)
 
 
-def bl_compliance_summary_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
+def bl_compliance_summary_for_display(
+    matrix: pd.DataFrame,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> pd.DataFrame:
     """Tabla por BL con etiquetas en inglés y formato de montos / %."""
-    summary = build_bl_compliance_summary(matrix)
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=work_days,
+        cutoff_days=cutoff_days,
+    )
     if summary.empty:
         return summary
 
     display = summary.copy()
-    for col in (COL_BUDGET, COL_FACTURADO, "IN_PROGRESS", COL_TOTAL_ACUM):
+    amount_cols = (
+        COL_BUDGET,
+        COL_FACTURADO,
+        "IN_PROGRESS",
+        COL_TOTAL_ACUM,
+        COL_EST_AT_CUTOFF,
+    )
+    for col in amount_cols:
         if col in display.columns:
             display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
 
-    if COL_CUMPLIMIENTO in display.columns:
-        display[COL_CUMPLIMIENTO] = display[COL_CUMPLIMIENTO].map(
-            _coerce_display_amount
-        ).map(_format_cumplimiento_display)
+    for col in (COL_PROGRESS_PCT, COL_CUMPLIMIENTO):
+        if col in display.columns:
+            display[col] = display[col].map(_coerce_display_amount).map(
+                _format_cumplimiento_display
+            )
 
     rename = {
         COL_BUDGET: "BUDGET",
         COL_FACTURADO: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_FACTURADO],
         "IN_PROGRESS": "IN PROGRESS",
         COL_TOTAL_ACUM: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
+        COL_EST_AT_CUTOFF: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_EST_AT_CUTOFF],
+        COL_PROGRESS_PCT: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROGRESS_PCT],
         COL_CUMPLIMIENTO: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO],
     }
-    return display.rename(columns={k: v for k, v in rename.items() if k in display.columns})
+    display = display.rename(
+        columns={k: v for k, v in rename.items() if k in display.columns}
+    )
+    ordered = [
+        "BL",
+        "BUDGET",
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_FACTURADO],
+        "IN PROGRESS",
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_EST_AT_CUTOFF],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROGRESS_PCT],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO],
+    ]
+    return display[[c for c in ordered if c in display.columns]]
 
 
 def parse_compliance_pct_label(value: str) -> float | None:

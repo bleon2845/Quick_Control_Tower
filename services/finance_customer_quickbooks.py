@@ -12,6 +12,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.finance_customer_name_normalize import (
+    build_customer_name_canonical_map,
+    normalize_commercial_bdm_name,
+)
 
 CUSTOMER_COLUMNS: tuple[str, ...] = ("NAME CUSTOMER", "BDM")
 
@@ -121,7 +125,14 @@ def normalize_customer_df(df: pd.DataFrame) -> pd.DataFrame:
         bdm = str(row["BDM"]).strip()
         if name and bdm:
             rows.append({"name_customer": name, "bdm": bdm})
-    return pd.DataFrame(rows)
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return frame
+    bdm_map = build_customer_name_canonical_map(frame["bdm"].astype(str).tolist())
+    frame["bdm"] = frame["bdm"].map(
+        lambda value: normalize_commercial_bdm_name(value, canonical_map=bdm_map)
+    )
+    return frame
 
 
 def upsert_customer_rows(df: pd.DataFrame, *, eng: Engine | None = None) -> int:
@@ -158,9 +169,14 @@ def load_customer_bdm_lookup(*, eng: Engine | None = None) -> dict[str, str]:
     except Exception:
         return {}
 
+    bdms = [str(row["bdm"] or "").strip() for row in rows if str(row["bdm"] or "").strip()]
+    bdm_map = build_customer_name_canonical_map(bdms)
     lookup: dict[str, str] = {}
     for row in rows:
         name = str(row["name_customer"] or "").strip()
         if name:
-            lookup[name.casefold()] = str(row["bdm"] or "").strip()
+            lookup[name.casefold()] = normalize_commercial_bdm_name(
+                str(row["bdm"] or "").strip(),
+                canonical_map=bdm_map,
+            )
     return lookup

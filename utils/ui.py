@@ -39,6 +39,18 @@ _FINANCE_TABLE_CSS = """
             padding: 8px 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
+        table.qct-fin-table tbody td.qct-fin-pos {
+            color: #4ade80 !important;
+            font-weight: 700 !important;
+        }
+        table.qct-fin-table tbody td.qct-fin-neg {
+            color: #ff5c5c !important;
+            font-weight: 700 !important;
+        }
+        table.qct-fin-table tbody td.qct-fin-neutral {
+            color: #FDD402 !important;
+            font-weight: 700 !important;
+        }
         table.qct-fin-table tbody tr:hover td {
             background-color: rgba(253, 212, 2, 0.08) !important;
         }
@@ -760,33 +772,33 @@ def apply_global_styles() -> None:
         .qct-kpi-card-compact{{
             background: linear-gradient(145deg, #111111, #1a1a1a);
             border-radius:18px;
-            padding:14px 12px 18px;
+            padding:12px 12px 10px;
             text-align:center;
             border:1px solid rgba(253,212,2,0.18);
             box-shadow: 0 10px 25px rgba(0,0,0,0.35);
             transition: all 0.25s ease-in-out;
-            min-height: 132px;
+            min-height: auto;
             height: auto;
             width: calc(100% - 8px);
             margin: 4px 4px;
             display: flex;
             flex-direction: column;
             justify-content: flex-start;
-            gap: 8px;
+            gap: 4px;
             box-sizing: border-box;
         }}
 
         .qct-kpi-card-compact .qct-kpi-value{{
             font-size: 30px;
             line-height: 1.05;
-            margin: 2px 0;
+            margin: 0;
         }}
 
         .qct-kpi-card-compact .qct-kpi-sub{{
             margin-top: 0;
             margin-bottom: 0;
             line-height: 1.35;
-            padding-bottom: 2px;
+            padding-bottom: 0;
         }}
 
         .qct-product-rank-list {{
@@ -1208,6 +1220,22 @@ def _inject_finance_table_styles() -> None:
     st.markdown(f"<style>{_FINANCE_TABLE_CSS}</style>", unsafe_allow_html=True)
 
 
+def finance_growth_cell_class(value: object) -> str:
+    """Clase CSS para celdas de crecimiento % (verde/rojo/amarillo)."""
+    text = str(value or "").strip()
+    if not text or text == "—":
+        return ""
+    try:
+        pct = float(text.replace("%", "").replace("+", ""))
+    except ValueError:
+        return ""
+    if pct < 0:
+        return "qct-fin-neg"
+    if pct > 0:
+        return "qct-fin-pos"
+    return "qct-fin-neutral"
+
+
 def _render_csv_download_row(
     df: pd.DataFrame,
     *,
@@ -1269,6 +1297,7 @@ def render_finance_dataframe(
     use_container_width: bool = True,
     compact: bool = False,
     column_cell_style: dict[str, Callable[[object], str]] | None = None,
+    column_cell_class: dict[str, Callable[[object], str]] | None = None,
     download_label: str | None = None,
     download_file_name: str | None = None,
     download_key: str | None = None,
@@ -1318,7 +1347,14 @@ def render_finance_dataframe(
                     extra = style_fn(value)
                     if extra:
                         extra_style = f' style="{extra}"'
-            parts.append(f'<td class="{_cell_class(col)}"{extra_style}>{text}</td>')
+            cell_classes = _cell_class(col)
+            if column_cell_class and col in column_cell_class:
+                class_fn = column_cell_class[col]
+                if callable(class_fn):
+                    growth_class = class_fn(value)
+                    if growth_class:
+                        cell_classes = f"{cell_classes} {growth_class}"
+            parts.append(f'<td class="{cell_classes}"{extra_style}>{text}</td>')
         parts.append("</tr>")
 
     parts.append("</tbody></table></div>")
@@ -1410,14 +1446,56 @@ def value_stream_map_outbound_card(
 
 
 def dispatch_total_card(title, value, subtitle=""):
+    sub_html = (
+        f'<div class="qct-kpi-sub">{subtitle}</div>' if str(subtitle or "").strip() else ""
+    )
     html = f"""
     <div class="qct-kpi-card qct-kpi-card-compact">
         <div class="qct-kpi-title">{title}</div>
         <div class="qct-kpi-value">{value}</div>
-        <div class="qct-kpi-sub">{subtitle}</div>
+        {sub_html}
     </div>
     """
     st.markdown(html, unsafe_allow_html=True)
+
+
+def finance_accent_metric_card(
+    *,
+    title: str,
+    value: str,
+    accent_color: str,
+    lines: list[str],
+) -> None:
+    line_html = "".join(f'<div class="qct-kpi-sub">{line}</div>' for line in lines if line)
+    html = f"""
+    <div class="qct-kpi-card qct-kpi-card-compact" style="border-top: 3px solid {accent_color};">
+        <div class="qct-kpi-title">{title}</div>
+        <div class="qct-kpi-value" style="color: {accent_color};">{value}</div>
+        <div style="height:1px;background:#333;margin:8px 0;"></div>
+        {line_html}
+    </div>
+    """
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def finance_bdm_participation_card(
+    *,
+    bdm: str,
+    participation_pct: float,
+    total_amount: str,
+    avg_monthly: str,
+    accent_color: str,
+) -> None:
+    finance_accent_metric_card(
+        title=bdm,
+        value=f"{participation_pct:.1f}%",
+        accent_color=accent_color,
+        lines=[
+            "Participación YTD",
+            f"Total: {total_amount}",
+            f"Prom. mensual: {avg_monthly}",
+        ],
+    )
 
 # function to calculate the total number of orders in inbound
 def total_orders_inbound_card(total_orders):

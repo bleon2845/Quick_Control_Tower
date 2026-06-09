@@ -21,8 +21,8 @@ from services.finance_quickbooks_commercial_ytd import (
     COL_COMMERCIAL,
     filter_valid_commercial_ytd,
     is_valid_commercial_bdm,
-    spanish_month_abbr,
 )
+from services.finance_customer_name_normalize import normalize_newcustomer_records_df
 from services.finance_quickbooks_newcustomer_by_bdm import load_newcustomer_by_bdm_long
 from utils.formatters import format_number
 
@@ -66,15 +66,10 @@ def _pct_change(current: float, previous: float) -> float | None:
     return (current - previous) / previous * 100.0
 
 
-def _format_pct(value: float | None) -> str:
-    if value is None:
-        return "—"
-    return f"{value:+.1f}%"
-
-
 def _aggregate_detail(detail: pd.DataFrame) -> dict[str, dict[str, float | int]]:
     if detail.empty:
         return {}
+    detail = normalize_newcustomer_records_df(detail)
     grouped = (
         detail.groupby("bdm", dropna=False)
         .agg(
@@ -257,7 +252,7 @@ def load_newcustomer_summary_long(*, eng: Engine | None = None) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=columns)
 
-    return pd.DataFrame(
+    loaded = pd.DataFrame(
         [
             {
                 "bdm": str(r["bdm"] or "").strip(),
@@ -279,6 +274,7 @@ def load_newcustomer_summary_long(*, eng: Engine | None = None) -> pd.DataFrame:
             for r in rows
         ]
     )
+    return normalize_newcustomer_records_df(loaded)
 
 
 def build_newcustomer_summary_ytd_table(
@@ -287,7 +283,7 @@ def build_newcustomer_summary_ytd_table(
     *,
     eng: Engine | None = None,
 ) -> pd.DataFrame:
-    """Matriz ancha por BDM con count, amount y Δ% por mes."""
+    """Matriz ancha por BDM con count/amount por mes y resumen histórico previo al mes de Analysis."""
     long_df = load_newcustomer_summary_long(eng=eng)
     if long_df.empty:
         return pd.DataFrame()
@@ -308,27 +304,55 @@ def build_newcustomer_summary_ytd_table(
     if not bdms:
         return pd.DataFrame()
 
+    hist_months = max(0, int(through_month) - 1)
     rows: list[dict[str, object]] = []
     for bdm in bdms:
         row: dict[str, object] = {COL_COMMERCIAL: bdm}
         bdm_rows = filtered[filtered["bdm"] == bdm]
+        hist_counts: list[int] = []
+        hist_amounts: list[float] = []
         for month in range(1, through_month + 1):
             label = _month_label(year, month)
             month_row = bdm_rows[bdm_rows["month"] == month]
             if month_row.empty:
-                row[f"{label} Count"] = 0
-                row[f"{label} Amount"] = 0.0
-                row[f"{label} Cust Δ%"] = None
-                row[f"{label} Amt Δ%"] = None
+                count = 0
+                amount = 0.0
             else:
                 item = month_row.iloc[0]
-                row[f"{label} Count"] = int(item["new_customers_count"])
-                row[f"{label} Amount"] = float(item["amount"])
-                row[f"{label} Cust Δ%"] = item["customers_pct_mom"]
-                row[f"{label} Amt Δ%"] = item["amount_pct_mom"]
+                count = int(item["new_customers_count"])
+                amount = float(item["amount"])
+            row[f"{label} Count"] = count
+            row[f"{label} Amount"] = amount
+            if month < int(through_month):
+                hist_counts.append(count)
+                hist_amounts.append(amount)
+        if hist_months > 0:
+            row["Avg Monthly Count"] = sum(hist_counts) / hist_months
+            row["Avg Monthly Amount"] = sum(hist_amounts) / hist_months
+            row["Accum Count"] = sum(hist_counts)
+            row["Accum Amount"] = sum(hist_amounts)
+        else:
+            row["Avg Monthly Count"] = 0.0
+            row["Avg Monthly Amount"] = 0.0
+            row["Accum Count"] = 0
+            row["Accum Amount"] = 0.0
         rows.append(row)
 
-    return filter_valid_commercial_ytd(pd.DataFrame(rows))
+    result = filter_valid_commercial_ytd(pd.DataFrame(rows))
+    ordered = [COL_COMMERCIAL]
+    for month in range(1, through_month + 1):
+        label = _month_label(year, month)
+        ordered.extend([f"{label} Count", f"{label} Amount"])
+    ordered.extend(
+        ["Avg Monthly Count", "Avg Monthly Amount", "Accum Count", "Accum Amount"]
+    )
+    return result[[c for c in ordered if c in result.columns]]
+
+
+def _display_blank(value: object) -> bool:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return True
+    return str(value).strip() == "—"
 
 
 def newcustomer_summary_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
@@ -339,15 +363,29 @@ def newcustomer_summary_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
     for col in display.columns:
         if col == COL_COMMERCIAL:
             continue
-        if col.endswith("Cust Δ%") or col.endswith("Amt Δ%"):
-            display[col] = display[col].map(_format_pct)
-        elif col.endswith("Count"):
+        if col.endswith("Count") or col == "Accum Count":
             display[col] = display[col].map(
-                lambda v: format_number(int(v or 0), decimals=0)
+                lambda v: (
+                    "—"
+                    if _display_blank(v)
+                    else format_number(int(v or 0), decimals=0)
+                )
+            )
+        elif col == "Avg Monthly Count":
+            display[col] = display[col].map(
+                lambda v: (
+                    "—"
+                    if _display_blank(v)
+                    else format_number(float(v or 0), decimals=1)
+                )
             )
         else:
             display[col] = display[col].map(
-                lambda v: format_number(float(v or 0), decimals=0)
+                lambda v: (
+                    "—"
+                    if _display_blank(v)
+                    else format_number(float(v or 0), decimals=0)
+                )
             )
     return display
 
@@ -360,20 +398,53 @@ def newcustomer_summary_long_for_chart(
 ) -> pd.DataFrame:
     long_df = load_newcustomer_summary_long(eng=eng)
     if long_df.empty:
-        return pd.DataFrame(columns=["Month", COL_COMMERCIAL, "Amount", "AmountPctMoM"])
+        return pd.DataFrame(
+            columns=[
+                COL_COMMERCIAL,
+                "Month",
+                "MonthOrder",
+                "Amount",
+                "NewCustomersCount",
+                "AmountPctMoM",
+            ]
+        )
 
     filtered = long_df[
         (long_df["year"] == int(year)) & (long_df["month"] <= int(through_month))
     ].copy()
     if filtered.empty:
-        return pd.DataFrame(columns=["Month", COL_COMMERCIAL, "Amount", "AmountPctMoM"])
+        return pd.DataFrame(
+            columns=[
+                COL_COMMERCIAL,
+                "Month",
+                "MonthOrder",
+                "Amount",
+                "NewCustomersCount",
+                "AmountPctMoM",
+            ]
+        )
 
     filtered = filtered[filtered["bdm"].map(is_valid_commercial_bdm)]
-    filtered["Month"] = filtered["month"].map(spanish_month_abbr)
+    filtered["Month"] = filtered["month"].map(
+        lambda m: calendar.month_abbr[int(m)]
+    )
     filtered["MonthOrder"] = filtered["month"]
     return filtered.rename(columns={"bdm": COL_COMMERCIAL})[
-        [COL_COMMERCIAL, "Month", "MonthOrder", "amount", "amount_pct_mom"]
-    ].rename(columns={"amount": "Amount", "amount_pct_mom": "AmountPctMoM"})
+        [
+            COL_COMMERCIAL,
+            "Month",
+            "MonthOrder",
+            "amount",
+            "new_customers_count",
+            "amount_pct_mom",
+        ]
+    ].rename(
+        columns={
+            "amount": "Amount",
+            "new_customers_count": "NewCustomersCount",
+            "amount_pct_mom": "AmountPctMoM",
+        }
+    )
 
 
 def newcustomer_summary_amount_mom_by_bdm(
