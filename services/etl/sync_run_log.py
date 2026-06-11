@@ -20,6 +20,7 @@ PIPELINE_MINTSOFT_ORDERS = "mintsoft_orders"
 PIPELINE_MINTSOFT_ORDERS_ANALYTICS = "mintsoft_orders_analytics"
 PIPELINE_EASYPOST_WEEKLY_RATES = "easypost_weekly_rates"
 PIPELINE_BI_SMART_SERVICES_REPORT = "bi_smart_services_report_all"
+PIPELINE_FINANCE_ANALYSIS = "finance_analysis"
 
 
 def _project_root() -> Path:

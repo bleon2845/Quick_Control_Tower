@@ -472,6 +472,53 @@ def format_customer_pivot_display(pivot: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def build_customer_summary_ytd_display(
+    *,
+    year: int,
+    through_month: int,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Resumen ancho desde ``quickbooks_customer_analytics`` (YTD del año de análisis)."""
+    try:
+        ensure_customer_analytics_populated(eng=eng)
+        df = load_customer_analytics_long(eng=eng)
+    except OperationalError as error:
+        raise RuntimeError(finance_db_operational_hint(error)) from error
+    if df.empty:
+        return pd.DataFrame()
+
+    working = df.rename(
+        columns={
+            "name_customer": COL_NAME_CUSTOMER,
+            "bdm": COL_BDM,
+            "year": "YEAR",
+            "month": "MONTH",
+            "amount": "AMOUNT",
+        }
+    )
+    working = working[
+        (working["YEAR"] == int(year)) & (working["MONTH"] <= int(through_month))
+    ].copy()
+    if working.empty:
+        return pd.DataFrame()
+
+    working["_period"] = working.apply(
+        lambda r: _period_label(int(r["YEAR"]), int(r["MONTH"])),
+        axis=1,
+    )
+    pivot = working.pivot_table(
+        index=[COL_NAME_CUSTOMER, COL_BDM],
+        columns="_period",
+        values="AMOUNT",
+        aggfunc="sum",
+        fill_value=0.0,
+    )
+    pivot = pivot.reindex(sorted(pivot.columns, key=_period_sort_key), axis=1)
+    pivot = pivot.reset_index()
+    pivot = pivot.sort_values([COL_BDM, COL_NAME_CUSTOMER]).reset_index(drop=True)
+    return format_customer_pivot_display(append_customer_pivot_totals(pivot))
+
+
 def build_customer_history_display(
     *,
     year_filter: str = "All",

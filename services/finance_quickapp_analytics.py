@@ -1,0 +1,194 @@
+"""Agregación BI Smart → ``quickapp_analytics`` por línea, tipo, estado e invoicing."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+
+from services.database import engine
+from services.finance_analytics_persist import bulk_execute_records
+from services.finance_services_summary import load_all_services_snapshot
+
+COL_SERVICES_LINES_NAME = "services_lines_name"
+COL_TIPO_SERVICIO = "tipo_servicio"
+COL_ESTADO = "estado"
+COL_INVOICING_STATUS = "invoicing_status"
+
+_INSERT_QUICKAPP_ANALYTICS_SQL = text(
+    """
+    INSERT INTO quickapp_analytics (
+        services_lines_name,
+        tipo_servicio,
+        estado,
+        invoicing_status,
+        precio_total,
+        row_count,
+        updated_at
+    )
+    VALUES (
+        :services_lines_name,
+        :tipo_servicio,
+        :estado,
+        :invoicing_status,
+        :precio_total,
+        :row_count,
+        now()
+    )
+    """
+)
+
+
+def ensure_quickapp_analytics_schema(eng: Engine | None = None) -> None:
+    db = eng or engine
+    path = Path(__file__).resolve().parents[1] / "scripts" / "036_quickapp_analytics.sql"
+    body = path.read_text(encoding="utf-8")
+    statements = [
+        s.strip()
+        for s in body.split(";")
+        if s.strip() and not s.strip().startswith("--")
+    ]
+    with db.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
+
+
+def build_quickapp_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Resumen agregado por services_lines_name, Tipo de Servicio, Estado e
+    Invoicing status con suma de Precio Total.
+    """
+    columns = [
+        COL_SERVICES_LINES_NAME,
+        COL_TIPO_SERVICIO,
+        COL_ESTADO,
+        COL_INVOICING_STATUS,
+        "precio_total",
+        "row_count",
+    ]
+    if df is None or df.empty:
+        return pd.DataFrame(columns=columns)
+
+    working = df.copy()
+    working[COL_SERVICES_LINES_NAME] = working["services_lines_name"].astype(str).str.strip()
+    working[COL_TIPO_SERVICIO] = working["Tipo de Servicio"].astype(str).str.strip()
+    working[COL_ESTADO] = working["Estado"].astype(str).str.strip()
+    working[COL_INVOICING_STATUS] = working["Invoicing status"].astype(str).str.strip()
+    working["precio_total"] = pd.to_numeric(working["Precio Total"], errors="coerce")
+    working = working[working["precio_total"].notna()].copy()
+    if working.empty:
+        return pd.DataFrame(columns=columns)
+
+    grouped = (
+        working.groupby(
+            [COL_SERVICES_LINES_NAME, COL_TIPO_SERVICIO, COL_ESTADO, COL_INVOICING_STATUS],
+            dropna=False,
+        )
+        .agg(precio_total=("precio_total", "sum"), row_count=("precio_total", "count"))
+        .reset_index()
+    )
+    return grouped[columns]
+
+
+def _analytics_records_from_summary(summary: pd.DataFrame) -> list[dict[str, object]]:
+    records: list[dict[str, object]] = []
+    for _, row in summary.iterrows():
+        records.append(
+            {
+                "services_lines_name": str(row[COL_SERVICES_LINES_NAME]),
+                "tipo_servicio": str(row[COL_TIPO_SERVICIO]),
+                "estado": str(row[COL_ESTADO]),
+                "invoicing_status": str(row[COL_INVOICING_STATUS]),
+                "precio_total": float(row["precio_total"] or 0),
+                "row_count": int(row["row_count"] or 0),
+            }
+        )
+    return records
+
+
+def refresh_quickapp_analytics(
+    *,
+    eng: Engine | None = None,
+    batch_size: int = 500,
+) -> int:
+    """Reemplaza ``quickapp_analytics`` con el resumen del snapshot BI Smart cargado."""
+    db = eng or engine
+    ensure_quickapp_analytics_schema(db)
+
+    snapshot = load_all_services_snapshot(eng=db)
+    summary = build_quickapp_analytics_summary(snapshot)
+    records = _analytics_records_from_summary(summary)
+
+    with db.begin() as conn:
+        conn.execute(text("TRUNCATE TABLE quickapp_analytics"))
+        if records:
+            bulk_execute_records(
+                conn,
+                _INSERT_QUICKAPP_ANALYTICS_SQL,
+                records,
+                batch_size=batch_size,
+            )
+    return len(records)
+
+
+def load_quickapp_analytics_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
+    """Lee el resumen persistido en ``quickapp_analytics``."""
+    db = eng or engine
+    ensure_quickapp_analytics_schema(db)
+    sql = text(
+        """
+        SELECT
+            services_lines_name,
+            tipo_servicio,
+            estado,
+            invoicing_status,
+            precio_total,
+            row_count,
+            updated_at
+        FROM quickapp_analytics
+        ORDER BY services_lines_name, tipo_servicio, estado, invoicing_status
+        """
+    )
+    with db.connect() as conn:
+        rows = conn.execute(sql).mappings().all()
+    if not rows:
+        return pd.DataFrame(
+            columns=[
+                COL_SERVICES_LINES_NAME,
+                COL_TIPO_SERVICIO,
+                COL_ESTADO,
+                COL_INVOICING_STATUS,
+                "precio_total",
+                "row_count",
+                "updated_at",
+            ]
+        )
+    return pd.DataFrame([dict(row) for row in rows])
+
+
+_QUICKAPP_ANALYTICS_DISPLAY_NAMES: dict[str, str] = {
+    "services_lines_name": "Services Line Name",
+    "tipo_servicio": "Tipo de Servicio",
+    "estado": "Estado",
+    "invoicing_status": "Invoicing Status",
+    "precio_total": "Precio Total",
+    "row_count": "Row Count",
+    "updated_at": "Updated At",
+}
+
+
+def quickapp_analytics_for_display(df: pd.DataFrame) -> pd.DataFrame:
+    """Renombra columnas de ``quickapp_analytics`` para la UI."""
+    if df is None or df.empty:
+        return df
+    display = df.copy()
+    rename = {
+        old: new
+        for old, new in _QUICKAPP_ANALYTICS_DISPLAY_NAMES.items()
+        if old in display.columns
+    }
+    if rename:
+        display = display.rename(columns=rename)
+    return display

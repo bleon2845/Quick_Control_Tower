@@ -155,7 +155,13 @@ def test_sync_quickbooks_register_replaces_by_date_entity(
 
 
 def test_insert_new_primus_requires_bol() -> None:
-    df = pd.DataFrame({"BillTo Amount": [1], "Current Status": ["READY TO INVOICE"]})
+    df = pd.DataFrame(
+        {
+            "BillTo Amount": [1],
+            "Current Status": ["READY TO INVOICE"],
+            "Mode": ["LTL"],
+        }
+    )
     with pytest.raises(ValueError, match="BOL#"):
         insert_new_primus(df)
 
@@ -166,6 +172,7 @@ def test_sync_primus_snapshot_replaces_table(monkeypatch: pytest.MonkeyPatch) ->
             "BOL#": ["B-1", "B-2"],
             "BillTo Amount": ["100", "200"],
             "Current Status": ["READY TO INVOICE", "DISPATCHED"],
+            "Mode": ["LTL", "LTL"],
         }
     )
 

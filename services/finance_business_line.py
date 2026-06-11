@@ -19,6 +19,10 @@ BUSINESS_LINE_LTL = "LTL"
 BUSINESS_LINE_FTL = "FTL"
 BUSINESS_LINE_PENDING = "Pending Review"
 
+_SPECIAL_CLIENT_SERIES_USA = "SERIES USA LLC"
+_SPECIAL_CLIENT_ALL_WAYS = "ALL-WAYS FORWARDING"
+_CM_FIVE_DIGITS_RE = re.compile(r"CM\s*\d{5}", re.IGNORECASE)
+
 
 def _text(value: Any) -> str:
     if value is None or (isinstance(value, float) and pd.isna(value)):
@@ -41,6 +45,34 @@ def name_has_ilogistics_or_bolt(name: Any) -> bool:
 
 def memo_contains(memo: Any, keyword: str) -> bool:
     return keyword.lower() in _text(memo).lower()
+
+
+def name_matches_special_client(name: Any) -> bool:
+    """SERIES USA LLC o All-Ways Forwarding Int'l (y variantes de apóstrofo)."""
+    upper = _text(name).upper()
+    if _SPECIAL_CLIENT_SERIES_USA in upper:
+        return True
+    normalized = upper.replace("'", "'").replace("`", "'")
+    return _SPECIAL_CLIENT_ALL_WAYS in normalized
+
+
+def classify_special_client_from_memo(memo: Any) -> str | None:
+    """
+    Reglas por Memo/Description para SERIES USA LLC y All-Ways Forwarding Int'l.
+    Orden: Warehouse → FTL/CM → Drayage.
+    """
+    if memo_contains(memo, "WAREHAUSE") or memo_contains(memo, "WAREHOUSE"):
+        return BUSINESS_LINE_WAREHOUSE_QUICK
+    if memo_contains(memo, "FTL") or memo_contains(memo, "CM"):
+        return BUSINESS_LINE_FTL
+    if memo_contains(memo, "DRAYAGE"):
+        return BUSINESS_LINE_DRAYAGE
+    return None
+
+
+def memo_has_cm_five_digits(memo: Any) -> bool:
+    """True si Memo contiene CM seguido (opcional espacio) de exactamente 5 dígitos."""
+    return bool(_CM_FIVE_DIGITS_RE.search(_text(memo)))
 
 
 def classify_business_line_primary(name: Any, memo: Any) -> str | None:
@@ -86,16 +118,26 @@ def classify_business_line_from_memo(memo: Any) -> str | None:
 def classify_business_line(name: Any, memo: Any) -> str:
     """
     1) Reglas de centro de costos en Name.
-    2) Sin clasificar: Memo con LTL o FTL.
-    3) Resto: Pending Review.
+    2) Clientes SERIES USA LLC / All-Ways Forwarding Int'l por Memo.
+    3) Sin clasificar: Memo con LTL o FTL.
+    4) Memo con CM + 5 dígitos → FTL.
+    5) Resto: Pending Review.
     """
     primary = classify_business_line_primary(name, memo)
     if primary is not None:
         return primary
 
+    if name_matches_special_client(name):
+        special = classify_special_client_from_memo(memo)
+        if special is not None:
+            return special
+
     memo_line = classify_business_line_from_memo(memo)
     if memo_line is not None:
         return memo_line
+
+    if memo_has_cm_five_digits(memo):
+        return BUSINESS_LINE_FTL
 
     return BUSINESS_LINE_PENDING
 

@@ -85,6 +85,7 @@ def test_build_ytd_bl_heatmap_figure_red_yellow_green_scale() -> None:
     assert fig.data[0].colorscale[0][1] == "#6B6B6B"
     assert fig.data[0].colorscale[2][1] == "#CF2417"
     assert fig.data[0].colorscale[-1][1] == "#0FD614"
+    assert fig.data[0].textfont.color == "#1A1A1A"
 
 
 def test_build_ytd_monthly_total_bar_figure_has_trend_and_compliance() -> None:
@@ -92,3 +93,21 @@ def test_build_ytd_monthly_total_bar_figure_has_trend_and_compliance() -> None:
     trace_types = [trace.type for trace in fig.data]
     assert "bar" in trace_types
     assert trace_types.count("scatter") == 2
+    bar_trace = next(trace for trace in fig.data if trace.type == "bar")
+    assert bar_trace.textposition == "inside"
+    assert bar_trace.insidetextanchor == "start"
+
+
+def test_build_ytd_monthly_total_bar_figure_analysis_month_only_forecast() -> None:
+    fig = build_ytd_monthly_total_bar_figure(
+        _sample_ytd(),
+        year=2026,
+        analysis_month=3,
+        analysis_closing_forecast=900.0,
+        analysis_compliance_forecast_pct=95.0,
+    )
+    bar_traces = [trace for trace in fig.data if trace.type == "bar"]
+    main_bar = next(trace for trace in bar_traces if trace.name == "Monthly total")
+    assert main_bar.y[2] == 900.0
+    assert main_bar.marker.color[2] == "#A5A5A5"
+    assert main_bar.y[0] == 580.0

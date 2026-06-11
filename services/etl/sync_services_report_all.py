@@ -19,6 +19,7 @@ from services.secrets_env import get_config_value
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
 from services.etl.schema_bootstrap import ensure_bi_smart_services_report_schema
+from services.finance_quickapp_analytics import refresh_quickapp_analytics
 from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     register_etl_sync,
@@ -235,6 +236,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             conn.execute(_TRUNCATE_SQL)
             if payload:
                 conn.execute(_INSERT_SQL, payload)
+
+        _log("Actualizando quickapp_analytics...")
+        analytics_rows = refresh_quickapp_analytics(eng=engine)
+        _log(f"quickapp_analytics: {analytics_rows} filas agregadas")
 
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,

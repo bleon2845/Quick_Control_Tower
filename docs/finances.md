@@ -16,6 +16,7 @@ Página Streamlit: `screens/Finances.py`
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
 - **QuickApp:** snapshot **`bi_smart_services_report_all`** del mes elegido (ETL 05:00).
 - Metadatos de última sync: **`finance_snapshot_meta`** (`quickbooks`, `primus`).
+- **Analysis pipeline:** checklist visual en pantalla (expander *Analysis pipeline — table updates*) y un registro por tabla en **`etl_sync_run`** (`pipeline` = `finance_analysis_*`, mismo `batch_id` por ejecución; resumen en `finance_analysis`).
 
 ## Carga secuencial de archivos
 
@@ -59,11 +60,15 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 1. **Formato:** si el archivo viene en pocas líneas separadas por comas, se divide por comas; si no, lectura CSV/Excel normal.
 2. **Filas:** se elimina la **primera fila**; la **segunda** son encabezados; desde la tercera, datos.
 3. **BillTo Amount:** valores numéricos con separador decimal `.` se normalizan a `,` y se parsean a float.
-4. **Filtro:** se excluyen filas con **Current Status** = `INVOICED` o `CANCELED BY CARRIER`.
+4. **Columnas requeridas:** `BillTo Amount`, `Current Status`, `Mode`.
+5. **Filtro de estado:** se excluyen filas con **Current Status** = `INVOICED` o `CANCELED BY CARRIER`.
+6. **Filtro Mode (vistas Streamlit y matriz):** solo filas con **Mode** = `LTL` alimentan Budget Compliance.
 
-### Totales hacia la matriz (INGRESO INTERSTATE LTL)
+### Clasificación y totales hacia la matriz (LTL)
 
-| Condición | Columna destino |
+Tras ejecutar **Analysis**, cada fila LTL válida recibe **Columna resumen**:
+
+| Condición | Columna resumen |
 |-----------|-----------------|
 | `Current Status` = `READY TO INVOICE` | **APROBADO NO FACTURADO** |
 | `Current Status` ≠ `READY TO INVOICE` (y no excluido) | **EN EJECUCIÓN** |
@@ -76,6 +81,12 @@ Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes
 - Clave única: columna **`BOL#`** del archivo (alias `BOL` aceptado en detección).
 - Cada fila se almacena como `row_data` (JSONB) con todas las columnas del export.
 - La UI reconstruye totales y detalle leyendo **`primus`** (no depende de la sesión del usuario que cargó).
+
+### Persistencia PostgreSQL (`primus_analytics`)
+
+- Tras **Analysis** se reemplaza la tabla **`primus_analytics`** (`refresh_primus_analytics`).
+- Agregado por **mode**, **current_status**, **columna_resumen** con suma de **billto_amount** y conteo de filas.
+- Incluye todos los **Mode** del archivo (no solo LTL); Budget Compliance sigue usando solo LTL.
 
 ---
 
@@ -132,6 +143,12 @@ Línea **INTERSTATE INLAND FREIGHT**:
 | FTL | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO INTERSTATE FTL** |
 
 **INGRESO INTERSTATE LTL** y **INGRESO BODEGA QUICK** no reciben filas desde BI Smart con estas reglas; LTL se completa con **File Primus**.
+
+### Festivos (días hábiles)
+
+- Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
+- Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD.
+- Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
 
 ### ETL de servicios (referencia)
 

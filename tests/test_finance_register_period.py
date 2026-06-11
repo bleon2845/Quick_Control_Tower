@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from services.finance_register_income import filter_register_for_period
+from services.finance_business_line import BUSINESS_LINE_PENDING
+from services.finance_register_income import (
+    filter_register_for_period,
+    pending_review_for_period,
+)
 
 
 def test_filter_register_for_period() -> None:
@@ -17,3 +21,21 @@ def test_filter_register_for_period() -> None:
     filtered = filter_register_for_period(df, year=2026, month=1)
     assert len(filtered) == 1
     assert float(filtered.iloc[0]["Amount"]) == 100
+
+
+def test_pending_review_for_period() -> None:
+    df = pd.DataFrame(
+        {
+            "Date": ["2026-03-01", "2026-03-02", "2026-04-01"],
+            "Num": ["1", "2", "3"],
+            "Name": ["A", "B", "C"],
+            "Memo/Description": ["m1", "m2", "m3"],
+            "Amount": [100, 200, 300],
+            "Entity": ["Blue Jay Trucking"] * 3,
+            "Business Line": ["LTL", BUSINESS_LINE_PENDING, BUSINESS_LINE_PENDING],
+        }
+    )
+    pending = pending_review_for_period(df, year=2026, month=3)
+    assert len(pending) == 1
+    assert pending.iloc[0]["Num"] == "2"
+    assert float(pending.iloc[0]["Amount"]) == 200

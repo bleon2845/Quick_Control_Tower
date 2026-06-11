@@ -52,3 +52,58 @@ def test_pending_review():
 def test_memo_ltl_ftl_before_pending():
     assert classify_business_line("General expense", "LTL shipment") == BUSINESS_LINE_LTL
     assert classify_business_line("Vendor", "FTL load") == BUSINESS_LINE_FTL
+
+
+def test_series_usa_warehouse_memo():
+    assert (
+        classify_business_line("SERIES USA LLC: invoice", "Monthly WAREHOUSE fee")
+        == BUSINESS_LINE_WAREHOUSE_QUICK
+    )
+    assert (
+        classify_business_line("Client SERIES USA LLC", "WAREHAUSE storage")
+        == BUSINESS_LINE_WAREHOUSE_QUICK
+    )
+
+
+def test_series_usa_ftl_cm_drayage_memo():
+    assert (
+        classify_business_line("SERIES USA LLC", "FTL delivery")
+        == BUSINESS_LINE_FTL
+    )
+    assert (
+        classify_business_line("SERIES USA LLC", "Load CM reference")
+        == BUSINESS_LINE_FTL
+    )
+    assert (
+        classify_business_line("SERIES USA LLC", "Port DRAYAGE move")
+        == BUSINESS_LINE_DRAYAGE
+    )
+
+
+def test_all_ways_forwarding_same_rules():
+    assert (
+        classify_business_line(
+            "All-Ways Forwarding Int'l: job",
+            "WAREHOUSE handling",
+        )
+        == BUSINESS_LINE_WAREHOUSE_QUICK
+    )
+    assert (
+        classify_business_line("All-Ways Forwarding Intl", "FTL lane")
+        == BUSINESS_LINE_FTL
+    )
+
+
+def test_cm_five_digits_classifies_ftl_before_pending():
+    assert (
+        classify_business_line("Unknown vendor", "Invoice CM12345")
+        == BUSINESS_LINE_FTL
+    )
+    assert (
+        classify_business_line("Unknown vendor", "Ref CM 54321")
+        == BUSINESS_LINE_FTL
+    )
+    assert (
+        classify_business_line("Unknown vendor", "Ref CM1234")
+        == BUSINESS_LINE_PENDING
+    )

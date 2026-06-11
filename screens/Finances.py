@@ -11,8 +11,12 @@ import streamlit as st
 from sqlalchemy.exc import OperationalError
 
 import utils.ui as ui
+from services.finance_analysis_pipeline import (
+    FinanceAnalysisPipelineTracker,
+    format_pipeline_step_line,
+    refresh_quickbooks_derived_with_tracker,
+)
 from services.finance_analytics_refresh import (
-    refresh_all_quickbooks_derived_analytics,
     refresh_all_quickbooks_derived_analytics_from_scratch,
 )
 from services.finance_analytics_persist import finance_db_operational_hint
@@ -23,11 +27,19 @@ from services.finance_db import (
     sync_quickbooks_register,
 )
 from services.finance_multisuser import build_services_summary_from_database
-from services.finance_register_income import filter_register_for_period
-from services.finance_quickbooks_customer_analytics import build_customer_history_display
-from services.finance_quickbooks_customer_bl_analytics import (
-    build_customer_bl_history_display,
+from services.finance_register_income import (
+    filter_register_for_period,
+    pending_review_for_period,
 )
+from services.finance_quickbooks_customer_analytics import (
+    build_customer_summary_ytd_display,
+)
+from services.finance_primus_analytics import (
+    load_primus_analytics_dataframe,
+    primus_analytics_for_display,
+    refresh_primus_analytics,
+)
+from services.finance_quickapp_analytics import quickapp_analytics_for_display
 from services.finance_primus_parser import (
     build_primus_contribution_summary,
     build_primus_validation_detail,
@@ -59,7 +71,7 @@ from services.finance_customer_quickbooks import (
     upsert_customer_rows,
     validate_customer_df,
 )
-from services.finance_bl_lines import BL_LTL, BL_WH_QUICK
+from services.finance_bl_lines import BL_LTL, BL_WH_QUICK, INCOME_ROWS
 from services.finance_compliance_history import (
     build_ytd_executed_analysis_table,
     build_ytd_executed_by_bl,
@@ -67,14 +79,20 @@ from services.finance_compliance_history import (
     ytd_bl_card_metrics,
     ytd_executed_growth_table_for_display,
 )
+from services.finance_customer_summary import (
+    build_customer_bl_distribution_frame,
+    build_customer_summary_pivot_df,
+    business_line_filter_options,
+    customer_bl_count_card_metrics,
+    filter_customer_bl_analytics,
+    load_customer_summary_source,
+)
 from services.finance_newcustomer_gauges import (
     card_ranking_colors,
-    newcustomer_bdm_participation_metrics,
 )
 from services.finance_table_totals import (
     append_row_and_column_totals,
     commercial_ytd_summable_columns,
-    newcustomer_summable_columns,
 )
 from services.finance_ytd_charts import (
     build_ytd_bl_heatmap_figure,
@@ -89,20 +107,40 @@ from services.finance_quickbooks_commercial_ytd import (
     commercial_ytd_table_for_display,
 )
 from services.finance_quickbooks_newcustomer_by_bdm import (
-    build_newcustomer_detail_for_display,
-    newcustomer_by_bdm_for_display,
+    build_newcustomer_by_bdm_template_csv,
+    parse_newcustomer_by_bdm_file,
+    upsert_newcustomer_by_bdm_upload_rows,
+    validate_newcustomer_by_bdm_upload_df,
 )
-from services.finance_quickbooks_newcustomer_summary import (
-    build_newcustomer_summary_ytd_table,
-    newcustomer_summary_table_for_display,
-    refresh_newcustomer_summary_for_periods,
+from services.finance_quotes import (
+    available_quote_business_lines,
+    bdm_filter_options,
+    build_quotes_status_summary,
+    build_quotes_top_profit_display,
+    compute_quotes_summary_metrics,
+    customer_filter_options,
+    filter_quotes_consolidated,
+    load_quotes_consolidated_long,
+    month_filter_options,
+    quotes_for_display,
+    sync_quotes_for_analysis_period,
+    year_filter_options,
+)
+from services.finance_quotes_parser import (
+    DRAYAGE_QUOTES_COLUMNS,
+    FTL_QUOTES_COLUMNS,
+    build_drayage_quotes_template_csv,
+    build_ftl_quotes_template_csv,
+    parse_drayage_quotes_file,
+    parse_ftl_quotes_file,
 )
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
+    COL_COMPLIANCE_FORECAST,
     COL_CUMPLIMIENTO,
-    COL_PROGRESS_PCT,
     ServicesSummaryResult,
     available_month_options,
+    bl_compliance_forecast_totals,
     bl_compliance_summary_for_display,
     budget_compliance_summary_totals,
     build_bi_smart_contribution_summary,
@@ -170,7 +208,25 @@ FINANCE_FILE_HELP = (
     "Memo/Description (Description), plus Transaction Type, Num, Name, Amount, Balance."
 )
 PRIMUS_FILE_HELP = (
-    "Primus export: row 1 discarded, headers on row 2. Uses BillTo Amount and Current Status."
+    "Primus export: row 1 discarded, headers on row 2. Requires BillTo Amount, "
+    "Current Status, and Mode. Only Mode = LTL is used for Budget Compliance; "
+    "Columna resumen (APROBADO NO FACTURADO / EN EJECUCIÓN) is assigned on Analysis."
+)
+DRAYAGE_QUOTES_FILE_HELP = (
+    "Required columns: "
+    + ", ".join(DRAYAGE_QUOTES_COLUMNS)
+    + "."
+)
+FTL_QUOTES_FILE_HELP = (
+    "Required columns: "
+    + ", ".join(FTL_QUOTES_COLUMNS)
+    + "."
+)
+DRAYAGE_QUOTES_TEMPLATE_HELP = (
+    "Template with all Drayage Quotes columns. Fill and upload the file."
+)
+FTL_QUOTES_TEMPLATE_HELP = (
+    "Template with all FTL Quotes columns. Fill and upload the file."
 )
 BUDGET_TEMPLATE_HELP = (
     "Template with BL, BUDGET, MONTH, and YEAR columns. Fill BUDGET and upload the file."
@@ -182,6 +238,8 @@ _SESSION_PRIMUS_APROBADO = "finance_primus_aprobado"
 _SESSION_PRIMUS_EJECUCION = "finance_primus_en_ejecucion"
 _SESSION_PRIMUS_DETAIL = "finance_primus_detail"
 _SESSION_PRIMUS_RAW = "finance_primus_raw_df"
+_SESSION_DRAYAGE_QUOTES = "finance_df_drayage_quotes"
+_SESSION_FTL_QUOTES = "finance_df_ftl_quotes"
 _SESSION_ANALYSIS = "finance_analysis_df"
 _SESSION_SERVICES_SUMMARY = "finance_services_summary_pivot"
 _SESSION_SERVICES_PERIOD = "finance_services_summary_period"
@@ -190,6 +248,10 @@ _SESSION_BUDGET_PENDING = "finance_budget_pending_df"
 _SESSION_BUDGET_SIG = "finance_budget_upload_sig"
 _SESSION_CUSTOMER_PENDING = "finance_customer_pending_df"
 _SESSION_CUSTOMER_SIG = "finance_customer_upload_sig"
+_SESSION_NEWCUSTOMER_PENDING = "finance_newcustomer_pending_df"
+_SESSION_NEWCUSTOMER_SIG = "finance_newcustomer_upload_sig"
+_SESSION_DB_UPDATE_MESSAGE = "finance_db_update_message"
+_SESSION_ANALYSIS_PIPELINE = "finance_analysis_pipeline"
 
 CUSTOMER_FILE_HELP = (
     "Required columns: "
@@ -199,10 +261,19 @@ CUSTOMER_FILE_HELP = (
 CUSTOMER_TEMPLATE_HELP = (
     "Template with NAME CUSTOMER and BDM columns. Fill and upload the file."
 )
+NEWCUSTOMER_FILE_HELP = (
+    "Required columns: NAME CUSTOMER, BDM, YEAR, MONTH, AMOUNT. "
+    "Each row upserts one new-customer record for the given period."
+)
+NEWCUSTOMER_TEMPLATE_HELP = (
+    "Template with NAME CUSTOMER, BDM, YEAR, MONTH, and AMOUNT columns."
+)
 
 _SIG_BJ = "finance_sig_blue_jay"
 _SIG_QL = "finance_sig_quick"
 _SIG_PRIMUS = "finance_sig_primus"
+_SIG_DRAYAGE = "finance_sig_drayage_quotes"
+_SIG_FTL = "finance_sig_ftl_quotes"
 
 
 def _file_signature(uploaded_file) -> str:
@@ -231,10 +302,9 @@ def _parse_primus_upload(uploaded_file) -> str | None:
                 filename=uploaded_file.name or "",
             )
             aprobado, en_ejecucion = summarize_primus_for_income_matrix(primus_df)
-            detail = build_primus_validation_detail(primus_df)
             st.session_state[_SESSION_PRIMUS_APROBADO] = aprobado
             st.session_state[_SESSION_PRIMUS_EJECUCION] = en_ejecucion
-            st.session_state[_SESSION_PRIMUS_DETAIL] = detail
+            st.session_state.pop(_SESSION_PRIMUS_DETAIL, None)
             st.session_state[_SESSION_PRIMUS_RAW] = primus_df
             st.session_state["finance_primus_row_count"] = len(primus_df)
             st.session_state.pop("finance_primus_db_error", None)
@@ -256,6 +326,54 @@ def _parse_primus_upload(uploaded_file) -> str | None:
         return str(error)
 
 
+def _parse_drayage_quotes_upload(uploaded_file) -> str | None:
+    try:
+        with st.spinner(f"Processing {uploaded_file.name}…"):
+            result = parse_drayage_quotes_file(
+                uploaded_file.getvalue(),
+                filename=uploaded_file.name or "",
+            )
+            st.session_state[_SESSION_DRAYAGE_QUOTES] = result.dataframe
+        return None
+    except Exception as error:
+        st.session_state.pop(_SESSION_DRAYAGE_QUOTES, None)
+        return str(error)
+
+
+def _parse_ftl_quotes_upload(uploaded_file) -> str | None:
+    try:
+        with st.spinner(f"Processing {uploaded_file.name}…"):
+            result = parse_ftl_quotes_file(
+                uploaded_file.getvalue(),
+                filename=uploaded_file.name or "",
+            )
+            st.session_state[_SESSION_FTL_QUOTES] = result.dataframe
+        return None
+    except Exception as error:
+        st.session_state.pop(_SESSION_FTL_QUOTES, None)
+        return str(error)
+
+
+def _clear_downstream_from_primus() -> None:
+    for key in (
+        _SESSION_DRAYAGE_QUOTES,
+        _SESSION_FTL_QUOTES,
+        _SIG_DRAYAGE,
+        _SIG_FTL,
+    ):
+        st.session_state.pop(key, None)
+    _clear_analysis_outputs()
+
+
+def _clear_downstream_from_drayage() -> None:
+    for key in (
+        _SESSION_FTL_QUOTES,
+        _SIG_FTL,
+    ):
+        st.session_state.pop(key, None)
+    _clear_analysis_outputs()
+
+
 def _clear_analysis_outputs() -> None:
     for key in (
         _SESSION_ANALYSIS,
@@ -273,8 +391,12 @@ def _clear_downstream_from_blue_jay() -> None:
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
         _SESSION_PRIMUS_RAW,
+        _SESSION_DRAYAGE_QUOTES,
+        _SESSION_FTL_QUOTES,
         _SIG_QL,
         _SIG_PRIMUS,
+        _SIG_DRAYAGE,
+        _SIG_FTL,
         "finance_primus_db_inserted",
     ):
         st.session_state.pop(key, None)
@@ -287,7 +409,11 @@ def _clear_downstream_from_quick() -> None:
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
         _SESSION_PRIMUS_RAW,
+        _SESSION_DRAYAGE_QUOTES,
+        _SESSION_FTL_QUOTES,
         _SIG_PRIMUS,
+        _SIG_DRAYAGE,
+        _SIG_FTL,
         "finance_primus_db_inserted",
     ):
         st.session_state.pop(key, None)
@@ -304,13 +430,50 @@ def _format_register_df(df: pd.DataFrame) -> pd.DataFrame:
 
 
 _COMPLIANCE_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO]
-_PROGRESS_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROGRESS_PCT]
+_COMPLIANCE_FORECAST_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[
+    COL_COMPLIANCE_FORECAST
+]
 
 
 def _finance_db_error_message(error: Exception) -> str:
     if isinstance(error, OperationalError):
         return finance_db_operational_hint(error)
     return str(error)
+
+
+def _render_analysis_pipeline_panel() -> None:
+    """Muestra el checklist del último Analysis (tablas actualizadas)."""
+    payload = st.session_state.get(_SESSION_ANALYSIS_PIPELINE)
+    if not payload:
+        return
+
+    steps = FinanceAnalysisPipelineTracker.from_session_payload(payload)
+    if not steps:
+        return
+
+    batch_id = payload.get("batch_id", "")
+    period_label = payload.get("period_label", "")
+    started_at = payload.get("started_at", "")
+    finished_at = payload.get("finished_at", "")
+
+    with st.expander("Analysis pipeline — table updates", expanded=True):
+        meta_parts = []
+        if period_label:
+            meta_parts.append(f"Period: **{period_label}**")
+        if batch_id:
+            meta_parts.append(f"Batch: `{batch_id}`")
+        if started_at:
+            meta_parts.append(f"Started: {started_at}")
+        if finished_at:
+            meta_parts.append(f"Finished: {finished_at}")
+        if meta_parts:
+            st.caption(" · ".join(meta_parts))
+        st.caption(
+            "Each database table step is also logged in ``etl_sync_run`` "
+            f"(pipeline prefix ``finance_analysis_*``, batch ``{batch_id}``)."
+        )
+        for step in steps:
+            st.markdown(format_pipeline_step_line(step))
 
 
 def _load_budget_compliance_from_db(
@@ -357,18 +520,19 @@ def _compliance_pct_cell_class(value: object) -> str:
     return "qct-fin-pos"
 
 
-def _progress_pct_cell_class(value: object) -> str:
-    pct = parse_compliance_pct_label(str(value))
-    if pct is None:
-        return ""
-    if pct < 100:
-        return "qct-fin-neg"
-    return "qct-fin-neutral"
-
-
-def _render_budget_compliance_summary_cards(pivot) -> None:
+def _render_budget_compliance_summary_cards(
+    pivot,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> None:
     totals = budget_compliance_summary_totals(pivot)
-    c1, c2, c3, c4, c5 = st.columns(5)
+    forecast = bl_compliance_forecast_totals(
+        pivot,
+        work_days=work_days,
+        cutoff_days=cutoff_days,
+    )
+    c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
     with c1:
         ui.dispatch_total_card(
             "TOTAL BUDGET",
@@ -391,8 +555,18 @@ def _render_budget_compliance_summary_cards(pivot) -> None:
         )
     with c5:
         ui.dispatch_total_card(
-            "COMPLIANCE",
+            "COMPL. %",
             f"{format_number(totals['compliance'] * 100, decimals=2)}%",
+        )
+    with c6:
+        ui.dispatch_total_card(
+            "CLOSING FORECAST",
+            format_number(forecast["closing_forecast"], decimals=0),
+        )
+    with c7:
+        ui.dispatch_total_card(
+            "% COMPL. FORECAST",
+            f"{format_number(forecast['compliance_forecast_pct'], decimals=2)}%",
         )
 
 
@@ -415,7 +589,7 @@ def _render_bl_compliance_summary_table(
         label_column="BL",
         use_container_width=False,
         column_cell_class={
-            _PROGRESS_DISPLAY_COL: _progress_pct_cell_class,
+            _COMPLIANCE_FORECAST_DISPLAY_COL: _compliance_pct_cell_class,
             _COMPLIANCE_DISPLAY_COL: _compliance_pct_cell_class,
         },
     )
@@ -423,14 +597,17 @@ def _render_bl_compliance_summary_table(
 
 def _finance_avg_growth_label(pct: object) -> str:
     if pct is None or (isinstance(pct, float) and pd.isna(pct)):
-        return "Prom. crecimiento: —"
-    return f"Prom. crecimiento: {float(pct):+.1f}%"
+        return "Avg. growth: —"
+    return f"Avg. growth: {float(pct):+.1f}%"
 
 
 def _render_ytd_executed_section(
     *,
     year_sel: int,
     month_sel: int,
+    pivot: pd.DataFrame | None = None,
+    work_days: int = 0,
+    cutoff_days: int = 0,
 ) -> None:
     st.markdown("##### Monthly Accumulated (YTD)")
     with st.spinner("Loading monthly totals from QuickBooks analytics…"):
@@ -445,10 +622,28 @@ def _render_ytd_executed_section(
 
     ytd_pct = build_ytd_pct_execution_by_bl(year_sel, month_sel)
 
-    total_fig = build_ytd_monthly_total_bar_figure(ytd, year=year_sel)
+    forecast_totals = (
+        bl_compliance_forecast_totals(
+            pivot,
+            work_days=work_days,
+            cutoff_days=cutoff_days,
+        )
+        if pivot is not None and not pivot.empty
+        else None
+    )
+    total_fig = build_ytd_monthly_total_bar_figure(
+        ytd,
+        year=year_sel,
+        analysis_month=month_sel,
+        analysis_closing_forecast=(
+            forecast_totals["closing_forecast"] if forecast_totals else None
+        ),
+        analysis_compliance_forecast_pct=(
+            forecast_totals["compliance_forecast_pct"] if forecast_totals else None
+        ),
+    )
     st.plotly_chart(total_fig, use_container_width=True, key="finance_ytd_monthly_total")
 
-    st.markdown("##### Invoiced by business line")
     bl_metrics = ytd_bl_card_metrics(ytd, through_month=month_sel)
     if not bl_metrics.empty:
         bl_names = list(bl_metrics.index)
@@ -464,7 +659,11 @@ def _render_ytd_executed_section(
                     lines=[_finance_avg_growth_label(row["avg_growth_pct"])],
                 )
 
-    heat_fig = build_ytd_bl_heatmap_figure(ytd, ytd_pct=ytd_pct, title="")
+    heat_fig = build_ytd_bl_heatmap_figure(
+        ytd,
+        ytd_pct=ytd_pct,
+        title="Invoiced by business line",
+    )
     st.plotly_chart(heat_fig, use_container_width=True, key="finance_ytd_bl_heatmap")
 
     analysis_table = build_ytd_executed_analysis_table(ytd)
@@ -494,9 +693,12 @@ def _show_budget_compliance_section(
     if pivot is None or pivot.empty:
         st.info("No Budget Compliance data for this period.")
         return
-    _render_budget_compliance_summary_cards(pivot)
-
     metrics = compute_month_business_metrics(year_sel, month_sel)
+    _render_budget_compliance_summary_cards(
+        pivot,
+        work_days=metrics.work_days,
+        cutoff_days=metrics.cutoff_days,
+    )
     metrics_df = month_business_metrics_table(metrics)
     ui.render_finance_dataframe(
         metrics_df,
@@ -521,7 +723,25 @@ def _show_budget_compliance_section(
             download_key="finance_download_services_summary",
         )
 
-    _render_ytd_executed_section(year_sel=year_sel, month_sel=month_sel)
+    with st.expander("Show Pending Review transactions", expanded=False):
+        consolidated = validation.consolidated_register
+        pending_df = pending_review_for_period(
+            consolidated if consolidated is not None else pd.DataFrame(),
+            year=year_sel,
+            month=month_sel,
+        )
+        if pending_df.empty:
+            st.info("No Pending Review transactions for this analysis month.")
+        else:
+            ui.render_exportable_dataframe(pending_df)
+
+    _render_ytd_executed_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
+        pivot=pivot,
+        work_days=metrics.work_days,
+        cutoff_days=metrics.cutoff_days,
+    )
 
 
 def _commercial_chart_palette(count: int) -> list[str]:
@@ -538,6 +758,130 @@ def _commercial_chart_palette(count: int) -> list[str]:
     if count <= len(palette):
         return palette[:count]
     return [palette[idx % len(palette)] for idx in range(count)]
+
+
+def _render_customers_summary_section(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    ui.section_title("CUSTOMERS SUMMARY")
+
+    try:
+        source_df = load_customer_summary_source()
+    except Exception as error:
+        st.error(f"Could not load customer BL analytics: {error}")
+        return
+
+    if source_df.empty:
+        st.info(
+            "No customer BL analytics yet. Run **Analysis** to refresh "
+            "``quickbooks_customer_bl_analytics``."
+        )
+        return
+
+    filter_years = sorted({int(v) for v in source_df["year"].dropna().unique()}, reverse=True)
+    year_options = ["All"] + [str(y) for y in filter_years]
+    if "finance_customer_summary_filter_year" not in st.session_state:
+        st.session_state["finance_customer_summary_filter_year"] = (
+            str(year_sel) if year_sel in filter_years else "All"
+        )
+    if "finance_customer_summary_filter_month" not in st.session_state:
+        st.session_state["finance_customer_summary_filter_month"] = "All"
+
+    f1, f2, f3, f4, f5 = st.columns(5)
+    with f1:
+        year_filter = st.selectbox(
+            "Year",
+            year_options,
+            key="finance_customer_summary_filter_year",
+        )
+    month_options_list = ["All"] + [calendar.month_name[m] for m in range(1, 13)]
+    with f2:
+        month_filter = st.selectbox(
+            "Month",
+            month_options_list,
+            key="finance_customer_summary_filter_month",
+        )
+    with f3:
+        bdm_options = ["All"] + sorted(
+            {str(v).strip() for v in source_df["bdm"].dropna().unique() if str(v).strip()}
+        )
+        bdm_filter = st.selectbox(
+            "BDM",
+            bdm_options,
+            key="finance_customer_summary_filter_bdm",
+        )
+    with f4:
+        customer_options = ["All"] + sorted(
+            {
+                str(v).strip()
+                for v in source_df["name_customer"].dropna().unique()
+                if str(v).strip()
+            }
+        )
+        customer_filter = st.selectbox(
+            "Customer",
+            customer_options,
+            key="finance_customer_summary_filter_customer",
+        )
+    with f5:
+        bl_options = business_line_filter_options(source_df)
+        bl_filter = st.selectbox(
+            "Business Line",
+            bl_options,
+            key="finance_customer_summary_filter_bl",
+        )
+
+    year_value = None if year_filter == "All" else int(year_filter)
+    month_value = None
+    if month_filter != "All":
+        month_value = list(calendar.month_name).index(month_filter)
+
+    filtered_for_cards = filter_customer_bl_analytics(
+        source_df,
+        year=year_value,
+        month=month_value,
+        bdm=bdm_filter,
+        customer=customer_filter,
+        business_line=bl_filter,
+    )
+    filtered_for_table = filter_customer_bl_analytics(
+        source_df,
+        year=year_value,
+        month=None,
+        bdm=bdm_filter,
+        customer=customer_filter,
+        business_line=bl_filter,
+    )
+    if filtered_for_cards.empty and filtered_for_table.empty:
+        st.info("No customers match the selected filters.")
+        return
+
+    distribution_df = build_customer_bl_distribution_frame(filtered_for_cards)
+    card_metrics = customer_bl_count_card_metrics(distribution_df)
+    if not card_metrics.empty:
+        card_titles = list(card_metrics.index)
+        card_colors = card_ranking_colors(card_metrics)
+        card_cols = st.columns(len(card_titles))
+        for idx, title in enumerate(card_titles):
+            with card_cols[idx]:
+                ui.finance_accent_metric_card(
+                    title=str(title),
+                    value=str(int(card_metrics.loc[title])),
+                    accent_color=card_colors[str(title)],
+                    lines=[],
+                )
+
+    st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
+
+    summary_table = build_customer_summary_pivot_df(filtered_for_table)
+    if summary_table.empty:
+        st.info("No customer summary amounts for the selected filters.")
+        return
+
+    with st.expander("Show customers summary detail", expanded=False):
+        ui.render_exportable_dataframe(summary_table)
 
 
 @st.fragment
@@ -570,7 +914,7 @@ def _render_commercial_performance_ytd_section(
                     value=format_number(float(row["ytd_total"]), decimals=0),
                     accent_color=bdm_colors[str(bdm)],
                     lines=[
-                        f"Prom. mensual: {format_number(float(row['avg_monthly']), decimals=0)}",
+                        f"Avg. monthly: {format_number(float(row['avg_monthly']), decimals=0)}",
                         _finance_avg_growth_label(row["avg_growth_pct"]),
                     ],
                 )
@@ -667,170 +1011,296 @@ def _render_commercial_performance_ytd_section(
             },
         )
 
-    new_customers = build_newcustomer_detail_for_display(year_sel, month_sel)
-    summary_table = build_newcustomer_summary_ytd_table(year_sel, month_sel)
-    if not summary_table.empty:
-        st.markdown("##### New customers by commercial")
-        participation_metrics = newcustomer_bdm_participation_metrics(
-            summary_table,
-            through_month=month_sel,
+
+
+def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
+    ui.section_title("QUOTES")
+    try:
+        quotes_df = load_quotes_consolidated_long()
+    except Exception as error:
+        st.error(f"Could not load quotes data: {error}")
+        return
+
+    if quotes_df.empty:
+        st.info(
+            "No quotes in the database yet. Upload Drayage and FTL quote files "
+            "and run **Analysis**."
         )
-        if not participation_metrics.empty:
-            card_bdms = list(participation_metrics.index)
-            card_colors = card_ranking_colors(participation_metrics["participation_pct"])
-            card_cols = st.columns(len(card_bdms))
-            for idx, bdm in enumerate(card_bdms):
-                row = participation_metrics.loc[bdm]
-                pct = float(row["participation_pct"])
-                with card_cols[idx]:
-                    ui.finance_bdm_participation_card(
-                        bdm=str(bdm),
-                        participation_pct=pct,
-                        total_amount=format_number(float(row["total_amount"]), decimals=0),
-                        avg_monthly=format_number(float(row["avg_monthly"]), decimals=0),
-                        accent_color=card_colors[str(bdm)],
-                    )
+        return
 
-        summary_cols = list(summary_table.columns)
-        summary_with_totals = append_row_and_column_totals(
-            summary_table,
-            label_column="BDM",
-            sum_columns=newcustomer_summable_columns(
-                summary_cols,
-                label_column="BDM",
-            ),
-            row_total_columns={},
+    bl_options = ["All"] + available_quote_business_lines(quotes_df)
+    year_options = year_filter_options(quotes_df)
+    month_options = month_filter_options()
+
+    default_year = str(year_sel) if str(year_sel) in year_options else year_options[0]
+    default_month = calendar.month_name[month_sel]
+
+    f1, f2, f3, f4, f5 = st.columns(5)
+    with f1:
+        bl_filter = st.selectbox(
+            "Business Line",
+            bl_options,
+            key="finance_quotes_filter_bl",
         )
-        summary_display = newcustomer_summary_table_for_display(summary_with_totals)
-        ui.render_finance_dataframe(
-            summary_display,
-            label_column="BDM",
+    with f2:
+        year_filter = st.selectbox(
+            "Year",
+            year_options,
+            index=year_options.index(default_year)
+            if default_year in year_options
+            else 0,
+            key="finance_quotes_filter_year",
+        )
+    with f3:
+        month_filter = st.selectbox(
+            "Month",
+            month_options,
+            index=month_options.index(default_month)
+            if default_month in month_options
+            else 0,
+            key="finance_quotes_filter_month",
+        )
+    with f4:
+        customer_filter = st.selectbox(
+            "Customer",
+            customer_filter_options(quotes_df),
+            key="finance_quotes_filter_customer",
+        )
+    with f5:
+        bdm_filter = st.selectbox(
+            "BDM",
+            bdm_filter_options(quotes_df),
+            key="finance_quotes_filter_bdm",
         )
 
-    if not new_customers.empty:
-        with st.expander("Show new customer detail", expanded=False):
-            new_customers_display = newcustomer_by_bdm_for_display(new_customers)
-            ui.render_finance_dataframe(
-                new_customers_display,
-                label_column="Name Customer",
-            )
+    year_value = None if year_filter == "All" else int(year_filter)
+    month_value = None
+    if month_filter != "All":
+        month_value = list(calendar.month_name).index(month_filter)
 
+    filtered = filter_quotes_consolidated(
+        quotes_df,
+        business_line=bl_filter,
+        year=year_value,
+        month=month_value,
+        customer=customer_filter,
+        bdm=bdm_filter,
+    )
+    if filtered.empty:
+        st.info("No quotes match the selected filters.")
+        return
 
-def _show_detail_tables(validation: ServicesSummaryResult, *, period_label: str) -> None:
-    ui.section_title("DETAIL TABLES")
-    with st.expander("Show summary totals", expanded=False):
-        st.markdown("##### Quick Books")
-        st.caption("Register totals → **FACTURADO** column in Budget Compliance.")
-        reg_detail = validation.register_facturado_detail
-        if reg_detail is None or reg_detail.empty:
-            st.info("No Quick Books totals available.")
-        else:
-            ui.render_exportable_dataframe(
-                reg_detail,
-                download_label="Download Quick Books totals (CSV)",
-                download_file_name="quickbooks_totals.csv",
-                download_key="finance_download_reg_detail",
-            )
-
-        st.markdown("##### QuickApp")
-        st.caption(f"Database snapshot — **{period_label}**.")
-        bi_summary = build_bi_smart_contribution_summary(validation.bi_smart_used_in_matrix)
-        if bi_summary.empty:
-            st.info("No QuickApp totals for this month.")
-        else:
-            ui.render_exportable_dataframe(
-                bi_summary,
-                download_label="Download QuickApp totals (CSV)",
-                download_file_name="quickapp_totals.csv",
-                download_key="finance_download_bi_summary",
-            )
-
-        st.markdown("##### Primus")
-        st.caption(f"Totals → **{BL_LTL}** (APROBADO / EN EJECUCIÓN).")
-        primus_detail = validation.primus_detail
-        if primus_detail is None or primus_detail.empty:
-            st.info("No Primus totals available.")
-        else:
-            primus_summary = build_primus_contribution_summary(primus_detail)
-            ui.render_exportable_dataframe(
-                primus_summary,
-                download_label="Download Primus totals (CSV)",
-                download_file_name="primus_totals.csv",
-                download_key="finance_download_primus_summary",
-            )
-
-    with st.expander("Show customer summary", expanded=False):
-        missing = validation.customer_missing or []
-        if missing:
-            st.warning(
-                f"{len(missing):,} Name Customer value(s) not found in customer_quickbooks:"
-            )
-            ui.render_exportable_dataframe(
-                pd.DataFrame({"Name Customer": missing}),
-                download_label="Download missing customers (CSV)",
-                download_file_name="missing_customers.csv",
-                download_key="finance_download_missing_customers",
-            )
-
-        summary = validation.customer_month_summary
-        if summary is None or summary.empty:
-            st.info("No customer summary for the selected analysis month.")
-        else:
-            display = summary.copy()
-            value_cols = [
-                c for c in display.columns if c not in ("Name Customer", "BDM")
-            ]
-            for col in value_cols:
-                display[col] = display[col].map(
-                    lambda v: format_number(float(v or 0), decimals=0)
-                    if pd.notna(v)
-                    else "0"
+    metrics = compute_quotes_summary_metrics(filtered)
+    quote_card_specs: tuple[tuple[str, str, str | None], ...] = (
+        ("QUOTES", str(metrics.quote_count), None),
+        ("TOTAL QUOTED", format_number(metrics.total_rate, decimals=0), None),
+        ("TOTAL COST", format_number(metrics.total_cost, decimals=0), None),
+        ("TOTAL PROFIT", format_number(metrics.total_profit, decimals=0), None),
+        ("% SUCCESS RATE", f"{metrics.success_rate_pct:.1f}%", None),
+        ("WON", str(metrics.won_count), "#4ade80"),
+        ("PENDING", str(metrics.pending_count), "#FDD402"),
+        ("LOST", str(metrics.lost_count), "#ff5c5c"),
+    )
+    card_cols = st.columns(len(quote_card_specs))
+    for col, (title, value, accent) in zip(card_cols, quote_card_specs, strict=True):
+        with col:
+            if accent:
+                ui.finance_accent_metric_card(
+                    title=title,
+                    value=value,
+                    accent_color=accent,
+                    lines=[],
+                    uniform=True,
                 )
+            else:
+                ui.dispatch_total_card(title, value, uniform=True)
+
+    summary_rows = build_quotes_status_summary(filtered)
+    ui.render_quotes_status_summary_table(summary_rows)
+
+    st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
+
+    top_profit = build_quotes_top_profit_display(
+        quotes_df,
+        year=year_sel,
+        month=month_sel,
+        business_line=bl_filter,
+        customer=customer_filter,
+        bdm=bdm_filter,
+    )
+    with st.expander("Top 10 Pending Quotes", expanded=False):
+        if top_profit.empty:
+            st.info(
+                f"No Pending quotes for the analysis month "
+                f"({calendar.month_name[month_sel]} {year_sel})."
+            )
+        else:
             ui.render_finance_dataframe(
-                display,
-                label_column="Name Customer",
-                download_label="Download customer summary (CSV)",
-                download_file_name="customer_summary.csv",
-                download_key="finance_download_customer_summary",
-                download_df=summary,
+                top_profit,
+                label_column="Business Line",
+                compact=True,
             )
 
 
-def _show_file_quick_book(validation: ServicesSummaryResult) -> None:
+def _filtered_quotes_for_detail() -> pd.DataFrame:
+    """Cotizaciones filtradas según los selectores de la sección QUOTES."""
+    try:
+        quotes_df = load_quotes_consolidated_long()
+    except Exception:
+        return pd.DataFrame()
+    if quotes_df.empty:
+        return pd.DataFrame()
+
+    bl_filter = st.session_state.get("finance_quotes_filter_bl", "All")
+    year_filter = st.session_state.get("finance_quotes_filter_year", "All")
+    month_filter = st.session_state.get("finance_quotes_filter_month", "All")
+    customer_filter = st.session_state.get("finance_quotes_filter_customer", "All")
+    bdm_filter = st.session_state.get("finance_quotes_filter_bdm", "All")
+
+    year_value = None if year_filter == "All" else int(year_filter)
+    month_value = None
+    if month_filter != "All":
+        month_value = list(calendar.month_name).index(month_filter)
+
+    return filter_quotes_consolidated(
+        quotes_df,
+        business_line=bl_filter,
+        year=year_value,
+        month=month_value,
+        customer=customer_filter,
+        bdm=bdm_filter,
+    )
+
+
+def _render_file_quick_book_content(validation: ServicesSummaryResult) -> None:
     consolidated = validation.consolidated_register
     primus_detail = validation.primus_detail
 
-    ui.section_title("FILE QUICK BOOK")
-    with st.expander("Show source file details", expanded=False):
-        st.markdown("##### Quick Books")
-        st.caption(
-            "Consolidated Blue Jay + Quick Logistics register with **Entity** and **Business Line**."
-        )
-        if consolidated is None or consolidated.empty:
-            st.info("No consolidated register available.")
-        else:
-            ui.render_exportable_dataframe(
-                _format_register_df(consolidated),
-                download_label="Download Quick Books (CSV)",
-                download_file_name="finance_quickbook_consolidated.csv",
-                download_key="finance_download_quickbook",
-                download_df=consolidated,
-            )
+    st.markdown("##### Quick Books")
+    st.caption(
+        "Consolidated Blue Jay + Quick Logistics register with **Entity** and **Business Line**."
+    )
+    if consolidated is None or consolidated.empty:
+        st.info("No consolidated register available.")
+    else:
+        ui.render_exportable_dataframe(_format_register_df(consolidated))
 
-        st.markdown("##### Primus")
-        st.caption(
-            "File detail with matrix mapping (**Fila resumen**, **Columna resumen**) "
-            "before Budget Compliance totals."
-        )
-        if primus_detail is None or primus_detail.empty:
-            st.info("No Primus detail available.")
-        else:
-            ui.render_exportable_dataframe(
-                primus_detail,
-                download_label="Download Primus detail (CSV)",
-                download_file_name="finance_primus_detail.csv",
-                download_key="finance_download_primus_detail",
+    st.markdown("##### Primus")
+    st.caption(
+        "LTL rows only (Mode = LTL), with **Columna resumen** "
+        "(APROBADO NO FACTURADO / EN EJECUCIÓN) assigned on Analysis."
+    )
+    if primus_detail is None or primus_detail.empty:
+        st.info("No Primus detail available.")
+    else:
+        ui.render_exportable_dataframe(primus_detail)
+
+
+def _render_financial_history_content() -> None:
+    with st.expander("HISTORY BUDGET", expanded=False):
+        _render_history_budget_table()
+
+
+def _show_files_detail_section(
+    validation: ServicesSummaryResult,
+    *,
+    period_label: str,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    ui.section_title("FILES")
+    with st.expander("DETAIL TABLES", expanded=False):
+        with st.expander("Show summary totals", expanded=False):
+            st.markdown("##### Quick Books")
+            st.caption("Register totals → **FACTURADO** column in Budget Compliance.")
+            reg_detail = validation.register_facturado_detail
+            if reg_detail is None or reg_detail.empty:
+                st.info("No Quick Books totals available.")
+            else:
+                ui.render_exportable_dataframe(reg_detail)
+
+            st.markdown("##### QuickApp")
+            st.caption(f"Database snapshot — **{period_label}**.")
+            bi_summary = build_bi_smart_contribution_summary(validation.bi_smart_used_in_matrix)
+            if bi_summary.empty:
+                st.info("No QuickApp totals for this month.")
+            else:
+                ui.render_exportable_dataframe(bi_summary)
+
+            st.markdown("##### Primus")
+            st.caption(
+                f"Totals → **{BL_LTL}** (Mode = LTL). "
+                "Columna resumen: APROBADO NO FACTURADO / EN EJECUCIÓN."
             )
+            primus_detail = validation.primus_detail
+            if primus_detail is None or primus_detail.empty:
+                st.info("No Primus totals available.")
+            else:
+                primus_summary = build_primus_contribution_summary(primus_detail)
+                ui.render_exportable_dataframe(primus_summary)
+
+            st.markdown("##### QuickApp Analytics")
+            st.caption(
+                "Database snapshot — aggregated by Services Line Name, Tipo de Servicio, "
+                "Estado, and Invoicing Status."
+            )
+            quickapp_analytics = validation.quickapp_analytics
+            if quickapp_analytics is None or quickapp_analytics.empty:
+                st.info("No QuickApp analytics available.")
+            else:
+                quickapp_display = quickapp_analytics_for_display(quickapp_analytics)
+                ui.render_exportable_dataframe(quickapp_display)
+
+            st.markdown("##### Primus Analytics")
+            st.caption(
+                "Database snapshot — aggregated by Mode, Current Status, and Columna resumen."
+            )
+            primus_analytics = validation.primus_analytics
+            if primus_analytics is None or primus_analytics.empty:
+                st.info("No Primus analytics available.")
+            else:
+                analytics_display = primus_analytics_for_display(primus_analytics)
+                ui.render_exportable_dataframe(analytics_display)
+
+        with st.expander("Show customer summary", expanded=False):
+            missing = validation.customer_missing or []
+            if missing:
+                st.warning(
+                    f"{len(missing):,} Name Customer value(s) not found in customer_quickbooks:"
+                )
+                ui.render_exportable_dataframe(pd.DataFrame({"Name Customer": missing}))
+
+            summary = build_customer_summary_ytd_display(
+                year=year_sel,
+                through_month=month_sel,
+            )
+            if summary.empty:
+                st.info("No customer summary for the selected analysis month.")
+            else:
+                ui.render_exportable_dataframe(summary)
+
+        with st.expander("Show quotes detail", expanded=False):
+            filtered_quotes = _filtered_quotes_for_detail()
+            if filtered_quotes.empty:
+                st.info("No quotes match the selected filters.")
+            else:
+                ui.render_exportable_dataframe(quotes_for_display(filtered_quotes))
+
+        with st.expander("FILE QUICK BOOK", expanded=False):
+            _render_file_quick_book_content(validation)
+
+        with st.expander("FINANCIAL HISTORY", expanded=False):
+            _render_financial_history_content()
+
+
+def _set_database_update_message(message: str) -> None:
+    st.session_state[_SESSION_DB_UPDATE_MESSAGE] = message
+
+
+def _render_database_update_message() -> None:
+    message = st.session_state.get(_SESSION_DB_UPDATE_MESSAGE)
+    if message:
+        st.success(message)
 
 
 def _show_customer_upload_controls() -> None:
@@ -890,10 +1360,80 @@ def _show_customer_upload_controls() -> None:
                 st.session_state.pop(_SESSION_CUSTOMER_PENDING, None)
                 st.session_state.pop(_SESSION_CUSTOMER_SIG, None)
                 _clear_analysis_outputs()
-                st.success(f"**{updated:,}** customers updated.")
+                _set_database_update_message(
+                    f"Customer database updated successfully: **{updated:,}** record(s)."
+                )
                 st.rerun()
             except Exception as error:
                 st.error(f"Could not update customers: {error}")
+
+
+def _show_newcustomer_by_bdm_upload_controls() -> None:
+    st.markdown("##### New customers by BDM")
+
+    st.download_button(
+        label="Download New Customer Template",
+        data=build_newcustomer_by_bdm_template_csv(),
+        file_name="newcustomer_by_bdm_template.csv",
+        mime="text/csv",
+        help=NEWCUSTOMER_TEMPLATE_HELP,
+        key="finance_download_newcustomer_template",
+    )
+
+    newcustomer_file = st.file_uploader(
+        "New customer file (NAME CUSTOMER, BDM, YEAR, MONTH, AMOUNT)",
+        type=["csv", "xlsx", "xls"],
+        help=NEWCUSTOMER_FILE_HELP,
+        key="finance_upload_newcustomer_by_bdm",
+    )
+
+    if newcustomer_file is not None:
+        sig = _file_signature(newcustomer_file)
+        if st.session_state.get(_SESSION_NEWCUSTOMER_SIG) != sig:
+            try:
+                with st.spinner(f"Reading {newcustomer_file.name}…"):
+                    raw_newcustomer = parse_newcustomer_by_bdm_file(
+                        newcustomer_file.getvalue(),
+                        filename=newcustomer_file.name or "",
+                    )
+                ok, errors = validate_newcustomer_by_bdm_upload_df(raw_newcustomer)
+                if not ok:
+                    st.session_state.pop(_SESSION_NEWCUSTOMER_PENDING, None)
+                    st.session_state.pop(_SESSION_NEWCUSTOMER_SIG, None)
+                    st.error("Could not load the new-customer file. Fix the issues below:")
+                    for msg in errors:
+                        st.markdown(f"- {msg}")
+                else:
+                    st.session_state[_SESSION_NEWCUSTOMER_PENDING] = raw_newcustomer
+                    st.session_state[_SESSION_NEWCUSTOMER_SIG] = sig
+                    st.success(
+                        f"New customers: **{len(raw_newcustomer):,}** rows loaded."
+                    )
+            except Exception as error:
+                st.session_state.pop(_SESSION_NEWCUSTOMER_PENDING, None)
+                st.session_state.pop(_SESSION_NEWCUSTOMER_SIG, None)
+                st.error(f"Could not read the new-customer file: {error}")
+
+    pending = st.session_state.get(_SESSION_NEWCUSTOMER_PENDING)
+    if pending is not None:
+        if st.button(
+            "Update New Customer Database",
+            type="primary",
+            key="finance_update_newcustomer_by_bdm",
+        ):
+            try:
+                with st.spinner("Updating new customers by BDM…"):
+                    updated = upsert_newcustomer_by_bdm_upload_rows(pending)
+                st.session_state.pop(_SESSION_NEWCUSTOMER_PENDING, None)
+                st.session_state.pop(_SESSION_NEWCUSTOMER_SIG, None)
+                _clear_analysis_outputs()
+                _set_database_update_message(
+                    "New customer database updated successfully: "
+                    f"**{updated:,}** record(s) in ``quickbooks_newcustomer_by_bdm``."
+                )
+                st.rerun()
+            except Exception as error:
+                st.error(f"Could not update new customers: {error}")
 
 
 def _show_budget_upload_controls() -> None:
@@ -962,7 +1502,9 @@ def _show_budget_upload_controls() -> None:
                 st.session_state.pop(_SESSION_BUDGET_PENDING, None)
                 st.session_state.pop(_SESSION_BUDGET_SIG, None)
                 _clear_analysis_outputs()
-                st.success(f"Budget updated: **{updated:,}** record(s).")
+                _set_database_update_message(
+                    f"Budget database updated successfully: **{updated:,}** record(s)."
+                )
                 st.rerun()
             except Exception as error:
                 st.error(f"Could not update the budget: {error}")
@@ -984,14 +1526,15 @@ def _show_analytics_rebuild_controls() -> None:
         try:
             with st.spinner("Rebuilding QuickBooks analytics…"):
                 counts = refresh_all_quickbooks_derived_analytics_from_scratch()
-            st.success(
-                "Analytics rebuilt: "
+            _set_database_update_message(
+                "QuickBooks analytics rebuilt successfully: "
                 f"**{counts['quickbooks_analytics']:,}** BL rows, "
                 f"**{counts['quickbooks_customer_analytics']:,}** customer rows, "
                 f"**{counts['quickbooks_customer_bl_analytics']:,}** customer BL rows, "
                 f"**{counts['quickbooks_commercial_ytd']:,}** commercial YTD rows, "
                 f"**{counts['quickbooks_newcustomer_by_bdm']:,}** new-customer rows, "
-                f"**{counts['quickbooks_newcustomer_summary_by_bdm']:,}** summary rows "
+                f"**{counts['quickbooks_newcustomer_summary_by_bdm']:,}** summary rows, "
+                f"**{counts.get('quickbooks_newcustomer_bl_distribution', 0):,}** BL-distribution rows "
                 f"({counts['periods_discovered']:,} months in quickbooks)."
             )
             _clear_analysis_outputs()
@@ -1000,16 +1543,509 @@ def _show_analytics_rebuild_controls() -> None:
             st.error(f"Could not rebuild analytics: {error}")
 
 
-def _show_updates_section() -> None:
-    ui.section_title("UPDATES")
-    with st.expander("Budget and customer updates", expanded=False):
-        col_budget, col_customers = st.columns(2)
-        with col_budget:
-            _show_budget_upload_controls()
-        with col_customers:
-            _show_customer_upload_controls()
+def _session_files_ready() -> bool:
+    return (
+        _SESSION_BJ in st.session_state
+        and _SESSION_QL in st.session_state
+        and _SESSION_PRIMUS_RAW in st.session_state
+        and _SESSION_DRAYAGE_QUOTES in st.session_state
+        and _SESSION_FTL_QUOTES in st.session_state
+    )
+
+
+def _init_analysis_month_default() -> None:
+    month_options = available_month_options()
+    if not month_options:
+        return
+    if st.session_state.get("finance_services_month"):
+        return
+    labels = [label for _, _, label in month_options]
+    default_idx = 0
+    today = datetime.now()
+    for idx, (y, m, _) in enumerate(month_options):
+        if y == today.year and m == today.month:
+            default_idx = idx
+            break
+    st.session_state["finance_services_month"] = labels[default_idx]
+
+
+def _get_analysis_period() -> tuple[int, int, str]:
+    month_options = available_month_options()
+    if not month_options:
+        st.warning("No months available in the snapshot. Run the services ETL.")
+        st.stop()
+
+    _init_analysis_month_default()
+    labels = [label for _, _, label in month_options]
+    selected_label = st.session_state.get("finance_services_month")
+    if selected_label not in labels:
+        selected_label = labels[0]
+        st.session_state["finance_services_month"] = selected_label
+    selected = next(item for item in month_options if item[2] == selected_label)
+    return selected[0], selected[1], selected_label
+
+
+def _execute_finance_analysis(
+    *,
+    year_sel: int,
+    month_sel: int,
+    selected_label: str,
+    sync_full_file: bool,
+) -> None:
+    pipeline_tracker = FinanceAnalysisPipelineTracker(
+        period_label=selected_label,
+        triggered_by="streamlit_analysis",
+    )
+    qb_sync = None
+    inserted_qb = 0
+    primus_aprobado = 0.0
+    primus_en_ejecucion = 0.0
+    primus_detail = None
+    enriched = pd.DataFrame()
+    customer_missing: list[str] = []
+    customer_summary = None
+
+    try:
+        progress = st.status("Running analysis…", expanded=True)
+        pipeline_tracker.on_line = progress.write
+
+        pipeline_tracker.start("consolidate")
+        consolidated = run_finance_analysis(
+            st.session_state[_SESSION_BJ],
+            st.session_state[_SESSION_QL],
+        )
+        pipeline_tracker.complete("consolidate", rows=len(consolidated))
+
+        pipeline_tracker.start("enrich_customers")
+        enriched, customer_missing, customer_summary, _customer_bl_summary = (
+            enrich_consolidated_with_customers(
+                consolidated,
+                year=year_sel,
+                month=month_sel,
+            )
+        )
+        pipeline_tracker.complete("enrich_customers", rows=len(enriched))
+
+        def _report_progress(message: str) -> None:
+            progress.write(message)
+
+        pipeline_tracker.start("quickbooks")
+        try:
+            if sync_full_file:
+                qb_source = enriched
+            else:
+                qb_source = filter_register_for_period(
+                    enriched,
+                    year=year_sel,
+                    month=month_sel,
+                )
+            row_count = len(qb_source) if qb_source is not None else 0
+            progress.write(
+                f"Syncing QuickBooks ({row_count:,} rows"
+                f"{' — full file' if sync_full_file else ''})…"
+            )
+            qb_sync = sync_quickbooks_register(
+                qb_source,
+                on_progress=_report_progress,
+            )
+            inserted_qb = qb_sync.inserted
+            pipeline_tracker.complete("quickbooks", rows=inserted_qb)
+        except Exception as db_error:
+            inserted_qb = 0
+            pipeline_tracker.fail("quickbooks", _finance_db_error_message(db_error))
+            progress.warning(
+                f"Could not save to quickbooks: {_finance_db_error_message(db_error)}"
+            )
+            pipeline_tracker.skip_remaining(
+                (
+                    "quickbooks_analytics",
+                    "quickbooks_customer_analytics",
+                    "quickbooks_customer_bl_analytics",
+                    "quickbooks_commercial_ytd",
+                    "quickbooks_newcustomer_by_bdm",
+                    "quickbooks_newcustomer_summary_by_bdm",
+                    "quickbooks_newcustomer_bl_distribution",
+                ),
+                reason="Skipped — quickbooks sync failed",
+            )
+        else:
+            st.session_state["finance_quickbooks_db_inserted"] = inserted_qb
+            if sync_full_file:
+                analytics_periods = qb_sync.affected_periods
+            else:
+                analytics_periods = frozenset({(year_sel, month_sel)})
+            try:
+                refresh_quickbooks_derived_with_tracker(
+                    pipeline_tracker,
+                    affected_periods=analytics_periods,
+                )
+            except Exception as db_error:
+                progress.warning(
+                    "QuickBooks saved; could not refresh all analytics tables: "
+                    f"{_finance_db_error_message(db_error)}"
+                )
+
+        primus_raw = st.session_state.get(_SESSION_PRIMUS_RAW)
+        if primus_raw is not None:
+            pipeline_tracker.start("primus")
+            try:
+                primus_rows = sync_primus_snapshot(primus_raw)
+                pipeline_tracker.complete("primus", rows=primus_rows)
+            except Exception as db_error:
+                pipeline_tracker.fail("primus", _finance_db_error_message(db_error))
+                progress.warning(
+                    f"Could not save to primus: {_finance_db_error_message(db_error)}"
+                )
+                pipeline_tracker.skip(
+                    "primus_analytics",
+                    reason="Skipped — primus sync failed",
+                )
+            else:
+                pipeline_tracker.start("primus_analytics")
+                try:
+                    analytics_rows = refresh_primus_analytics(primus_raw)
+                    pipeline_tracker.complete("primus_analytics", rows=analytics_rows)
+                except Exception as db_error:
+                    pipeline_tracker.fail(
+                        "primus_analytics",
+                        _finance_db_error_message(db_error),
+                    )
+                    progress.warning(
+                        "Primus saved; could not refresh primus_analytics: "
+                        f"{_finance_db_error_message(db_error)}"
+                    )
+            primus_aprobado, primus_en_ejecucion = summarize_primus_for_income_matrix(
+                primus_raw
+            )
+            primus_detail = build_primus_validation_detail(primus_raw)
+            st.session_state[_SESSION_PRIMUS_APROBADO] = primus_aprobado
+            st.session_state[_SESSION_PRIMUS_EJECUCION] = primus_en_ejecucion
+            st.session_state[_SESSION_PRIMUS_DETAIL] = primus_detail
+        else:
+            pipeline_tracker.skip("primus", reason="No Primus file in session")
+            pipeline_tracker.skip("primus_analytics", reason="No Primus file in session")
+
+        drayage_df = st.session_state.get(_SESSION_DRAYAGE_QUOTES)
+        ftl_df = st.session_state.get(_SESSION_FTL_QUOTES)
+        if drayage_df is not None and ftl_df is not None:
+            pipeline_tracker.start("quotes_consolidated")
+            try:
+                quotes_rows = sync_quotes_for_analysis_period(
+                    drayage_df=drayage_df,
+                    ftl_df=ftl_df,
+                    year=year_sel,
+                    month=month_sel,
+                )
+                pipeline_tracker.complete("quotes_consolidated", rows=quotes_rows)
+            except Exception as db_error:
+                pipeline_tracker.fail(
+                    "quotes_consolidated",
+                    _finance_db_error_message(db_error),
+                )
+                progress.warning(
+                    "Could not save quotes to database: "
+                    f"{_finance_db_error_message(db_error)}"
+                )
+        else:
+            pipeline_tracker.skip(
+                "quotes_consolidated",
+                reason="Drayage and FTL quote files required in session",
+            )
+
+        pipeline_tracker.start("budget_compliance")
+        result = run_services_summary(
+            year=year_sel,
+            month=month_sel,
+            primus_aprobado=primus_aprobado,
+            primus_en_ejecucion=primus_en_ejecucion,
+            primus_detail=primus_detail,
+            consolidated_register=enriched,
+        )
+        result.customer_missing = customer_missing
+        result.customer_month_summary = customer_summary
+        try:
+            result.primus_analytics = load_primus_analytics_dataframe()
+        except Exception:
+            result.primus_analytics = None
+        pipeline_tracker.complete(
+            "budget_compliance",
+            rows=len(result.matrix) if result.matrix is not None else 0,
+        )
+
+        st.session_state[_SESSION_SERVICES_SUMMARY] = result.matrix
+        st.session_state[_SESSION_SERVICES_VALIDATION] = result
+        st.session_state[_SESSION_SERVICES_PERIOD] = selected_label
+        if not enriched.empty:
+            st.session_state[_SESSION_ANALYSIS] = enriched
+
+        pipeline_tracker.finalize()
+        st.session_state[_SESSION_ANALYSIS_PIPELINE] = (
+            pipeline_tracker.to_session_payload()
+        )
+        progress.update(label="Analysis completed.", state="complete")
+        st.success("Analysis completed.")
+    except Exception as error:
+        pipeline_tracker.fail("budget_compliance", _finance_db_error_message(error))
+        pipeline_tracker.finalize()
+        st.session_state[_SESSION_ANALYSIS_PIPELINE] = (
+            pipeline_tracker.to_session_payload()
+        )
+        st.error(f"Could not complete the analysis: {_finance_db_error_message(error)}")
+
+
+def _show_system_files_tab() -> None:
+    """Loaders secuenciales: Blue Jay → Quick Logistics → Primus → Drayage → FTL."""
+    col_bj, col_ql, col_primus = st.columns(3)
+
+    with col_bj:
+        file_blue_jay = st.file_uploader(
+            "File Blue Jay Trucking",
+            type=["csv", "xlsx", "xls"],
+            help=FINANCE_FILE_HELP,
+            key="finance_upload_blue_jay",
+        )
+
+    if file_blue_jay is not None:
+        sig = _file_signature(file_blue_jay)
+        if st.session_state.get(_SIG_BJ) != sig:
+            bj_result, bj_error = _parse_register_upload(file_blue_jay)
+            if bj_error:
+                st.error(f"Blue Jay: {bj_error}")
+                st.session_state.pop(_SESSION_BJ, None)
+                st.session_state.pop(_SIG_BJ, None)
+            elif bj_result is not None:
+                st.session_state[_SESSION_BJ] = bj_result.dataframe
+                st.session_state[_SIG_BJ] = sig
+                _clear_downstream_from_blue_jay()
+                st.success(f"Blue Jay: **{len(bj_result.dataframe):,}** rows loaded.")
+
+    bj_ok = _SESSION_BJ in st.session_state
+
+    with col_ql:
+        file_quick = st.file_uploader(
+            "File Quick Logistics",
+            type=["csv", "xlsx", "xls"],
+            help=FINANCE_FILE_HELP,
+            key="finance_upload_quick_logistics",
+            disabled=not bj_ok,
+        )
+        if not bj_ok:
+            st.caption("Load Blue Jay first.")
+
+    if file_quick is not None and bj_ok:
+        sig = _file_signature(file_quick)
+        if st.session_state.get(_SIG_QL) != sig:
+            ql_result, ql_error = _parse_register_upload(file_quick)
+            if ql_error:
+                st.error(f"Quick Logistics: {ql_error}")
+                st.session_state.pop(_SESSION_QL, None)
+                st.session_state.pop(_SIG_QL, None)
+            elif ql_result is not None:
+                st.session_state[_SESSION_QL] = ql_result.dataframe
+                st.session_state[_SIG_QL] = sig
+                _clear_downstream_from_quick()
+                st.success(f"Quick Logistics: **{len(ql_result.dataframe):,}** rows loaded.")
+
+    ql_ok = _SESSION_QL in st.session_state
+
+    with col_primus:
+        file_primus = st.file_uploader(
+            "File Primus",
+            type=["csv", "xlsx", "xls", "txt"],
+            help=PRIMUS_FILE_HELP,
+            key="finance_upload_primus",
+            disabled=not ql_ok,
+        )
+        if not ql_ok:
+            st.caption("Load Quick Logistics first.")
+
+    if file_primus is not None and ql_ok:
+        sig = _file_signature(file_primus)
+        if st.session_state.get(_SIG_PRIMUS) != sig:
+            primus_error = _parse_primus_upload(file_primus)
+            if primus_error:
+                st.error(f"Primus: {primus_error}")
+                st.session_state.pop(_SIG_PRIMUS, None)
+            else:
+                st.session_state[_SIG_PRIMUS] = sig
+                _clear_downstream_from_primus()
+                row_count = st.session_state.get("finance_primus_row_count", 0)
+                synced = st.session_state.get("finance_primus_db_inserted", 0)
+                db_error = st.session_state.get("finance_primus_db_error")
+                if db_error:
+                    st.warning(
+                        f"Primus parsed ({row_count:,} rows) but database sync failed: {db_error}"
+                    )
+                else:
+                    st.success(
+                        f"Primus: **{row_count:,}** rows loaded and synced to database "
+                        f"(**{synced:,}** BOL#)."
+                    )
+
+    primus_ok = _SESSION_PRIMUS_RAW in st.session_state
+
+    col_drayage, col_ftl = st.columns(2)
+    with col_drayage:
+        st.download_button(
+            label="Download Drayage Quotes Template",
+            data=build_drayage_quotes_template_csv(),
+            file_name="drayage_quotes_template.csv",
+            mime="text/csv",
+            help=DRAYAGE_QUOTES_TEMPLATE_HELP,
+            key="finance_download_drayage_quotes_template",
+            disabled=not primus_ok,
+        )
+        file_drayage = st.file_uploader(
+            "File Drayage Quotes",
+            type=["csv", "xlsx", "xls"],
+            help=DRAYAGE_QUOTES_FILE_HELP,
+            key="finance_upload_drayage_quotes",
+            disabled=not primus_ok,
+        )
+        if not primus_ok:
+            st.caption("Load Primus first.")
+
+    if file_drayage is not None and primus_ok:
+        sig = _file_signature(file_drayage)
+        if st.session_state.get(_SIG_DRAYAGE) != sig:
+            drayage_error = _parse_drayage_quotes_upload(file_drayage)
+            if drayage_error:
+                st.error(f"Drayage Quotes: {drayage_error}")
+                st.session_state.pop(_SIG_DRAYAGE, None)
+            else:
+                st.session_state[_SIG_DRAYAGE] = sig
+                _clear_downstream_from_drayage()
+                row_count = len(st.session_state[_SESSION_DRAYAGE_QUOTES])
+                st.success(f"Drayage Quotes: **{row_count:,}** rows loaded.")
+
+    drayage_ok = _SESSION_DRAYAGE_QUOTES in st.session_state
+
+    with col_ftl:
+        st.download_button(
+            label="Download FTL Quotes Template",
+            data=build_ftl_quotes_template_csv(),
+            file_name="ftl_quotes_template.csv",
+            mime="text/csv",
+            help=FTL_QUOTES_TEMPLATE_HELP,
+            key="finance_download_ftl_quotes_template",
+            disabled=not drayage_ok,
+        )
+        file_ftl = st.file_uploader(
+            "File FTL Quotes",
+            type=["csv", "xlsx", "xls"],
+            help=FTL_QUOTES_FILE_HELP,
+            key="finance_upload_ftl_quotes",
+            disabled=not drayage_ok,
+        )
+        if not drayage_ok:
+            st.caption("Load Drayage Quotes first.")
+
+    if file_ftl is not None and drayage_ok:
+        sig = _file_signature(file_ftl)
+        if st.session_state.get(_SIG_FTL) != sig:
+            ftl_error = _parse_ftl_quotes_upload(file_ftl)
+            if ftl_error:
+                st.error(f"FTL Quotes: {ftl_error}")
+                st.session_state.pop(_SIG_FTL, None)
+            else:
+                st.session_state[_SIG_FTL] = sig
+                _clear_analysis_outputs()
+                row_count = len(st.session_state[_SESSION_FTL_QUOTES])
+                st.success(f"FTL Quotes: **{row_count:,}** rows loaded.")
+
+    all_files_ready = _session_files_ready()
+
+    st.markdown("---")
+    with st.expander("Summary rules (conditions)", expanded=False):
+        st.markdown(
+            f"""
+            - **BUDGET:** tabla ``budget`` por **BL**, mes y año del análisis (columna antes de FACTURADO).
+            - **FACTURADO (Quick Books):** suma de **Amount** por **Business Line**
+              (**Warehouse Quick** → {BL_WH_QUICK}; **Warehouse Leasing** no se registra).
+            - **QuickApp:** columnas APROBADO / FINALIZADO / EN EJECUCIÓN (tabla local, ETL 05:00).
+            - **Primus:** solo **Mode = LTL**; {BL_LTL} en APROBADO NO FACTURADO y EN EJECUCIÓN.
+            - **TOTAL ACUMULADO:** suma de FACTURADO + APROBADO + FINALIZADO + EN EJECUCIÓN por fila.
+            - **% CUMPLIMIENTO:** TOTAL ACUMULADO / BUDGET por fila.
+            - **PROMEDIO DIA:** TOTAL ACUMULADO / Cutoff Days del mes.
+            """
+        )
+
+    month_options = available_month_options()
+    if not month_options:
+        st.warning("No months available in the snapshot. Run the services ETL.")
+        return
+
+    _init_analysis_month_default()
+    labels = [label for _, _, label in month_options]
+    st.selectbox(
+        "Month",
+        labels,
+        key="finance_services_month",
+    )
+
+    sync_full_file = st.checkbox(
+        "Sync full uploaded file to database (slower; updates all dates in files)",
+        value=False,
+        help=(
+            "When unchecked, only the selected analysis month is written to quickbooks "
+            "and analytics tables are recalculated for that month. "
+            "When checked, large files are synced month-by-month; progress appears "
+            "in the status panel during Analysis."
+        ),
+        key="finance_sync_full_file",
+    )
+
+    run_analysis = st.button(
+        "Analysis",
+        type="primary",
+        disabled=not all_files_ready,
+        help="All five files must be loaded.",
+        key="finance_run_analysis",
+    )
+
+    if run_analysis and all_files_ready:
+        year_sel, month_sel, selected_label = _get_analysis_period()
+        _execute_finance_analysis(
+            year_sel=year_sel,
+            month_sel=month_sel,
+            selected_label=selected_label,
+            sync_full_file=bool(st.session_state.get("finance_sync_full_file")),
+        )
+    elif not all_files_ready:
+        st.info(
+            "Load all **five files** (Blue Jay, Quick Logistics, Primus, "
+            "Drayage Quotes, FTL Quotes) and click **Analysis** to update the shared database."
+        )
+    else:
+        st.caption(
+            "Files loaded in this session. Click **Analysis** to sync Quick Books "
+            "and refresh Budget Compliance."
+        )
+
+
+def _show_database_update_tab() -> None:
+    """Budget, customers, new customers y rebuild de analytics QuickBooks."""
+    col_budget, col_customers, col_newcustomer = st.columns(3)
+    with col_budget:
+        _show_budget_upload_controls()
+    with col_customers:
+        _show_customer_upload_controls()
+    with col_newcustomer:
+        _show_newcustomer_by_bdm_upload_controls()
     with st.expander("QuickBooks analytics rebuild", expanded=False):
         _show_analytics_rebuild_controls()
+    _render_database_update_message()
+
+
+def _show_file_upload_section() -> None:
+    ui.section_title("UPLOADS")
+    with st.expander("FILE UPLOAD", expanded=False):
+        tab_system, tab_database = st.tabs(["System Files", "Database Update"])
+        with tab_system:
+            _show_system_files_tab()
+        with tab_database:
+            _show_database_update_tab()
+        _render_analysis_pipeline_panel()
 
 
 def _render_history_budget_table() -> None:
@@ -1035,62 +2071,6 @@ def _render_history_budget_table() -> None:
         )
 
 
-def _render_history_customer_table() -> None:
-    try:
-        history_display = build_customer_history_display(
-            year_filter=year_filter,
-            month_filter=month_filter,
-            period_filter=period_filter,
-        )
-    except Exception as error:
-        st.error(f"Could not load customer history: {error}")
-        history_display = pd.DataFrame()
-
-    if history_display.empty:
-        st.info("No customer analytics for the selected filters.")
-    else:
-        ui.render_finance_dataframe(
-            history_display,
-            label_column="Name Customer",
-            download_label="Download history customer (CSV)",
-            download_file_name="history_customer.csv",
-            download_key="finance_download_history_customer",
-        )
-
-
-def _render_history_customer_bl_table() -> None:
-    try:
-        history_display = build_customer_bl_history_display(
-            year_filter=year_filter,
-            month_filter=month_filter,
-            period_filter=period_filter,
-        )
-    except Exception as error:
-        st.error(f"Could not load BL & customer history: {error}")
-        history_display = pd.DataFrame()
-
-    if history_display.empty:
-        st.info("No BL & customer analytics for the selected filters.")
-    else:
-        ui.render_finance_dataframe(
-            history_display,
-            label_column="Name Customer",
-            download_label="Download history BL & customer (CSV)",
-            download_file_name="history_customer_bl.csv",
-            download_key="finance_download_history_customer_bl",
-        )
-
-
-def _show_financial_history_section() -> None:
-    ui.section_title("FINANCIAL HISTORY")
-    with st.expander("View financial history tables", expanded=False):
-        with st.expander("HISTORY BUDGET", expanded=False):
-            _render_history_budget_table()
-        with st.expander("HISTORY CUSTOMER", expanded=False):
-            _render_history_customer_table()
-        with st.expander("HISTORY BL & CUSTOMER", expanded=False):
-            _render_history_customer_bl_table()
-
 
 def _show_post_analysis(
     validation: ServicesSummaryResult,
@@ -1108,272 +2088,25 @@ def _show_post_analysis(
         year_sel=year_sel,
         month_sel=month_sel,
     )
-    _show_detail_tables(validation, period_label=period_label)
-    _show_file_quick_book(validation)
-
-
-_show_updates_section()
-
-st.markdown("---")
-
-# --- Carga de archivos operativos (secuencial) ---
-col_bj, col_ql, col_primus = st.columns(3)
-
-with col_bj:
-    file_blue_jay = st.file_uploader(
-        "File Blue Jay Trucking",
-        type=["csv", "xlsx", "xls"],
-        help=FINANCE_FILE_HELP,
-        key="finance_upload_blue_jay",
+    _render_customers_summary_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
+    )
+    _render_quotes_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
+    )
+    _show_files_detail_section(
+        validation,
+        period_label=period_label,
+        year_sel=year_sel,
+        month_sel=month_sel,
     )
 
-if file_blue_jay is not None:
-    sig = _file_signature(file_blue_jay)
-    if st.session_state.get(_SIG_BJ) != sig:
-        bj_result, bj_error = _parse_register_upload(file_blue_jay)
-        if bj_error:
-            st.error(f"Blue Jay: {bj_error}")
-            st.session_state.pop(_SESSION_BJ, None)
-            st.session_state.pop(_SIG_BJ, None)
-        elif bj_result is not None:
-            st.session_state[_SESSION_BJ] = bj_result.dataframe
-            st.session_state[_SIG_BJ] = sig
-            _clear_downstream_from_blue_jay()
-            st.success(f"Blue Jay: **{len(bj_result.dataframe):,}** rows loaded.")
 
-bj_ok = _SESSION_BJ in st.session_state
+_show_file_upload_section()
 
-with col_ql:
-    file_quick = st.file_uploader(
-        "File Quick Logistics",
-        type=["csv", "xlsx", "xls"],
-        help=FINANCE_FILE_HELP,
-        key="finance_upload_quick_logistics",
-        disabled=not bj_ok,
-    )
-    if not bj_ok:
-        st.caption("Load Blue Jay first.")
-
-if file_quick is not None and bj_ok:
-    sig = _file_signature(file_quick)
-    if st.session_state.get(_SIG_QL) != sig:
-        ql_result, ql_error = _parse_register_upload(file_quick)
-        if ql_error:
-            st.error(f"Quick Logistics: {ql_error}")
-            st.session_state.pop(_SESSION_QL, None)
-            st.session_state.pop(_SIG_QL, None)
-        elif ql_result is not None:
-            st.session_state[_SESSION_QL] = ql_result.dataframe
-            st.session_state[_SIG_QL] = sig
-            _clear_downstream_from_quick()
-            st.success(f"Quick Logistics: **{len(ql_result.dataframe):,}** rows loaded.")
-
-ql_ok = _SESSION_QL in st.session_state
-
-with col_primus:
-    file_primus = st.file_uploader(
-        "File Primus",
-        type=["csv", "xlsx", "xls", "txt"],
-        help=PRIMUS_FILE_HELP,
-        key="finance_upload_primus",
-        disabled=not ql_ok,
-    )
-    if not ql_ok:
-        st.caption("Load Quick Logistics first.")
-
-if file_primus is not None and ql_ok:
-    sig = _file_signature(file_primus)
-    if st.session_state.get(_SIG_PRIMUS) != sig:
-        primus_error = _parse_primus_upload(file_primus)
-        if primus_error:
-            st.error(f"Primus: {primus_error}")
-            st.session_state.pop(_SIG_PRIMUS, None)
-        else:
-            st.session_state[_SIG_PRIMUS] = sig
-            _clear_analysis_outputs()
-            row_count = st.session_state.get("finance_primus_row_count", 0)
-            synced = st.session_state.get("finance_primus_db_inserted", 0)
-            db_error = st.session_state.get("finance_primus_db_error")
-            if db_error:
-                st.warning(f"Primus parsed ({row_count:,} rows) but database sync failed: {db_error}")
-            else:
-                st.success(
-                    f"Primus: **{row_count:,}** rows loaded and synced to database (**{synced:,}** BOL#)."
-                )
-
-primus_ok = _SESSION_PRIMUS_APROBADO in st.session_state
-all_files_ready = bj_ok and ql_ok and primus_ok
-
-st.caption(
-    " · ".join(
-        [
-            f"{'✅' if bj_ok else '⬜'} Blue Jay",
-            f"{'✅' if ql_ok else '⬜'} Quick Logistics",
-            f"{'✅' if primus_ok else '⬜'} Primus",
-        ]
-    )
-)
-
-# --- Analysis ---
-with st.expander("Summary rules (conditions)", expanded=False):
-    st.markdown(
-        f"""
-        - **BUDGET:** tabla ``budget`` por **BL**, mes y año del análisis (columna antes de FACTURADO).
-        - **FACTURADO (Quick Books):** suma de **Amount** por **Business Line**
-          (**Warehouse Quick** → {BL_WH_QUICK}; **Warehouse Leasing** no se registra).
-        - **QuickApp:** columnas APROBADO / FINALIZADO / EN EJECUCIÓN (tabla local, ETL 05:00).
-        - **Primus:** {BL_LTL} en APROBADO NO FACTURADO y EN EJECUCIÓN.
-        - **TOTAL ACUMULADO:** suma de FACTURADO + APROBADO + FINALIZADO + EN EJECUCIÓN por fila.
-        - **% CUMPLIMIENTO:** TOTAL ACUMULADO / BUDGET por fila.
-        - **PROMEDIO DIA:** TOTAL ACUMULADO / Cutoff Days del mes.
-        """
-    )
-
-month_options = available_month_options()
-
-if not month_options:
-    st.warning("No months available in the snapshot. Run the services ETL.")
-    st.stop()
-
-labels = [label for _, _, label in month_options]
-default_idx = 0
-today = datetime.now()
-for idx, (y, m, _) in enumerate(month_options):
-    if y == today.year and m == today.month:
-        default_idx = idx
-        break
-
-selected_label = st.selectbox(
-    "Month",
-    labels,
-    index=default_idx,
-    key="finance_services_month",
-)
-selected = next(item for item in month_options if item[2] == selected_label)
-year_sel, month_sel = selected[0], selected[1]
-
-sync_full_file = st.checkbox(
-    "Sync full uploaded file to database (slower; updates all dates in files)",
-    value=False,
-    help=(
-        "When unchecked, only the selected analysis month is written to quickbooks "
-        "and analytics tables are recalculated for that month. "
-        "When checked, large files are synced month-by-month; progress appears "
-        "in the status panel during Analysis."
-    ),
-    key="finance_sync_full_file",
-)
-
-run_analysis = st.button(
-    "Analysis",
-    type="primary",
-    disabled=not all_files_ready,
-    help="All three files must be loaded.",
-    key="finance_run_analysis",
-)
-
-if run_analysis and all_files_ready:
-    try:
-        progress = st.status("Running analysis…", expanded=True)
-        progress.write("Consolidating registers and classifying Business Line…")
-        consolidated = run_finance_analysis(
-            st.session_state[_SESSION_BJ],
-            st.session_state[_SESSION_QL],
-        )
-        enriched, customer_missing, customer_summary, _customer_bl_summary = (
-            enrich_consolidated_with_customers(
-                consolidated,
-                year=year_sel,
-                month=month_sel,
-            )
-        )
-        primus_aprobado = st.session_state.get(_SESSION_PRIMUS_APROBADO)
-        primus_en_ejecucion = st.session_state.get(_SESSION_PRIMUS_EJECUCION)
-        primus_detail = st.session_state.get(_SESSION_PRIMUS_DETAIL)
-
-        def _report_progress(message: str) -> None:
-            progress.write(message)
-
-        try:
-            if sync_full_file:
-                qb_source = enriched
-            else:
-                qb_source = filter_register_for_period(
-                    enriched,
-                    year=year_sel,
-                    month=month_sel,
-                )
-            row_count = len(qb_source) if qb_source is not None else 0
-            progress.write(
-                f"Syncing QuickBooks ({row_count:,} rows"
-                f"{' — full file' if sync_full_file else ''})…"
-            )
-            qb_sync = sync_quickbooks_register(
-                qb_source,
-                on_progress=_report_progress,
-            )
-            inserted_qb = qb_sync.inserted
-        except Exception as db_error:
-            inserted_qb = 0
-            progress.warning(
-                f"Could not save to quickbooks: {_finance_db_error_message(db_error)}"
-            )
-        else:
-            st.session_state["finance_quickbooks_db_inserted"] = inserted_qb
-            if sync_full_file:
-                analytics_periods = qb_sync.affected_periods
-            else:
-                analytics_periods = frozenset({(year_sel, month_sel)})
-            try:
-                refresh_all_quickbooks_derived_analytics(
-                    affected_periods=analytics_periods,
-                    on_progress=_report_progress,
-                )
-                progress.write(
-                    f"Refreshing new customer summary for {selected_label}…"
-                )
-                refresh_newcustomer_summary_for_periods(
-                    frozenset({(year_sel, month_sel)}),
-                )
-            except Exception as db_error:
-                progress.warning(
-                    "QuickBooks saved; could not refresh analytics tables: "
-                    f"{_finance_db_error_message(db_error)}"
-                )
-        primus_raw = st.session_state.get(_SESSION_PRIMUS_RAW)
-        if primus_raw is not None:
-            try:
-                progress.write("Syncing Primus snapshot…")
-                sync_primus_snapshot(primus_raw)
-            except Exception as db_error:
-                progress.warning(
-                    f"Could not save to primus: {_finance_db_error_message(db_error)}"
-                )
-        progress.write("Building Budget Compliance view…")
-        result = run_services_summary(
-            year=year_sel,
-            month=month_sel,
-            primus_aprobado=primus_aprobado,
-            primus_en_ejecucion=primus_en_ejecucion,
-            primus_detail=primus_detail,
-            consolidated_register=enriched,
-        )
-        result.customer_missing = customer_missing
-        result.customer_month_summary = customer_summary
-        st.session_state[_SESSION_SERVICES_SUMMARY] = result.matrix
-        st.session_state[_SESSION_SERVICES_VALIDATION] = result
-        st.session_state[_SESSION_SERVICES_PERIOD] = selected_label
-        if not enriched.empty:
-            st.session_state[_SESSION_ANALYSIS] = enriched
-        progress.update(label="Analysis completed.", state="complete")
-        st.success("Analysis completed.")
-    except Exception as error:
-        st.error(f"Could not complete the analysis: {_finance_db_error_message(error)}")
-
-if not all_files_ready:
-    st.info("Load all **three files** and click **Analysis** to update the shared database.")
-else:
-    st.caption("Files loaded in this session. Click **Analysis** to sync Quick Books and refresh Budget Compliance.")
+year_sel, month_sel, selected_label = _get_analysis_period()
 
 _render_database_snapshot_status()
 
@@ -1390,7 +2123,6 @@ else:
     )
 
 if display_validation is not None:
-    st.markdown("---")
     _show_post_analysis(
         display_validation,
         period_label=selected_label,
@@ -1398,13 +2130,11 @@ if display_validation is not None:
         month_sel=month_sel,
     )
 elif not _shared_finance_snapshot_available():
-    if all_files_ready:
+    if _session_files_ready():
         st.info("Click **Analysis** to sync Quick Books to the database and generate **BUDGET COMPLIANCE**.")
     else:
         st.info(
             "No shared finance snapshots in the database yet. "
-            "Upload the three files and run **Analysis**."
+            "Upload the five files and run **Analysis**."
         )
 
-st.markdown("---")
-_show_financial_history_section()

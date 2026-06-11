@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import calendar
+
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
@@ -10,6 +12,9 @@ import pandas as pd
 from services.finance_compliance_history import ytd_heatmap_matrix, ytd_monthly_invoiced_totals
 
 _BAR_COLOR = "#FDD402"
+_FORECAST_BAR_COLOR = "#A5A5A5"
+_HEATMAP_TEXT_COLOR = "#1A1A1A"
+_BAR_VALUE_TEXT_COLOR = "#1A1A1A"
 _HEATMAP_MIN_COLOR = "#CF2417"
 _HEATMAP_MID_COLOR = "#FFEB3B"
 _HEATMAP_MAX_COLOR = "#0FD614"
@@ -36,7 +41,14 @@ def _dark_chart_layout(
 ) -> dict:
     return dict(
         template="plotly_dark",
-        title=dict(text=title, x=0.0, xanchor="left", y=0.98, yanchor="top"),
+        title=dict(
+            text=title,
+            x=0.0,
+            xanchor="left",
+            y=0.98,
+            yanchor="top",
+            font=dict(size=16, color="#F5F5F5"),
+        ),
         paper_bgcolor="#0A0A0A",
         plot_bgcolor="#111111",
         font=dict(color="#F5F5F5"),
@@ -178,7 +190,7 @@ def build_ytd_bl_heatmap_figure(
                 zmax=_HIST_Z_MAX,
                 text=[text_labels],
                 texttemplate="%{text}",
-                textfont=dict(color="#F5F5F5", size=11),
+                textfont=dict(color=_HEATMAP_TEXT_COLOR, size=11),
                 customdata=[[float(v) for v in values]],
                 hovertemplate=(
                     f"<b>{bl}</b><br>"
@@ -210,13 +222,25 @@ def build_ytd_bl_heatmap_figure(
     return fig
 
 
+def _analysis_month_label(*, year: int, month: int) -> str:
+    return f"{calendar.month_abbr[int(month)]} {int(year)}"
+
+
 def build_ytd_monthly_total_bar_figure(
     ytd: pd.DataFrame,
     *,
     year: int | None = None,
+    analysis_month: int | None = None,
+    analysis_closing_forecast: float | None = None,
+    analysis_compliance_forecast_pct: float | None = None,
     title: str = "Total invoiced by month",
 ) -> go.Figure:
-    """Barras de total invoiced, línea de tendencia y % cumplimiento vs presupuesto."""
+    """
+    Barras de total invoiced (meses históricos), tendencia y % cumplimiento.
+
+    En el mes de análisis: solo barra Closing forecast (gris) y línea con
+    % Compliance forecast.
+    """
     totals = ytd_monthly_invoiced_totals(ytd, year=year)
     if totals.empty:
         fig = go.Figure()
@@ -227,49 +251,118 @@ def build_ytd_monthly_total_bar_figure(
     amounts = totals["Total Invoiced"].tolist()
     compliance = totals["Compliance %"].tolist()
 
-    hist_months, hist_amounts, _, _ = _split_last_month(months, amounts)
-    _, hist_compliance, _, _ = _split_last_month(months, compliance)
-    hist_trend = _linear_trend(hist_amounts)
+    analysis_label = (
+        _analysis_month_label(year=int(year), month=int(analysis_month))
+        if year is not None and analysis_month is not None
+        else None
+    )
+    use_analysis_overlay = (
+        analysis_label is not None
+        and analysis_label in months
+        and analysis_closing_forecast is not None
+        and analysis_compliance_forecast_pct is not None
+    )
+
+    invoiced_vals: list[float | None] = []
+    forecast_vals: list[float | None] = []
+    compliance_line: list[float | None] = []
+
+    for month_label, amount, compliance_pct in zip(
+        months,
+        amounts,
+        compliance,
+        strict=True,
+    ):
+        if use_analysis_overlay and month_label == analysis_label:
+            invoiced_vals.append(None)
+            forecast_vals.append(float(analysis_closing_forecast or 0))
+            compliance_line.append(float(analysis_compliance_forecast_pct))
+        else:
+            invoiced_vals.append(float(amount or 0))
+            forecast_vals.append(None)
+            compliance_line.append(compliance_pct)
+
+    bar_values: list[float] = []
+    bar_colors: list[str] = []
+    bar_text: list[str] = []
+    for inv_val, fc_val in zip(invoiced_vals, forecast_vals, strict=True):
+        if fc_val is not None:
+            amount = float(fc_val)
+            bar_colors.append(_FORECAST_BAR_COLOR)
+        else:
+            amount = float(inv_val or 0)
+            bar_colors.append(_BAR_COLOR)
+        bar_values.append(amount)
+        bar_text.append(f"{amount:,.0f}" if amount else "")
+
+    trend_values = _linear_trend(bar_values)
 
     fig = make_subplots(specs=[[{"secondary_y": True}]])
 
     fig.add_trace(
         go.Bar(
-            name="Total invoiced",
+            name="Monthly total",
             x=months,
-            y=amounts,
-            marker=dict(color=_BAR_COLOR),
-            text=[f"{v:,.0f}" for v in amounts],
-            textposition="outside",
-            textfont=dict(color="#F5F5F5", size=11),
-            hovertemplate="Month: %{x}<br>Total invoiced: %{y:,.0f}<extra></extra>",
+            y=bar_values,
+            marker=dict(color=bar_colors),
+            text=bar_text,
+            textposition="inside",
+            insidetextanchor="start",
+            textfont=dict(color=_BAR_VALUE_TEXT_COLOR, size=10),
+            hovertemplate="Month: %{x}<br>Amount: %{y:,.0f}<extra></extra>",
+            showlegend=False,
         ),
         secondary_y=False,
     )
-    if hist_months and hist_trend:
+    if use_analysis_overlay:
+        fig.add_trace(
+            go.Bar(
+                name="Total invoiced",
+                x=[months[0]],
+                y=[None],
+                marker=dict(color=_BAR_COLOR),
+                showlegend=True,
+            ),
+            secondary_y=False,
+        )
+        fig.add_trace(
+            go.Bar(
+                name="Closing forecast",
+                x=[months[0]],
+                y=[None],
+                marker=dict(color=_FORECAST_BAR_COLOR),
+                showlegend=True,
+            ),
+            secondary_y=False,
+        )
+    if trend_values:
         fig.add_trace(
             go.Scatter(
                 name="Trend",
-                x=hist_months,
-                y=hist_trend,
+                x=months,
+                y=trend_values,
                 mode="lines",
                 line=dict(color=_TREND_LINE_COLOR, width=2, dash="dash"),
                 hovertemplate="Month: %{x}<br>Trend: %{y:,.0f}<extra></extra>",
             ),
             secondary_y=False,
         )
-    if hist_months and any(v is not None for v in hist_compliance):
+    if any(v is not None for v in compliance_line):
         fig.add_trace(
             go.Scatter(
-                name="Budget compliance %",
-                x=hist_months,
-                y=hist_compliance,
+                name=(
+                    "% Compl. forecast"
+                    if use_analysis_overlay
+                    else "Budget compl. %"
+                ),
+                x=months,
+                y=compliance_line,
                 mode="lines+markers+text",
                 line=dict(color=_COMPLIANCE_LINE_COLOR, width=2),
                 marker=dict(size=7),
                 text=[
                     f"{v:.1f}%" if v is not None else ""
-                    for v in hist_compliance
+                    for v in compliance_line
                 ],
                 textposition="top center",
                 textfont=dict(color=_COMPLIANCE_LINE_COLOR, size=10),
@@ -279,14 +372,16 @@ def build_ytd_monthly_total_bar_figure(
             secondary_y=True,
         )
 
-    layout = _dark_chart_layout(title=title, height=420)
-    layout["showlegend"] = False
+    layout = _dark_chart_layout(title=title, height=420, legend_y=-0.28)
+    layout["bargap"] = 0.22
+    layout["barmode"] = "relative"
+    layout["showlegend"] = use_analysis_overlay
     layout["xaxis"] = dict(
         title="Month",
         categoryorder="array",
         categoryarray=months,
     )
     fig.update_layout(**layout)
-    fig.update_yaxes(title_text="USD (Invoiced)", secondary_y=False)
+    fig.update_yaxes(title_text="USD", secondary_y=False)
     fig.update_yaxes(title_text="Compliance %", secondary_y=True, rangemode="tozero")
     return fig

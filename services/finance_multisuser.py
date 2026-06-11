@@ -9,6 +9,8 @@ from sqlalchemy.engine import Engine
 
 from services.finance_customer_analysis import enrich_consolidated_with_customers
 from services.finance_db import load_finance_snapshot_meta, load_primus_dataframe
+from services.finance_primus_analytics import load_primus_analytics_dataframe
+from services.finance_quickapp_analytics import load_quickapp_analytics_dataframe
 from services.finance_primus_parser import (
     build_primus_validation_detail,
     summarize_primus_for_income_matrix,
@@ -57,6 +59,14 @@ def build_services_summary_from_database(
     result.customer_missing = customer_missing
     result.customer_month_summary = customer_summary
     result.consolidated_register = register_source
+    try:
+        result.primus_analytics = load_primus_analytics_dataframe(eng=eng)
+    except Exception:
+        result.primus_analytics = None
+    try:
+        result.quickapp_analytics = load_quickapp_analytics_dataframe(eng=eng)
+    except Exception:
+        result.quickapp_analytics = None
     return result
 
 

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import calendar
+import io
+import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 from sqlalchemy import text
@@ -29,6 +32,24 @@ from utils.formatters import format_number
 
 _TABLE = "quickbooks_newcustomer_by_bdm"
 COL_NAME_CUSTOMER = "Name Customer"
+NEWCUSTOMER_UPLOAD_COLUMNS: tuple[str, ...] = (
+    "NAME CUSTOMER",
+    "BDM",
+    "YEAR",
+    "MONTH",
+    "AMOUNT",
+)
+
+_NEWCUSTOMER_TEMPLATE_SAMPLE_ROWS: tuple[tuple[str, str, int, int, float], ...] = (
+    ("Sample Customer", "Sample BDM", 6, 2026, 1000.0),
+)
+
+_MONTH_NAME_TO_NUM: dict[str, int] = {
+    name.lower(): num for num, name in enumerate(calendar.month_name) if name
+}
+_MONTH_NAME_TO_NUM.update(
+    {name[:3].lower(): num for num, name in enumerate(calendar.month_abbr) if name}
+)
 
 
 def ensure_quickbooks_newcustomer_by_bdm_schema(eng: Engine | None = None) -> None:
@@ -314,7 +335,7 @@ def build_newcustomer_detail_for_display(
     *,
     eng: Engine | None = None,
 ) -> pd.DataFrame:
-    """Detalle por cliente nuevo: Name Customer, BDM, mes y amount."""
+    """Detalle ancho por cliente nuevo: Name Customer, BDM y una columna por mes."""
     long_df = load_newcustomer_by_bdm_long(eng=eng)
     if long_df.empty:
         return pd.DataFrame()
@@ -325,43 +346,249 @@ def build_newcustomer_detail_for_display(
     if filtered.empty:
         return pd.DataFrame()
 
-    filtered = filtered[filtered["bdm"].map(is_valid_commercial_bdm)]
-    if filtered.empty:
-        return pd.DataFrame()
-
     filtered["Period"] = filtered.apply(
         lambda row: _month_label(int(row["year"]), int(row["month"])),
         axis=1,
     )
-    detail = filtered.rename(
+    pivot = filtered.pivot_table(
+        index=["name_customer", "bdm"],
+        columns="Period",
+        values="amount",
+        aggfunc="sum",
+        fill_value=0.0,
+    )
+    period_cols = sorted(pivot.columns, key=lambda label: _period_sort_key_from_label(label))
+    pivot = pivot.reindex(columns=period_cols)
+    pivot = pivot.reset_index().rename(
         columns={
             "name_customer": COL_NAME_CUSTOMER,
             "bdm": COL_COMMERCIAL,
-            "amount": "Amount",
         }
     )
-    return detail[
-        [COL_NAME_CUSTOMER, COL_COMMERCIAL, "Period", "Amount"]
-    ].sort_values([COL_COMMERCIAL, "Period", COL_NAME_CUSTOMER]).reset_index(drop=True)
+    pivot["Total"] = pivot[period_cols].sum(axis=1)
+    ordered = [COL_NAME_CUSTOMER, COL_COMMERCIAL, *period_cols, "Total"]
+    return pivot[ordered].sort_values([COL_COMMERCIAL, COL_NAME_CUSTOMER]).reset_index(
+        drop=True
+    )
+
+
+def _period_sort_key_from_label(label: str) -> tuple[int, int]:
+    parts = str(label).split()
+    if len(parts) != 2:
+        return (0, 0)
+    month_name, year_text = parts[0], parts[1]
+    month_num = _MONTH_NAME_TO_NUM.get(month_name.lower(), 0)
+    try:
+        year_num = int(year_text)
+    except ValueError:
+        year_num = 0
+    return (year_num, month_num)
 
 
 def newcustomer_by_bdm_for_display(table: pd.DataFrame) -> pd.DataFrame:
     if table.empty:
         return table
     display = table.copy()
-    label_cols = {COL_COMMERCIAL, COL_NAME_CUSTOMER, "Period"}
+    label_cols = {COL_COMMERCIAL, COL_NAME_CUSTOMER}
     value_cols = [c for c in display.columns if c not in label_cols]
     for col in value_cols:
-        if col == "Amount":
-            display[col] = display[col].map(
-                lambda v: format_number(float(v or 0), decimals=0)
-            )
-        else:
-            display[col] = display[col].map(
-                lambda v: format_number(float(v or 0), decimals=0)
-            )
-    if value_cols and COL_COMMERCIAL in table.columns and COL_NAME_CUSTOMER not in table.columns:
-        display["Total"] = table[value_cols].sum(axis=1).map(
+        display[col] = display[col].map(
             lambda v: format_number(float(v or 0), decimals=0)
         )
     return display
+
+
+def build_newcustomer_by_bdm_template_csv() -> bytes:
+    """Plantilla CSV para carga manual en ``quickbooks_newcustomer_by_bdm``."""
+    rows = [
+        dict(zip(NEWCUSTOMER_UPLOAD_COLUMNS, sample, strict=True))
+        for sample in _NEWCUSTOMER_TEMPLATE_SAMPLE_ROWS
+    ]
+    frame = pd.DataFrame(rows, columns=list(NEWCUSTOMER_UPLOAD_COLUMNS))
+    return frame.to_csv(index=False).encode("utf-8-sig")
+
+
+def _normalize_upload_header(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "").strip().upper())
+
+
+def _read_newcustomer_upload_grid(file_bytes: bytes, *, filename: str) -> pd.DataFrame:
+    name = (filename or "").lower()
+    if name.endswith((".xlsx", ".xls")):
+        return pd.read_excel(io.BytesIO(file_bytes))
+
+    for encoding in ("utf-8", "latin-1", "cp1252"):
+        try:
+            return pd.read_csv(io.BytesIO(file_bytes), encoding=encoding)
+        except Exception:
+            continue
+    return pd.read_csv(io.BytesIO(file_bytes), encoding="utf-8", errors="replace")
+
+
+def parse_newcustomer_by_bdm_file(file_bytes: bytes, *, filename: str) -> pd.DataFrame:
+    """Lee CSV/Excel y normaliza columnas de carga manual."""
+    raw = _read_newcustomer_upload_grid(file_bytes, filename=filename)
+    if raw.empty:
+        raise ValueError("The new-customer file is empty.")
+
+    rename_map: dict[str, str] = {}
+    for col in raw.columns:
+        key = _normalize_upload_header(col)
+        if key in NEWCUSTOMER_UPLOAD_COLUMNS:
+            rename_map[col] = key
+    missing = [c for c in NEWCUSTOMER_UPLOAD_COLUMNS if c not in rename_map.values()]
+    if missing:
+        found = ", ".join(str(c) for c in raw.columns)
+        raise ValueError(
+            f"Missing required columns: {', '.join(missing)}. "
+            f"Columns detected: {found}"
+        )
+
+    return raw.rename(columns={k: v for k, v in rename_map.items()}).loc[
+        :, list(NEWCUSTOMER_UPLOAD_COLUMNS)
+    ].copy()
+
+
+def _upload_is_missing(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and pd.isna(value):
+        return True
+    return not str(value).strip()
+
+
+def _coerce_upload_month(value: Any) -> int | None:
+    if _upload_is_missing(value):
+        return None
+    if isinstance(value, (int, float)) and not pd.isna(value):
+        month = int(value)
+        return month if 1 <= month <= 12 else None
+    text_val = str(value).strip()
+    if text_val.isdigit():
+        month = int(text_val)
+        return month if 1 <= month <= 12 else None
+    return _MONTH_NAME_TO_NUM.get(text_val.lower())
+
+
+def _coerce_upload_year(value: Any) -> int | None:
+    if _upload_is_missing(value):
+        return None
+    if isinstance(value, (int, float)) and not pd.isna(value):
+        year = int(value)
+        return year if 2000 <= year <= 2100 else None
+    text_val = str(value).strip()
+    if text_val.isdigit():
+        year = int(text_val)
+        return year if 2000 <= year <= 2100 else None
+    return None
+
+
+def _coerce_upload_amount(value: Any) -> float | None:
+    if _upload_is_missing(value):
+        return None
+    if isinstance(value, (int, float)) and not pd.isna(value):
+        return float(value)
+    text_val = str(value).strip().replace(",", "").replace("$", "")
+    if not text_val:
+        return None
+    try:
+        return float(text_val)
+    except ValueError:
+        return None
+
+
+def validate_newcustomer_by_bdm_upload_df(df: pd.DataFrame) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    seen: set[tuple[str, str, int, int]] = set()
+
+    for idx, row in df.iterrows():
+        row_label = int(idx) + 2
+        name = str(row.get("NAME CUSTOMER") or "").strip()
+        bdm = str(row.get("BDM") or "").strip()
+        year = _coerce_upload_year(row.get("YEAR"))
+        month = _coerce_upload_month(row.get("MONTH"))
+        amount = _coerce_upload_amount(row.get("AMOUNT"))
+
+        if _upload_is_missing(row.get("NAME CUSTOMER")):
+            errors.append(f"Row {row_label}: NAME CUSTOMER is required.")
+        if _upload_is_missing(row.get("BDM")):
+            errors.append(f"Row {row_label}: BDM is required.")
+        if year is None:
+            errors.append(f"Row {row_label}: YEAR must be a valid year (2000–2100).")
+        if month is None:
+            errors.append(f"Row {row_label}: MONTH must be 1–12 or a month name.")
+        if amount is None:
+            errors.append(f"Row {row_label}: AMOUNT must be a valid number.")
+
+        if name and bdm and year is not None and month is not None:
+            key = (name.casefold(), bdm.casefold(), year, month)
+            if key in seen:
+                errors.append(
+                    f"Row {row_label}: duplicate record for {name!r}, {bdm!r}, "
+                    f"{year}-{month:02d}."
+                )
+            else:
+                seen.add(key)
+
+    return (len(errors) == 0, errors)
+
+
+def normalize_newcustomer_by_bdm_upload_df(df: pd.DataFrame) -> pd.DataFrame:
+    records: list[dict[str, object]] = []
+    for _, row in df.iterrows():
+        name = str(row["NAME CUSTOMER"]).strip()
+        bdm = str(row["BDM"]).strip()
+        year = _coerce_upload_year(row["YEAR"])
+        month = _coerce_upload_month(row["MONTH"])
+        amount = _coerce_upload_amount(row["AMOUNT"])
+        if not name or not bdm or year is None or month is None or amount is None:
+            continue
+        records.append(
+            {
+                "name_customer": name,
+                "bdm": bdm,
+                "year": int(year),
+                "month": int(month),
+                "amount": float(amount),
+            }
+        )
+    if not records:
+        return pd.DataFrame(
+            columns=["name_customer", "bdm", "year", "month", "amount"]
+        )
+    return normalize_newcustomer_records_df(pd.DataFrame(records))
+
+
+def upsert_newcustomer_by_bdm_upload_rows(
+    df: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+) -> int:
+    """Inserta o actualiza filas cargadas manualmente en ``quickbooks_newcustomer_by_bdm``."""
+    normalized = normalize_newcustomer_by_bdm_upload_df(df)
+    if normalized.empty:
+        return 0
+
+    db = eng or engine
+    ensure_quickbooks_newcustomer_by_bdm_schema(db)
+    records = normalized.to_dict(orient="records")
+    try:
+        with db.begin() as conn:
+            bulk_upsert_records(conn, _UPSERT_SQL, records)
+    except OperationalError as error:
+        raise RuntimeError(finance_db_operational_hint(error)) from error
+
+    periods = frozenset(
+        (int(row["year"]), int(row["month"])) for _, row in normalized.iterrows()
+    )
+    if periods:
+        from services.finance_newcustomer_bl_distribution import (
+            refresh_newcustomer_bl_distribution_for_periods,
+        )
+        from services.finance_quickbooks_newcustomer_summary import (
+            refresh_newcustomer_summary_for_periods,
+        )
+
+        refresh_newcustomer_summary_for_periods(periods, eng=db)
+        refresh_newcustomer_bl_distribution_for_periods(periods, eng=db)
+    return len(records)

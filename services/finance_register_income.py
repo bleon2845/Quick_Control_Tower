@@ -9,6 +9,7 @@ from services.finance_business_line import (
     BUSINESS_LINE_DRAYAGE,
     BUSINESS_LINE_FTL,
     BUSINESS_LINE_LTL,
+    BUSINESS_LINE_PENDING,
     BUSINESS_LINE_TRANSFER,
     BUSINESS_LINE_WAREHOUSE_QUICK,
 )
@@ -107,3 +108,34 @@ def apply_register_facturado_to_matrix(
         body.at[income_row, COL_FACTURADO] = float(amount)
 
     return _append_total_row(body)
+
+
+PENDING_REVIEW_DISPLAY_COLUMNS: tuple[str, ...] = (
+    "Num",
+    "Name",
+    "Memo/Description",
+    "Amount",
+    "Entity",
+)
+
+
+def pending_review_for_period(
+    consolidated: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+) -> pd.DataFrame:
+    """Filas del mes con Business Line = Pending Review."""
+    period_df = filter_register_for_period(consolidated, year=year, month=month)
+    if period_df.empty or COL_BUSINESS_LINE not in period_df.columns:
+        return pd.DataFrame(columns=list(PENDING_REVIEW_DISPLAY_COLUMNS))
+
+    mask = (
+        period_df[COL_BUSINESS_LINE].astype(str).str.strip() == BUSINESS_LINE_PENDING
+    )
+    pending = period_df.loc[mask].copy()
+    if pending.empty:
+        return pd.DataFrame(columns=list(PENDING_REVIEW_DISPLAY_COLUMNS))
+
+    columns = [col for col in PENDING_REVIEW_DISPLAY_COLUMNS if col in pending.columns]
+    return pending[columns].reset_index(drop=True)

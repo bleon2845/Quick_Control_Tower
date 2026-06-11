@@ -7,8 +7,7 @@ from datetime import date
 
 import pandas as pd
 
-from services.columns import _to_holiday_dates
-from services.constants.outbound_constants import US_HOLIDAYS
+from services.finance_holidays import load_holiday_date_set
 
 
 @dataclass(frozen=True)
@@ -17,13 +16,17 @@ class MonthBusinessMetrics:
     cutoff_days: int
     pct_execution: float
 
+    @property
+    def remaining_work_days(self) -> int:
+        return max(int(self.work_days) - int(self.cutoff_days), 0)
+
 
 def _holiday_set() -> set[pd.Timestamp]:
-    return _to_holiday_dates(US_HOLIDAYS)
+    return load_holiday_date_set()
 
 
 def is_us_business_day(day: date | pd.Timestamp, *, holidays: set[pd.Timestamp] | None = None) -> bool:
-    """Lunes a viernes, excluyendo festivos US configurados en ``US_HOLIDAYS``."""
+    """Lunes a viernes, excluyendo festivos en ``finance_holidays``."""
     ts = pd.Timestamp(day).normalize()
     holiday_dates = holidays if holidays is not None else _holiday_set()
     return ts.weekday() < 5 and ts not in holiday_dates
@@ -87,7 +90,7 @@ def compute_month_business_metrics(
 
 
 def month_business_metrics_table(metrics: MonthBusinessMetrics) -> pd.DataFrame:
-    """Tabla horizontal de una fila (Work Days, Cutoff Days, % Execution)."""
+    """Tabla horizontal: Work Days, Cutoff Days, Remaining Working Days, % Execution."""
     from utils.formatters import format_number
 
     pct_label = f"{format_number(metrics.pct_execution * 100, decimals=2)}%"
@@ -96,6 +99,7 @@ def month_business_metrics_table(metrics: MonthBusinessMetrics) -> pd.DataFrame:
             {
                 "Work Days": metrics.work_days,
                 "Cutoff Days": metrics.cutoff_days,
+                "Remaining Working Days": metrics.remaining_work_days,
                 "% Execution": pct_label,
             }
         ]

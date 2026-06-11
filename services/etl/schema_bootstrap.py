@@ -166,7 +166,10 @@ def ensure_inventory_schema(engine: Engine) -> None:
 
 def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
     """Create destination table for BI Smart services extract (idempotent)."""
+    from services.finance_quickapp_analytics import ensure_quickapp_analytics_schema
+
     ensure_etl_log_schema(engine)
+    ensure_quickapp_analytics_schema(engine)
     scripts_dir = _project_root() / "scripts"
     for fname in ("024_bi_smart_services_report_all.sql", "025_budget.sql"):
         path = scripts_dir / fname
@@ -189,9 +192,23 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     from services.finance_quickbooks_customer_bl_analytics import (
         ensure_quickbooks_customer_bl_analytics_schema,
     )
+    from services.finance_primus_analytics import ensure_primus_analytics_schema
+    from services.finance_newcustomer_bl_distribution import (
+        ensure_newcustomer_bl_distribution_schema,
+    )
+    from services.finance_quotes import ensure_quotes_consolidated_schema
+    from services.finance_holidays import (
+        ensure_finance_holidays_schema,
+        seed_finance_holidays_from_constants,
+    )
 
     _ensure(engine)
+    ensure_finance_holidays_schema(engine)
+    seed_finance_holidays_from_constants(eng=engine)
     ensure_quickbooks_analytics_schema(engine)
+    ensure_primus_analytics_schema(engine)
+    ensure_newcustomer_bl_distribution_schema(engine)
+    ensure_quotes_consolidated_schema(engine)
     ensure_quickbooks_customer_analytics_schema(engine)
     ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)

@@ -15,29 +15,33 @@ _FINANCE_TABLE_CSS = """
             overflow-x: auto;
             margin: 0.25rem 0 1rem 0;
             background: #111111;
-            border-radius: 16px;
-            border: 1px solid rgba(253, 212, 2, 0.15);
-            padding: 4px;
+            border-radius: 0;
+            border: none;
+            padding: 0;
         }
         table.qct-fin-table {
             width: 100%;
             border-collapse: collapse;
             font-family: 'Gobold', Arial, sans-serif;
             font-size: 0.92rem;
+            border-radius: 0;
         }
         table.qct-fin-table thead th {
             background-color: #FDD402 !important;
             color: #111111 !important;
             font-weight: 700 !important;
             padding: 10px 12px;
+            border: 1px solid #111111 !important;
             border-bottom: 2px solid #111111 !important;
             white-space: nowrap;
+            border-radius: 0 !important;
         }
         table.qct-fin-table tbody td {
             background-color: #1A1A1A !important;
             color: #F5F5F5 !important;
             padding: 8px 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 0 !important;
         }
         table.qct-fin-table tbody td.qct-fin-pos {
             color: #4ade80 !important;
@@ -68,6 +72,9 @@ _FINANCE_TABLE_CSS = """
         table.qct-fin-table thead th.qct-fin-right {
             text-align: right !important;
         }
+        table.qct-fin-table thead th.qct-fin-center {
+            text-align: center !important;
+        }
         .qct-fin-table-wrap.qct-fin-compact {
             display: inline-block;
             max-width: 100%;
@@ -80,6 +87,12 @@ _FINANCE_TABLE_CSS = """
         .qct-fin-table-wrap.qct-fin-compact table.qct-fin-table td {
             white-space: nowrap;
             padding: 8px 14px;
+        }
+        table.qct-fin-table tbody tr.qct-fin-total-row td {
+            background-color: #FDD402 !important;
+            color: #111111 !important;
+            font-weight: 700 !important;
+            border-color: #111111 !important;
         }
 """
 
@@ -471,9 +484,9 @@ def apply_global_styles() -> None:
 
         div[data-testid="stDataFrame"] {{
             background: #111111 !important;
-            border-radius: 16px;
-            border: 1px solid rgba(253, 212, 2, 0.15);
-            padding: 4px;
+            border-radius: 0 !important;
+            border: 1px solid rgba(253, 212, 2, 0.35) !important;
+            padding: 0 !important;
         }}
 
         div[data-testid="stDataFrame"] thead tr th {{
@@ -481,14 +494,17 @@ def apply_global_styles() -> None:
             color: #111111 !important;
             font-family: 'Gobold', 'Arial', sans-serif !important;
             font-weight: 700 !important;
+            border: 1px solid #111111 !important;
             border-bottom: 2px solid #111111 !important;
+            border-radius: 0 !important;
         }}
 
         div[data-testid="stDataFrame"] tbody tr td {{
             background-color: #1A1A1A !important;
             color: #F5F5F5 !important;
             font-family: 'Gobold', 'Arial', sans-serif !important;
-            border-bottom: 1px solid rgba(255,255,255,0.05) !important;
+            border: 1px solid rgba(255,255,255,0.08) !important;
+            border-radius: 0 !important;
         }}
 
         div[data-testid="stDataFrame"] thead tr th:first-child,
@@ -507,8 +523,8 @@ def apply_global_styles() -> None:
 
         [data-testid="stDataEditor"] {{
             background: #111111 !important;
-            border-radius: 16px;
-            border: 1px solid rgba(253, 212, 2, 0.15);
+            border-radius: 0 !important;
+            border: 1px solid rgba(253, 212, 2, 0.35) !important;
         }}
 
         [data-testid="stDataEditor"] thead tr th {{
@@ -786,6 +802,12 @@ def apply_global_styles() -> None:
             justify-content: flex-start;
             gap: 4px;
             box-sizing: border-box;
+        }}
+
+        .qct-kpi-card-compact.qct-kpi-card-uniform{{
+            min-height: 96px;
+            height: 96px;
+            justify-content: center;
         }}
 
         .qct-kpi-card-compact .qct-kpi-value{{
@@ -1260,26 +1282,30 @@ def _render_csv_download_row(
 def render_exportable_dataframe(
     df: pd.DataFrame,
     *,
-    download_label: str,
-    download_file_name: str,
-    download_key: str,
     label_column: str | None = None,
     use_finance_table: bool = False,
     use_container_width: bool = True,
+    download_label: str | None = None,
+    download_file_name: str | None = None,
+    download_key: str | None = None,
     download_df: pd.DataFrame | None = None,
+    show_download: bool | None = None,
 ) -> None:
-    """Tabla con botón CSV; ``use_finance_table`` usa el estilo financiero unificado."""
+    """Tabla exportable; ``st.dataframe`` incluye descarga nativa (sin botón CSV extra)."""
     if df is None or df.empty:
         st.info("No data to display.")
         return
 
-    csv_source = download_df if download_df is not None else df
-    _render_csv_download_row(
-        csv_source,
-        label=download_label,
-        file_name=download_file_name,
-        key=download_key,
-    )
+    if show_download is None:
+        show_download = use_finance_table
+    if show_download and download_label and download_file_name and download_key:
+        csv_source = download_df if download_df is not None else df
+        _render_csv_download_row(
+            csv_source,
+            label=download_label,
+            file_name=download_file_name,
+            key=download_key,
+        )
     if use_finance_table:
         render_finance_dataframe(
             df,
@@ -1333,7 +1359,11 @@ def render_finance_dataframe(
     parts.append("</tr></thead><tbody>")
 
     for _, row in df.iterrows():
-        parts.append("<tr>")
+        row_label = row.get(label_column) if label_column in df.columns else None
+        row_attr = ""
+        if row_label is not None and str(row_label).strip().upper() == "TOTAL":
+            row_attr = ' class="qct-fin-total-row"'
+        parts.append(f"<tr{row_attr}>")
         for col in df.columns:
             value = row[col]
             if value is None or (isinstance(value, float) and pd.isna(value)):
@@ -1363,6 +1393,61 @@ def render_finance_dataframe(
         f'<div style="{width_style}">{"".join(parts)}</div>',
         unsafe_allow_html=True,
     )
+
+
+def render_quotes_status_summary_table(rows: list[Any]) -> None:
+    """Tabla HTML Won / Pending por BL (mismo estilo que Budget Compliance)."""
+    from services.finance_quotes import format_quotes_status_summary_cell
+
+    if not rows:
+        st.info("No quotes data to display.")
+        return
+
+    _inject_finance_table_styles()
+    sub_headers = ("QTY", "$ USD", "PROFIT", "% PROFIT")
+    status_titles = ("WON", "PENDING", "LOST")
+
+    parts: list[str] = [
+        '<div class="qct-fin-table-wrap"><table class="qct-fin-table">',
+        "<thead>",
+        '<tr><th rowspan="2" class="qct-fin-center">BL</th>',
+    ]
+    for title in status_titles:
+        parts.append(
+            f'<th colspan="4" class="qct-fin-center">{html_module.escape(title)}</th>'
+        )
+    parts.append("</tr><tr>")
+    for _title in status_titles:
+        for sub in sub_headers:
+            parts.append(
+                f'<th class="qct-fin-center">{html_module.escape(sub)}</th>'
+            )
+    parts.append("</tr></thead><tbody>")
+
+    for row in rows:
+        row_attr = ' class="qct-fin-total-row"' if row.is_total else ""
+        parts.append(f"<tr{row_attr}>")
+        parts.append(
+            f'<td class="qct-fin-left">{html_module.escape(str(row.bl_label))}</td>'
+        )
+        for cell in (row.won, row.pending, row.lost):
+            qty, usd, profit, pct = format_quotes_status_summary_cell(cell)
+            parts.extend(
+                [
+                    f'<td class="qct-fin-right">{html_module.escape(qty)}</td>',
+                    f'<td class="qct-fin-right">{html_module.escape(usd)}</td>',
+                    f'<td class="qct-fin-right">{html_module.escape(profit)}</td>',
+                    f'<td class="qct-fin-right">{html_module.escape(pct)}</td>',
+                ]
+            )
+        parts.append("</tr>")
+
+    parts.append("</tbody></table></div>")
+    st.markdown(
+        f'<div style="width:100%;">{"".join(parts)}</div>',
+        unsafe_allow_html=True,
+    )
+
 
 def feature_card(title: str, description: str) -> None:
     st.markdown(
@@ -1445,12 +1530,13 @@ def value_stream_map_outbound_card(
     )
 
 
-def dispatch_total_card(title, value, subtitle=""):
+def dispatch_total_card(title, value, subtitle="", *, uniform: bool = False):
     sub_html = (
         f'<div class="qct-kpi-sub">{subtitle}</div>' if str(subtitle or "").strip() else ""
     )
+    uniform_class = " qct-kpi-card-uniform" if uniform else ""
     html = f"""
-    <div class="qct-kpi-card qct-kpi-card-compact">
+    <div class="qct-kpi-card qct-kpi-card-compact{uniform_class}">
         <div class="qct-kpi-title">{title}</div>
         <div class="qct-kpi-value">{value}</div>
         {sub_html}
@@ -1465,13 +1551,20 @@ def finance_accent_metric_card(
     value: str,
     accent_color: str,
     lines: list[str],
+    uniform: bool = False,
 ) -> None:
     line_html = "".join(f'<div class="qct-kpi-sub">{line}</div>' for line in lines if line)
+    divider_html = (
+        '<div style="height:1px;background:#333;margin:8px 0;"></div>'
+        if line_html
+        else ""
+    )
+    uniform_class = " qct-kpi-card-uniform" if uniform else ""
     html = f"""
-    <div class="qct-kpi-card qct-kpi-card-compact" style="border-top: 3px solid {accent_color};">
+    <div class="qct-kpi-card qct-kpi-card-compact{uniform_class}" style="border-top: 3px solid {accent_color};">
         <div class="qct-kpi-title">{title}</div>
         <div class="qct-kpi-value" style="color: {accent_color};">{value}</div>
-        <div style="height:1px;background:#333;margin:8px 0;"></div>
+        {divider_html}
         {line_html}
     </div>
     """
@@ -1491,9 +1584,9 @@ def finance_bdm_participation_card(
         value=f"{participation_pct:.1f}%",
         accent_color=accent_color,
         lines=[
-            "Participación YTD",
+            "YTD participation",
             f"Total: {total_amount}",
-            f"Prom. mensual: {avg_monthly}",
+            f"Avg. monthly: {avg_monthly}",
         ],
     )
 

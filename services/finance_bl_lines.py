@@ -29,12 +29,50 @@ LEGACY_BL_TO_CANONICAL: dict[str, str] = {
 }
 
 
+from services.finance_business_line import (
+    BUSINESS_LINE_DEDICATED,
+    BUSINESS_LINE_DRAYAGE,
+    BUSINESS_LINE_FTL,
+    BUSINESS_LINE_LTL,
+    BUSINESS_LINE_TRANSFER,
+    BUSINESS_LINE_WAREHOUSE_QUICK,
+)
+
+_DISPLAY_BL_TO_CANONICAL: dict[str, str] = {
+    BUSINESS_LINE_TRANSFER: BL_TRANSFER,
+    BUSINESS_LINE_DEDICATED: BL_DEDICATED,
+    BUSINESS_LINE_DRAYAGE: BL_DRAYAGE,
+    BUSINESS_LINE_LTL: BL_LTL,
+    BUSINESS_LINE_FTL: BL_FTL,
+    BUSINESS_LINE_WAREHOUSE_QUICK: BL_WH_QUICK,
+}
+
+
 def normalize_bl_name(bl: str | None) -> str:
     """Devuelve el nombre canónico de BL; si ya es canónico, lo deja igual."""
     key = str(bl or "").strip()
     if not key:
         return key
     return LEGACY_BL_TO_CANONICAL.get(key, key)
+
+
+def canonical_bl_name(bl: str | None) -> str:
+    """Mapea nombres legacy, canónicos y de QuickBooks a la BL de ingreso."""
+    key = str(bl or "").strip()
+    if not key:
+        return key
+    if key in INCOME_ROWS:
+        return key
+    legacy = LEGACY_BL_TO_CANONICAL.get(key)
+    if legacy:
+        return legacy
+    if key in _DISPLAY_BL_TO_CANONICAL:
+        return _DISPLAY_BL_TO_CANONICAL[key]
+    upper_key = key.upper()
+    for display, canonical in _DISPLAY_BL_TO_CANONICAL.items():
+        if display.upper() == upper_key or canonical.upper() == upper_key:
+            return canonical
+    return normalize_bl_name(key)
 
 
 def migrate_legacy_bl_in_database(*, eng=None) -> int:

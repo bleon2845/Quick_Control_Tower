@@ -13,9 +13,13 @@ from services.finance_bl_lines import BL_LTL
 ROW_INTERSTATE_LTL = BL_LTL
 COL_APROBADO = "APROBADO NO FACTURADO"
 COL_EN_EJECUCION = "EN EJECUCIÓN"
+COL_COLUMNA_RESUMEN = "Columna resumen"
 
 COL_BILLTO_AMOUNT = "BillTo Amount"
 COL_CURRENT_STATUS = "Current Status"
+COL_MODE = "Mode"
+
+MODE_LTL = "LTL"
 
 STATUS_READY_TO_INVOICE = "READY TO INVOICE"
 STATUS_EXCLUDED = frozenset({"INVOICED", "CANCELED BY CARRIER"})
@@ -30,10 +34,18 @@ def _decode_bytes(file_bytes: bytes) -> str:
     return file_bytes.decode("utf-8", errors="replace")
 
 
-def _normalize_status(value: Any) -> str:
+def _normalize_text(value: Any) -> str:
     text = str(value or "").strip().upper()
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     return " ".join(text.split())
+
+
+def _normalize_status(value: Any) -> str:
+    return _normalize_text(value)
+
+
+def _normalize_mode(value: Any) -> str:
+    return _normalize_text(value)
 
 
 def _normalize_column_name(value: Any) -> str:
@@ -125,7 +137,7 @@ def parse_primus_file(file_bytes: bytes, *, filename: str) -> pd.DataFrame:
 def _require_columns(df: pd.DataFrame) -> None:
     missing = [
         col
-        for col in (COL_BILLTO_AMOUNT, COL_CURRENT_STATUS)
+        for col in (COL_BILLTO_AMOUNT, COL_CURRENT_STATUS, COL_MODE)
         if col not in df.columns
     ]
     if missing:
@@ -135,7 +147,7 @@ def _require_columns(df: pd.DataFrame) -> None:
         )
 
 
-def filter_primus_rows(df: pd.DataFrame) -> pd.DataFrame:
+def filter_primus_rows_by_status(df: pd.DataFrame) -> pd.DataFrame:
     """Excluye INVOICED y CANCELED BY CARRIER en Current Status."""
     working = df.copy()
     working[COL_CURRENT_STATUS] = working[COL_CURRENT_STATUS].map(_normalize_status)
@@ -143,27 +155,44 @@ def filter_primus_rows(df: pd.DataFrame) -> pd.DataFrame:
     return working.loc[mask].copy()
 
 
-def build_primus_validation_detail(df: pd.DataFrame) -> pd.DataFrame:
-    """Filas Primus usadas en el resumen, con columna destino en la matriz."""
+def filter_primus_rows_ltl(df: pd.DataFrame) -> pd.DataFrame:
+    """Excluye estados cancelados/facturados y conserva solo filas con Mode = LTL."""
     _require_columns(df)
-    filtered = filter_primus_rows(df).copy()
+    working = filter_primus_rows_by_status(df)
+    working[COL_MODE] = working[COL_MODE].map(_normalize_mode)
+    return working.loc[working[COL_MODE] == MODE_LTL].copy()
+
+
+def filter_primus_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """Alias de ``filter_primus_rows_ltl`` para vistas Streamlit y matriz de ingresos."""
+    return filter_primus_rows_ltl(df)
+
+
+def _assign_columna_resumen(filtered: pd.DataFrame) -> pd.DataFrame:
+    ready_mask = filtered[COL_CURRENT_STATUS] == STATUS_READY_TO_INVOICE
+    filtered[COL_COLUMNA_RESUMEN] = COL_EN_EJECUCION
+    filtered.loc[ready_mask, COL_COLUMNA_RESUMEN] = COL_APROBADO
+    return filtered
+
+
+def build_primus_validation_detail(df: pd.DataFrame) -> pd.DataFrame:
+    """Filas Primus LTL usadas en el resumen, con columna destino en la matriz."""
+    _require_columns(df)
+    filtered = filter_primus_rows_ltl(df).copy()
     filtered["BillTo Amount (num)"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
     filtered = filtered[filtered["BillTo Amount (num)"].notna()].copy()
-
-    ready_mask = filtered[COL_CURRENT_STATUS] == STATUS_READY_TO_INVOICE
-    filtered["Columna resumen"] = COL_EN_EJECUCION
-    filtered.loc[ready_mask, "Columna resumen"] = COL_APROBADO
+    filtered = _assign_columna_resumen(filtered)
     filtered["Fila resumen (BL)"] = ROW_INTERSTATE_LTL
     return filtered.drop(columns=["_amount"], errors="ignore")
 
 
 def build_primus_contribution_summary(detail: pd.DataFrame) -> pd.DataFrame:
     """Totales Primus por fila/columna del resumen (antes de aplicar a la matriz)."""
-    columns = ["Fila resumen (BL)", "Columna resumen", "Total BillTo Amount"]
+    columns = ["Fila resumen (BL)", COL_COLUMNA_RESUMEN, "Total BillTo Amount"]
     if detail.empty:
         return pd.DataFrame(columns=columns)
     return (
-        detail.groupby(["Fila resumen (BL)", "Columna resumen"], dropna=False)[
+        detail.groupby(["Fila resumen (BL)", COL_COLUMNA_RESUMEN], dropna=False)[
             "BillTo Amount (num)"
         ]
         .sum(min_count=1)
@@ -172,14 +201,39 @@ def build_primus_contribution_summary(detail: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def build_primus_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Resumen agregado por Mode, Current Status y Columna resumen
+    (APROBADO NO FACTURADO / EN EJECUCIÓN) con suma de BillTo Amount.
+    """
+    columns = [COL_MODE, COL_CURRENT_STATUS, COL_COLUMNA_RESUMEN, "billto_amount", "row_count"]
+    if df is None or df.empty:
+        return pd.DataFrame(columns=columns)
+
+    _require_columns(df)
+    filtered = filter_primus_rows_by_status(df).copy()
+    filtered[COL_MODE] = filtered[COL_MODE].map(_normalize_mode)
+    filtered["billto_amount"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
+    filtered = filtered[filtered["billto_amount"].notna()].copy()
+    if filtered.empty:
+        return pd.DataFrame(columns=columns)
+
+    filtered = _assign_columna_resumen(filtered)
+    grouped = (
+        filtered.groupby([COL_MODE, COL_CURRENT_STATUS, COL_COLUMNA_RESUMEN], dropna=False)
+        .agg(billto_amount=("billto_amount", "sum"), row_count=("billto_amount", "count"))
+        .reset_index()
+    )
+    return grouped[columns]
+
+
 def summarize_primus_for_income_matrix(df: pd.DataFrame) -> tuple[float, float]:
     """
     Returns:
         (aprobado_no_facturado, en_ejecucion) para INGRESO INTERSTATE LTL.
     """
     _require_columns(df)
-    filtered = filter_primus_rows(df)
-    filtered = filtered.copy()
+    filtered = filter_primus_rows_ltl(df).copy()
     filtered["_amount"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
     filtered = filtered[filtered["_amount"].notna()]
 
