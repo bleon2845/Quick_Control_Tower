@@ -272,8 +272,6 @@ _SESSION_NEWCUSTOMER_PENDING = "finance_newcustomer_pending_df"
 _SESSION_NEWCUSTOMER_SIG = "finance_newcustomer_upload_sig"
 _SESSION_DB_UPDATE_MESSAGE = "finance_db_update_message"
 _SESSION_ANALYSIS_PIPELINE = "finance_analysis_pipeline"
-_SESSION_PPTX_BYTES = "finance_pptx_bytes"
-_SESSION_PPTX_PERIOD_KEY = "finance_pptx_period_key"
 
 CUSTOMER_FILE_HELP = (
     "Required columns: "
@@ -521,23 +519,6 @@ def _load_budget_compliance_from_db(
         return None
 
 
-def _build_finance_pptx(
-    year: int,
-    month: int,
-    *,
-    summary=None,
-    progress=None,
-) -> bytes:
-    from services.finance_pptx_report import build_finance_pptx_report
-
-    return build_finance_pptx_report(
-        year,
-        month,
-        summary=summary,
-        progress=progress,
-    )
-
-
 @st.cache_data(show_spinner=False)
 def _cached_finance_data_status(refresh_token: str) -> str:
     del refresh_token
@@ -545,78 +526,6 @@ def _cached_finance_data_status(refresh_token: str) -> str:
         return build_finance_data_status()
     except Exception:
         return "Data from PostgreSQL · status unavailable"
-
-
-def _pptx_report_available() -> tuple[bool, str | None]:
-    try:
-        import pptx  # noqa: F401
-    except ImportError:
-        return (
-            False,
-            "Missing python-pptx in this Python environment. "
-            "Run: .\\venv\\Scripts\\pip install -r requirements.txt "
-            "(or restart Streamlit after installing).",
-        )
-    return True, None
-
-
-def _finance_pptx_period_key(year: int, month: int, refresh_token: str) -> str:
-    return f"{year}-{month:02d}-{refresh_token}"
-
-
-def _clear_finance_pptx_session() -> None:
-    st.session_state.pop(_SESSION_PPTX_BYTES, None)
-    st.session_state.pop(_SESSION_PPTX_PERIOD_KEY, None)
-
-
-def _render_finance_pptx_sidebar(
-    *,
-    year_sel: int,
-    month_sel: int,
-    refresh_token: str,
-    display_validation: ServicesSummaryResult | None = None,
-) -> None:
-    """Genera el PowerPoint solo bajo demanda (no bloquea la carga de indicadores)."""
-    pptx_ok, pptx_missing_hint = _pptx_report_available()
-    if not pptx_ok and pptx_missing_hint:
-        st.sidebar.warning(pptx_missing_hint)
-
-    period_key = _finance_pptx_period_key(year_sel, month_sel, refresh_token)
-    if st.session_state.get(_SESSION_PPTX_PERIOD_KEY) != period_key:
-        _clear_finance_pptx_session()
-
-    if st.sidebar.button(
-        "Generate PowerPoint report",
-        key="finance_generate_pptx_report",
-        help="Exports KPI cards and chart images (YTD, heatmap, Commercial). Does not run on page load.",
-    ):
-        status = st.sidebar.status("Building PowerPoint report…", expanded=True)
-
-        def _progress(message: str) -> None:
-            status.update(label=message)
-
-        try:
-            st.session_state[_SESSION_PPTX_BYTES] = _build_finance_pptx(
-                year_sel,
-                month_sel,
-                summary=display_validation,
-                progress=_progress,
-            )
-            st.session_state[_SESSION_PPTX_PERIOD_KEY] = period_key
-            status.update(label="PowerPoint report ready.", state="complete")
-        except Exception as error:
-            _clear_finance_pptx_session()
-            status.update(label=f"PowerPoint report failed: {error}", state="error")
-
-    pptx_bytes = st.session_state.get(_SESSION_PPTX_BYTES)
-    if pptx_bytes and st.session_state.get(_SESSION_PPTX_PERIOD_KEY) == period_key:
-        st.sidebar.download_button(
-            "Download PowerPoint report",
-            data=pptx_bytes,
-            file_name=f"finance_report_{year_sel}_{month_sel:02d}.pptx",
-            mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            key="finance_download_pptx_report",
-        )
 
 
 @st.cache_data(show_spinner="Loading finance data from PostgreSQL…")
@@ -1086,7 +995,6 @@ def _render_commercial_performance_ytd_section(
             ytd,
             year=year_sel,
             through_month=month_sel,
-            for_print=False,
         )
         if fig is not None:
             st.plotly_chart(
@@ -2443,7 +2351,6 @@ if st.sidebar.button("Refresh PostgreSQL data", key="finance_refresh_postgres"):
     _cached_budget_compliance.clear()
     _cached_finance_refresh_token.clear()
     _cached_finance_data_status.clear()
-    _clear_finance_pptx_session()
     st.rerun()
 
 year_sel, month_sel, selected_label = _get_analysis_period()
@@ -2481,11 +2388,4 @@ _show_finance_indicators(
 )
 
 _show_file_upload_section()
-
-_render_finance_pptx_sidebar(
-    year_sel=year_sel,
-    month_sel=month_sel,
-    refresh_token=_refresh_token,
-    display_validation=display_validation,
-)
 

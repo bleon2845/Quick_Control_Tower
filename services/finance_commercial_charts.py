@@ -37,7 +37,6 @@ def build_commercial_ytd_grouped_bar_figure(
     *,
     year: int,
     through_month: int,
-    for_print: bool = False,
 ) -> go.Figure | None:
     """Barras agrupadas por BDM y mes (misma lógica que ``Finances.py``)."""
     if ytd.empty:
@@ -84,51 +83,27 @@ def build_commercial_ytd_grouped_bar_figure(
             )
         )
 
-    if for_print:
-        fig.update_layout(
-            barmode="group",
-            paper_bgcolor="white",
-            plot_bgcolor="white",
-            font=dict(color="#1A1A1A", size=10),
-            xaxis=dict(
-                title="",
-                categoryorder="array",
-                categoryarray=month_order,
-            ),
-            yaxis=dict(title="Thousands USD ($K)"),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.25,
-                x=0,
-                xanchor="left",
-            ),
-            margin=dict(l=40, r=20, t=30, b=100),
-            height=420,
-            width=1000,
-        )
-    else:
-        fig.update_layout(
-            template="plotly_dark",
-            barmode="group",
-            paper_bgcolor="#0A0A0A",
-            plot_bgcolor="#111111",
-            font=dict(color="#F5F5F5"),
-            xaxis=dict(
-                title="",
-                categoryorder="array",
-                categoryarray=month_order,
-            ),
-            yaxis=dict(title="Miles USD ($K)"),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.22,
-                x=0,
-                xanchor="left",
-                bgcolor="rgba(10,10,10,0.85)",
-            ),
-            margin=dict(l=10, r=10, t=30, b=90),
-            height=440,
-        )
+    fig.update_layout(
+        template="plotly_dark",
+        barmode="group",
+        paper_bgcolor="#0A0A0A",
+        plot_bgcolor="#111111",
+        font=dict(color="#F5F5F5"),
+        xaxis=dict(
+            title="",
+            categoryorder="array",
+            categoryarray=month_order,
+        ),
+        yaxis=dict(title="Miles USD ($K)"),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            x=0,
+            xanchor="left",
+            bgcolor="rgba(10,10,10,0.85)",
+        ),
+        margin=dict(l=10, r=10, t=30, b=90),
+        height=440,
+    )
     return fig

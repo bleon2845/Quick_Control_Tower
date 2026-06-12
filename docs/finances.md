@@ -15,9 +15,6 @@ Página Streamlit: `screens/Finances.py`
 - El mes por defecto es el del **último Analysis** disponible (`quickapp_analytics`), no necesariamente el mes calendario actual.
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
-- **Informe PowerPoint:** botón **Generate PowerPoint report** en el sidebar (solo bajo demanda). Exporta **KPIs y gráficas** (Budget Compliance, YTD mensual, heatmap por BL, Commercial YTD, Customers, Quotes) como diapositivas — sin tablas ni detalle FILES. Muestra una **barra de progreso** por paso (carga de datos → exportación de cada gráfica → guardado) y **reutiliza los datos ya cargados** en la pantalla (no reconsulta PostgreSQL).
-  - Render de gráficas vía **Kaleido v1** (`kaleido==1.1.0`, requiere **plotly 6.x** y un navegador Chrome/Chromium; en Docker se instala `chromium`). Cada export de gráfica tiene **timeout** (45 s): si Kaleido se cuelga, la diapositiva muestra *Chart unavailable* y el informe continúa.
-  - La heatmap se exporta con una versión de **un solo trace** (`build_ytd_bl_heatmap_export_figure`) en lugar de subplots por BL, para que Kaleido la genere rápido y sin bloquearse.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).

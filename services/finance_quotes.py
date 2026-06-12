@@ -637,7 +637,7 @@ def format_quotes_status_summary_cell(cell: QuotesStatusCell) -> tuple[str, str,
 
 
 def quotes_status_summary_to_dataframe(rows: list[QuotesStatusSummaryRow]) -> pd.DataFrame:
-    """Convierte filas Won/Pending/Lost a DataFrame para export CSV/PowerPoint."""
+    """Convierte filas Won/Pending/Lost a DataFrame para export CSV."""
     if not rows:
         return pd.DataFrame()
     records: list[dict[str, str]] = []
