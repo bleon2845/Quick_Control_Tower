@@ -77,3 +77,39 @@ def test_compute_quotes_summary_metrics() -> None:
     assert metrics.lost_count == 1
     assert metrics.pending_count == 0
     assert metrics.success_rate_pct == 100.0
+
+
+def test_records_from_parse_result_includes_lost_without_date() -> None:
+    from services.finance_quotes import _records_from_parse_result
+    from services.finance_quotes_parser import QuotesParseResult, _enrich_parsed_quotes
+
+    raw = pd.DataFrame(
+        [
+            {
+                "Month": "",
+                "Date": "",
+                "Email Subject": "Lost quote",
+                "Customer": "Acme",
+                "BDM": "Alice",
+                "Origin": "LA",
+                "Destination": "NY",
+                "Rate": 500,
+                "Cost": 400,
+                "Profit": 100,
+                "% Profit": "20%",
+                "Status": "Declined",
+                "Reason": "",
+                "Comments": "",
+            }
+        ]
+    )
+    enriched = _enrich_parsed_quotes(raw)
+    records = _records_from_parse_result(
+        QuotesParseResult(business_line=BL_DRAYAGE, dataframe=enriched),
+        default_year=2026,
+        default_month=6,
+    )
+    assert len(records) == 1
+    assert records[0]["status"] == "Lost"
+    assert records[0]["year"] == 2026
+    assert records[0]["month"] == 6

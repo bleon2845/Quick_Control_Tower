@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
@@ -30,6 +30,15 @@ SERVICE_LINES: tuple[str, ...] = (LINE_FLORIDA, LINE_INTERSTATE)
 
 PAYLOAD_TIPO_SERVICIO = "Tipo de Servicio"
 PAYLOAD_PRECIO_TOTAL = "Precio Total"
+PAYLOAD_SERVICE_ID_KEYS: tuple[str, ...] = (
+    "ID Servicio",
+    "ID",
+    "id",
+    "services_id",
+    "Services ID",
+    "Service ID",
+    "services ID",
+)
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
     "BUDGET",
@@ -99,6 +108,8 @@ class ServicesSummaryResult:
     consolidated_register: pd.DataFrame | None
     primus_analytics: pd.DataFrame | None = None
     quickapp_analytics: pd.DataFrame | None = None
+    quickapp_service_classification: pd.DataFrame | None = None
+    quickapp_fecha_solicitud_through: date | None = None
     register_facturado_detail: pd.DataFrame | None = None
     customer_missing: list[str] | None = None
     customer_month_summary: pd.DataFrame | None = None
@@ -146,6 +157,97 @@ def month_bounds(year: int, month: int) -> tuple[pd.Timestamp, pd.Timestamp]:
     return start, end
 
 
+def analysis_fecha_solicitud_cutoff_exclusive(
+    as_of: date | datetime | None = None,
+) -> pd.Timestamp:
+    """Inicio del día de Analysis; ``fecha_solicitud`` debe ser estrictamente anterior."""
+    if as_of is None:
+        return pd.Timestamp.today().normalize()
+    return pd.Timestamp(as_of).normalize()
+
+
+def analysis_fecha_solicitud_through_date(
+    as_of: date | datetime | None = None,
+) -> date:
+    """Último día calendario incluido en QuickApp (día anterior al Analysis)."""
+    return (analysis_fecha_solicitud_cutoff_exclusive(as_of) - pd.Timedelta(days=1)).date()
+
+
+def format_analysis_fecha_solicitud_through_label(
+    as_of: date | datetime | None = None,
+) -> str:
+    return analysis_fecha_solicitud_through_date(as_of).strftime("%Y-%m-%d")
+
+
+def _coerce_fecha_solicitud_series(series: pd.Series) -> pd.Series:
+    """Normaliza fechas a naive UTC para comparar con ``month_bounds`` / cutoff."""
+    dates = pd.to_datetime(series, errors="coerce", utc=True)
+    if isinstance(dates.dtype, pd.DatetimeTZDtype):
+        dates = dates.dt.tz_convert("UTC").dt.tz_localize(None)
+    return dates
+
+
+def filter_services_through_yesterday(
+    df: pd.DataFrame,
+    *,
+    as_of: date | datetime | None = None,
+) -> pd.DataFrame:
+    """Filtra servicios con Fecha de solicitud hasta el día anterior a ``as_of``."""
+    if df is None or df.empty:
+        return df
+    if "fecha_solicitud" not in df.columns:
+        return df.iloc[0:0].copy()
+
+    cutoff_exclusive = analysis_fecha_solicitud_cutoff_exclusive(as_of)
+    dates = _coerce_fecha_solicitud_series(df["fecha_solicitud"])
+    return df.loc[dates.notna() & (dates < cutoff_exclusive)].copy()
+
+
+def filter_quickapp_for_analysis_period(
+    df: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+    as_of: date | datetime | None = None,
+) -> pd.DataFrame:
+    """Filas del mes de Analysis con ``fecha_solicitud`` hasta el día anterior a ``as_of``."""
+    if df is None or df.empty:
+        return df
+    if "fecha_solicitud" not in df.columns:
+        return df.iloc[0:0].copy()
+
+    start, end = month_bounds(year, month)
+    cutoff_exclusive = analysis_fecha_solicitud_cutoff_exclusive(as_of)
+    dates = _coerce_fecha_solicitud_series(df["fecha_solicitud"])
+    mask = (
+        dates.notna()
+        & (dates >= start)
+        & (dates < end)
+        & (dates < cutoff_exclusive)
+    )
+    return df.loc[mask].copy()
+
+
+def _snapshot_service_id(payload: dict[str, Any]) -> str:
+    for key in PAYLOAD_SERVICE_ID_KEYS:
+        value = _payload_value(payload, key)
+        if value is None or (isinstance(value, float) and pd.isna(value)):
+            continue
+        text_val = str(value).strip()
+        if text_val:
+            return text_val
+    return ""
+
+
+def _snapshot_fecha_solicitud(row: dict[str, Any], payload: dict[str, Any]) -> Any:
+    value = row.get("fecha_solicitud")
+    if value is None:
+        value = _payload_value(payload, "Fecha de solicitud")
+    if value is None:
+        value = _payload_value(payload, "Fecha de Solicitud")
+    return value
+
+
 def _snapshot_rows_to_dataframe(rows: list[Any]) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
@@ -154,7 +256,8 @@ def _snapshot_rows_to_dataframe(rows: list[Any]) -> pd.DataFrame:
         payload = row.get("row_payload") or {}
         records.append(
             {
-                "source_created_at": row.get("source_created_at"),
+                "service_id": _snapshot_service_id(payload),
+                "fecha_solicitud": _snapshot_fecha_solicitud(row, payload),
                 "services_lines_name": str(row.get("services_lines_name") or "").strip(),
                 "Estado": (row.get("estado") or _payload_value(payload, "Estado") or "").strip(),
                 "Invoicing status": _normalize_invoicing(
@@ -178,13 +281,13 @@ def load_services_snapshot(
     month: int,
     eng: Engine | None = None,
 ) -> pd.DataFrame:
-    """Carga filas del snapshot local filtradas por mes de ``source_created_at``."""
+    """Carga filas del snapshot local filtradas por mes de ``fecha_solicitud``."""
     db = eng or engine
     start, end = month_bounds(year, month)
     sql = text(
         """
         SELECT
-            source_created_at,
+            fecha_solicitud,
             services_lines_name,
             estado,
             invoicing_status,
@@ -194,8 +297,8 @@ def load_services_snapshot(
             'FLORIDA LOCAL INLAND FREIGHT',
             'INTERSTATE INLAND FREIGHT'
         )
-          AND source_created_at >= :start_at
-          AND source_created_at < :end_at
+          AND fecha_solicitud >= :start_at
+          AND fecha_solicitud < :end_at
         """
     )
     with db.connect() as conn:
@@ -212,7 +315,7 @@ def load_all_services_snapshot(*, eng: Engine | None = None) -> pd.DataFrame:
     sql = text(
         """
         SELECT
-            source_created_at,
+            fecha_solicitud,
             services_lines_name,
             estado,
             invoicing_status,
@@ -407,15 +510,15 @@ def build_income_matrix_summary(df: pd.DataFrame) -> pd.DataFrame:
     return _append_total_row(matrix)
 
 
-def apply_primus_interstate_ltl(
+def _apply_primus_interstate_row(
     matrix: pd.DataFrame,
     *,
+    row: str,
     aprobado_no_facturado: float,
     en_ejecucion: float,
 ) -> pd.DataFrame:
-    """Suma totales Primus en LTL (APROBADO / EN EJECUCIÓN)."""
+    """Suma totales Primus en una fila BL (APROBADO / EN EJECUCIÓN)."""
     out = matrix.copy()
-    row = BL_LTL
 
     for col_name, amount in (
         (COL_APROBADO, aprobado_no_facturado),
@@ -430,6 +533,36 @@ def apply_primus_interstate_ltl(
     else:
         out = _append_total_row(out)
     return out
+
+
+def apply_primus_interstate_ltl(
+    matrix: pd.DataFrame,
+    *,
+    aprobado_no_facturado: float,
+    en_ejecucion: float,
+) -> pd.DataFrame:
+    """Suma totales Primus LTL (Mode = LTL) en APROBADO / EN EJECUCIÓN."""
+    return _apply_primus_interstate_row(
+        matrix,
+        row=BL_LTL,
+        aprobado_no_facturado=aprobado_no_facturado,
+        en_ejecucion=en_ejecucion,
+    )
+
+
+def apply_primus_interstate_ftl(
+    matrix: pd.DataFrame,
+    *,
+    aprobado_no_facturado: float,
+    en_ejecucion: float,
+) -> pd.DataFrame:
+    """Suma totales Primus FTL (Mode = FULL TRUCKLOAD) en APROBADO / EN EJECUCIÓN."""
+    return _apply_primus_interstate_row(
+        matrix,
+        row=BL_FTL,
+        aprobado_no_facturado=aprobado_no_facturado,
+        en_ejecucion=en_ejecucion,
+    )
 
 
 def _append_total_row(matrix: pd.DataFrame, *, cutoff_days: int = 0) -> pd.DataFrame:
@@ -460,6 +593,66 @@ def build_bi_smart_contribution_summary(used: pd.DataFrame) -> pd.DataFrame:
         .reset_index()
         .rename(columns={"Precio Total": "Total Precio Total"})
     )
+
+
+def bi_smart_classification_detail_for_display(df: pd.DataFrame) -> pd.DataFrame:
+    """Detalle fila a fila con clasificación hacia Budget Compliance."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    display = df.copy()
+    if "fecha_solicitud" in display.columns:
+        display["fecha_solicitud"] = pd.to_datetime(
+            display["fecha_solicitud"], errors="coerce"
+        )
+
+    included = display["Fila resumen (BL)"].notna() & display["Columna resumen"].notna()
+    display["Included in Budget Compliance"] = included.map(
+        {True: "Yes", False: "No — no matching rule"}
+    )
+
+    col_display = display["Columna resumen"].map(BUDGET_COMPLIANCE_DISPLAY_NAMES)
+    display["Budget Compliance Column (UI)"] = col_display.fillna("")
+
+    ordered = [
+        "service_id",
+        "fecha_solicitud",
+        "services_lines_name",
+        "Tipo de Servicio",
+        "Estado",
+        "Invoicing status",
+        "Precio Total",
+        "Fila resumen (BL)",
+        "Columna resumen",
+        "Budget Compliance Column (UI)",
+        "Included in Budget Compliance",
+    ]
+    for col in ordered:
+        if col not in display.columns:
+            display[col] = None
+    display = display[ordered].sort_values(
+        by=["fecha_solicitud", "services_lines_name", "Tipo de Servicio"],
+        ascending=[False, True, True],
+        na_position="last",
+    )
+
+    rename = {
+        "service_id": "Service ID",
+        "fecha_solicitud": "Fecha de Solicitud",
+        "services_lines_name": "Services Line Name",
+        "Tipo de Servicio": "Tipo de Servicio",
+        "Estado": "Estado",
+        "Invoicing status": "Invoicing Status",
+        "Precio Total": "Precio Total",
+        "Fila resumen (BL)": "Budget Compliance BL",
+        "Columna resumen": "Budget Compliance Column",
+    }
+    display = display.rename(columns=rename)
+    if "Fecha de Solicitud" in display.columns:
+        display["Fecha de Solicitud"] = display["Fecha de Solicitud"].dt.strftime(
+            "%Y-%m-%d %H:%M"
+        ).fillna("")
+    return display.reset_index(drop=True)
 
 
 def apply_budget_to_matrix(matrix: pd.DataFrame, budget_by_bl: dict[str, float]) -> pd.DataFrame:
@@ -743,12 +936,21 @@ def run_services_summary(
     month: int,
     primus_aprobado: float | None = None,
     primus_en_ejecucion: float | None = None,
+    primus_ftl_aprobado: float | None = None,
+    primus_ftl_en_ejecucion: float | None = None,
     primus_detail: pd.DataFrame | None = None,
     consolidated_register: pd.DataFrame | None = None,
+    as_of: date | datetime | None = None,
     eng: Engine | None = None,
 ) -> ServicesSummaryResult:
     """Carga mes, aplica reglas BI Smart, Primus y devuelve matriz + detalles de validación."""
     raw = load_services_snapshot(year=year, month=month, eng=eng)
+    raw = filter_quickapp_for_analysis_period(
+        raw,
+        year=year,
+        month=month,
+        as_of=as_of,
+    )
     annotated = annotate_bi_smart_classification(raw)
     used = annotated[
         annotated["Fila resumen (BL)"].notna() & annotated["Columna resumen"].notna()
@@ -764,6 +966,13 @@ def run_services_summary(
             matrix,
             aprobado_no_facturado=float(primus_aprobado or 0),
             en_ejecucion=float(primus_en_ejecucion or 0),
+        )
+
+    if primus_ftl_aprobado is not None or primus_ftl_en_ejecucion is not None:
+        matrix = apply_primus_interstate_ftl(
+            matrix,
+            aprobado_no_facturado=float(primus_ftl_aprobado or 0),
+            en_ejecucion=float(primus_ftl_en_ejecucion or 0),
         )
 
     register_facturado_detail = None
@@ -816,10 +1025,10 @@ def available_month_options(eng: Engine | None = None) -> list[tuple[int, int, s
         SELECT DISTINCT y, m
         FROM (
             SELECT
-                EXTRACT(YEAR FROM source_created_at)::int AS y,
-                EXTRACT(MONTH FROM source_created_at)::int AS m
+                EXTRACT(YEAR FROM fecha_solicitud)::int AS y,
+                EXTRACT(MONTH FROM fecha_solicitud)::int AS m
             FROM bi_smart_services_report_all
-            WHERE source_created_at IS NOT NULL
+            WHERE fecha_solicitud IS NOT NULL
             UNION
             SELECT year AS y, month AS m
             FROM quickbooks_analytics

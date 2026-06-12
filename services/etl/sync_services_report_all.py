@@ -1,9 +1,9 @@
 """
-Extrae servicios desde BI Smart (mes anterior a hoy) y carga snapshot local.
+Extrae servicios desde BI Smart y carga snapshot local.
 
 Filtro aplicado:
   - services_lines_name IN ('FLORIDA LOCAL INLAND FREIGHT', 'INTERSTATE INLAND FREIGHT')
-  - Fecha de creación desde primer día del mes anterior hasta hoy (inclusive)
+  - Fecha de solicitud desde primer día del mes anterior hasta ayer (inclusive)
 """
 
 from __future__ import annotations
@@ -19,11 +19,12 @@ from services.secrets_env import get_config_value
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
 from services.etl.schema_bootstrap import ensure_bi_smart_services_report_schema
-from services.finance_quickapp_analytics import refresh_quickapp_analytics
 from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     register_etl_sync,
 )
+
+BI_SMART_SOURCE_DATE_COLUMN = "Fecha de solicitud"
 
 _TABLE_EXISTS_SQL = text(
     """
@@ -73,7 +74,7 @@ _TRUNCATE_SQL = text("TRUNCATE TABLE bi_smart_services_report_all")
 _INSERT_SQL = text(
     """
     INSERT INTO bi_smart_services_report_all (
-        source_created_at,
+        fecha_solicitud,
         services_lines_name,
         estado,
         invoicing_status,
@@ -81,7 +82,7 @@ _INSERT_SQL = text(
         synced_at
     )
     VALUES (
-        :source_created_at,
+        :fecha_solicitud,
         :services_lines_name,
         :estado,
         :invoicing_status,
@@ -171,11 +172,18 @@ def _resolve_source_table(conn) -> tuple[str, str]:
     )
 
 
+def fecha_solicitud_etl_upper_bound_sql(date_col: str = BI_SMART_SOURCE_DATE_COLUMN) -> str:
+    """Límite superior exclusivo: inicio del día actual (incluye todo el día anterior)."""
+    return f's."{date_col}" < current_date'
+
+
 def _build_source_query(schema_name: str, table_name: str):
+    date_col = BI_SMART_SOURCE_DATE_COLUMN
+    upper_bound = fecha_solicitud_etl_upper_bound_sql(date_col)
     return text(
         f"""
         SELECT
-            s."Fecha de creación" AS source_created_at,
+            s."{date_col}" AS fecha_solicitud,
             s.services_lines_name,
             COALESCE(s."Estado", '') AS estado,
             COALESCE(s."Invoicing status", '') AS invoicing_status,
@@ -185,9 +193,9 @@ def _build_source_query(schema_name: str, table_name: str):
             'FLORIDA LOCAL INLAND FREIGHT',
             'INTERSTATE INLAND FREIGHT'
         )
-          AND s."Fecha de creación" >= date_trunc('month', current_date - INTERVAL '1 month')
-          AND s."Fecha de creación" < (current_date + INTERVAL '1 day')
-        ORDER BY s."Fecha de creación" DESC
+          AND s."{date_col}" >= date_trunc('month', current_date - INTERVAL '1 month')
+          AND {upper_bound}
+        ORDER BY s."{date_col}" DESC
         """
     )
 
@@ -216,14 +224,17 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log("Asegurando esquema destino bi_smart_services_report_all...")
         ensure_bi_smart_services_report_schema(engine)
 
-        _log("Extrayendo services_report_all desde base bi_smart (mes anterior a hoy)...")
+        _log(
+            "Extrayendo services_report_all desde base bi_smart "
+            "(mes anterior hasta ayer, Fecha de solicitud)..."
+        )
         source_rows, source_table = _load_source_rows()
         _log(f"Tabla fuente detectada: {source_table}")
         _log(f"Filas extraidas: {len(source_rows)}")
 
         payload = [
             {
-                "source_created_at": row.get("source_created_at"),
+                "fecha_solicitud": row.get("fecha_solicitud"),
                 "services_lines_name": row.get("services_lines_name"),
                 "estado": row.get("estado"),
                 "invoicing_status": row.get("invoicing_status"),
@@ -236,10 +247,6 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             conn.execute(_TRUNCATE_SQL)
             if payload:
                 conn.execute(_INSERT_SQL, payload)
-
-        _log("Actualizando quickapp_analytics...")
-        analytics_rows = refresh_quickapp_analytics(eng=engine)
-        _log(f"quickapp_analytics: {analytics_rows} filas agregadas")
 
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,

@@ -214,7 +214,32 @@ def _coerce_profit_pct(value: Any) -> float | None:
 
 
 def _normalize_status(value: Any) -> str:
-    text_val = str(value or "").strip()
+    text_val = re.sub(r"\s+", " ", str(value or "").strip())
+    if not text_val:
+        return ""
+    key = text_val.lower()
+    if key.startswith("won") or key in {"win", "awarded", "closed won", "closed-won"}:
+        return "Won"
+    if (
+        key.startswith("lost")
+        or key.startswith("lose")
+        or key in {
+            "declined",
+            "decline",
+            "cancelled",
+            "canceled",
+            "not won",
+            "did not win",
+            "closed lost",
+            "closed-lost",
+            "rejected",
+            "no",
+        }
+        or " lost" in f" {key}"
+    ):
+        return "Lost"
+    if key.startswith("pending") or key in {"open", "in progress", "in review", "quote"}:
+        return "Pending"
     return text_val
 
 

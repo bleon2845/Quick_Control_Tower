@@ -1,5 +1,7 @@
 """Tests de clasificación Business Line."""
 
+import pandas as pd
+
 from services.finance_business_line import (
     BUSINESS_LINE_DEDICATED,
     BUSINESS_LINE_DRAYAGE,
@@ -9,6 +11,7 @@ from services.finance_business_line import (
     BUSINESS_LINE_TRANSFER,
     BUSINESS_LINE_WAREHOUSE_LEASING,
     BUSINESS_LINE_WAREHOUSE_QUICK,
+    assign_business_line,
     classify_business_line,
 )
 
@@ -92,6 +95,20 @@ def test_all_ways_forwarding_same_rules():
         classify_business_line("All-Ways Forwarding Intl", "FTL lane")
         == BUSINESS_LINE_FTL
     )
+
+
+def test_duplicate_num_inherits_business_line_before_pending_review() -> None:
+    df = pd.DataFrame(
+        {
+            "Name": ["507010 freight", "507010 freight", "General expense"],
+            "Memo/Description": ["LTL shipment", "misc", "misc"],
+            "Num": ["INV-100", "INV-100", "INV-200"],
+        }
+    )
+    classified = assign_business_line(df)
+    assert classified.loc[0, "Business Line"] == BUSINESS_LINE_LTL
+    assert classified.loc[1, "Business Line"] == BUSINESS_LINE_LTL
+    assert classified.loc[2, "Business Line"] == BUSINESS_LINE_PENDING
 
 
 def test_cm_five_digits_classifies_ftl_before_pending():

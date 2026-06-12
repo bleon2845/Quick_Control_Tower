@@ -222,6 +222,68 @@ def build_ytd_bl_heatmap_figure(
     return fig
 
 
+def build_ytd_bl_heatmap_export_figure(
+    ytd: pd.DataFrame,
+    *,
+    ytd_pct: pd.DataFrame | None = None,
+    title: str = "Invoiced by business line",
+) -> go.Figure:
+    """
+    Variante de ``build_ytd_bl_heatmap_figure`` con un solo trace ``Heatmap``
+    (sin subplots por BL) para que Kaleido la exporte a PNG rápido y sin colgarse.
+    """
+    bl_labels, months, z_matrix, pct_matrix = ytd_heatmap_matrix(
+        ytd,
+        ytd_pct=ytd_pct,
+    )
+    if not bl_labels or not months:
+        fig = go.Figure()
+        fig.update_layout(**_dark_chart_layout(title=title, height=320))
+        return fig
+
+    _, _, current_month_label, _ = _split_last_month(months, months)
+    has_current_month = current_month_label is not None
+
+    color_rows: list[list[float]] = []
+    text_rows: list[list[str]] = []
+    for values, pcts in zip(z_matrix, pct_matrix, strict=True):
+        color_rows.append(
+            _heatmap_color_z(values, has_current_month=has_current_month)
+        )
+        text_rows.append(
+            [
+                _format_cell_label(float(value), _safe_pct(pct))
+                for value, pct in zip(values, pcts, strict=True)
+            ]
+        )
+
+    fig = go.Figure(
+        go.Heatmap(
+            z=color_rows,
+            x=months,
+            y=bl_labels,
+            colorscale=_ROW_COLORSCALE,
+            zmin=0.0,
+            zmax=_HIST_Z_MAX,
+            text=text_rows,
+            texttemplate="%{text}",
+            textfont=dict(color=_HEATMAP_TEXT_COLOR, size=11),
+            showscale=False,
+            xgap=2,
+            ygap=2,
+            hoverinfo="skip",
+        )
+    )
+
+    row_height = max(340, 58 * len(bl_labels))
+    layout = _dark_chart_layout(title=title, height=row_height)
+    layout["showlegend"] = False
+    fig.update_layout(**layout)
+    fig.update_xaxes(categoryorder="array", categoryarray=months, title_text="")
+    fig.update_yaxes(autorange="reversed", title_text="")
+    return fig
+
+
 def _analysis_month_label(*, year: int, month: int) -> str:
     return f"{calendar.month_abbr[int(month)]} {int(year)}"
 

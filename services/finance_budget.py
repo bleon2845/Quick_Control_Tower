@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from services.database import engine
 from services.finance_quickbooks_analytics import load_facturado_analytics_long
@@ -239,18 +240,20 @@ def load_budget_for_period(
     eng: Engine | None = None,
 ) -> dict[str, float]:
     """Mapa BL → presupuesto para el mes/año del análisis."""
-    ensure_budget_schema(eng)
     db = eng or engine
-    sql = text(
-        """
-        SELECT bl, budget
-        FROM budget
-        WHERE year = :year AND month = :month
-        """
-    )
     try:
+        ensure_budget_schema(eng)
+        sql = text(
+            """
+            SELECT bl, budget
+            FROM budget
+            WHERE year = :year AND month = :month
+            """
+        )
         with db.connect() as conn:
             rows = conn.execute(sql, {"year": year, "month": month}).mappings().all()
+    except OperationalError:
+        return {}
     except Exception:
         return {}
 

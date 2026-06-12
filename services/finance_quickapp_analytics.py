@@ -1,4 +1,4 @@
-"""Agregación BI Smart → ``quickapp_analytics`` por línea, tipo, estado e invoicing."""
+"""Agregación QuickApp → ``quickapp_analytics`` (mes de Analysis, filas Budget Compliance)."""
 
 from __future__ import annotations
 
@@ -8,9 +8,11 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from datetime import date, datetime
+
 from services.database import engine
 from services.finance_analytics_persist import bulk_execute_records
-from services.finance_services_summary import load_all_services_snapshot
+from services.finance_services_summary import filter_quickapp_for_analysis_period
 
 COL_SERVICES_LINES_NAME = "services_lines_name"
 COL_TIPO_SERVICIO = "tipo_servicio"
@@ -20,6 +22,8 @@ COL_INVOICING_STATUS = "invoicing_status"
 _INSERT_QUICKAPP_ANALYTICS_SQL = text(
     """
     INSERT INTO quickapp_analytics (
+        analysis_year,
+        analysis_month,
         services_lines_name,
         tipo_servicio,
         estado,
@@ -29,6 +33,8 @@ _INSERT_QUICKAPP_ANALYTICS_SQL = text(
         updated_at
     )
     VALUES (
+        :analysis_year,
+        :analysis_month,
         :services_lines_name,
         :tipo_servicio,
         :estado,
@@ -42,8 +48,29 @@ _INSERT_QUICKAPP_ANALYTICS_SQL = text(
 
 
 def ensure_quickapp_analytics_schema(eng: Engine | None = None) -> None:
+    """Crea o migra ``quickapp_analytics`` al esquema con periodo de Analysis."""
     db = eng or engine
-    path = Path(__file__).resolve().parents[1] / "scripts" / "036_quickapp_analytics.sql"
+    with db.connect() as conn:
+        has_period = conn.execute(
+            text(
+                """
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'quickapp_analytics'
+                  AND column_name = 'analysis_year'
+                LIMIT 1
+                """
+            )
+        ).first()
+    if has_period is not None:
+        return
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "scripts"
+        / "040_quickapp_analytics_analysis_period.sql"
+    )
     body = path.read_text(encoding="utf-8")
     statements = [
         s.strip()
@@ -58,7 +85,7 @@ def ensure_quickapp_analytics_schema(eng: Engine | None = None) -> None:
 def build_quickapp_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
     """
     Resumen agregado por services_lines_name, Tipo de Servicio, Estado e
-    Invoicing status con suma de Precio Total.
+    Invoicing status con suma de Precio Total (solo filas incluidas en BC).
     """
     columns = [
         COL_SERVICES_LINES_NAME,
@@ -92,11 +119,18 @@ def build_quickapp_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
     return grouped[columns]
 
 
-def _analytics_records_from_summary(summary: pd.DataFrame) -> list[dict[str, object]]:
+def _analytics_records_from_summary(
+    summary: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+) -> list[dict[str, object]]:
     records: list[dict[str, object]] = []
     for _, row in summary.iterrows():
         records.append(
             {
+                "analysis_year": int(year),
+                "analysis_month": int(month),
                 "services_lines_name": str(row[COL_SERVICES_LINES_NAME]),
                 "tipo_servicio": str(row[COL_TIPO_SERVICIO]),
                 "estado": str(row[COL_ESTADO]),
@@ -108,21 +142,38 @@ def _analytics_records_from_summary(summary: pd.DataFrame) -> list[dict[str, obj
     return records
 
 
-def refresh_quickapp_analytics(
+def refresh_quickapp_analytics_for_period(
+    used_in_matrix: pd.DataFrame,
     *,
+    year: int,
+    month: int,
+    as_of: date | datetime | None = None,
     eng: Engine | None = None,
     batch_size: int = 500,
 ) -> int:
-    """Reemplaza ``quickapp_analytics`` con el resumen del snapshot BI Smart cargado."""
+    """Reemplaza ``quickapp_analytics`` del mes/año (hasta ayer respecto a Analysis)."""
     db = eng or engine
     ensure_quickapp_analytics_schema(db)
 
-    snapshot = load_all_services_snapshot(eng=db)
-    summary = build_quickapp_analytics_summary(snapshot)
-    records = _analytics_records_from_summary(summary)
+    filtered = filter_quickapp_for_analysis_period(
+        used_in_matrix,
+        year=year,
+        month=month,
+        as_of=as_of,
+    )
+    summary = build_quickapp_analytics_summary(filtered)
+    records = _analytics_records_from_summary(summary, year=year, month=month)
 
     with db.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE quickapp_analytics"))
+        conn.execute(
+            text(
+                """
+                DELETE FROM quickapp_analytics
+                WHERE analysis_year = :year AND analysis_month = :month
+                """
+            ),
+            {"year": year, "month": month},
+        )
         if records:
             bulk_execute_records(
                 conn,
@@ -133,8 +184,13 @@ def refresh_quickapp_analytics(
     return len(records)
 
 
-def load_quickapp_analytics_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
-    """Lee el resumen persistido en ``quickapp_analytics``."""
+def load_quickapp_analytics_dataframe(
+    *,
+    year: int,
+    month: int,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Lee el resumen persistido en ``quickapp_analytics`` para el periodo de Analysis."""
     db = eng or engine
     ensure_quickapp_analytics_schema(db)
     sql = text(
@@ -148,11 +204,12 @@ def load_quickapp_analytics_dataframe(*, eng: Engine | None = None) -> pd.DataFr
             row_count,
             updated_at
         FROM quickapp_analytics
+        WHERE analysis_year = :year AND analysis_month = :month
         ORDER BY services_lines_name, tipo_servicio, estado, invoicing_status
         """
     )
     with db.connect() as conn:
-        rows = conn.execute(sql).mappings().all()
+        rows = conn.execute(sql, {"year": year, "month": month}).mappings().all()
     if not rows:
         return pd.DataFrame(
             columns=[

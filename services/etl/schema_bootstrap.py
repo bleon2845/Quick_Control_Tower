@@ -164,6 +164,52 @@ def ensure_inventory_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
+def _migrate_bi_smart_fecha_solicitud(conn) -> None:
+    """Renombra source_created_at → fecha_solicitud en tablas creadas antes del cambio."""
+    rows = conn.execute(
+        text(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'bi_smart_services_report_all'
+            """
+        )
+    ).fetchall()
+    columns = {str(row[0]) for row in rows}
+    if "source_created_at" in columns and "fecha_solicitud" not in columns:
+        conn.execute(
+            text(
+                """
+                ALTER TABLE bi_smart_services_report_all
+                    RENAME COLUMN source_created_at TO fecha_solicitud
+                """
+            )
+        )
+    conn.execute(text("DROP INDEX IF EXISTS idx_bi_smart_services_report_all_created_at"))
+    rows_after = conn.execute(
+        text(
+            """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'bi_smart_services_report_all'
+              AND column_name = 'fecha_solicitud'
+            LIMIT 1
+            """
+        )
+    ).first()
+    if rows_after is not None:
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS idx_bi_smart_services_report_all_fecha_solicitud
+                    ON bi_smart_services_report_all (fecha_solicitud DESC NULLS LAST)
+                """
+            )
+        )
+
+
 def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
     """Create destination table for BI Smart services extract (idempotent)."""
     from services.finance_quickapp_analytics import ensure_quickapp_analytics_schema
@@ -179,6 +225,7 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
         with engine.begin() as conn:
             for stmt in _sql_statements(body):
                 conn.execute(text(stmt))
+            _migrate_bi_smart_fecha_solicitud(conn)
 
 
 def ensure_finance_registers_schema(engine: Engine) -> None:

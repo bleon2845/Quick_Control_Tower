@@ -131,3 +131,14 @@ def test_build_drayage_quotes_template_csv_has_required_columns() -> None:
     payload = build_drayage_quotes_template_csv().decode("utf-8-sig")
     frame = pd.read_csv(io.BytesIO(payload.encode("utf-8")))
     assert list(frame.columns) == list(DRAYAGE_QUOTES_COLUMNS)
+
+
+def test_normalize_status_maps_lost_variants() -> None:
+    from services.finance_quotes_parser import _normalize_status
+
+    assert _normalize_status("Lost") == "Lost"
+    assert _normalize_status("LOST") == "Lost"
+    assert _normalize_status("Declined") == "Lost"
+    assert _normalize_status("Cancelled") == "Lost"
+    assert _normalize_status("Won") == "Won"
+    assert _normalize_status("Pending") == "Pending"

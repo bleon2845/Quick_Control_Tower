@@ -1,4 +1,4 @@
-"""Lectura y agregación del archivo Primus para INGRESO INTERSTATE LTL."""
+"""Lectura y agregación del archivo Primus para INGRESO INTERSTATE LTL y FTL."""
 
 from __future__ import annotations
 
@@ -8,9 +8,10 @@ from typing import Any
 
 import pandas as pd
 
-from services.finance_bl_lines import BL_LTL
+from services.finance_bl_lines import BL_FTL, BL_LTL
 
 ROW_INTERSTATE_LTL = BL_LTL
+ROW_INTERSTATE_FTL = BL_FTL
 COL_APROBADO = "APROBADO NO FACTURADO"
 COL_EN_EJECUCION = "EN EJECUCIÓN"
 COL_COLUMNA_RESUMEN = "Columna resumen"
@@ -20,6 +21,7 @@ COL_CURRENT_STATUS = "Current Status"
 COL_MODE = "Mode"
 
 MODE_LTL = "LTL"
+MODE_FULL_TRUCKLOAD = "FULL TRUCKLOAD"
 
 STATUS_READY_TO_INVOICE = "READY TO INVOICE"
 STATUS_EXCLUDED = frozenset({"INVOICED", "CANCELED BY CARRIER"})
@@ -155,16 +157,26 @@ def filter_primus_rows_by_status(df: pd.DataFrame) -> pd.DataFrame:
     return working.loc[mask].copy()
 
 
-def filter_primus_rows_ltl(df: pd.DataFrame) -> pd.DataFrame:
-    """Excluye estados cancelados/facturados y conserva solo filas con Mode = LTL."""
+def _filter_primus_rows_by_mode(df: pd.DataFrame, mode: str) -> pd.DataFrame:
+    """Excluye INVOICED/CANCELED BY CARRIER y conserva solo el ``Mode`` indicado."""
     _require_columns(df)
     working = filter_primus_rows_by_status(df)
     working[COL_MODE] = working[COL_MODE].map(_normalize_mode)
-    return working.loc[working[COL_MODE] == MODE_LTL].copy()
+    return working.loc[working[COL_MODE] == mode].copy()
+
+
+def filter_primus_rows_ltl(df: pd.DataFrame) -> pd.DataFrame:
+    """Excluye estados cancelados/facturados y conserva solo filas con Mode = LTL."""
+    return _filter_primus_rows_by_mode(df, MODE_LTL)
+
+
+def filter_primus_rows_ftl(df: pd.DataFrame) -> pd.DataFrame:
+    """Excluye estados cancelados/facturados y conserva solo filas con Mode = FULL TRUCKLOAD."""
+    return _filter_primus_rows_by_mode(df, MODE_FULL_TRUCKLOAD)
 
 
 def filter_primus_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Alias de ``filter_primus_rows_ltl`` para vistas Streamlit y matriz de ingresos."""
+    """Alias de ``filter_primus_rows_ltl`` (compatibilidad)."""
     return filter_primus_rows_ltl(df)
 
 
@@ -175,15 +187,38 @@ def _assign_columna_resumen(filtered: pd.DataFrame) -> pd.DataFrame:
     return filtered
 
 
-def build_primus_validation_detail(df: pd.DataFrame) -> pd.DataFrame:
-    """Filas Primus LTL usadas en el resumen, con columna destino en la matriz."""
-    _require_columns(df)
-    filtered = filter_primus_rows_ltl(df).copy()
+def _build_primus_mode_validation_detail(
+    df: pd.DataFrame,
+    *,
+    mode: str,
+    row_bl: str,
+) -> pd.DataFrame:
+    filtered = _filter_primus_rows_by_mode(df, mode).copy()
+    if filtered.empty:
+        return filtered
     filtered["BillTo Amount (num)"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
     filtered = filtered[filtered["BillTo Amount (num)"].notna()].copy()
+    if filtered.empty:
+        return filtered
     filtered = _assign_columna_resumen(filtered)
-    filtered["Fila resumen (BL)"] = ROW_INTERSTATE_LTL
+    filtered["Fila resumen (BL)"] = row_bl
     return filtered.drop(columns=["_amount"], errors="ignore")
+
+
+def build_primus_validation_detail(df: pd.DataFrame) -> pd.DataFrame:
+    """Filas Primus LTL y FULL TRUCKLOAD usadas en el resumen, con columna destino en la matriz."""
+    _require_columns(df)
+    parts: list[pd.DataFrame] = []
+    for mode, row_bl in (
+        (MODE_LTL, ROW_INTERSTATE_LTL),
+        (MODE_FULL_TRUCKLOAD, ROW_INTERSTATE_FTL),
+    ):
+        part = _build_primus_mode_validation_detail(df, mode=mode, row_bl=row_bl)
+        if not part.empty:
+            parts.append(part)
+    if not parts:
+        return pd.DataFrame()
+    return pd.concat(parts, ignore_index=True)
 
 
 def build_primus_contribution_summary(detail: pd.DataFrame) -> pd.DataFrame:
@@ -227,13 +262,15 @@ def build_primus_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
     return grouped[columns]
 
 
-def summarize_primus_for_income_matrix(df: pd.DataFrame) -> tuple[float, float]:
+def _summarize_primus_mode_for_income_matrix(df: pd.DataFrame, mode: str) -> tuple[float, float]:
     """
-    Returns:
-        (aprobado_no_facturado, en_ejecucion) para INGRESO INTERSTATE LTL.
+    Totales Primus por modo hacia la matriz de ingresos.
+
+  - Excluye ``INVOICED`` y ``CANCELED BY CARRIER``.
+  - ``READY TO INVOICE`` → APROBADO NO FACTURADO (APPROVED – PENDING INVOICING).
+  - Cualquier otro estado válido → EN EJECUCIÓN (IN PROGRESS).
     """
-    _require_columns(df)
-    filtered = filter_primus_rows_ltl(df).copy()
+    filtered = _filter_primus_rows_by_mode(df, mode).copy()
     filtered["_amount"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
     filtered = filtered[filtered["_amount"].notna()]
 
@@ -241,3 +278,21 @@ def summarize_primus_for_income_matrix(df: pd.DataFrame) -> tuple[float, float]:
     aprobado = float(filtered.loc[ready_mask, "_amount"].sum())
     en_ejecucion = float(filtered.loc[~ready_mask, "_amount"].sum())
     return aprobado, en_ejecucion
+
+
+def summarize_primus_for_income_matrix(df: pd.DataFrame) -> tuple[float, float]:
+    """
+    Returns:
+        (aprobado_no_facturado, en_ejecucion) para INGRESO INTERSTATE LTL (Mode = LTL).
+    """
+    _require_columns(df)
+    return _summarize_primus_mode_for_income_matrix(df, MODE_LTL)
+
+
+def summarize_primus_ftl_for_income_matrix(df: pd.DataFrame) -> tuple[float, float]:
+    """
+    Returns:
+        (aprobado_no_facturado, en_ejecucion) para INGRESO INTERSTATE FTL (Mode = FULL TRUCKLOAD).
+    """
+    _require_columns(df)
+    return _summarize_primus_mode_for_income_matrix(df, MODE_FULL_TRUCKLOAD)

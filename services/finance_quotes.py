@@ -113,11 +113,38 @@ def _text(value: Any) -> str:
     return str(value).strip()
 
 
+def _resolve_row_period(
+    row: pd.Series,
+    *,
+    default_year: int,
+    default_month: int,
+) -> tuple[int, int] | None:
+    row_year = row.get("_parsed_year")
+    row_month = row.get("_parsed_month")
+    if row_year is not None and row_month is not None and not pd.isna(row_year) and not pd.isna(row_month):
+        return int(row_year), int(row_month)
+
+    label_month = row.get("_month_from_label")
+    if label_month is not None and not pd.isna(label_month):
+        label_year = row.get("_year_from_label")
+        year_val = int(label_year) if label_year is not None and not pd.isna(label_year) else int(default_year)
+        return year_val, int(label_month)
+
+    status = _normalize_status(row.get("Status"))
+    if status and (
+        _text(row.get("Customer"))
+        or _text(row.get("Email Subject"))
+        or _coerce_money(row.get("Rate")) != 0
+    ):
+        return int(default_year), int(default_month)
+    return None
+
+
 def _records_from_parse_result(
     result: QuotesParseResult,
     *,
-    year: int,
-    month: int,
+    default_year: int,
+    default_month: int,
 ) -> list[dict[str, object]]:
     df = result.dataframe
     if df.empty:
@@ -125,12 +152,14 @@ def _records_from_parse_result(
 
     records: list[dict[str, object]] = []
     for _, row in df.iterrows():
-        row_year = row.get("_parsed_year")
-        row_month = row.get("_parsed_month")
-        if row_year is None or row_month is None:
+        period = _resolve_row_period(
+            row,
+            default_year=int(default_year),
+            default_month=int(default_month),
+        )
+        if period is None:
             continue
-        if int(row_year) != int(year) or int(row_month) != int(month):
-            continue
+        row_year, row_month = period
 
         quote_date = row.get("_quote_date")
         quote_date_value = None
@@ -139,8 +168,8 @@ def _records_from_parse_result(
 
         record: dict[str, object] = {
             "business_line": result.business_line,
-            "year": int(year),
-            "month": int(month),
+            "year": row_year,
+            "month": row_month,
             "month_label": _text(row.get("_month_label") or row.get("Month")),
             "quote_date": quote_date_value,
             "email_subject": _text(row.get("Email Subject")),
@@ -184,39 +213,54 @@ def sync_quotes_for_analysis_period(
     total_inserted = 0
     with db.begin() as conn:
         for business_line, dataframe in payloads:
-            if dataframe is None:
+            if dataframe is None or dataframe.empty:
                 continue
             conn.execute(
                 text(
                     f"""
                     DELETE FROM {_TABLE}
-                    WHERE year = :year
-                      AND month = :month
-                      AND business_line = :business_line
+                    WHERE business_line = :business_line
                     """
                 ),
-                {
-                    "year": int(year),
-                    "month": int(month),
-                    "business_line": business_line,
-                },
+                {"business_line": business_line},
             )
-            if dataframe.empty:
-                continue
             parse_result = QuotesParseResult(
                 business_line=business_line,
                 dataframe=dataframe,
             )
             records = _records_from_parse_result(
                 parse_result,
-                year=int(year),
-                month=int(month),
+                default_year=int(year),
+                default_month=int(month),
             )
             if not records:
                 continue
             bulk_execute_records(conn, _INSERT_SQL, records)
             total_inserted += len(records)
     return total_inserted
+
+
+def quotes_consolidated_has_period(
+    year: int,
+    month: int,
+    *,
+    eng: Engine | None = None,
+) -> bool:
+    """True si ``quotes_consolidated`` tiene filas para el mes de análisis."""
+    ensure_quotes_consolidated_schema(eng)
+    db = eng or engine
+    sql = text(
+        f"""
+        SELECT EXISTS (
+            SELECT 1
+            FROM {_TABLE}
+            WHERE year = :year AND month = :month
+        ) AS found
+        """
+    )
+    with db.connect() as conn:
+        found = conn.execute(sql, {"year": int(year), "month": int(month)}).scalar()
+    return bool(found)
 
 
 def load_quotes_consolidated_long(*, eng: Engine | None = None) -> pd.DataFrame:
@@ -295,12 +339,12 @@ def filter_quotes_consolidated(
 
 
 def _status_bucket(status: Any) -> str:
-    text_val = str(status or "").strip().lower()
-    if text_val.startswith("won"):
+    text_val = _normalize_status(status).lower()
+    if text_val == "won":
         return "won"
-    if text_val.startswith("lost") or text_val.startswith("lose"):
+    if text_val == "lost":
         return "lost"
-    if text_val.startswith("pending"):
+    if text_val == "pending":
         return "pending"
     return "other"
 
@@ -590,6 +634,27 @@ def format_quotes_status_summary_cell(cell: QuotesStatusCell) -> tuple[str, str,
         _format_summary_profit(cell.profit),
         _format_summary_pct(cell),
     )
+
+
+def quotes_status_summary_to_dataframe(rows: list[QuotesStatusSummaryRow]) -> pd.DataFrame:
+    """Convierte filas Won/Pending/Lost a DataFrame para export CSV/PowerPoint."""
+    if not rows:
+        return pd.DataFrame()
+    records: list[dict[str, str]] = []
+    for row in rows:
+        record: dict[str, str] = {"BL": row.bl_label}
+        for status_name, cell in (
+            ("WON", row.won),
+            ("PENDING", row.pending),
+            ("LOST", row.lost),
+        ):
+            qty, usd, profit, pct = format_quotes_status_summary_cell(cell)
+            record[f"{status_name} QTY"] = qty
+            record[f"{status_name} $ USD"] = usd
+            record[f"{status_name} PROFIT"] = profit
+            record[f"{status_name} % PROFIT"] = pct
+        records.append(record)
+    return pd.DataFrame(records)
 
 
 def build_quotes_top_profit_display(

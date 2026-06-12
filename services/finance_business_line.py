@@ -163,6 +163,35 @@ def assign_name_customer(dataframe: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _apply_business_line_from_duplicate_num(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Si una fila quedaría en Pending Review, usa la Business Line de otro registro
+    con el mismo ``Num`` que sí clasificó.
+    """
+    if df.empty or "Num" not in df.columns or "Business Line" not in df.columns:
+        return df
+
+    out = df.copy()
+    nums = out["Num"].map(lambda value: _text(value).strip())
+    lines = out["Business Line"].astype(str).tolist()
+    num_list = nums.tolist()
+
+    num_to_bl: dict[str, str] = {}
+    for num, bl in zip(num_list, lines, strict=False):
+        if not num or bl == BUSINESS_LINE_PENDING:
+            continue
+        num_to_bl.setdefault(num, bl)
+
+    updated: list[str] = []
+    for num, bl in zip(num_list, lines, strict=False):
+        if bl == BUSINESS_LINE_PENDING and num and num in num_to_bl:
+            updated.append(num_to_bl[num])
+        else:
+            updated.append(bl)
+    out["Business Line"] = updated
+    return out
+
+
 def assign_business_line(dataframe: pd.DataFrame) -> pd.DataFrame:
     """Añade columna ``Business Line`` al DataFrame de registro."""
     df = dataframe.copy()
@@ -179,7 +208,7 @@ def assign_business_line(dataframe: pd.DataFrame) -> pd.DataFrame:
         classify_business_line(name, memo)
         for name, memo in zip(names.tolist(), memos.tolist(), strict=False)
     ]
-    return df
+    return _apply_business_line_from_duplicate_num(df)
 
 
 def consolidate_finance_registers(

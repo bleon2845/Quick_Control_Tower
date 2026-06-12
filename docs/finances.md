@@ -11,6 +11,14 @@ Página Streamlit: `screens/Finances.py`
 
 ### BUDGET COMPLIANCE (multi-usuario)
 
+- Al abrir la pantalla, los indicadores se cargan **automáticamente desde PostgreSQL** (no hace falta subir archivos si ya hay snapshots).
+- El mes por defecto es el del **último Analysis** disponible (`quickapp_analytics`), no necesariamente el mes calendario actual.
+- Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
+- **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
+- **Informe PowerPoint:** botón **Generate PowerPoint report** en el sidebar (solo bajo demanda). Exporta **KPIs y gráficas** (Budget Compliance, YTD mensual, heatmap por BL, Commercial YTD, Customers, Quotes) como diapositivas — sin tablas ni detalle FILES. Muestra una **barra de progreso** por paso (carga de datos → exportación de cada gráfica → guardado) y **reutiliza los datos ya cargados** en la pantalla (no reconsulta PostgreSQL).
+  - Render de gráficas vía **Kaleido v1** (`kaleido==1.1.0`, requiere **plotly 6.x** y un navegador Chrome/Chromium; en Docker se instala `chromium`). Cada export de gráfica tiene **timeout** (45 s): si Kaleido se cuelga, la diapositiva muestra *Chart unavailable* y el informe continúa.
+  - La heatmap se exporta con una versión de **un solo trace** (`build_ytd_bl_heatmap_export_figure`) en lugar de subplots por BL, para que Kaleido la genere rápido y sin bloquearse.
+- Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
@@ -62,31 +70,35 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 3. **BillTo Amount:** valores numéricos con separador decimal `.` se normalizan a `,` y se parsean a float.
 4. **Columnas requeridas:** `BillTo Amount`, `Current Status`, `Mode`.
 5. **Filtro de estado:** se excluyen filas con **Current Status** = `INVOICED` o `CANCELED BY CARRIER`.
-6. **Filtro Mode (vistas Streamlit y matriz):** solo filas con **Mode** = `LTL` alimentan Budget Compliance.
+6. **Filtro Mode (matriz Budget Compliance):**
+   - **Mode** = `LTL` → fila **INGRESO INTERSTATE LTL**
+   - **Mode** = `FULL TRUCKLOAD` → fila **INGRESO INTERSTATE FTL**
 
-### Clasificación y totales hacia la matriz (LTL)
+### Clasificación y totales hacia la matriz (LTL y FULL TRUCKLOAD)
 
-Tras ejecutar **Analysis**, cada fila LTL válida recibe **Columna resumen**:
+Tras ejecutar **Analysis**, cada fila válida (LTL o FULL TRUCKLOAD) recibe **Columna resumen** con las mismas reglas:
 
-| Condición | Columna resumen |
-|-----------|-----------------|
-| `Current Status` = `READY TO INVOICE` | **APROBADO NO FACTURADO** |
-| `Current Status` ≠ `READY TO INVOICE` (y no excluido) | **EN EJECUCIÓN** |
+| Condición | Columna resumen (interna) | Etiqueta en UI |
+|-----------|---------------------------|----------------|
+| `Current Status` = `READY TO INVOICE` | **APROBADO NO FACTURADO** | APPROVED – PENDING INVOICING |
+| `Current Status` ≠ `READY TO INVOICE` (y no excluido) | **EN EJECUCIÓN** | IN PROGRESS |
+
+**COMPLETED - PENDING APPROVAL** (`FINALIZADO NO APROBADO`) no se llena desde Primus; solo desde BI Smart.
 
 Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes en la misma celda).
 
 ### Persistencia PostgreSQL (`primus`)
 
-- Al cargar el archivo Primus se **reemplaza** la tabla **`primus`** (`sync_primus_snapshot`).
+- Al **cargar** el archivo Primus solo se parsea y se **reemplaza** la tabla **`primus`** (`sync_primus_snapshot`). No se calculan totales ni matriz en este paso.
 - Clave única: columna **`BOL#`** del archivo (alias `BOL` aceptado en detección).
 - Cada fila se almacena como `row_data` (JSONB) con todas las columnas del export.
-- La UI reconstruye totales y detalle leyendo **`primus`** (no depende de la sesión del usuario que cargó).
 
 ### Persistencia PostgreSQL (`primus_analytics`)
 
-- Tras **Analysis** se reemplaza la tabla **`primus_analytics`** (`refresh_primus_analytics`).
+- Tras **Analysis** se lee **`primus`** desde BD, se aplican filtros/agregados y se reemplaza **`primus_analytics`** (`refresh_primus_analytics`).
+- **`quickapp_analytics`** y **`quickapp_service_classification`** se actualizan **solo al pulsar Analysis** (mes/año del dropdown, mismas reglas que Budget Compliance para el agregado).
 - Agregado por **mode**, **current_status**, **columna_resumen** con suma de **billto_amount** y conteo de filas.
-- Incluye todos los **Mode** del archivo (no solo LTL); Budget Compliance sigue usando solo LTL.
+- Incluye todos los **Mode** del archivo; Budget Compliance usa LTL y FULL TRUCKLOAD según la tabla anterior.
 
 ---
 
@@ -95,7 +107,8 @@ Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes
 ### Fuente BI Smart
 
 - Tabla local: `bi_smart_services_report_all` (ETL `services/etl/sync_services_report_all.py`, scheduler **05:00** diario).
-- Mes seleccionado en pantalla: filtro por `source_created_at` en ese mes calendario.
+- Mes seleccionado en pantalla: filtro por **`fecha_solicitud`** (origen BI Smart: **Fecha de Solicitud**) en ese mes calendario.
+- Detalle fila a fila: **FILES → DETAIL TABLES → Show QuickApp Detail**.
 
 ### Filas (BL)
 
@@ -112,9 +125,9 @@ Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes
 | Columna | ¿Se llena? | Notas |
 |---------|------------|--------|
 | FACTURADO | No | Sin reglas definidas |
-| APROBADO NO FACTURADO | Sí | BI Smart + Primus (LTL) |
+| APROBADO NO FACTURADO | Sí | BI Smart + Primus (LTL / FULL TRUCKLOAD) |
 | FINALIZADO NO APROBADO | Sí | Solo BI Smart |
-| EN EJECUCIÓN | Sí | BI Smart + Primus (LTL) |
+| EN EJECUCIÓN | Sí | BI Smart + Primus (LTL / FULL TRUCKLOAD) |
 | TOTAL ACUMULADO | No | Sin reglas definidas |
 | % CUMPLIMIENTO | No | Sin reglas definidas |
 
@@ -142,7 +155,7 @@ Línea **INTERSTATE INLAND FREIGHT**:
 | DRAYAGE | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO DRAYAGE** |
 | FTL | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO INTERSTATE FTL** |
 
-**INGRESO INTERSTATE LTL** y **INGRESO BODEGA QUICK** no reciben filas desde BI Smart con estas reglas; LTL se completa con **File Primus**.
+**INGRESO INTERSTATE LTL** y **INGRESO BODEGA QUICK** no reciben filas desde BI Smart con estas reglas; LTL se completa con **File Primus** (Mode = LTL). **INGRESO INTERSTATE FTL** recibe además totales Primus con Mode = FULL TRUCKLOAD (además de BI Smart con Tipo FTL).
 
 ### Festivos (días hábiles)
 
@@ -152,11 +165,14 @@ Línea **INTERSTATE INLAND FREIGHT**:
 
 ### ETL de servicios (referencia)
 
+Solo este job (manual o scheduler 05:00), desde la raíz del repo con venv y `.env`:
+
 ```bash
 python -m services.etl.sync_services_report_all
 ```
 
-Configuración: `BI_SMART_DATABASE_URL` (base `bi_smart`), destino `DATABASE_URL` (base del proyecto, p. ej. `usa_operation`).
+Actualiza solo `bi_smart_services_report_all`. Las tablas `quickapp_analytics` y `quickapp_service_classification` se refrescan en **Analysis**.  
+Configuración: `BI_SMART_DATABASE_URL` (base `bi_smart`), destino `DATABASE_URL` (base del proyecto, p. ej. `usa_operation`). Fecha origen: **Fecha de solicitud**.
 
 ### Reconstruir analytics de QuickBooks desde cero
 
