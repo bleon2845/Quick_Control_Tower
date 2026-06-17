@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 import utils.ui as ui
-from utils.auth import require_login
+from utils.auth import require_company_user, require_login
 from services.inventory_lookup import (
     CASES_COLUMN,
     LOCATION_COLUMN,
@@ -53,6 +53,7 @@ st.set_page_config(
 )
 
 require_login()
+require_company_user()
 ui.apply_global_styles()
 
 st.markdown(

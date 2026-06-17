@@ -194,6 +194,62 @@ def _records_from_parse_result(
     return records
 
 
+def _delete_quotes_for_periods(
+    conn,
+    business_line: str,
+    periods: set[tuple[int, int]],
+) -> None:
+    for row_year, row_month in periods:
+        conn.execute(
+            text(
+                f"""
+                DELETE FROM {_TABLE}
+                WHERE business_line = :business_line
+                  AND year = :year
+                  AND month = :month
+                """
+            ),
+            {
+                "business_line": business_line,
+                "year": int(row_year),
+                "month": int(row_month),
+            },
+        )
+
+
+def sync_quotes_from_uploaded_file(
+    dataframe: pd.DataFrame,
+    *,
+    business_line: str,
+    default_year: int,
+    default_month: int,
+    eng: Engine | None = None,
+) -> int:
+    """Reemplaza en BD los meses presentes en un archivo de cotizaciones subido."""
+    ensure_quotes_consolidated_schema(eng)
+    if dataframe.empty:
+        return 0
+
+    db = eng or engine
+    parse_result = QuotesParseResult(
+        business_line=business_line,
+        dataframe=dataframe,
+    )
+    records = _records_from_parse_result(
+        parse_result,
+        default_year=int(default_year),
+        default_month=int(default_month),
+    )
+    if not records:
+        return 0
+
+    periods = {(int(record["year"]), int(record["month"])) for record in records}
+    with db.begin() as conn:
+        _delete_quotes_for_periods(conn, business_line, periods)
+        bulk_execute_records(conn, _INSERT_SQL, records)
+    return len(records)
+
+
 def sync_quotes_for_analysis_period(
     *,
     drayage_df: pd.DataFrame | None,
@@ -202,7 +258,7 @@ def sync_quotes_for_analysis_period(
     month: int,
     eng: Engine | None = None,
 ) -> int:
-    """Reemplaza cotizaciones del mes de análisis por BL cargado en sesión."""
+    """Reemplaza cotizaciones del mes/año de análisis por BL cargado en sesión."""
     ensure_quotes_consolidated_schema(eng)
     db = eng or engine
 
@@ -210,20 +266,12 @@ def sync_quotes_for_analysis_period(
         (BL_DRAYAGE, drayage_df),
         (BL_FTL, ftl_df),
     )
+    analysis_period = {(int(year), int(month))}
     total_inserted = 0
     with db.begin() as conn:
         for business_line, dataframe in payloads:
             if dataframe is None or dataframe.empty:
                 continue
-            conn.execute(
-                text(
-                    f"""
-                    DELETE FROM {_TABLE}
-                    WHERE business_line = :business_line
-                    """
-                ),
-                {"business_line": business_line},
-            )
             parse_result = QuotesParseResult(
                 business_line=business_line,
                 dataframe=dataframe,
@@ -233,10 +281,16 @@ def sync_quotes_for_analysis_period(
                 default_year=int(year),
                 default_month=int(month),
             )
-            if not records:
+            period_records = [
+                record
+                for record in records
+                if record["year"] == int(year) and record["month"] == int(month)
+            ]
+            _delete_quotes_for_periods(conn, business_line, analysis_period)
+            if not period_records:
                 continue
-            bulk_execute_records(conn, _INSERT_SQL, records)
-            total_inserted += len(records)
+            bulk_execute_records(conn, _INSERT_SQL, period_records)
+            total_inserted += len(period_records)
     return total_inserted
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from utils.auth import require_login, render_logout_button
+from utils.auth import require_company_user, require_login, render_logout_button
 import utils.ui as ui
 
 st.set_page_config(
@@ -14,6 +14,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 require_login()
+require_company_user()
 ui.apply_global_styles()
 render_logout_button()
 

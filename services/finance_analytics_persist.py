@@ -12,38 +12,77 @@ from sqlalchemy.exc import OperationalError
 from services.secrets_env import describe_database_url
 
 
+def _operational_error_detail(error: OperationalError) -> str:
+    """Texto del driver/servidor (sin perder el mensaje original)."""
+    orig = getattr(error, "orig", None)
+    if orig is not None:
+        orig_text = str(orig).strip()
+        if orig_text:
+            return orig_text
+    return str(error).strip()
+
+
+def _operational_error_suggestion(msg_lower: str) -> str:
+    if "password authentication failed" in msg_lower:
+        return (
+            "Revise usuario y contraseña en **DATABASE_URL** "
+            "(`.streamlit/secrets.toml`) y reinicie Streamlit."
+        )
+    if (
+        "could not translate host name" in msg_lower
+        or "name or service not known" in msg_lower
+    ):
+        return (
+            "No se pudo resolver el host: active VPN si aplica, compruebe DNS "
+            "y que el firewall permita el puerto PostgreSQL."
+        )
+    if "connection refused" in msg_lower or "could not connect to server" in msg_lower:
+        return (
+            "El servidor rechazó la conexión: compruebe host, puerto, VPN y "
+            "que la instancia RDS esté accesible."
+        )
+    if "timeout expired" in msg_lower or "timed out" in msg_lower:
+        return (
+            "La conexión expiró: compruebe VPN/red y que el puerto no esté "
+            "bloqueado por firewall."
+        )
+    if "ssl" in msg_lower and (
+        "required" in msg_lower or "handshake" in msg_lower or "certificate" in msg_lower
+    ):
+        return (
+            "Problema SSL con RDS: en hosts `*.amazonaws.com` la app añade "
+            "`sslmode=require`; verifique la URL en **DATABASE_URL**."
+        )
+    if "database" in msg_lower and "does not exist" in msg_lower:
+        return (
+            "La base indicada en **DATABASE_URL** no existe en el servidor "
+            "(p. ej. debe ser `usa_operation`)."
+        )
+    if "server closed the connection" in msg_lower:
+        return (
+            "El servidor cerró la conexión durante la operación; si persiste, "
+            "compruebe VPN/red o reduzca el volumen de datos."
+        )
+    if "deadlock detected" in msg_lower:
+        return (
+            "Deadlock en PostgreSQL: espere a que termine otro Analysis o ETL "
+            "y vuelva a intentar."
+        )
+    return (
+        "Compruebe **DATABASE_URL**, VPN/red y ejecute "
+        "`python scripts/check_database.py` con la misma configuración."
+    )
+
+
 def finance_db_operational_hint(error: OperationalError) -> str:
-    """Mensaje legible para fallos de conexión PostgreSQL."""
-    msg = str(error).lower()
+    """Mensaje legible: destino DATABASE_URL + error real + sugerencia."""
+    detail = _operational_error_detail(error)
     target = describe_database_url()
-    if "password authentication failed" in msg:
-        return (
-            "PostgreSQL rechazó usuario/contraseña en **DATABASE_URL** "
-            f"({target}). La app ya no usa BI_SMART_DATABASE_URL para Finances. "
-            "Actualice la contraseña de **DATABASE_URL** en `.streamlit/secrets.toml` "
-            "(base usa_operation) y reinicie Streamlit. Verifique el acceso con pgAdmin "
-            "o `python scripts/check_database.py` usando la misma URL."
-        )
-    if "could not translate host name" in msg or "name or service not known" in msg:
-        return (
-            "No se pudo conectar a PostgreSQL usando **DATABASE_URL** "
-            f"({target}). El host puede llamarse «bi-smart» en RDS; lo importante "
-            "es la **base** (p. ej. usa_operation), no BI_SMART_DATABASE_URL. "
-            "Compruebe VPN/red/firewall y reinicie Streamlit tras editar secrets."
-        )
-    if "server closed the connection" in msg:
-        return (
-            "El servidor PostgreSQL cerró la conexión durante la escritura. "
-            "Se reintentó con inserción en lote; si persiste, compruebe VPN/red o "
-            "reduzca el volumen cargando el histórico por partes."
-        )
-    if "deadlock detected" in msg:
-        return (
-            "Deadlock en PostgreSQL durante la escritura (otra sesión migraba o "
-            "actualizaba quickbooks al mismo tiempo). Espere a que termine el "
-            "Analysis en curso y vuelva a intentar una sola vez."
-        )
-    return str(error)
+    suggestion = _operational_error_suggestion(detail.lower())
+    return (
+        f"No se pudo usar PostgreSQL vía **DATABASE_URL** ({target}). "
+        f"**Error:** {detail} **Sugerencia:** {suggestion}"
+    )
 
 
 def delete_analytics_months(

@@ -16,7 +16,7 @@ Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_orders: cada 15 min (:00,:15,:30,:45)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
-  - sync_services_report_all (BI Smart QuickApp): 07:00 (diario)
+  - sync_services_report_all (BI Smart QuickApp): 05:00 (diario)
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
 Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 """
@@ -175,7 +175,7 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_services_report_all_job(logger),
         trigger="cron",
-        hour=7,
+        hour=5,
         minute=0,
         id="bi_smart_services_report_all",
         max_instances=1,
@@ -216,7 +216,7 @@ def main() -> None:
 
     logger.info(
         "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
-        "bi_smart services 07:00; "
+        "bi_smart services 05:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

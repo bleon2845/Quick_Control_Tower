@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pandas as pd
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from services.api.orders_list import (
     MAX_PAGES_PER_CLIENT,
@@ -33,7 +34,9 @@ from services.etl.sync_run_log import (
     register_etl_sync,
 )
 
-_UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "2000"))
+# JSONB grande por fila: lotes pequeños + commit por chunk evitan cortes en PostgreSQL remoto.
+_UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "250"))
+_UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_UPSERT_RETRIES", "3"))
 
 _UPSERT_LIST_SQL = text(
     """
@@ -107,6 +110,50 @@ def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _prepare_upsert_connection(conn) -> None:
+    conn.execute(text("SET lock_timeout = '120s'"))
+    conn.execute(text("SET statement_timeout = '600s'"))
+
+
+def _execute_upsert_chunks(
+    sql,
+    params_list: list[dict[str, Any]],
+    *,
+    label: str,
+) -> int:
+    """Upsert con commit por chunk y reintentos ante cortes de conexión."""
+    if not params_list:
+        return 0
+
+    total = len(params_list)
+    n_chunks = (total + _UPSERT_CHUNK_SIZE - 1) // _UPSERT_CHUNK_SIZE
+    upserted = 0
+
+    for chunk_idx, start in enumerate(range(0, total, _UPSERT_CHUNK_SIZE), start=1):
+        chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
+        for attempt in range(1, _UPSERT_MAX_RETRIES + 1):
+            try:
+                with engine.begin() as conn:
+                    _prepare_upsert_connection(conn)
+                    conn.execute(sql, chunk)
+                break
+            except OperationalError as exc:
+                if attempt >= _UPSERT_MAX_RETRIES:
+                    raise
+                wait_s = min(2.0 * attempt, 10.0)
+                _log(
+                    f"  Chunk {chunk_idx}/{n_chunks} failed ({exc.__class__.__name__}); "
+                    f"retry {attempt}/{_UPSERT_MAX_RETRIES} in {wait_s:.0f}s…"
+                )
+                time.sleep(wait_s)
+
+        upserted += len(chunk)
+        if n_chunks > 1 and (chunk_idx % 10 == 0 or chunk_idx == n_chunks):
+            _log(f"  Upserted {upserted:,}/{total:,} {label} ({chunk_idx}/{n_chunks} chunks)")
+
+    return upserted
+
+
 def upsert_order_detail_rows(rows: list[dict[str, Any]]) -> int:
     params_list: list[dict[str, Any]] = []
     for row in rows:
@@ -124,13 +171,7 @@ def upsert_order_detail_rows(rows: list[dict[str, Any]]) -> int:
     if not params_list:
         return 0
 
-    n = 0
-    with engine.begin() as conn:
-        for start in range(0, len(params_list), _UPSERT_CHUNK_SIZE):
-            chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
-            conn.execute(_UPSERT_LIST_SQL, chunk)
-            n += len(chunk)
-    return n
+    return _execute_upsert_chunks(_UPSERT_LIST_SQL, params_list, label="order lines")
 
 
 def upsert_order_namevalue_rows(df_order_namevalues: pd.DataFrame) -> int:
@@ -164,13 +205,11 @@ def upsert_order_namevalue_rows(df_order_namevalues: pd.DataFrame) -> int:
     if not params_list:
         return 0
 
-    n = 0
-    with engine.begin() as conn:
-        for start in range(0, len(params_list), _UPSERT_CHUNK_SIZE):
-            chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
-            conn.execute(_UPSERT_NAMEVALUES_SQL, chunk)
-            n += len(chunk)
-    return n
+    return _execute_upsert_chunks(
+        _UPSERT_NAMEVALUES_SQL,
+        params_list,
+        label="namevalue orders",
+    )
 
 
 def _count_orders_per_client(
@@ -260,7 +299,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         df_namevalues = frames["order_namevalues"]
 
         records = df_detail.to_dict(orient="records") if not df_detail.empty else []
-        _log(f"Upsert {len(records)} lineas en mintsoft_orders_list…\n")
+        _log(
+            f"Upsert {len(records)} lineas en mintsoft_orders_list "
+            f"(chunks de {_UPSERT_CHUNK_SIZE})…\n"
+        )
         t_db = time.perf_counter()
         total_upserted = upsert_order_detail_rows(records)
         n_namevalues = upsert_order_namevalue_rows(df_namevalues)

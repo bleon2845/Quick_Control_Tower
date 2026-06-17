@@ -228,6 +228,13 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
             _migrate_bi_smart_fecha_solicitud(conn)
 
 
+def ensure_app_auth_schema(engine: Engine) -> None:
+    """Application users and one-time auth codes (login 2FA, password reset)."""
+    from services.app_auth_store import ensure_app_auth_schema as _ensure_auth
+
+    _ensure_auth(engine)
+
+
 def ensure_finance_registers_schema(engine: Engine) -> None:
     """Tablas finance: quickbooks, primus, analytics y catálogo de clientes."""
     from services.finance_db import ensure_finance_registers_schema as _ensure

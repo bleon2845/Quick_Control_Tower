@@ -191,3 +191,60 @@ def refresh_all_quickbooks_derived_analytics_from_scratch(
         "quickbooks_newcustomer_bl_distribution": bl_distribution_count,
         "periods_discovered": len(periods),
     }
+
+
+def refresh_bdm_dependent_analytics_from_scratch(
+    *,
+    eng: Engine | None = None,
+    on_progress: ProgressCallback | None = None,
+) -> dict[str, int]:
+    """
+    Reconstruye tablas que dependen del catálogo ``customer_quickbooks`` (BDM).
+
+    Usar tras actualizar clientes/BDM sin volver a cargar QuickBooks.
+    """
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_customer_analytics…")
+
+    customer_df = build_customer_analytics_long_from_quickbooks(eng=eng)
+    customer_count = save_customer_analytics_long(customer_df, eng=eng)
+
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_customer_bl_analytics…")
+
+    customer_bl_df = build_customer_bl_analytics_long_from_quickbooks(eng=eng)
+    customer_bl_count = save_customer_bl_analytics_long(customer_bl_df, eng=eng)
+
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_commercial_ytd…")
+
+    commercial_df = build_commercial_ytd_long_from_quickbooks(eng=eng)
+    commercial_count = save_commercial_ytd_long(commercial_df, eng=eng)
+
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_newcustomer_by_bdm…")
+
+    newcustomer_count = refresh_newcustomer_by_bdm_from_scratch(eng=eng)
+
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_newcustomer_summary_by_bdm…")
+
+    summary_count = refresh_newcustomer_summary_from_scratch(eng=eng)
+
+    if on_progress is not None:
+        on_progress("Rebuilding quickbooks_newcustomer_bl_distribution…")
+
+    from services.finance_newcustomer_bl_distribution import (
+        refresh_newcustomer_bl_distribution_from_scratch,
+    )
+
+    bl_distribution_count = refresh_newcustomer_bl_distribution_from_scratch(eng=eng)
+
+    return {
+        "quickbooks_customer_analytics": customer_count,
+        "quickbooks_customer_bl_analytics": customer_bl_count,
+        "quickbooks_commercial_ytd": commercial_count,
+        "quickbooks_newcustomer_by_bdm": newcustomer_count,
+        "quickbooks_newcustomer_summary_by_bdm": summary_count,
+        "quickbooks_newcustomer_bl_distribution": bl_distribution_count,
+    }

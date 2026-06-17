@@ -27,6 +27,14 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
       QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-true}
+      QCT_AUTH_MODE: ${QCT_AUTH_MODE:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -39,6 +47,12 @@ services:
       - .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
+      BI_SMART_DB_HOST: ${BI_SMART_DB_HOST:-}
+      BI_SMART_DB_PORT: ${BI_SMART_DB_PORT:-}
+      BI_SMART_DB_USER: ${BI_SMART_DB_USER:-}
+      BI_SMART_DB_PASSWORD: ${BI_SMART_DB_PASSWORD:-}
+      BI_SMART_DB_NAME: ${BI_SMART_DB_NAME:-bi_smart}
     depends_on:
       db:
         condition: service_healthy

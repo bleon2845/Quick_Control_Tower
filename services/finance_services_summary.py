@@ -839,6 +839,30 @@ def bl_compliance_summary_for_display(
     return display[[c for c in ordered if c in display.columns]]
 
 
+def bl_closing_forecast_by_bl(
+    matrix: pd.DataFrame,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """CLOSING FORECAST y % compliance forecast (0–100) por BL (sin fila TOTAL)."""
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=work_days,
+        cutoff_days=cutoff_days,
+    )
+    if summary.empty:
+        return {}, {}
+
+    closing: dict[str, float] = {}
+    compliance_pct: dict[str, float] = {}
+    for _, row in summary.loc[summary["BL"] != "TOTAL"].iterrows():
+        bl = str(row["BL"])
+        closing[bl] = _numeric_cell(row.get(COL_CLOSING_FORECAST))
+        compliance_pct[bl] = _numeric_cell(row.get(COL_COMPLIANCE_FORECAST)) * 100.0
+    return closing, compliance_pct
+
+
 def bl_compliance_forecast_totals(
     matrix: pd.DataFrame,
     *,

@@ -2,7 +2,12 @@
 import pandas as pd
 import streamlit as st
 import utils.ui as ui
-from utils.auth import require_login
+from utils.auth import (
+    client_user_restricted_data_source,
+    enforce_client_filter,
+    require_login,
+    resolve_client_filter_options,
+)
 from services.constants.outbound_constants import HISTORICAL_DATE_COLUMN
 from services.etl.mintsoft_orders_analytics_transform import (
     get_analytics_client_options,
@@ -122,12 +127,17 @@ _pg_refresh_token = (
     if st.session_state["orders_data_source"] == "PostgreSQL"
     else "api"
 )
-_client_options = (
+_client_options = resolve_client_filter_options(
     _cached_analytics_client_options(_pg_refresh_token)
     if st.session_state["orders_data_source"] == "PostgreSQL"
     else ["All", "BENECASA", "LANDERS", "SALONIN"]
 )
-client_filter = st.sidebar.selectbox("Client", _client_options)
+if len(_client_options) == 1:
+    client_filter = _client_options[0]
+    st.sidebar.text_input("Client", value=client_filter, disabled=True)
+else:
+    client_filter = st.sidebar.selectbox("Client", _client_options)
+client_filter = enforce_client_filter(client_filter)
 
 if st.sidebar.button("Refresh PostgreSQL data"):
     load_orders_from_postgres.clear()
@@ -135,29 +145,30 @@ if st.sidebar.button("Refresh PostgreSQL data"):
     _cached_analytics_client_options.clear()
     st.rerun()
 
-with st.sidebar.expander("Data connection", expanded=False):
-    st.caption(
-        f"Active: **{st.session_state['orders_data_source']}** "
-        "(PostgreSQL is the default connection)"
-    )
-    _source_options = ["PostgreSQL", "API Mintsoft"]
-    _current_source = st.session_state["orders_data_source"]
-    _source_index = 0 if _current_source == "PostgreSQL" else 1
-    selected_orders_source = st.radio(
-        "Connection type",
-        _source_options,
-        index=_source_index,
-        key="orders_source_selector",
-    )
-    if st.button("Apply connection", key="apply_orders_connection"):
-        mapped_source = "PostgreSQL" if selected_orders_source == "PostgreSQL" else "API"
-        if mapped_source != st.session_state["orders_data_source"]:
-            st.session_state["orders_data_source"] = mapped_source
-            load_orders.clear()
-            load_orders_from_postgres.clear()
-            _cached_analytics_refresh_token.clear()
-            _cached_analytics_client_options.clear()
-            st.rerun()
+if not client_user_restricted_data_source():
+    with st.sidebar.expander("Data connection", expanded=False):
+        st.caption(
+            f"Active: **{st.session_state['orders_data_source']}** "
+            "(PostgreSQL is the default connection)"
+        )
+        _source_options = ["PostgreSQL", "API Mintsoft"]
+        _current_source = st.session_state["orders_data_source"]
+        _source_index = 0 if _current_source == "PostgreSQL" else 1
+        selected_orders_source = st.radio(
+            "Connection type",
+            _source_options,
+            index=_source_index,
+            key="orders_source_selector",
+        )
+        if st.button("Apply connection", key="apply_orders_connection"):
+            mapped_source = "PostgreSQL" if selected_orders_source == "PostgreSQL" else "API"
+            if mapped_source != st.session_state["orders_data_source"]:
+                st.session_state["orders_data_source"] = mapped_source
+                load_orders.clear()
+                load_orders_from_postgres.clear()
+                _cached_analytics_refresh_token.clear()
+                _cached_analytics_client_options.clear()
+                st.rerun()
 
 historical_reference_date_column = HISTORICAL_DATE_COLUMN
 

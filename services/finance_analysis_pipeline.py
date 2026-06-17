@@ -303,58 +303,106 @@ def refresh_quickbooks_derived_with_tracker(
     tracker: FinanceAnalysisPipelineTracker,
     *,
     affected_periods: frozenset[tuple[int, int]] | set[tuple[int, int]],
+    from_scratch: bool = False,
 ) -> dict[str, int]:
     """Recalcula tablas analytics QB paso a paso, actualizando el tracker."""
     from services.finance_quickbooks_analytics import refresh_quickbooks_analytics
     from services.finance_quickbooks_customer_analytics import (
+        build_customer_analytics_long_from_quickbooks,
         refresh_customer_analytics_for_periods,
+        save_customer_analytics_long,
     )
     from services.finance_quickbooks_customer_bl_analytics import (
+        build_customer_bl_analytics_long_from_quickbooks,
         refresh_customer_bl_analytics_for_periods,
+        save_customer_bl_analytics_long,
     )
     from services.finance_quickbooks_commercial_ytd import (
+        build_commercial_ytd_long_from_quickbooks,
         refresh_commercial_ytd_for_periods,
+        save_commercial_ytd_long,
     )
     from services.finance_quickbooks_newcustomer_by_bdm import (
         refresh_newcustomer_by_bdm_for_periods,
+        refresh_newcustomer_by_bdm_from_scratch,
     )
     from services.finance_quickbooks_newcustomer_summary import (
         refresh_newcustomer_summary_for_periods,
+        refresh_newcustomer_summary_from_scratch,
     )
     from services.finance_newcustomer_bl_distribution import (
         refresh_newcustomer_bl_distribution_for_periods,
+        refresh_newcustomer_bl_distribution_from_scratch,
     )
 
     periods = frozenset((int(y), int(m)) for y, m in affected_periods)
     counts: dict[str, int] = {}
 
-    step_calls: tuple[tuple[str, Callable[[], int]], ...] = (
-        ("quickbooks_analytics", lambda: refresh_quickbooks_analytics(affected_periods=periods)),
-        (
-            "quickbooks_customer_analytics",
-            lambda: refresh_customer_analytics_for_periods(periods),
-        ),
-        (
-            "quickbooks_customer_bl_analytics",
-            lambda: refresh_customer_bl_analytics_for_periods(periods),
-        ),
-        (
-            "quickbooks_commercial_ytd",
-            lambda: refresh_commercial_ytd_for_periods(periods),
-        ),
-        (
-            "quickbooks_newcustomer_by_bdm",
-            lambda: refresh_newcustomer_by_bdm_for_periods(periods),
-        ),
-        (
-            "quickbooks_newcustomer_summary_by_bdm",
-            lambda: refresh_newcustomer_summary_for_periods(periods),
-        ),
-        (
-            "quickbooks_newcustomer_bl_distribution",
-            lambda: refresh_newcustomer_bl_distribution_for_periods(periods),
-        ),
-    )
+    if from_scratch:
+        step_calls: tuple[tuple[str, Callable[[], int]], ...] = (
+            (
+                "quickbooks_analytics",
+                lambda: refresh_quickbooks_analytics(affected_periods=None),
+            ),
+            (
+                "quickbooks_customer_analytics",
+                lambda: save_customer_analytics_long(
+                    build_customer_analytics_long_from_quickbooks()
+                ),
+            ),
+            (
+                "quickbooks_customer_bl_analytics",
+                lambda: save_customer_bl_analytics_long(
+                    build_customer_bl_analytics_long_from_quickbooks()
+                ),
+            ),
+            (
+                "quickbooks_commercial_ytd",
+                lambda: save_commercial_ytd_long(
+                    build_commercial_ytd_long_from_quickbooks()
+                ),
+            ),
+            (
+                "quickbooks_newcustomer_by_bdm",
+                lambda: refresh_newcustomer_by_bdm_from_scratch(),
+            ),
+            (
+                "quickbooks_newcustomer_summary_by_bdm",
+                lambda: refresh_newcustomer_summary_from_scratch(),
+            ),
+            (
+                "quickbooks_newcustomer_bl_distribution",
+                lambda: refresh_newcustomer_bl_distribution_from_scratch(),
+            ),
+        )
+    else:
+        step_calls = (
+            ("quickbooks_analytics", lambda: refresh_quickbooks_analytics(affected_periods=periods)),
+            (
+                "quickbooks_customer_analytics",
+                lambda: refresh_customer_analytics_for_periods(periods),
+            ),
+            (
+                "quickbooks_customer_bl_analytics",
+                lambda: refresh_customer_bl_analytics_for_periods(periods),
+            ),
+            (
+                "quickbooks_commercial_ytd",
+                lambda: refresh_commercial_ytd_for_periods(periods),
+            ),
+            (
+                "quickbooks_newcustomer_by_bdm",
+                lambda: refresh_newcustomer_by_bdm_for_periods(periods),
+            ),
+            (
+                "quickbooks_newcustomer_summary_by_bdm",
+                lambda: refresh_newcustomer_summary_for_periods(periods),
+            ),
+            (
+                "quickbooks_newcustomer_bl_distribution",
+                lambda: refresh_newcustomer_bl_distribution_for_periods(periods),
+            ),
+        )
 
     for step_key, refresh_fn in step_calls:
         tracker.start(step_key)

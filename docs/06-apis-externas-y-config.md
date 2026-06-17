@@ -71,7 +71,8 @@ python scripts/check_database.py
 | (clientes) | `mintsoft_client` `active='Y'` | Por defecto todos los activos en BD |
 | `ETL_ORDERS_CLIENT_IDS` | — | p. ej. `42,52` (solo pruebas) |
 | `ETL_ORDERS_USE_OUTBOUND_CLIENTS` | — | `true` = solo `[42, 52]` como la página KPI |
-| `ETL_ORDERS_UPSERT_CHUNK` | `2000` | Tamaño lote upsert |
+| `ETL_ORDERS_UPSERT_CHUNK` | `250` | Tamaño lote upsert (JSONB grande; commit por chunk) |
+| `ETL_ORDERS_UPSERT_RETRIES` | `3` | Reintentos por chunk si PostgreSQL cierra la conexión |
 | `ETL_ORDERS_ANALYTICS_REFRESH_ALL` | `false` | `true` = recalcula **todo** ``mintsoft_orders_analytics``; por defecto solo pedidos **no** DESPATCHED/CANCELLED |
 
 Por defecto misma llamada que Outbound (sin fechas, 10 páginas); clientes desde ``active='Y'``. Upsert actualiza existentes sin borrar historial. El refresh de analytics deja intactas las filas terminales ya calculadas (salvo backfill con ``ETL_ORDERS_ANALYTICS_REFRESH_ALL``).

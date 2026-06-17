@@ -1,5 +1,5 @@
 import streamlit as st
-from utils.auth import require_login
+from utils.auth import require_company_user, require_login
 from utils.ui import apply_global_styles, page_header, section_title, feature_card
 
 st.set_page_config(
@@ -10,6 +10,7 @@ st.set_page_config(
 )
 
 require_login()
+require_company_user()
 apply_global_styles()
 
 page_header(

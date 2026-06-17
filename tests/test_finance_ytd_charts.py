@@ -54,7 +54,7 @@ def test_ytd_monthly_invoiced_totals_sums_rows() -> None:
     totals = ytd_monthly_invoiced_totals(ytd)
     assert list(totals["Month"]) == ytd_month_order(ytd)
     assert totals.loc[0, "Total Invoiced"] == 580.0
-    assert totals.loc[2, "Total Invoiced"] == 560.0
+    assert totals.loc[2, "Total Invoiced"] == 660.0
     assert "Compliance %" in totals.columns
 
 

@@ -64,6 +64,16 @@ Mismos valores que el entorno actual si aplica.
 
 Alternativa: sección `[bigin]` en `.streamlit/secrets.toml` (ver `secrets.toml.example`).
 
+### ETL BI Smart (Finances — job diario 05:00)
+
+| Variable | Descripción |
+|----------|-------------|
+| `BI_SMART_DATABASE_URL` | URL completa a la base fuente `bi_smart` |
+| o `BI_SMART_DB_HOST`, `BI_SMART_DB_PORT`, `BI_SMART_DB_USER`, `BI_SMART_DB_PASSWORD`, `BI_SMART_DB_NAME` | Por partes |
+| `BI_SMART_SOURCE_SCHEMA` / `BI_SMART_SOURCE_TABLE` | Opcional (default tabla `services_report_all`) |
+
+El destino del snapshot es **`DATABASE_URL`** (p. ej. `usa_operation`), tabla `bi_smart_services_report_all`. Manual: `python scripts/sync_bi_smart_services.py`.
+
 ### ETL opcionales
 
 Ver `docs/06-apis-externas-y-config.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
@@ -78,6 +88,7 @@ El servidor/contenedor debe poder salir por **HTTPS** hacia:
 - **Mintsoft** (`BASE_URL`)
 - **EasyPost** (`api.easypost.com`)
 - **Zoho Bigin** (`www.zohoapis.com` / accounts Zoho)
+- **SMTP** del proveedor de correo (puerto 587/465) si login con 2FA está activo
 
 Si Mintsoft restringe por IP, registrar la IP pública del servidor de despliegue.
 
@@ -121,8 +132,18 @@ python -m services.etl.sync_mintsoft_asn
 python -m services.etl.sync_mintsoft_orders
 python -m services.etl.sync_bigin_deals
 python -m services.etl.sync_bigin_activities
+python -m services.etl.sync_services_report_all
 # Opcional:
 python -m services.etl.sync_easypost_weekly_rates
+```
+
+Con Finances: ejecutar **Analysis** en la UI tras cargar QuickBooks/Primus, o `python scripts/refresh_quickbooks_analytics.py`.
+
+### Alta de usuarios (solo si login 2FA activo)
+
+```bash
+python scripts/create_app_user.py --email admin@empresa.com --password "..." --user-type company
+# Pegar el SQL generado en la base DATABASE_URL (tablas app_users / app_auth_codes se crean al primer login).
 ```
 
 Luego validar en la UI: Inbound/Outbound en modo **PostgreSQL**.
@@ -174,19 +195,47 @@ Cualquier persona con el enlace puede ver KPIs y datos mostrados en la app. Si e
 
 ---
 
-## Autenticación opcional
+## Autenticación (login + 2FA por email)
 
-El código incluye login opcional en `utils/auth.py` (todas las páginas llaman `require_login()`). Solo aplica si **`QCT_AUTH_DISABLED` no es `true`**.
+Todas las páginas llaman `require_login()`. Con **`QCT_AUTH_DISABLED=true`** (default) no hay pantalla de login.
 
-Para **activar login** en el futuro:
+### Modo recomendado: `database` + 2FA
 
 | Variable | Uso |
 |----------|-----|
 | `QCT_AUTH_DISABLED` | `false` |
+| `QCT_AUTH_MODE` | `database` (si hay `DATABASE_URL`, es el default) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS` | Envío de códigos 2FA y recuperación de contraseña |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Credenciales remitente |
+
+**No usar en producción:** `QCT_AUTH_DEV_SHOW_CODE=true` (muestra el código en pantalla).
+
+Usuarios en PostgreSQL (`app_users`); alta manual con `scripts/create_app_user.py`. Roles:
+
+- **company** — menú completo (Finances, Commercial, etc.)
+- **client** — solo Inbound/Outbound KPIs (cliente asignado)
+
+Flujo: email + contraseña → código de 6 dígitos por correo (10 min) → sesión.
+
+### Modo legacy (sin 2FA)
+
+| Variable | Uso |
+|----------|-----|
+| `QCT_AUTH_MODE` | `env` |
 | `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` | Un usuario |
 | o `QCT_AUTH_USERS` | `user1:pass1,user2:pass2` |
 
 Sin usuarios configurados y con auth activada, la app muestra error y no carga contenido.
+
+### Checklist login 2FA en producción
+
+| Paso | Verificación |
+|------|----------------|
+| 1 | `QCT_AUTH_DISABLED=false`, `QCT_AUTH_MODE=database` |
+| 2 | `SMTP_*` configurado; prueba de envío desde el servidor |
+| 3 | Usuarios creados en `app_users` (`create_app_user.py`) |
+| 4 | `DATABASE_URL` apunta a la base correcta (p. ej. `usa_operation`) |
+| 5 | HTTPS en el dominio público |
 
 Recomendaciones si se expone en internet **sin** login de app:
 
@@ -208,10 +257,20 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 Por defecto, con `QCT_AUTH_DISABLED=true` en `.env` o `secrets.toml`, no hace falta login local.
 
-Para **probar el formulario de login** localmente:
+Para **probar login 2FA** localmente (con SMTP o modo dev):
 
 ```powershell
 $env:QCT_AUTH_DISABLED="false"
+$env:QCT_AUTH_MODE="database"
+# SMTP_* o $env:QCT_AUTH_DEV_SHOW_CODE="true"
+streamlit run Home.py
+```
+
+Para **probar modo legacy** (sin 2FA):
+
+```powershell
+$env:QCT_AUTH_DISABLED="false"
+$env:QCT_AUTH_MODE="env"
 $env:QCT_AUTH_USERNAME="admin"
 $env:QCT_AUTH_PASSWORD="tu_clave"
 streamlit run Home.py
@@ -225,8 +284,9 @@ En **desarrollo local**, `.streamlit/config.toml` usa `headless=false` (abre el 
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| Pide login / error de auth | `QCT_AUTH_DISABLED` no está en `true`, o faltan `QCT_AUTH_*` con auth activada |
-| Pantalla roja “no hay usuarios configurados” | `QCT_AUTH_DISABLED=false` sin definir `QCT_AUTH_USERNAME`/`PASSWORD` → poner `QCT_AUTH_DISABLED=true` o configurar usuarios |
+| Pide login / error de auth | `QCT_AUTH_DISABLED` no está en `true`, o faltan usuarios/SMTP con auth activada |
+| Pantalla roja “no hay usuarios configurados” | `QCT_AUTH_DISABLED=false` en modo `env` sin `QCT_AUTH_*`, o modo `database` sin filas en `app_users` |
+| Login falla tras contraseña | SMTP no configurado (o activar solo en dev `QCT_AUTH_DEV_SHOW_CODE`) |
 | Usuarios ven dashboards vacíos | ETL no ejecutado o `DATABASE_URL` incorrecta |
 | KPIs PG vacíos | ETL Mintsoft no ejecutado |
 | Error al abrir Rates / Inventory online | `DATABASE_URL` incorrecta o DDL no aplicado |

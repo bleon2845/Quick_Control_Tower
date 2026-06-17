@@ -95,8 +95,9 @@ from services.finance_customer_quickbooks import (
     upsert_customer_rows,
     validate_customer_df,
 )
-from services.finance_bl_lines import BL_FTL, BL_LTL, BL_WH_QUICK, INCOME_ROWS
+from services.finance_bl_lines import BL_DRAYAGE, BL_FTL, BL_LTL, BL_WH_QUICK, INCOME_ROWS
 from services.finance_compliance_history import (
+    apply_analysis_month_ytd_overlay,
     build_ytd_executed_analysis_table,
     build_ytd_executed_by_bl,
     build_ytd_pct_execution_by_bl,
@@ -163,6 +164,7 @@ from services.finance_services_summary import (
     COL_CUMPLIMIENTO,
     ServicesSummaryResult,
     available_month_options,
+    bl_closing_forecast_by_bl,
     bl_compliance_forecast_totals,
     bl_compliance_summary_for_display,
     budget_compliance_summary_totals,
@@ -173,7 +175,7 @@ from services.finance_services_summary import (
     parse_compliance_pct_label,
     run_services_summary,
 )
-from utils.auth import require_login
+from utils.auth import require_company_user, require_login
 from utils.formatters import format_number
 
 st.set_page_config(
@@ -184,6 +186,7 @@ st.set_page_config(
 )
 
 require_login()
+require_company_user()
 ui.apply_global_styles()
 
 # --- Sidebar: analysis month + refresh (DB-first view) ---
@@ -228,8 +231,8 @@ FINANCE_FILE_HELP = (
 )
 PRIMUS_FILE_HELP = (
     "Primus export: row 1 discarded, headers on row 2. Requires BillTo Amount, "
-    "Current Status, and Mode. Upload saves to PostgreSQL only; "
-    "Budget Compliance totals are calculated when you run Analysis. "
+    "Current Status, and Mode. Parsed on upload; PostgreSQL sync and "
+    "Budget Compliance totals run when you click Analysis. "
     f"Mode = LTL → {BL_LTL}; Mode = FULL TRUCKLOAD → {BL_FTL}."
 )
 DRAYAGE_QUOTES_FILE_HELP = (
@@ -254,10 +257,10 @@ BUDGET_TEMPLATE_HELP = (
 
 _SESSION_BJ = "finance_df_blue_jay"
 _SESSION_QL = "finance_df_quick_logistics"
+_SESSION_PRIMUS = "finance_df_primus"
 _SESSION_PRIMUS_APROBADO = "finance_primus_aprobado"
 _SESSION_PRIMUS_EJECUCION = "finance_primus_en_ejecucion"
 _SESSION_PRIMUS_DETAIL = "finance_primus_detail"
-_SESSION_PRIMUS_LOADED = "finance_primus_loaded"
 _SESSION_DRAYAGE_QUOTES = "finance_df_drayage_quotes"
 _SESSION_FTL_QUOTES = "finance_df_ftl_quotes"
 _SESSION_ANALYSIS = "finance_analysis_df"
@@ -315,13 +318,13 @@ def _parse_register_upload(uploaded_file) -> tuple[object, str | None]:
 
 
 def _primus_loaded_in_session() -> bool:
-    return bool(st.session_state.get(_SESSION_PRIMUS_LOADED))
+    return _SESSION_PRIMUS in st.session_state
 
 
 def _parse_primus_upload(uploaded_file) -> str | None:
-    """Parsea el export y persiste en ``primus``; transformaciones en Analysis."""
+    """Parsea el export en sesión; sync a ``primus`` y transformaciones en Analysis."""
     try:
-        with st.spinner(f"Saving {uploaded_file.name} to database…"):
+        with st.spinner(f"Reading {uploaded_file.name}…"):
             primus_df = parse_primus_file(
                 uploaded_file.getvalue(),
                 filename=uploaded_file.name or "",
@@ -329,31 +332,20 @@ def _parse_primus_upload(uploaded_file) -> str | None:
             st.session_state.pop(_SESSION_PRIMUS_APROBADO, None)
             st.session_state.pop(_SESSION_PRIMUS_EJECUCION, None)
             st.session_state.pop(_SESSION_PRIMUS_DETAIL, None)
-            st.session_state["finance_primus_row_count"] = len(primus_df)
+            st.session_state[_SESSION_PRIMUS] = primus_df
             st.session_state.pop("finance_primus_db_error", None)
-            try:
-                synced = sync_primus_snapshot(primus_df)
-                st.session_state["finance_primus_db_inserted"] = synced
-                st.session_state[_SESSION_PRIMUS_LOADED] = True
-            except Exception as db_error:
-                st.session_state.pop(_SESSION_PRIMUS_LOADED, None)
-                st.session_state["finance_primus_db_error"] = _finance_db_error_message(
-                    db_error
-                )
         return None
     except Exception as error:
+        st.session_state.pop(_SESSION_PRIMUS, None)
         st.session_state.pop(_SESSION_PRIMUS_APROBADO, None)
         st.session_state.pop(_SESSION_PRIMUS_EJECUCION, None)
         st.session_state.pop(_SESSION_PRIMUS_DETAIL, None)
-        st.session_state.pop(_SESSION_PRIMUS_LOADED, None)
-        st.session_state.pop("finance_primus_row_count", None)
-        st.session_state.pop("finance_primus_db_inserted", None)
         return str(error)
 
 
 def _parse_drayage_quotes_upload(uploaded_file) -> str | None:
     try:
-        with st.spinner(f"Processing {uploaded_file.name}…"):
+        with st.spinner(f"Reading {uploaded_file.name}…"):
             result = parse_drayage_quotes_file(
                 uploaded_file.getvalue(),
                 filename=uploaded_file.name or "",
@@ -367,7 +359,7 @@ def _parse_drayage_quotes_upload(uploaded_file) -> str | None:
 
 def _parse_ftl_quotes_upload(uploaded_file) -> str | None:
     try:
-        with st.spinner(f"Processing {uploaded_file.name}…"):
+        with st.spinner(f"Reading {uploaded_file.name}…"):
             result = parse_ftl_quotes_file(
                 uploaded_file.getvalue(),
                 filename=uploaded_file.name or "",
@@ -412,17 +404,16 @@ def _clear_analysis_outputs() -> None:
 def _clear_downstream_from_blue_jay() -> None:
     for key in (
         _SESSION_QL,
+        _SESSION_PRIMUS,
         _SESSION_PRIMUS_APROBADO,
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
-        _SESSION_PRIMUS_LOADED,
         _SESSION_DRAYAGE_QUOTES,
         _SESSION_FTL_QUOTES,
         _SIG_QL,
         _SIG_PRIMUS,
         _SIG_DRAYAGE,
         _SIG_FTL,
-        "finance_primus_db_inserted",
     ):
         st.session_state.pop(key, None)
     _clear_analysis_outputs()
@@ -430,16 +421,15 @@ def _clear_downstream_from_blue_jay() -> None:
 
 def _clear_downstream_from_quick() -> None:
     for key in (
+        _SESSION_PRIMUS,
         _SESSION_PRIMUS_APROBADO,
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
-        _SESSION_PRIMUS_LOADED,
         _SESSION_DRAYAGE_QUOTES,
         _SESSION_FTL_QUOTES,
         _SIG_PRIMUS,
         _SIG_DRAYAGE,
         _SIG_FTL,
-        "finance_primus_db_inserted",
     ):
         st.session_state.pop(key, None)
     _clear_analysis_outputs()
@@ -698,6 +688,20 @@ def _render_ytd_executed_section(
         return
 
     ytd_pct = build_ytd_pct_execution_by_bl(year_sel, month_sel)
+
+    if pivot is not None and not pivot.empty:
+        closing_by_bl, compliance_pct_by_bl = bl_closing_forecast_by_bl(
+            pivot,
+            work_days=work_days,
+            cutoff_days=cutoff_days,
+        )
+        if closing_by_bl:
+            ytd, ytd_pct = apply_analysis_month_ytd_overlay(
+                ytd,
+                closing_by_bl=closing_by_bl,
+                compliance_pct_by_bl=compliance_pct_by_bl,
+                ytd_pct=ytd_pct,
+            )
 
     forecast_totals = (
         bl_compliance_forecast_totals(
@@ -1038,8 +1042,8 @@ def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
 
     if quotes_df.empty:
         st.info(
-            "No quotes in the database yet. Upload Drayage and FTL quote files "
-            "and run **Analysis**."
+            "No quotes in the database yet. Upload **Drayage** and **FTL** quote files "
+            "in UPLOADS, then run **Analysis** to sync and refresh the selected month."
         )
         return
 
@@ -1412,13 +1416,22 @@ def _show_customer_upload_controls() -> None:
             key="finance_update_customer",
         ):
             try:
-                with st.spinner("Updating Customers"):
+                with st.spinner("Updating Customers and rebuilding BDM analytics…"):
                     updated = upsert_customer_rows(pending)
+                    from services.finance_analytics_refresh import (
+                        refresh_bdm_dependent_analytics_from_scratch,
+                    )
+
+                    bdm_counts = refresh_bdm_dependent_analytics_from_scratch()
                 st.session_state.pop(_SESSION_CUSTOMER_PENDING, None)
                 st.session_state.pop(_SESSION_CUSTOMER_SIG, None)
                 _clear_analysis_outputs()
+                _cached_budget_compliance.clear()
+                _cached_finance_refresh_token.clear()
                 _set_database_update_message(
-                    f"Customer database updated successfully: **{updated:,}** record(s)."
+                    "Customer database updated successfully: "
+                    f"**{updated:,}** record(s). "
+                    f"Commercial YTD rebuilt: **{bdm_counts['quickbooks_commercial_ytd']:,}** rows."
                 )
                 st.rerun()
             except Exception as error:
@@ -1749,6 +1762,7 @@ def _execute_finance_analysis(
                 refresh_quickbooks_derived_with_tracker(
                     pipeline_tracker,
                     affected_periods=analytics_periods,
+                    from_scratch=bool(sync_full_file),
                 )
             except Exception as db_error:
                 progress.warning(
@@ -1757,26 +1771,35 @@ def _execute_finance_analysis(
                 )
 
         pipeline_tracker.start("primus")
+        session_primus = st.session_state.get(_SESSION_PRIMUS)
+        primus_raw = pd.DataFrame()
         try:
-            primus_raw = load_primus_dataframe()
+            if session_primus is not None and not session_primus.empty:
+                progress.write(f"Syncing Primus ({len(session_primus):,} rows)…")
+                synced = sync_primus_snapshot(session_primus)
+                primus_raw = session_primus
+                pipeline_tracker.complete("primus", rows=synced)
+            else:
+                primus_raw = load_primus_dataframe()
+                if primus_raw.empty:
+                    pipeline_tracker.fail("primus", "Primus table is empty")
+                    pipeline_tracker.skip(
+                        "primus_analytics",
+                        reason="Skipped — no Primus rows in database",
+                    )
+                else:
+                    pipeline_tracker.complete("primus", rows=len(primus_raw))
         except Exception as db_error:
             pipeline_tracker.fail("primus", _finance_db_error_message(db_error))
             progress.warning(
-                f"Could not load Primus from database: {_finance_db_error_message(db_error)}"
+                f"Could not sync or load Primus: {_finance_db_error_message(db_error)}"
             )
             pipeline_tracker.skip(
                 "primus_analytics",
                 reason="Skipped — primus load failed",
             )
         else:
-            if primus_raw.empty:
-                pipeline_tracker.fail("primus", "Primus table is empty")
-                pipeline_tracker.skip(
-                    "primus_analytics",
-                    reason="Skipped — no Primus rows in database",
-                )
-            else:
-                pipeline_tracker.complete("primus", rows=len(primus_raw))
+            if not primus_raw.empty:
                 pipeline_tracker.start("primus_analytics")
                 try:
                     analytics_rows = refresh_primus_analytics(primus_raw)
@@ -1803,7 +1826,7 @@ def _execute_finance_analysis(
 
         drayage_df = st.session_state.get(_SESSION_DRAYAGE_QUOTES)
         ftl_df = st.session_state.get(_SESSION_FTL_QUOTES)
-        if drayage_df is not None and ftl_df is not None:
+        if drayage_df is not None or ftl_df is not None:
             pipeline_tracker.start("quotes_consolidated")
             try:
                 quotes_rows = sync_quotes_for_analysis_period(
@@ -1831,7 +1854,7 @@ def _execute_finance_analysis(
             else:
                 pipeline_tracker.skip(
                     "quotes_consolidated",
-                    reason="Drayage and FTL quote files required in session",
+                    reason="Upload Drayage and/or FTL quote files to refresh quotes",
                 )
 
         pipeline_tracker.start("budget_compliance")
@@ -1984,18 +2007,8 @@ def _show_system_files_tab() -> None:
             else:
                 st.session_state[_SIG_PRIMUS] = sig
                 _clear_downstream_from_primus()
-                row_count = st.session_state.get("finance_primus_row_count", 0)
-                synced = st.session_state.get("finance_primus_db_inserted", 0)
-                db_error = st.session_state.get("finance_primus_db_error")
-                if db_error:
-                    st.warning(
-                        f"Primus parsed ({row_count:,} rows) but database sync failed: {db_error}"
-                    )
-                else:
-                    st.success(
-                        f"Primus: **{row_count:,}** rows loaded and synced to database "
-                        f"(**{synced:,}** BOL#)."
-                    )
+                row_count = len(st.session_state[_SESSION_PRIMUS])
+                st.success(f"Primus: **{row_count:,}** rows loaded.")
 
     primus_ok = _primus_loaded_in_session()
 
@@ -2148,8 +2161,8 @@ def _show_system_files_tab() -> None:
             )
     elif using_session_files:
         st.caption(
-            "Files loaded in this session. Click **Analysis** to sync Quick Books "
-            "and refresh Budget Compliance."
+            "Files loaded in this session. Click **Analysis** to sync Quick Books, "
+            "Primus, quotes, and refresh Budget Compliance."
         )
     elif db_inputs_ready:
         st.caption(

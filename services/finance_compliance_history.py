@@ -259,6 +259,49 @@ def _average_growth_before_analysis(values: list[float]) -> float | None:
     return sum(pcts) / len(pcts)
 
 
+def apply_analysis_month_ytd_overlay(
+    ytd: pd.DataFrame,
+    *,
+    closing_by_bl: dict[str, float],
+    compliance_pct_by_bl: dict[str, float] | None = None,
+    ytd_pct: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """
+    Sustituye el último mes (mes de análisis) por CLOSING FORECAST por BL.
+
+    Los montos provienen de la columna CLOSING FORECAST de Budget Compliance;
+    los % opcionales de % COMPLIANCE FORECAST.
+    """
+    if ytd.empty or not closing_by_bl:
+        return ytd, ytd_pct
+
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    if not value_cols:
+        return ytd, ytd_pct
+
+    analysis_col = value_cols[-1]
+    out = ytd.copy()
+    for idx, row in out.iterrows():
+        bl = str(row["BL"])
+        if bl in closing_by_bl:
+            out.at[idx, analysis_col] = closing_by_bl[bl]
+
+    if (
+        ytd_pct is None
+        or ytd_pct.empty
+        or not compliance_pct_by_bl
+        or analysis_col not in ytd_pct.columns
+    ):
+        return out, ytd_pct
+
+    out_pct = ytd_pct.copy()
+    for idx, row in out_pct.iterrows():
+        bl = str(row["BL"])
+        if bl in compliance_pct_by_bl:
+            out_pct.at[idx, analysis_col] = compliance_pct_by_bl[bl]
+    return out, out_pct
+
+
 def build_ytd_executed_analysis_table(ytd: pd.DataFrame) -> pd.DataFrame:
     """
     Tabla YTD con Δ% históricos, promedio de crecimiento previo al mes de Analysis
