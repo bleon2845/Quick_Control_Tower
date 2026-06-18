@@ -190,7 +190,7 @@ def build_ytd_bl_heatmap_figure(
                 zmax=_HIST_Z_MAX,
                 text=[text_labels],
                 texttemplate="%{text}",
-                textfont=dict(color=_HEATMAP_TEXT_COLOR, size=11),
+                textfont=dict(color=_HEATMAP_TEXT_COLOR, size=14),
                 customdata=[[float(v) for v in values]],
                 hovertemplate=(
                     f"<b>{bl}</b><br>"
@@ -308,7 +308,7 @@ def build_ytd_monthly_total_bar_figure(
             text=bar_text,
             textposition="inside",
             insidetextanchor="start",
-            textfont=dict(color=_BAR_VALUE_TEXT_COLOR, size=10),
+            textfont=dict(color=_BAR_VALUE_TEXT_COLOR, size=14),
             hovertemplate="Month: %{x}<br>Amount: %{y:,.0f}<extra></extra>",
             showlegend=False,
         ),
@@ -365,7 +365,7 @@ def build_ytd_monthly_total_bar_figure(
                     for v in compliance_line
                 ],
                 textposition="top center",
-                textfont=dict(color=_COMPLIANCE_LINE_COLOR, size=10),
+                textfont=dict(color=_COMPLIANCE_LINE_COLOR, size=14),
                 connectgaps=False,
                 hovertemplate="Month: %{x}<br>Compliance: %{y:.1f}%<extra></extra>",
             ),
