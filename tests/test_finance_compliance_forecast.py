@@ -8,6 +8,7 @@ from services.finance_business_days import compute_month_business_metrics
 from services.finance_services_summary import (
     COL_CLOSING_FORECAST,
     COL_COMPLIANCE_FORECAST,
+    COL_TOTAL_ACUM,
     bl_closing_forecast_by_bl,
     bl_compliance_forecast_totals,
     build_bl_compliance_summary,
@@ -55,6 +56,8 @@ def test_build_bl_compliance_summary_includes_forecast_and_total() -> None:
     ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
     assert ltl[COL_CLOSING_FORECAST] == 350.0 / 8.0 * 12.0 + 350.0
     assert ltl[COL_COMPLIANCE_FORECAST] == ltl[COL_CLOSING_FORECAST] / 1000.0
+    ftl = summary.loc[summary["BL"] == "FTL"].iloc[0]
+    assert ftl[COL_CLOSING_FORECAST] == 100.0 / 8.0 * 10.0 + 100.0
 
 
 def test_bl_closing_forecast_by_bl_excludes_total_row() -> None:
@@ -66,6 +69,32 @@ def test_bl_closing_forecast_by_bl_excludes_total_row() -> None:
     assert "TOTAL" not in closing
     assert closing["LTL"] > 0
     assert compliance_pct["LTL"] == closing["LTL"] / 1000.0 * 100.0
+
+
+def test_wh_quick_in_progress_is_budget_minus_invoiced() -> None:
+    matrix = pd.DataFrame.from_dict(
+        {
+            "WH QUICK": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 400.0,
+                "APROBADO NO FACTURADO": 50.0,
+                "FINALIZADO NO APROBADO": 25.0,
+                "EN EJECUCIÓN": 75.0,
+                "TOTAL ACUMULADO": 550.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=20,
+        cutoff_days=10,
+    )
+    wh = summary.loc[summary["BL"] == "WH QUICK"].iloc[0]
+    assert wh["IN_PROGRESS"] == 600.0
+    assert wh[COL_TOTAL_ACUM] == 1000.0
+    assert wh[COL_CLOSING_FORECAST] == 400.0 + 600.0
 
 
 def test_bl_compliance_forecast_totals() -> None:

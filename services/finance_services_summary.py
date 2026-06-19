@@ -19,6 +19,7 @@ from services.finance_bl_lines import (
     BL_FTL,
     BL_LTL,
     BL_TRANSFER,
+    BL_WH_QUICK,
     INCOME_ROWS,
 )
 from utils.formatters import format_number
@@ -47,7 +48,6 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
     "FINALIZADO NO APROBADO",
     "EN EJECUCIÓN",
     "TOTAL ACUMULADO",
-    "% CUMPLIMIENTO",
     "PROMEDIO DIA",
 )
 
@@ -57,7 +57,6 @@ COL_APROBADO = "APROBADO NO FACTURADO"
 COL_FINALIZADO = "FINALIZADO NO APROBADO"
 COL_EN_EJECUCION = "EN EJECUCIÓN"
 COL_TOTAL_ACUM = "TOTAL ACUMULADO"
-COL_CUMPLIMIENTO = "% CUMPLIMIENTO"
 COL_PROMEDIO_DIA = "PROMEDIO DIA"
 COL_CLOSING_FORECAST = "CLOSING FORECAST"
 COL_COMPLIANCE_FORECAST = "% COMPLIANCE FORECAST"
@@ -68,7 +67,6 @@ BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
     COL_FINALIZADO: "COMPLETED - PENDING APPROVAL",
     COL_EN_EJECUCION: "IN PROGRESS",
     COL_TOTAL_ACUM: "ACCUMULATED TOTAL",
-    COL_CUMPLIMIENTO: "COMPL. %",
     COL_PROMEDIO_DIA: "AVG DAY",
     COL_CLOSING_FORECAST: "CLOSING FORECAST",
     COL_COMPLIANCE_FORECAST: "% COMPL. FORECAST",
@@ -382,7 +380,7 @@ def classify_income_cell(
 
 
 def _empty_value_for_column(col: str) -> float:
-    if col in (COL_TOTAL_ACUM, COL_CUMPLIMIENTO, COL_PROMEDIO_DIA):
+    if col in (COL_TOTAL_ACUM, COL_PROMEDIO_DIA):
         return float("nan")
     return 0.0
 
@@ -405,16 +403,10 @@ def _apply_derived_to_row(
     *,
     cutoff_days: int,
 ) -> pd.Series:
-    """TOTAL ACUMULADO, % CUMPLIMIENTO y PROMEDIO DIA para una fila."""
+    """TOTAL ACUMULADO y PROMEDIO DIA para una fila."""
     out = row.copy()
     total_acum = _row_total_acumulado(out)
     out[COL_TOTAL_ACUM] = total_acum
-
-    budget = _numeric_cell(out.get(COL_BUDGET))
-    if budget != 0:
-        out[COL_CUMPLIMIENTO] = total_acum / budget
-    else:
-        out[COL_CUMPLIMIENTO] = 0.0
 
     if cutoff_days > 0:
         out[COL_PROMEDIO_DIA] = total_acum / cutoff_days
@@ -687,22 +679,42 @@ def _format_cumplimiento_display(value: Any) -> str:
     return f"{format_number(_coerce_display_amount(value) * 100, decimals=2)}%"
 
 
-def _bl_row_card_metrics(row: pd.Series) -> dict[str, float]:
-    return {
-        "budget": _numeric_cell(row.get(COL_BUDGET)),
-        "invoiced": _numeric_cell(row.get(COL_FACTURADO)),
-        "in_progress": (
+def _bl_row_card_metrics(row: pd.Series, *, bl: str) -> dict[str, float]:
+    budget = _numeric_cell(row.get(COL_BUDGET))
+    invoiced = _numeric_cell(row.get(COL_FACTURADO))
+    if bl == BL_WH_QUICK:
+        in_progress = budget - invoiced
+        executed = invoiced + in_progress
+    else:
+        in_progress = (
             _numeric_cell(row.get(COL_APROBADO))
             + _numeric_cell(row.get(COL_FINALIZADO))
             + _numeric_cell(row.get(COL_EN_EJECUCION))
-        ),
-        "executed": _numeric_cell(row.get(COL_TOTAL_ACUM)),
-        "compliance": _numeric_cell(row.get(COL_CUMPLIMIENTO)),
+        )
+        executed = _numeric_cell(row.get(COL_TOTAL_ACUM))
+    return {
+        "budget": budget,
+        "invoiced": invoiced,
+        "in_progress": in_progress,
+        "executed": executed,
     }
 
 
 def _remaining_work_days(*, work_days: int, cutoff_days: int) -> int:
     return max(int(work_days) - int(cutoff_days), 0)
+
+
+def _remaining_work_days_for_bl(
+    bl: str,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> int:
+    """Días laborables restantes; FTL resta 2 días adicionales al forecast."""
+    remaining = _remaining_work_days(work_days=work_days, cutoff_days=cutoff_days)
+    if bl == BL_FTL:
+        remaining = max(remaining - 2, 0)
+    return remaining
 
 
 def _closing_forecast(
@@ -723,6 +735,22 @@ def _compliance_forecast(closing_forecast: float, budget: float) -> float:
     return float(closing_forecast) / float(budget)
 
 
+def _closing_forecast_for_bl(
+    *,
+    bl: str,
+    metrics: dict[str, float],
+    cutoff_days: int,
+    remaining_work_days: int,
+) -> float:
+    if bl == BL_WH_QUICK:
+        return metrics["invoiced"] + metrics["in_progress"]
+    return _closing_forecast(
+        metrics["executed"],
+        cutoff_days=cutoff_days,
+        remaining_work_days=remaining_work_days,
+    )
+
+
 def build_bl_compliance_summary(
     matrix: pd.DataFrame,
     *,
@@ -733,19 +761,21 @@ def build_bl_compliance_summary(
     if matrix is None or matrix.empty:
         return pd.DataFrame()
 
-    remaining_days = _remaining_work_days(
-        work_days=work_days,
-        cutoff_days=cutoff_days,
-    )
     rows: list[dict[str, object]] = []
     for bl in INCOME_ROWS:
         if bl not in matrix.index:
             continue
-        metrics = _bl_row_card_metrics(matrix.loc[bl])
+        metrics = _bl_row_card_metrics(matrix.loc[bl], bl=bl)
         budget = metrics["budget"]
         executed = metrics["executed"]
-        closing = _closing_forecast(
-            executed,
+        remaining_days = _remaining_work_days_for_bl(
+            bl,
+            work_days=work_days,
+            cutoff_days=cutoff_days,
+        )
+        closing = _closing_forecast_for_bl(
+            bl=bl,
+            metrics=metrics,
             cutoff_days=cutoff_days,
             remaining_work_days=remaining_days,
         )
@@ -758,7 +788,6 @@ def build_bl_compliance_summary(
                 COL_TOTAL_ACUM: executed,
                 COL_CLOSING_FORECAST: closing,
                 COL_COMPLIANCE_FORECAST: _compliance_forecast(closing, budget),
-                COL_CUMPLIMIENTO: metrics["compliance"],
             }
         )
     if not rows:
@@ -776,7 +805,6 @@ def build_bl_compliance_summary(
         COL_TOTAL_ACUM: total_executed,
         COL_CLOSING_FORECAST: total_closing,
         COL_COMPLIANCE_FORECAST: _compliance_forecast(total_closing, total_budget),
-        COL_CUMPLIMIENTO: _compliance_forecast(total_executed, total_budget),
     }
     return pd.concat([summary, pd.DataFrame([total_row])], ignore_index=True)
 
@@ -808,11 +836,10 @@ def bl_compliance_summary_for_display(
         if col in display.columns:
             display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
 
-    for col in (COL_COMPLIANCE_FORECAST, COL_CUMPLIMIENTO):
-        if col in display.columns:
-            display[col] = display[col].map(_coerce_display_amount).map(
-                _format_cumplimiento_display
-            )
+    if COL_COMPLIANCE_FORECAST in display.columns:
+        display[COL_COMPLIANCE_FORECAST] = display[COL_COMPLIANCE_FORECAST].map(
+            _coerce_display_amount
+        ).map(_format_cumplimiento_display)
 
     rename = {
         COL_BUDGET: "BUDGET",
@@ -821,7 +848,6 @@ def bl_compliance_summary_for_display(
         COL_TOTAL_ACUM: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
         COL_CLOSING_FORECAST: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_FORECAST],
         COL_COMPLIANCE_FORECAST: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPLIANCE_FORECAST],
-        COL_CUMPLIMIENTO: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO],
     }
     display = display.rename(
         columns={k: v for k, v in rename.items() if k in display.columns}
@@ -832,7 +858,6 @@ def bl_compliance_summary_for_display(
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_FACTURADO],
         "IN PROGRESS",
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
-        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO],
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_FORECAST],
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPLIANCE_FORECAST],
     ]
@@ -905,29 +930,27 @@ def parse_compliance_pct_label(value: str) -> float | None:
 
 
 def budget_compliance_summary_totals(matrix: pd.DataFrame) -> dict[str, float]:
-    """Valores de la fila TOTAL para tarjetas resumen (matriz numérica)."""
+    """Valores agregados para tarjetas resumen (respeta reglas por BL)."""
     empty = {
         "total_budget": 0.0,
         "total_invoiced": 0.0,
         "total_in_progress": 0.0,
         "total_executed": 0.0,
-        "compliance": 0.0,
     }
-    if matrix is None or matrix.empty or "TOTAL" not in matrix.index:
+    if matrix is None or matrix.empty:
         return empty
 
-    row = matrix.loc["TOTAL"]
-    return {
-        "total_budget": _numeric_cell(row.get(COL_BUDGET)),
-        "total_invoiced": _numeric_cell(row.get(COL_FACTURADO)),
-        "total_in_progress": (
-            _numeric_cell(row.get(COL_APROBADO))
-            + _numeric_cell(row.get(COL_FINALIZADO))
-            + _numeric_cell(row.get(COL_EN_EJECUCION))
-        ),
-        "total_executed": _numeric_cell(row.get(COL_TOTAL_ACUM)),
-        "compliance": _numeric_cell(row.get(COL_CUMPLIMIENTO)),
-    }
+    body = matrix.drop(index=["TOTAL"], errors="ignore")
+    totals = empty.copy()
+    for bl in INCOME_ROWS:
+        if bl not in body.index:
+            continue
+        metrics = _bl_row_card_metrics(body.loc[bl], bl=bl)
+        totals["total_budget"] += metrics["budget"]
+        totals["total_invoiced"] += metrics["invoiced"]
+        totals["total_in_progress"] += metrics["in_progress"]
+        totals["total_executed"] += metrics["executed"]
+    return totals
 
 
 def matrix_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
@@ -939,11 +962,6 @@ def matrix_for_display(matrix: pd.DataFrame) -> pd.DataFrame:
     for col in _AMOUNT_DISPLAY_COLUMNS:
         if col in display.columns:
             display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
-
-    if COL_CUMPLIMIENTO in display.columns:
-        display[COL_CUMPLIMIENTO] = display[COL_CUMPLIMIENTO].map(
-            _coerce_display_amount
-        ).map(_format_cumplimiento_display)
 
     rename = {
         old: new for old, new in BUDGET_COMPLIANCE_DISPLAY_NAMES.items() if old in display.columns

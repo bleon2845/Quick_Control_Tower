@@ -33,3 +33,22 @@ def test_commercial_ytd_grouped_bar_sorts_descending_within_month() -> None:
     assert fig.layout.xaxis.type == "category"
     legend_colors = {trace.name: trace.marker.color for trace in legend_traces}
     assert len(set(legend_colors.values())) == 3
+
+
+def test_commercial_ytd_grouped_bar_omits_growth_pct_on_analysis_month() -> None:
+    ytd = pd.DataFrame(
+        {
+            COL_COMMERCIAL: ["Alice"],
+            "Jan 2026": [100_000.0],
+            "Feb 2026": [200_000.0],
+        }
+    )
+    fig = build_commercial_ytd_grouped_bar_figure(
+        ytd,
+        year=2026,
+        through_month=2,
+    )
+    assert fig is not None
+    data_traces = [trace for trace in fig.data if not trace.showlegend]
+    assert data_traces
+    assert all("<br>" not in str(text) for text in data_traces[0].text)

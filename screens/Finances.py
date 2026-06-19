@@ -45,26 +45,19 @@ from services.finance_register_income import (
     filter_register_for_period,
     pending_review_for_period,
 )
-from services.finance_quickbooks_customer_analytics import (
-    build_customer_summary_ytd_display,
-)
 from services.finance_primus_analytics import (
     load_primus_analytics_dataframe,
-    primus_analytics_for_display,
     refresh_primus_analytics,
 )
 from services.finance_quickapp_analytics import (
     load_quickapp_analytics_dataframe,
-    quickapp_analytics_for_display,
     refresh_quickapp_analytics_for_period,
 )
 from services.finance_quickapp_service_classification import (
     load_quickapp_service_classification_dataframe,
-    quickapp_service_classification_for_display,
     refresh_quickapp_service_classification_for_period,
 )
 from services.finance_primus_parser import (
-    build_primus_contribution_summary,
     build_primus_validation_detail,
     parse_primus_file,
     summarize_primus_for_income_matrix,
@@ -80,7 +73,6 @@ from services.finance_business_days import (
 )
 from services.finance_budget import (
     BUDGET_COLUMNS,
-    build_budget_history_display,
     build_budget_template_csv,
     pending_budget_to_display,
     parse_budget_file,
@@ -102,18 +94,27 @@ from services.finance_compliance_history import (
     build_ytd_executed_by_bl,
     build_ytd_pct_execution_by_bl,
     ytd_bl_card_metrics,
+    ytd_total_card_metrics,
     ytd_executed_growth_table_for_display,
 )
 from services.finance_customer_summary import (
-    build_customer_bl_distribution_frame,
     build_customer_summary_pivot_df,
     business_line_filter_options,
     customer_bl_count_card_metrics,
+    customer_summary_pivot_for_display,
     filter_customer_bl_analytics,
     load_customer_summary_source,
 )
+from services.finance_customer_inactive_bl import (
+    customer_inactive_bl_for_display,
+    filter_customer_inactive_bl,
+    load_customer_inactive_bl_snapshot,
+    refresh_customer_inactive_bl_snapshot,
+)
+from services.finance_newcustomer_charts import build_newcustomer_ytd_grouped_bar_figure
 from services.finance_newcustomer_gauges import (
     card_ranking_colors,
+    newcustomer_bdm_card_metrics,
 )
 from services.finance_table_totals import (
     append_row_and_column_totals,
@@ -131,9 +132,16 @@ from services.finance_quickbooks_commercial_ytd import (
 )
 from services.finance_quickbooks_newcustomer_by_bdm import (
     build_newcustomer_by_bdm_template_csv,
+    build_newcustomer_detail_for_display,
+    newcustomer_by_bdm_for_display,
     parse_newcustomer_by_bdm_file,
     upsert_newcustomer_by_bdm_upload_rows,
     validate_newcustomer_by_bdm_upload_df,
+)
+from services.finance_quickbooks_newcustomer_summary import (
+    build_newcustomer_amount_ytd_by_bdm,
+    build_newcustomer_ytd_table_with_growth,
+    newcustomer_ytd_table_for_display,
 )
 from services.finance_quotes import (
     available_quote_business_lines,
@@ -145,7 +153,6 @@ from services.finance_quotes import (
     filter_quotes_consolidated,
     load_quotes_consolidated_long,
     month_filter_options,
-    quotes_for_display,
     sync_quotes_for_analysis_period,
     quotes_consolidated_has_period,
     year_filter_options,
@@ -161,17 +168,13 @@ from services.finance_quotes_parser import (
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
     COL_COMPLIANCE_FORECAST,
-    COL_CUMPLIMIENTO,
     ServicesSummaryResult,
     available_month_options,
     bl_closing_forecast_by_bl,
     bl_compliance_forecast_totals,
     bl_compliance_summary_for_display,
     budget_compliance_summary_totals,
-    build_bi_smart_contribution_summary,
     analysis_fecha_solicitud_through_date,
-    format_analysis_fecha_solicitud_through_label,
-    matrix_for_display,
     parse_compliance_pct_label,
     run_services_summary,
 )
@@ -286,7 +289,7 @@ CUSTOMER_TEMPLATE_HELP = (
 )
 NEWCUSTOMER_FILE_HELP = (
     "Required columns: NAME CUSTOMER, BDM, YEAR, MONTH, AMOUNT. "
-    "Each row upserts one new-customer record for the given period."
+    "Replaces the entire new-customer database with the uploaded file."
 )
 NEWCUSTOMER_TEMPLATE_HELP = (
     "Template with NAME CUSTOMER, BDM, YEAR, MONTH, and AMOUNT columns."
@@ -435,16 +438,6 @@ def _clear_downstream_from_quick() -> None:
     _clear_analysis_outputs()
 
 
-def _format_register_df(df: pd.DataFrame) -> pd.DataFrame:
-    display = df.copy()
-    if "Date" in display.columns:
-        display["Date"] = pd.to_datetime(display["Date"], errors="coerce").dt.strftime(
-            "%Y-%m-%d"
-        )
-    return display
-
-
-_COMPLIANCE_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CUMPLIMIENTO]
 _COMPLIANCE_FORECAST_DISPLAY_COL = BUDGET_COMPLIANCE_DISPLAY_NAMES[
     COL_COMPLIANCE_FORECAST
 ]
@@ -599,7 +592,7 @@ def _render_budget_compliance_summary_cards(
         work_days=work_days,
         cutoff_days=cutoff_days,
     )
-    c1, c2, c3, c4, c5, c6, c7 = st.columns(7)
+    c1, c2, c3, c4, c5, c6 = st.columns(6)
     with c1:
         ui.dispatch_total_card(
             "TOTAL BUDGET",
@@ -622,15 +615,10 @@ def _render_budget_compliance_summary_cards(
         )
     with c5:
         ui.dispatch_total_card(
-            "COMPL. %",
-            f"{format_number(totals['compliance'] * 100, decimals=2)}%",
-        )
-    with c6:
-        ui.dispatch_total_card(
             "CLOSING FORECAST",
             format_number(forecast["closing_forecast"], decimals=0),
         )
-    with c7:
+    with c6:
         ui.dispatch_total_card(
             "% COMPL. FORECAST",
             f"{format_number(forecast['compliance_forecast_pct'], decimals=2)}%",
@@ -657,7 +645,6 @@ def _render_bl_compliance_summary_table(
         use_container_width=False,
         column_cell_class={
             _COMPLIANCE_FORECAST_DISPLAY_COL: _compliance_pct_cell_class,
-            _COMPLIANCE_DISPLAY_COL: _compliance_pct_cell_class,
         },
     )
 
@@ -738,9 +725,11 @@ def _render_ytd_executed_section(
 
     bl_metrics = ytd_bl_card_metrics(ytd, through_month=month_sel)
     if not bl_metrics.empty:
+        total_metrics = ytd_total_card_metrics(ytd)
+        grand_total = float(total_metrics["accum_through_prev"])
         bl_names = list(bl_metrics.index)
         bl_colors = card_ranking_colors(bl_metrics["participation_pct"])
-        bl_cols = st.columns(len(bl_names))
+        bl_cols = st.columns(len(bl_names) + 1)
         for idx, bl in enumerate(bl_names):
             row = bl_metrics.loc[bl]
             with bl_cols[idx]:
@@ -748,8 +737,21 @@ def _render_ytd_executed_section(
                     title=str(bl),
                     value=format_number(float(row["accum_through_prev"]), decimals=0),
                     accent_color=bl_colors[str(bl)],
-                    lines=[_finance_avg_growth_label(row["avg_growth_pct"])],
+                    lines=[
+                        f"Share of total: {float(row['participation_pct']):.1f}%",
+                        _finance_avg_growth_label(row["avg_growth_pct"]),
+                    ],
                 )
+        with bl_cols[-1]:
+            ui.finance_accent_metric_card(
+                title="TOTAL",
+                value=format_number(grand_total, decimals=0),
+                accent_color="#FFFFFF",
+                lines=[
+                    "Share of total: 100.0%",
+                    _finance_avg_growth_label(total_metrics["avg_growth_pct"]),
+                ],
+            )
 
     heat_fig = build_ytd_bl_heatmap_figure(
         ytd,
@@ -804,16 +806,6 @@ def _show_budget_compliance_section(
         work_days=metrics.work_days,
         cutoff_days=metrics.cutoff_days,
     )
-
-    with st.expander("Show budget compliance detail", expanded=False):
-        display = matrix_for_display(pivot)
-        ui.render_finance_dataframe(
-            display,
-            label_column="BL",
-            download_label="Download Budget Compliance (CSV)",
-            download_file_name=f"budget_compliance_{year_sel}_{month_sel:02d}.csv",
-            download_key="finance_download_services_summary",
-        )
 
     with st.expander("Show Pending Review transactions", expanded=False):
         consolidated = validation.consolidated_register
@@ -925,39 +917,95 @@ def _render_customers_summary_section(
     filtered_for_table = filter_customer_bl_analytics(
         source_df,
         year=year_value,
-        month=None,
+        month=month_value,
         bdm=bdm_filter,
         customer=customer_filter,
         business_line=bl_filter,
     )
-    if filtered_for_cards.empty and filtered_for_table.empty:
-        st.info("No customers match the selected filters.")
-        return
 
-    distribution_df = build_customer_bl_distribution_frame(filtered_for_cards)
-    card_metrics = customer_bl_count_card_metrics(distribution_df)
+    card_metrics = customer_bl_count_card_metrics(filtered_for_cards)
     if not card_metrics.empty:
-        card_titles = list(card_metrics.index)
-        card_colors = card_ranking_colors(card_metrics)
+        total_customers = int(card_metrics.sum())
+        card_titles = ["Total Customers", *list(card_metrics.index)]
+        card_colors = {"Total Customers": "#FFFFFF"}
+        card_colors.update(card_ranking_colors(card_metrics))
         card_cols = st.columns(len(card_titles))
         for idx, title in enumerate(card_titles):
             with card_cols[idx]:
+                if title == "Total Customers":
+                    card_value = str(total_customers)
+                else:
+                    card_value = str(int(card_metrics.loc[title]))
                 ui.finance_accent_metric_card(
                     title=str(title),
-                    value=str(int(card_metrics.loc[title])),
+                    value=card_value,
                     accent_color=card_colors[str(title)],
                     lines=[],
+                    uniform=True,
                 )
 
     st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
 
     summary_table = build_customer_summary_pivot_df(filtered_for_table)
-    if summary_table.empty:
-        st.info("No customer summary amounts for the selected filters.")
-        return
+    with st.expander("Month-over-Month Invoiced Customers", expanded=False):
+        if summary_table.empty:
+            st.info("No invoiced customers match the selected filters.")
+        else:
+            ui.render_exportable_dataframe(
+                customer_summary_pivot_for_display(summary_table)
+            )
 
-    with st.expander("Show customers summary detail", expanded=False):
-        ui.render_exportable_dataframe(summary_table)
+    analysis_year = year_value if year_value is not None else int(year_sel)
+    analysis_month = month_value if month_value is not None else int(month_sel)
+
+    try:
+        inactive_df = load_customer_inactive_bl_snapshot()
+    except Exception as error:
+        st.warning(f"Could not load inactive customer BL snapshot: {error}")
+        inactive_df = pd.DataFrame()
+
+    inactive_filtered = (
+        inactive_df[
+            (inactive_df["analysis_year"] == analysis_year)
+            & (inactive_df["analysis_month"] == analysis_month)
+        ]
+        if not inactive_df.empty
+        else inactive_df
+    )
+    if inactive_filtered.empty:
+        try:
+            refresh_customer_inactive_bl_snapshot(
+                year=analysis_year,
+                month=analysis_month,
+            )
+            inactive_df = load_customer_inactive_bl_snapshot()
+            inactive_filtered = (
+                inactive_df[
+                    (inactive_df["analysis_year"] == analysis_year)
+                    & (inactive_df["analysis_month"] == analysis_month)
+                ]
+                if not inactive_df.empty
+                else inactive_df
+            )
+        except Exception as error:
+            st.warning(f"Could not refresh inactive customer BL snapshot: {error}")
+
+    inactive_filtered = filter_customer_inactive_bl(
+        inactive_filtered,
+        bdm=bdm_filter,
+        customer=customer_filter,
+        business_line=bl_filter,
+    )
+    inactive_display = customer_inactive_bl_for_display(inactive_filtered)
+    with st.expander("Customers Not Yet Invoiced vs Previous Month", expanded=False):
+        if inactive_display.empty:
+            st.info(
+                "No customers with billing in the prior month and no billing in the "
+                "analysis month for the selected filters. Run **Analysis** to refresh "
+                "the snapshot."
+            )
+        else:
+            ui.render_exportable_dataframe(inactive_display)
 
 
 @st.fragment
@@ -1030,6 +1078,90 @@ def _render_commercial_performance_ytd_section(
             },
         )
 
+
+@st.fragment
+def _render_new_customers_section(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    ui.section_title("NEW CUSTOMERS")
+
+    with st.spinner("Loading new customer analytics…"):
+        card_metrics = newcustomer_bdm_card_metrics(year_sel, month_sel)
+        amount_ytd = build_newcustomer_amount_ytd_by_bdm(year_sel, month_sel)
+
+    if card_metrics.empty and amount_ytd.empty:
+        st.info(
+            "No new customer analytics for this year. Run **Analysis** (QuickBooks "
+            "source), upload a file in **UPLOADS**, or use **Refresh analytics from "
+            "quickbooks**."
+        )
+        return
+
+    if not card_metrics.empty:
+        bdms = list(card_metrics.index)
+        bdm_colors = card_ranking_colors(card_metrics["participation_pct"])
+        card_cols = st.columns(max(len(bdms), 1))
+        for idx, bdm in enumerate(bdms):
+            row = card_metrics.loc[bdm]
+            with card_cols[idx]:
+                ui.finance_accent_metric_card(
+                    title=str(bdm),
+                    value=f"$ {format_number(float(row['accum_amount']), decimals=0)}",
+                    accent_color=bdm_colors[str(bdm)],
+                    lines=[
+                        f"New customers: {int(row['accum_count']):,}",
+                        (
+                            "Avg. monthly: "
+                            f"$ {format_number(float(row['avg_monthly_amount']), decimals=0)}"
+                        ),
+                    ],
+                )
+
+    fig = build_newcustomer_ytd_grouped_bar_figure(
+        year_sel,
+        month_sel,
+    )
+    if fig is not None:
+        st.plotly_chart(
+            fig,
+            use_container_width=True,
+            key="finance_newcustomer_ytd_grouped_bar",
+        )
+
+    if not amount_ytd.empty:
+        growth_table = build_newcustomer_ytd_table_with_growth(amount_ytd)
+        growth_with_totals = append_row_and_column_totals(
+            growth_table,
+            label_column="BDM",
+            sum_columns=commercial_ytd_summable_columns(
+                list(growth_table.columns),
+                label_column="BDM",
+            ),
+        )
+        growth_display = newcustomer_ytd_table_for_display(growth_with_totals)
+        pct_columns = [
+            c
+            for c in growth_display.columns
+            if c.endswith("Δ%") or c == "Avg Growth %"
+        ]
+        ui.render_finance_dataframe(
+            growth_display,
+            label_column="BDM",
+            column_cell_class={
+                col: ui.finance_growth_cell_class for col in pct_columns
+            },
+        )
+
+    detail_table = build_newcustomer_detail_for_display(year_sel, month_sel)
+    with st.expander("Show new customers detail", expanded=False):
+        if detail_table.empty:
+            st.info("No new customer detail for the selected analysis period.")
+        else:
+            ui.render_exportable_dataframe(
+                newcustomer_by_bdm_for_display(detail_table)
+            )
 
 
 def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
@@ -1159,199 +1291,6 @@ def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
                 label_column="Business Line",
                 compact=True,
             )
-
-
-def _filtered_quotes_for_detail() -> pd.DataFrame:
-    """Cotizaciones filtradas según los selectores de la sección QUOTES."""
-    try:
-        quotes_df = load_quotes_consolidated_long()
-    except Exception:
-        return pd.DataFrame()
-    if quotes_df.empty:
-        return pd.DataFrame()
-
-    bl_filter = st.session_state.get("finance_quotes_filter_bl", "All")
-    year_filter = st.session_state.get("finance_quotes_filter_year", "All")
-    month_filter = st.session_state.get("finance_quotes_filter_month", "All")
-    customer_filter = st.session_state.get("finance_quotes_filter_customer", "All")
-    bdm_filter = st.session_state.get("finance_quotes_filter_bdm", "All")
-
-    year_value = None if year_filter == "All" else int(year_filter)
-    month_value = None
-    if month_filter != "All":
-        month_value = list(calendar.month_name).index(month_filter)
-
-    return filter_quotes_consolidated(
-        quotes_df,
-        business_line=bl_filter,
-        year=year_value,
-        month=month_value,
-        customer=customer_filter,
-        bdm=bdm_filter,
-    )
-
-
-def _render_file_quick_book_content(validation: ServicesSummaryResult) -> None:
-    consolidated = validation.consolidated_register
-    primus_detail = validation.primus_detail
-
-    st.markdown("##### Quick Books")
-    st.caption(
-        "Consolidated Blue Jay + Quick Logistics register with **Entity** and **Business Line**."
-    )
-    if consolidated is None or consolidated.empty:
-        st.info("No consolidated register available.")
-    else:
-        ui.render_exportable_dataframe(_format_register_df(consolidated))
-
-    st.markdown("##### Primus")
-    st.caption(
-        f"LTL (Mode = LTL → **{BL_LTL}**) and FULL TRUCKLOAD (→ **{BL_FTL}**) rows, "
-        "with **Columna resumen** assigned on Analysis."
-    )
-    if primus_detail is None or primus_detail.empty:
-        st.info("No Primus detail available.")
-    else:
-        ui.render_exportable_dataframe(primus_detail)
-
-
-def _render_financial_history_content() -> None:
-    with st.expander("HISTORY BUDGET", expanded=False):
-        _render_history_budget_table()
-
-
-def _show_files_detail_section(
-    validation: ServicesSummaryResult,
-    *,
-    period_label: str,
-    year_sel: int,
-    month_sel: int,
-) -> None:
-    ui.section_title("FILES")
-    with st.expander("DETAIL TABLES", expanded=False):
-        with st.expander("Show summary totals", expanded=False):
-            st.markdown("##### Quick Books")
-            st.caption("Register totals → **FACTURADO** column in Budget Compliance.")
-            reg_detail = validation.register_facturado_detail
-            if reg_detail is None or reg_detail.empty:
-                st.info("No Quick Books totals available.")
-            else:
-                ui.render_exportable_dataframe(reg_detail)
-
-            st.markdown("##### QuickApp")
-            st.caption(f"Database snapshot — **{period_label}**.")
-            bi_summary = build_bi_smart_contribution_summary(validation.bi_smart_used_in_matrix)
-            if bi_summary.empty:
-                st.info("No QuickApp totals for this month.")
-            else:
-                ui.render_exportable_dataframe(bi_summary)
-
-            st.markdown("##### Primus")
-            st.caption(
-                f"Totals → **{BL_LTL}** (Mode = LTL) and **{BL_FTL}** (Mode = FULL TRUCKLOAD). "
-                "Columna resumen: APROBADO NO FACTURADO / EN EJECUCIÓN."
-            )
-            primus_detail = validation.primus_detail
-            if primus_detail is None or primus_detail.empty:
-                st.info("No Primus totals available.")
-            else:
-                primus_summary = build_primus_contribution_summary(primus_detail)
-                ui.render_exportable_dataframe(primus_summary)
-
-            if validation.quickapp_fecha_solicitud_through is not None:
-                quickapp_through = validation.quickapp_fecha_solicitud_through.strftime(
-                    "%Y-%m-%d"
-                )
-            elif (
-                validation.quickapp_service_classification is not None
-                and not validation.quickapp_service_classification.empty
-                and "fecha_solicitud" in validation.quickapp_service_classification.columns
-            ):
-                max_fecha = pd.to_datetime(
-                    validation.quickapp_service_classification["fecha_solicitud"],
-                    errors="coerce",
-                ).max()
-                quickapp_through = (
-                    max_fecha.strftime("%Y-%m-%d")
-                    if pd.notna(max_fecha)
-                    else format_analysis_fecha_solicitud_through_label()
-                )
-            else:
-                quickapp_through = format_analysis_fecha_solicitud_through_label()
-            st.markdown("##### QuickApp Analytics")
-            st.caption(
-                f"Analysis period **{period_label}** — Fecha de solicitud through "
-                f"**{quickapp_through}** (day before Analysis). Aggregated rows included "
-                "in Budget Compliance (same classification rules as the matrix)."
-            )
-            quickapp_analytics = validation.quickapp_analytics
-            if quickapp_analytics is None or quickapp_analytics.empty:
-                st.info(
-                    "No QuickApp analytics for this analysis period. "
-                    "Run the BI Smart ETL or **Analysis** to refresh."
-                )
-            else:
-                quickapp_display = quickapp_analytics_for_display(quickapp_analytics)
-                ui.render_exportable_dataframe(quickapp_display)
-
-            st.markdown("##### QuickApp Service Classification")
-            st.caption(
-                f"Analysis period **{period_label}** — Fecha de solicitud through "
-                f"**{quickapp_through}**. One row per service ID with Budget Compliance "
-                "BL/column assignment."
-            )
-            service_classification = validation.quickapp_service_classification
-            if service_classification is None or service_classification.empty:
-                st.info(
-                    "No QuickApp service classification for this period. "
-                    "Run the BI Smart ETL or **Analysis** to refresh."
-                )
-            else:
-                classification_display = quickapp_service_classification_for_display(
-                    service_classification
-                )
-                ui.render_exportable_dataframe(classification_display)
-
-            st.markdown("##### Primus Analytics")
-            st.caption(
-                "Database snapshot — aggregated by Mode, Current Status, and Columna resumen."
-            )
-            primus_analytics = validation.primus_analytics
-            if primus_analytics is None or primus_analytics.empty:
-                st.info("No Primus analytics available.")
-            else:
-                analytics_display = primus_analytics_for_display(primus_analytics)
-                ui.render_exportable_dataframe(analytics_display)
-
-        with st.expander("Show customer summary", expanded=False):
-            missing = validation.customer_missing or []
-            if missing:
-                st.warning(
-                    f"{len(missing):,} Name Customer value(s) not found in customer_quickbooks:"
-                )
-                ui.render_exportable_dataframe(pd.DataFrame({"Name Customer": missing}))
-
-            summary = build_customer_summary_ytd_display(
-                year=year_sel,
-                through_month=month_sel,
-            )
-            if summary.empty:
-                st.info("No customer summary for the selected analysis month.")
-            else:
-                ui.render_exportable_dataframe(summary)
-
-        with st.expander("Show quotes detail", expanded=False):
-            filtered_quotes = _filtered_quotes_for_detail()
-            if filtered_quotes.empty:
-                st.info("No quotes match the selected filters.")
-            else:
-                ui.render_exportable_dataframe(quotes_for_display(filtered_quotes))
-
-        with st.expander("FILE QUICK BOOK", expanded=False):
-            _render_file_quick_book_content(validation)
-
-        with st.expander("FINANCIAL HISTORY", expanded=False):
-            _render_financial_history_content()
 
 
 def _set_database_update_message(message: str) -> None:
@@ -1746,6 +1685,7 @@ def _execute_finance_analysis(
                     "quickbooks_newcustomer_by_bdm",
                     "quickbooks_newcustomer_summary_by_bdm",
                     "quickbooks_newcustomer_bl_distribution",
+                    "quickbooks_customer_inactive_bl_snapshot",
                 ),
                 reason="Skipped — quickbooks sync failed",
             )
@@ -2095,7 +2035,6 @@ def _show_system_files_tab() -> None:
               Excluye INVOICED y CANCELED BY CARRIER. READY TO INVOICE → APROBADO NO FACTURADO;
               demás estados válidos → EN EJECUCIÓN.
             - **TOTAL ACUMULADO:** suma de FACTURADO + APROBADO + FINALIZADO + EN EJECUCIÓN por fila.
-            - **% CUMPLIMIENTO:** TOTAL ACUMULADO / BUDGET por fila.
             - **PROMEDIO DIA:** TOTAL ACUMULADO / Cutoff Days del mes.
             """
         )
@@ -2196,68 +2135,6 @@ def _show_file_upload_section() -> None:
         _render_analysis_pipeline_panel()
 
 
-def _render_history_budget_table() -> None:
-    _current_year = pd.Timestamp.now().year
-    _year_options = ["All"] + [str(y) for y in range(2020, _current_year + 2)]
-    _month_options = [
-        "All",
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ]
-    f1, f2, f3 = st.columns(3)
-    with f1:
-        history_year_filter = st.selectbox(
-            "Year",
-            _year_options,
-            index=0,
-            key="finance_history_filter_year",
-        )
-    with f2:
-        history_month_filter = st.selectbox(
-            "Month",
-            _month_options,
-            key="finance_history_filter_month",
-        )
-    with f3:
-        history_period_filter = st.selectbox(
-            "Period",
-            ["All", "Q1", "Q2", "Q3", "Q4"],
-            key="finance_history_filter_period",
-        )
-
-    try:
-        history_display = build_budget_history_display(
-            year_filter=history_year_filter,
-            month_filter=history_month_filter,
-            period_filter=history_period_filter,
-        )
-    except Exception as error:
-        st.error(f"Could not load budget history: {error}")
-        history_display = pd.DataFrame()
-
-    if history_display.empty:
-        st.info("No budget or invoiced data for the selected filters.")
-    else:
-        ui.render_finance_dataframe(
-            history_display,
-            label_column="BL",
-            download_label="Download history budget (CSV)",
-            download_file_name="history_budget.csv",
-            download_key="finance_download_history_budget",
-        )
-
-
-
 def _show_finance_indicators(
     *,
     year_sel: int,
@@ -2284,17 +2161,15 @@ def _show_finance_indicators(
             year_sel=year_sel,
             month_sel=month_sel,
         )
+        _render_new_customers_section(
+            year_sel=year_sel,
+            month_sel=month_sel,
+        )
         _render_customers_summary_section(
             year_sel=year_sel,
             month_sel=month_sel,
         )
         _render_quotes_section(
-            year_sel=year_sel,
-            month_sel=month_sel,
-        )
-        _show_files_detail_section(
-            display_validation,
-            period_label=selected_label,
             year_sel=year_sel,
             month_sel=month_sel,
         )
@@ -2312,6 +2187,10 @@ def _show_finance_indicators(
         )
 
     _render_commercial_performance_ytd_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
+    )
+    _render_new_customers_section(
         year_sel=year_sel,
         month_sel=month_sel,
     )

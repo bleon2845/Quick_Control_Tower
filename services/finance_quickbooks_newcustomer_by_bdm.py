@@ -288,7 +288,11 @@ def refresh_newcustomer_by_bdm_for_periods(
 def refresh_newcustomer_by_bdm_from_scratch(*, eng: Engine | None = None) -> int:
     customer_df = load_customer_analytics_long(eng=eng)
     records = build_newcustomer_by_bdm_records(customer_df)
-    return save_newcustomer_by_bdm_records(records, eng=eng)
+    count = save_newcustomer_by_bdm_records(records, eng=eng)
+    from services.finance_newcustomer_source import set_newcustomer_source_quickbooks
+
+    set_newcustomer_source_quickbooks(eng=eng)
+    return count
 
 
 def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
@@ -393,7 +397,7 @@ def newcustomer_by_bdm_for_display(table: pd.DataFrame) -> pd.DataFrame:
     value_cols = [c for c in display.columns if c not in label_cols]
     for col in value_cols:
         display[col] = display[col].map(
-            lambda v: format_number(float(v or 0), decimals=0)
+            lambda v: f"$ {format_number(float(v or 0), decimals=0)}"
         )
     return display
 
@@ -564,7 +568,7 @@ def upsert_newcustomer_by_bdm_upload_rows(
     *,
     eng: Engine | None = None,
 ) -> int:
-    """Inserta o actualiza filas cargadas manualmente en ``quickbooks_newcustomer_by_bdm``."""
+    """Reemplaza ``quickbooks_newcustomer_by_bdm`` con el archivo cargado manualmente."""
     normalized = normalize_newcustomer_by_bdm_upload_df(df)
     if normalized.empty:
         return 0
@@ -574,21 +578,22 @@ def upsert_newcustomer_by_bdm_upload_rows(
     records = normalized.to_dict(orient="records")
     try:
         with db.begin() as conn:
+            conn.execute(text(f"DELETE FROM {_TABLE}"))
             bulk_upsert_records(conn, _UPSERT_SQL, records)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 
-    periods = frozenset(
-        (int(row["year"]), int(row["month"])) for _, row in normalized.iterrows()
+    from services.finance_newcustomer_bl_distribution import (
+        refresh_newcustomer_bl_distribution_from_scratch,
     )
-    if periods:
-        from services.finance_newcustomer_bl_distribution import (
-            refresh_newcustomer_bl_distribution_for_periods,
-        )
-        from services.finance_quickbooks_newcustomer_summary import (
-            refresh_newcustomer_summary_for_periods,
-        )
+    from services.finance_quickbooks_newcustomer_summary import (
+        refresh_newcustomer_summary_from_scratch,
+    )
 
-        refresh_newcustomer_summary_for_periods(periods, eng=db)
-        refresh_newcustomer_bl_distribution_for_periods(periods, eng=db)
+    refresh_newcustomer_summary_from_scratch(eng=db)
+    refresh_newcustomer_bl_distribution_from_scratch(eng=db)
+
+    from services.finance_newcustomer_source import set_newcustomer_source_manual
+
+    set_newcustomer_source_manual(eng=db)
     return len(records)

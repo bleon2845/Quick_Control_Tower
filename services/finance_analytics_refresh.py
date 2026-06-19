@@ -19,11 +19,9 @@ from services.finance_quickbooks_commercial_ytd import (
     save_commercial_ytd_long,
 )
 from services.finance_quickbooks_newcustomer_by_bdm import (
-    refresh_newcustomer_by_bdm_for_periods,
     refresh_newcustomer_by_bdm_from_scratch,
 )
 from services.finance_quickbooks_newcustomer_summary import (
-    refresh_newcustomer_summary_for_periods,
     refresh_newcustomer_summary_from_scratch,
 )
 from services.finance_quickbooks_customer_bl_analytics import (
@@ -109,19 +107,12 @@ def refresh_all_quickbooks_derived_analytics(
         periods,
         eng=eng,
     )
-    if on_progress is not None:
-        on_progress("Refreshing new customers by BDM…")
-
-    newcustomer_count = refresh_newcustomer_by_bdm_for_periods(
-        periods,
-        eng=eng,
-    )
     return {
         "quickbooks_analytics": qb_count,
         "quickbooks_customer_analytics": customer_count,
         "quickbooks_customer_bl_analytics": customer_bl_count,
         "quickbooks_commercial_ytd": commercial_count,
-        "quickbooks_newcustomer_by_bdm": newcustomer_count,
+        "quickbooks_newcustomer_by_bdm": 0,
     }
 
 

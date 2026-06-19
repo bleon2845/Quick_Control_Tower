@@ -89,6 +89,11 @@ FINANCE_ANALYSIS_STEP_DEFS: tuple[FinanceAnalysisStepDef, ...] = (
         f"{PIPELINE_FINANCE_ANALYSIS}_quickbooks_newcustomer_bl_distribution",
     ),
     FinanceAnalysisStepDef(
+        "quickbooks_customer_inactive_bl_snapshot",
+        "quickbooks_customer_inactive_bl_snapshot",
+        f"{PIPELINE_FINANCE_ANALYSIS}_quickbooks_customer_inactive_bl_snapshot",
+    ),
+    FinanceAnalysisStepDef(
         "primus",
         "primus",
         f"{PIPELINE_FINANCE_ANALYSIS}_primus",
@@ -334,6 +339,10 @@ def refresh_quickbooks_derived_with_tracker(
         refresh_newcustomer_bl_distribution_for_periods,
         refresh_newcustomer_bl_distribution_from_scratch,
     )
+    from services.finance_customer_inactive_bl import (
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+    from services.finance_newcustomer_source import is_newcustomer_manual_source
 
     periods = frozenset((int(y), int(m)) for y, m in affected_periods)
     counts: dict[str, int] = {}
@@ -374,10 +383,17 @@ def refresh_quickbooks_derived_with_tracker(
                 "quickbooks_newcustomer_bl_distribution",
                 lambda: refresh_newcustomer_bl_distribution_from_scratch(),
             ),
+            (
+                "quickbooks_customer_inactive_bl_snapshot",
+                lambda: refresh_customer_inactive_bl_snapshot_for_periods(periods),
+            ),
         )
     else:
-        step_calls = (
-            ("quickbooks_analytics", lambda: refresh_quickbooks_analytics(affected_periods=periods)),
+        step_calls_list: list[tuple[str, Callable[[], int]]] = [
+            (
+                "quickbooks_analytics",
+                lambda: refresh_quickbooks_analytics(affected_periods=periods),
+            ),
             (
                 "quickbooks_customer_analytics",
                 lambda: refresh_customer_analytics_for_periods(periods),
@@ -390,19 +406,32 @@ def refresh_quickbooks_derived_with_tracker(
                 "quickbooks_commercial_ytd",
                 lambda: refresh_commercial_ytd_for_periods(periods),
             ),
+        ]
+        manual_newcustomers = is_newcustomer_manual_source()
+        if not manual_newcustomers:
+            step_calls_list.extend(
+                [
+                    (
+                        "quickbooks_newcustomer_by_bdm",
+                        lambda: refresh_newcustomer_by_bdm_for_periods(periods),
+                    ),
+                    (
+                        "quickbooks_newcustomer_summary_by_bdm",
+                        lambda: refresh_newcustomer_summary_for_periods(periods),
+                    ),
+                    (
+                        "quickbooks_newcustomer_bl_distribution",
+                        lambda: refresh_newcustomer_bl_distribution_for_periods(periods),
+                    ),
+                ]
+            )
+        step_calls_list.append(
             (
-                "quickbooks_newcustomer_by_bdm",
-                lambda: refresh_newcustomer_by_bdm_for_periods(periods),
-            ),
-            (
-                "quickbooks_newcustomer_summary_by_bdm",
-                lambda: refresh_newcustomer_summary_for_periods(periods),
-            ),
-            (
-                "quickbooks_newcustomer_bl_distribution",
-                lambda: refresh_newcustomer_bl_distribution_for_periods(periods),
-            ),
+                "quickbooks_customer_inactive_bl_snapshot",
+                lambda: refresh_customer_inactive_bl_snapshot_for_periods(periods),
+            )
         )
+        step_calls = tuple(step_calls_list)
 
     for step_key, refresh_fn in step_calls:
         tracker.start(step_key)
@@ -413,5 +442,16 @@ def refresh_quickbooks_derived_with_tracker(
         except Exception as error:
             counts[step_key] = 0
             tracker.fail(step_key, error)
+
+    if not from_scratch and is_newcustomer_manual_source():
+        for step_key in (
+            "quickbooks_newcustomer_by_bdm",
+            "quickbooks_newcustomer_summary_by_bdm",
+            "quickbooks_newcustomer_bl_distribution",
+        ):
+            tracker.skip(
+                step_key,
+                reason="Skipped — manual new-customer upload is active",
+            )
 
     return counts

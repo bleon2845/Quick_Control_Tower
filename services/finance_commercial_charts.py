@@ -12,7 +12,6 @@ from services.finance_quickbooks_commercial_ytd import (
     COL_COMMERCIAL,
     commercial_bdm_card_metrics,
     commercial_ytd_long_for_grouped_chart,
-    commercial_ytd_mom_pct_by_bdm,
 )
 
 _COMMERCIAL_PALETTE = (
@@ -40,20 +39,8 @@ def _commercial_bdm_color_map(bdms: pd.Index | list[str]) -> dict[str, str]:
     return {label: palette[idx] for idx, label in enumerate(labels)}
 
 
-def _month_bar_text(
-    *,
-    bdm: str,
-    month_idx: int,
-    last_month_idx: int,
-    amount_k: float,
-    last_month_mom: dict[str, float | None],
-) -> str:
-    if month_idx != last_month_idx:
-        return f"{amount_k:,.1f}K"
-    pct = last_month_mom.get(bdm)
-    if pct is None:
-        return f"{amount_k:,.1f}K"
-    return f"{amount_k:,.1f}K<br>{pct:+.1f}%"
+def _month_bar_text(*, amount_k: float) -> str:
+    return f"{amount_k:,.1f}K"
 
 
 def build_commercial_ytd_grouped_bar_figure(
@@ -70,11 +57,6 @@ def build_commercial_ytd_grouped_bar_figure(
     bdm_colors = _commercial_bdm_color_map(card_metrics.index)
     long_df = commercial_ytd_long_for_grouped_chart(ytd, year=year)
     month_order = [calendar.month_abbr[m] for m in range(1, through_month + 1)]
-    last_month_idx = through_month - 1
-    last_month_mom = commercial_ytd_mom_pct_by_bdm(
-        ytd,
-        month_index=last_month_idx,
-    )
     max_rank = int(long_df[COL_COMMERCIAL].nunique())
 
     fig = go.Figure()
@@ -84,7 +66,7 @@ def build_commercial_ytd_grouped_bar_figure(
         colors: list[str] = []
         bar_text: list[str] = []
         customdata: list[str] = []
-        for month_idx, month_label in enumerate(month_order, start=1):
+        for month_label in month_order:
             month_rows = long_df[long_df["Month"] == month_label].sort_values(
                 "Amount",
                 ascending=False,
@@ -98,15 +80,7 @@ def build_commercial_ytd_grouped_bar_figure(
             ys.append(amount_k)
             colors.append(bdm_colors.get(bdm, "#A5A5A5"))
             customdata.append(bdm)
-            bar_text.append(
-                _month_bar_text(
-                    bdm=bdm,
-                    month_idx=month_idx - 1,
-                    last_month_idx=last_month_idx,
-                    amount_k=amount_k,
-                    last_month_mom=last_month_mom,
-                )
-            )
+            bar_text.append(_month_bar_text(amount_k=amount_k))
 
         if not xs:
             continue

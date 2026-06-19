@@ -14,6 +14,7 @@ from services.finance_compliance_history import ytd_heatmap_matrix, ytd_monthly_
 _BAR_COLOR = "#FDD402"
 _FORECAST_BAR_COLOR = "#A5A5A5"
 _HEATMAP_TEXT_COLOR = "#1A1A1A"
+_HEATMAP_CURRENT_MONTH_TEXT_COLOR = "#FFFFFF"
 _BAR_VALUE_TEXT_COLOR = "#1A1A1A"
 _HEATMAP_MIN_COLOR = "#CF2417"
 _HEATMAP_MID_COLOR = "#FFEB3B"
@@ -177,8 +178,12 @@ def build_ytd_bl_heatmap_figure(
     ):
         color_z = _heatmap_color_z(values, has_current_month=has_current_month)
         text_labels = [
-            _format_cell_label(float(value), _safe_pct(pct))
-            for value, pct in zip(values, pcts, strict=True)
+            (
+                ""
+                if (has_current_month and month_idx == len(months) - 1)
+                else _format_cell_label(float(value), _safe_pct(pct))
+            )
+            for month_idx, (value, pct) in enumerate(zip(values, pcts, strict=True))
         ]
         fig.add_trace(
             go.Heatmap(
@@ -205,6 +210,20 @@ def build_ytd_bl_heatmap_figure(
             col=1,
         )
         fig.update_yaxes(showticklabels=True, row=row_idx, col=1)
+        if has_current_month:
+            x_axis = "x" if row_idx == 1 else f"x{row_idx}"
+            y_axis = "y" if row_idx == 1 else f"y{row_idx}"
+            fig.add_annotation(
+                x=months[-1],
+                y=bl,
+                text=_format_cell_label(float(values[-1]), _safe_pct(pcts[-1])),
+                showarrow=False,
+                font=dict(color=_HEATMAP_CURRENT_MONTH_TEXT_COLOR, size=14),
+                xref=x_axis,
+                yref=y_axis,
+                xanchor="center",
+                yanchor="middle",
+            )
 
     row_height = max(340, 58 * len(bl_labels))
     layout = _dark_chart_layout(title=title, height=row_height)

@@ -250,6 +250,7 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     from services.finance_newcustomer_bl_distribution import (
         ensure_newcustomer_bl_distribution_schema,
     )
+    from services.finance_newcustomer_source import ensure_newcustomer_source_schema
     from services.finance_quotes import ensure_quotes_consolidated_schema
     from services.finance_holidays import (
         ensure_finance_holidays_schema,
@@ -262,6 +263,7 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     ensure_quickbooks_analytics_schema(engine)
     ensure_primus_analytics_schema(engine)
     ensure_newcustomer_bl_distribution_schema(engine)
+    ensure_newcustomer_source_schema(engine)
     ensure_quotes_consolidated_schema(engine)
     ensure_quickbooks_customer_analytics_schema(engine)
     ensure_quickbooks_customer_bl_analytics_schema(engine)

@@ -18,7 +18,6 @@ from services.finance_newcustomer_bl_distribution import (
     COL_BUSINESS_LINE_COUNT,
     COL_BUSINESS_LINES,
     COL_NAME_CUSTOMER,
-    aggregate_bl_count_buckets,
 )
 from services.finance_quickbooks_customer_bl_analytics import (
     ensure_customer_bl_analytics_populated,
@@ -167,22 +166,52 @@ def build_customer_summary_pivot_df(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def customer_summary_pivot_for_display(pivot: pd.DataFrame) -> pd.DataFrame:
+    """Formatea montos con prefijo $ para la tabla de detalle."""
+    from utils.formatters import format_number
+
+    if pivot.empty:
+        return pivot
+
+    label_cols = {"Name Customer", "BDM", "Business Line"}
+    display = pivot.copy()
+    for col in display.columns:
+        if col in label_cols:
+            continue
+        display[col] = display[col].map(
+            lambda v: f"$ {format_number(float(v or 0), decimals=0)}"
+        )
+    return display
+
+
 def _bl_count_card_title(count: int) -> str:
     if count == 1:
         return "1 Business Line"
     return f"{count} Business Lines"
 
 
-def customer_bl_count_card_metrics(distribution_df: pd.DataFrame) -> pd.Series:
-    """Conteo de clientes por cantidad de BL (1..6) para tarjetas."""
-    if distribution_df.empty:
+def customer_bl_count_card_metrics(df: pd.DataFrame) -> pd.Series:
+    """Conteo de clientes por cantidad distinta de BL (1..6) para tarjetas.
+
+    Agrupa por Name Customer y cuenta Business Lines distintas (misma lógica
+    que la tabla de resumen en la sección Customers Summary).
+    """
+    working = _included_rows(df)
+    if working.empty:
         return pd.Series(dtype=float)
-    bucket_summary = aggregate_bl_count_buckets(distribution_df)
+
+    bl_per_customer = (
+        working.groupby("name_customer", dropna=False)[COL_BUSINESS_LINE]
+        .nunique()
+        .clip(lower=1, upper=MAX_BUSINESS_LINES)
+        .astype(int)
+    )
+    bucket_counts = bl_per_customer.value_counts()
     counts = pd.Series(
         {
-            _bl_count_card_title(int(row["business_line_count"])): int(row["customer_count"])
-            for _, row in bucket_summary.iterrows()
-            if int(row["customer_count"]) > 0
+            _bl_count_card_title(int(bl_count)): int(customer_count)
+            for bl_count, customer_count in bucket_counts.items()
+            if int(customer_count) > 0
         },
         dtype=float,
     )

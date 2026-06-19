@@ -346,6 +346,29 @@ def build_ytd_executed_analysis_table(ytd: pd.DataFrame) -> pd.DataFrame:
     return result[[c for c in ordered if c in result.columns]]
 
 
+def ytd_monthly_grand_totals(ytd: pd.DataFrame) -> list[float]:
+    """Suma de facturación de todas las BL por mes (columnas YTD)."""
+    value_cols = [c for c in ytd.columns if c != "BL"]
+    return [
+        sum(_numeric_cell(row.get(col)) for _, row in ytd.iterrows())
+        for col in value_cols
+    ]
+
+
+def ytd_total_card_metrics(ytd: pd.DataFrame) -> dict[str, float | None]:
+    """Métricas para la tarjeta TOTAL: acumulado hasta mes anterior y Avg Growth %."""
+    monthly_totals = ytd_monthly_grand_totals(ytd)
+    accum_prev = (
+        float(sum(monthly_totals[:-1]))
+        if len(monthly_totals) > 1
+        else float(monthly_totals[0] if monthly_totals else 0.0)
+    )
+    return {
+        "accum_through_prev": accum_prev,
+        "avg_growth_pct": _average_growth_before_analysis(monthly_totals),
+    }
+
+
 def ytd_bl_card_metrics(
     ytd: pd.DataFrame,
     *,

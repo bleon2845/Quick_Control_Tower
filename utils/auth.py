@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html as html_module
 import os
+from contextlib import contextmanager
 
 import streamlit as st
 
@@ -151,24 +153,28 @@ def _render_login_styles() -> None:
     st.markdown(
         """
         <style>
-        .qct-login-wrap {
-            max-width: 420px;
-            margin: 2rem auto 1rem auto;
-            padding: 1.5rem 1.75rem 1.75rem 1.75rem;
-            background: #151515;
-            border: 1px solid rgba(253, 212, 2, 0.25);
-            border-radius: 8px;
+        section.main .block-container {
+            padding-top: 2.5rem;
+            max-width: 880px;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: #151515 !important;
+            border: 1px solid rgba(253, 212, 2, 0.28) !important;
+            border-top: 3px solid #FDD402 !important;
+            border-radius: 10px !important;
+            padding: 1.1rem 1.35rem 1.35rem 1.35rem !important;
         }
         .qct-login-title {
             color: #FDD402;
             font-size: 1.35rem;
             font-weight: 700;
-            margin-bottom: 0.35rem;
+            margin: 0.65rem 0 0.35rem 0;
         }
         .qct-login-subtitle {
             color: #D9D9D9;
             font-size: 0.9rem;
             margin-bottom: 1rem;
+            line-height: 1.45;
         }
         </style>
         """,
@@ -176,23 +182,23 @@ def _render_login_styles() -> None:
     )
 
 
-def _render_login_header(title: str, subtitle: str) -> None:
+@contextmanager
+def _login_card(title: str, subtitle: str):
+    """Tarjeta centrada: título y contenido con el mismo ancho."""
     _render_login_styles()
-    st.markdown(
-        f"""
-        <div class="qct-login-wrap">
-            <div class="qct-login-title">{title}</div>
-            <div class="qct-login-subtitle">{subtitle}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def _login_form_column():
-    """Return centered column for auth forms/messages."""
-    _left, center, _right = st.columns([1, 1.8, 1])
-    return center
+    _left, center, _right = st.columns([1, 1.35, 1])
+    with center:
+        with st.container(border=True):
+            safe_title = html_module.escape(title)
+            safe_subtitle = html_module.escape(subtitle)
+            st.markdown(
+                f"""
+                <div class="qct-login-title">{safe_title}</div>
+                <div class="qct-login-subtitle">{safe_subtitle}</div>
+                """,
+                unsafe_allow_html=True,
+            )
+            yield
 
 
 def _require_env_login() -> None:
@@ -205,23 +211,22 @@ def _require_env_login() -> None:
         )
         st.stop()
 
-    _render_login_header(
+    with _login_card(
         "Inicio de sesión",
         "Quick Control Tower — acceso corporativo",
-    )
-    with _login_form_column():
+    ):
         with st.form("qct_login_form", clear_on_submit=False):
             username = st.text_input("Usuario", autocomplete="username")
             password = st.text_input("Contraseña", type="password", autocomplete="current-password")
             submitted = st.form_submit_button("Entrar", type="primary", use_container_width=True)
 
-    if submitted:
-        if credentials.get(username) == password:
-            st.session_state[_SESSION_OK] = True
-            st.session_state[_SESSION_USER] = username
-            st.session_state[_SESSION_USER_TYPE] = "company"
-            st.rerun()
-        st.error("Usuario o contraseña incorrectos.")
+        if submitted:
+            if credentials.get(username) == password:
+                st.session_state[_SESSION_OK] = True
+                st.session_state[_SESSION_USER] = username
+                st.session_state[_SESSION_USER_TYPE] = "company"
+                st.rerun()
+            st.error("Usuario o contraseña incorrectos.")
     st.stop()
 
 
@@ -402,6 +407,7 @@ def _handle_password_reset(code: str, new_password: str, confirm_password: str) 
 
 def _require_database_login() -> None:
     from services.app_auth_store import ensure_app_auth_schema
+    from services.auth_email import email_configured
     from services.database import engine
 
     try:
@@ -420,20 +426,18 @@ def _require_database_login() -> None:
     view = st.session_state.get(_SESSION_LOGIN_VIEW, _LOGIN_VIEW_SIGN_IN)
 
     if view == _LOGIN_VIEW_VERIFY:
-        _render_login_header(
+        with _login_card(
             "Verificación en dos pasos",
             "Ingrese el código de 6 dígitos enviado a su correo",
-        )
-        with _login_form_column():
+        ):
             dev_code = st.session_state.get(_SESSION_DEV_CODE)
-            if auth_dev_show_code() and dev_code:
+            if auth_dev_show_code() and dev_code and not email_configured():
                 st.warning(f"**Modo prueba** — código de verificación: `{dev_code}`")
             with st.form("qct_verify_form", clear_on_submit=True):
                 code = st.text_input("Código de verificación", max_chars=6)
                 submitted = st.form_submit_button("Verificar", type="primary", use_container_width=True)
-        if submitted:
-            _handle_database_verify_code(code)
-        with _login_form_column():
+            if submitted:
+                _handle_database_verify_code(code)
             if st.button("← Volver al inicio de sesión", key="qct_back_from_verify", use_container_width=True):
                 st.session_state.pop(_SESSION_PENDING_USER_ID, None)
                 st.session_state.pop(_SESSION_PENDING_PURPOSE, None)
@@ -442,13 +446,12 @@ def _require_database_login() -> None:
         st.stop()
 
     if view == _LOGIN_VIEW_RESET:
-        _render_login_header(
+        with _login_card(
             "Restablecer contraseña",
             "Ingrese el código recibido por correo y su nueva contraseña",
-        )
-        with _login_form_column():
+        ):
             dev_code = st.session_state.get(_SESSION_DEV_CODE)
-            if auth_dev_show_code() and dev_code:
+            if auth_dev_show_code() and dev_code and not email_configured():
                 st.warning(f"**Modo prueba** — código de recuperación: `{dev_code}`")
             with st.form("qct_reset_form", clear_on_submit=False):
                 code = st.text_input("Código de recuperación", max_chars=6)
@@ -459,9 +462,8 @@ def _require_database_login() -> None:
                     type="primary",
                     use_container_width=True,
                 )
-        if submitted:
-            _handle_password_reset(code, new_password, confirm_password)
-        with _login_form_column():
+            if submitted:
+                _handle_password_reset(code, new_password, confirm_password)
             if st.button("← Volver al inicio de sesión", key="qct_back_from_reset", use_container_width=True):
                 st.session_state.pop(_SESSION_PENDING_USER_ID, None)
                 st.session_state.pop(_SESSION_PENDING_PURPOSE, None)
@@ -470,11 +472,10 @@ def _require_database_login() -> None:
         st.stop()
 
     if view == _LOGIN_VIEW_RECOVER:
-        _render_login_header(
+        with _login_card(
             "Recuperar contraseña",
             "Le enviaremos un código al correo registrado",
-        )
-        with _login_form_column():
+        ):
             with st.form("qct_recover_form", clear_on_submit=False):
                 email = st.text_input("Correo electrónico", autocomplete="username")
                 submitted = st.form_submit_button(
@@ -482,34 +483,31 @@ def _require_database_login() -> None:
                     type="primary",
                     use_container_width=True,
                 )
-        if submitted:
-            _handle_password_recovery_request(email)
-        with _login_form_column():
+            if submitted:
+                _handle_password_recovery_request(email)
             if st.button("← Volver al inicio de sesión", key="qct_back_from_recover", use_container_width=True):
                 st.session_state[_SESSION_LOGIN_VIEW] = _LOGIN_VIEW_SIGN_IN
                 st.rerun()
         st.stop()
 
-    _render_login_header(
+    with _login_card(
         "Inicio de sesión",
         "Quick Control Tower — verificación por correo electrónico",
-    )
-    with _login_form_column():
+    ):
         with st.form("qct_login_form", clear_on_submit=False):
             email = st.text_input("Correo electrónico", autocomplete="username")
             password = st.text_input("Contraseña", type="password", autocomplete="current-password")
             submitted = st.form_submit_button("Continuar", type="primary", use_container_width=True)
 
-    if submitted:
-        _handle_database_sign_in(email, password)
+        if submitted:
+            _handle_database_sign_in(email, password)
 
-    with _login_form_column():
         if st.button("¿Olvidó su contraseña?", key="qct_forgot_password", use_container_width=True):
             st.session_state[_SESSION_LOGIN_VIEW] = _LOGIN_VIEW_RECOVER
             st.rerun()
         st.caption(
             "Tras validar sus credenciales recibirá un código de verificación en su correo. "
-            f"Cuenta bloqueada tras {3} intentos fallidos."
+            "Cuenta bloqueada tras 3 intentos fallidos."
         )
     st.stop()
 

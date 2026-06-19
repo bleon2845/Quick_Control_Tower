@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from sqlalchemy.engine import Engine
+
 from services.finance_quickbooks_commercial_ytd import COL_COMMERCIAL
 
 _COLOR_POS = "#4ade80"
@@ -20,6 +22,68 @@ def newcustomer_monthly_amount_columns(table: pd.DataFrame) -> list[str]:
         and not str(col).startswith("Avg")
         and not str(col).startswith("Accum")
     ]
+
+
+def newcustomer_bdm_card_metrics(
+    year: int,
+    through_month: int,
+    *,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Métricas por BDM: venta nueva acumulada, clientes nuevos y promedio mensual."""
+    from services.finance_quickbooks_newcustomer_by_bdm import (
+        load_newcustomer_by_bdm_long,
+    )
+    from services.finance_quickbooks_newcustomer_summary import (
+        load_newcustomer_summary_long,
+    )
+    from services.finance_quickbooks_commercial_ytd import is_valid_commercial_bdm
+
+    long_df = load_newcustomer_summary_long(eng=eng)
+    if long_df.empty:
+        return pd.DataFrame()
+
+    filtered = long_df[
+        (long_df["year"] == int(year)) & (long_df["month"] <= int(through_month))
+    ].copy()
+    filtered = filtered[filtered["bdm"].map(is_valid_commercial_bdm)]
+    if filtered.empty:
+        return pd.DataFrame()
+
+    detail_df = load_newcustomer_by_bdm_long(eng=eng)
+    detail_filtered = detail_df[
+        (detail_df["year"] == int(year)) & (detail_df["month"] <= int(through_month))
+    ].copy()
+    detail_filtered = detail_filtered[
+        detail_filtered["bdm"].map(is_valid_commercial_bdm)
+    ]
+    distinct_counts = (
+        detail_filtered.groupby("bdm", dropna=False)["name_customer"]
+        .nunique()
+        if not detail_filtered.empty
+        else pd.Series(dtype=int)
+    )
+
+    grouped = (
+        filtered.groupby("bdm", dropna=False)
+        .agg(accum_amount=("amount", "sum"))
+        .reset_index()
+    )
+    grouped["accum_count"] = grouped["bdm"].map(
+        lambda bdm: int(distinct_counts.get(bdm, 0))
+    )
+    months = max(int(through_month), 1)
+    grouped["avg_monthly_amount"] = grouped["accum_amount"] / months
+    grouped = grouped.rename(columns={"bdm": COL_COMMERCIAL})
+    grouped["participation_pct"] = (
+        grouped["accum_amount"] / float(grouped["accum_amount"].sum()) * 100.0
+        if float(grouped["accum_amount"].sum()) > 0
+        else 0.0
+    )
+    return grouped.set_index(COL_COMMERCIAL).sort_values(
+        "participation_pct",
+        ascending=False,
+    )
 
 
 def newcustomer_bdm_participation_metrics(

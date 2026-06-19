@@ -277,6 +277,143 @@ def load_newcustomer_summary_long(*, eng: Engine | None = None) -> pd.DataFrame:
     return normalize_newcustomer_records_df(loaded)
 
 
+def build_newcustomer_amount_ytd_by_bdm(
+    year: int,
+    through_month: int,
+    *,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Matriz ancha por BDM con montos de venta nueva por mes (solo Amount)."""
+    long_df = load_newcustomer_summary_long(eng=eng)
+    if long_df.empty:
+        return pd.DataFrame()
+
+    filtered = long_df[
+        (long_df["year"] == int(year)) & (long_df["month"] <= int(through_month))
+    ]
+    if filtered.empty:
+        return pd.DataFrame()
+
+    bdms = sorted(
+        {
+            bdm
+            for bdm in filtered["bdm"].astype(str).tolist()
+            if is_valid_commercial_bdm(bdm)
+        }
+    )
+    if not bdms:
+        return pd.DataFrame()
+
+    rows: list[dict[str, object]] = []
+    for bdm in bdms:
+        row: dict[str, object] = {COL_COMMERCIAL: bdm}
+        bdm_rows = filtered[filtered["bdm"] == bdm]
+        for month in range(1, through_month + 1):
+            label = _month_label(year, month)
+            month_row = bdm_rows[bdm_rows["month"] == month]
+            amount = (
+                float(month_row.iloc[0]["amount"])
+                if not month_row.empty
+                else 0.0
+            )
+            row[label] = amount
+        rows.append(row)
+
+    result = filter_valid_commercial_ytd(pd.DataFrame(rows))
+    ordered = [COL_COMMERCIAL] + [
+        _month_label(year, month) for month in range(1, through_month + 1)
+    ]
+    return result[[c for c in ordered if c in result.columns]]
+
+
+def _numeric_cell(value: object) -> float:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _format_pct(value: float | None) -> str:
+    if value is None:
+        return "—"
+    return f"{value:+.1f}%"
+
+
+def build_newcustomer_ytd_table_with_growth(ytd: pd.DataFrame) -> pd.DataFrame:
+    """Montos mensuales de venta nueva con Δ% MoM (sin Δ% en mes de Analysis)."""
+    if ytd.empty:
+        return pd.DataFrame()
+
+    value_cols = [c for c in ytd.columns if c != COL_COMMERCIAL]
+    if not value_cols:
+        return pd.DataFrame()
+
+    analysis_col = value_cols[-1]
+    avg_col = "Avg Growth %"
+    rows: list[dict[str, object]] = []
+
+    for _, row in ytd.iterrows():
+        out_row: dict[str, object] = {COL_COMMERCIAL: row[COL_COMMERCIAL]}
+        values = [_numeric_cell(row.get(col)) for col in value_cols]
+
+        for idx, col in enumerate(value_cols[:-1]):
+            out_row[col] = values[idx]
+            if idx > 0:
+                out_row[f"{col} Δ%"] = _pct_change(values[idx], values[idx - 1])
+
+        if len(values) > 1:
+            pcts: list[float] = []
+            for idx in range(1, len(values) - 1):
+                pct = _pct_change(values[idx], values[idx - 1])
+                if pct is not None:
+                    pcts.append(pct)
+            out_row[avg_col] = (sum(pcts) / len(pcts)) if pcts else None
+            out_row[analysis_col] = values[-1]
+        else:
+            out_row[value_cols[0]] = values[0]
+
+        rows.append(out_row)
+
+    result = pd.DataFrame(rows)
+    ordered: list[str] = [COL_COMMERCIAL]
+    for idx, col in enumerate(value_cols[:-1]):
+        ordered.append(col)
+        if idx > 0:
+            ordered.append(f"{col} Δ%")
+    if len(value_cols) > 1:
+        ordered.extend([avg_col, analysis_col])
+    return result[[c for c in ordered if c in result.columns]]
+
+
+def newcustomer_ytd_table_for_display(table: pd.DataFrame) -> pd.DataFrame:
+    if table.empty:
+        return table
+
+    display = table.copy()
+    for col in display.columns:
+        if col == COL_COMMERCIAL:
+            continue
+        if col.endswith("Δ%") or col == "Avg Growth %":
+            display[col] = display[col].map(
+                lambda v: (
+                    "—"
+                    if v is None or (isinstance(v, float) and pd.isna(v))
+                    else _format_pct(float(v))
+                )
+            )
+        else:
+            display[col] = display[col].map(
+                lambda v: (
+                    "—"
+                    if _display_blank(v)
+                    else f"$ {format_number(_numeric_cell(v), decimals=0)}"
+                )
+            )
+    return display
+
+
 def build_newcustomer_summary_ytd_table(
     year: int,
     through_month: int,

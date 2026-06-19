@@ -79,11 +79,17 @@ def test_build_customer_summary_pivot_df_has_month_columns() -> None:
 
 
 def test_customer_bl_count_card_titles() -> None:
-    from services.finance_customer_summary import build_customer_bl_distribution_frame
+    metrics = customer_bl_count_card_metrics(_sample_long_df())
+    assert metrics["1 Business Line"] == 1.0
+    assert metrics["2 Business Lines"] == 1.0
 
-    distribution = build_customer_bl_distribution_frame(_sample_long_df())
-    metrics = customer_bl_count_card_metrics(distribution)
-    assert "1 Business Line" in metrics.index
+
+def test_customer_summary_pivot_for_display_adds_dollar_prefix() -> None:
+    from services.finance_customer_summary import customer_summary_pivot_for_display
+
+    pivot = build_customer_summary_pivot_df(_sample_long_df())
+    display = customer_summary_pivot_for_display(pivot)
+    assert str(display.iloc[0]["Total"]).startswith("$ ")
 
 
 def test_filter_customer_bl_analytics_by_bdm() -> None:

@@ -8,6 +8,7 @@ from services.finance_compliance_history import (
     apply_analysis_month_ytd_overlay,
     build_ytd_executed_analysis_table,
     ytd_bl_color_map,
+    ytd_total_card_metrics,
     ytd_executed_growth_table_for_display,
 )
 
@@ -58,6 +59,20 @@ def test_build_ytd_executed_analysis_table_avg_growth() -> None:
     display = ytd_executed_growth_table_for_display(table)
     assert display.loc[0, "Feb 2026 Δ%"] == "+50.0%"
     assert display.loc[0, "Avg Growth %"] == "+50.0%"
+
+
+def test_ytd_total_card_metrics_avg_growth() -> None:
+    ytd = pd.DataFrame(
+        {
+            "BL": ["LTL", "FTL"],
+            "Jan 2026": [100.0, 200.0],
+            "Feb 2026": [150.0, 300.0],
+            "Mar 2026": [200.0, 400.0],
+        }
+    )
+    metrics = ytd_total_card_metrics(ytd)
+    assert metrics["accum_through_prev"] == 750.0
+    assert metrics["avg_growth_pct"] == 50.0
 
 
 def test_ytd_bl_color_map_ranks_by_total() -> None:

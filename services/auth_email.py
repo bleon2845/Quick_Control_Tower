@@ -15,26 +15,52 @@ __all__ = [
     "email_configured",
     "send_auth_code_email",
     "send_password_reset_code_email",
+    "smtp_settings_summary",
 ]
+
+
+def _truthy(raw: str | None, *, default: bool = False) -> bool:
+    if raw is None:
+        return default
+    return str(raw).strip().lower() in ("1", "true", "yes")
 
 
 def _smtp_settings() -> dict[str, str | int | bool] | None:
     host = get_config_value("SMTP_HOST")
     if not host:
         return None
+
     port_raw = get_config_value("SMTP_PORT", default="587")
+    port = int(str(port_raw).strip())
+    use_ssl_raw = get_config_value("SMTP_USE_SSL")
     use_tls_raw = get_config_value("SMTP_USE_TLS", default="true")
+
+    if use_ssl_raw is not None:
+        use_ssl = _truthy(use_ssl_raw)
+    else:
+        use_ssl = port == 465
+
+    if use_ssl:
+        use_tls = False
+    elif use_tls_raw is not None:
+        use_tls = _truthy(use_tls_raw, default=True)
+    else:
+        use_tls = port == 587
+
+    from_addr = (
+        get_config_value("SMTP_FROM")
+        or get_config_value("SMTP_USER")
+        or "noreply@quickcontroltower.local"
+    ).strip()
+
     return {
         "host": host.strip(),
-        "port": int(str(port_raw).strip()),
+        "port": port,
         "user": (get_config_value("SMTP_USER") or "").strip(),
         "password": (get_config_value("SMTP_PASSWORD") or "").strip(),
-        "from_addr": (
-            get_config_value("SMTP_FROM")
-            or get_config_value("SMTP_USER")
-            or "noreply@quickcontroltower.local"
-        ).strip(),
-        "use_tls": str(use_tls_raw).strip().lower() in ("1", "true", "yes"),
+        "from_addr": from_addr,
+        "use_tls": use_tls,
+        "use_ssl": use_ssl,
     }
 
 
@@ -42,12 +68,22 @@ def email_configured() -> bool:
     return _smtp_settings() is not None
 
 
+def smtp_settings_summary() -> str | None:
+    """Etiqueta segura para diagnóstico (sin contraseña)."""
+    settings = _smtp_settings()
+    if settings is None:
+        return None
+    mode = "SSL" if settings["use_ssl"] else ("STARTTLS" if settings["use_tls"] else "plain")
+    user = settings["user"] or "(sin usuario)"
+    return f"{settings['host']}:{settings['port']} · {mode} · {user}"
+
+
 def _send_email(*, to_addr: str, subject: str, body: str) -> None:
     settings = _smtp_settings()
     if settings is None:
         raise RuntimeError(
-            "SMTP is not configured. Set SMTP_HOST (and SMTP_USER/SMTP_PASSWORD if required) "
-            "in the environment or .streamlit/secrets.toml."
+            "SMTP no está configurado. Defina SMTP_HOST (y SMTP_USER/SMTP_PASSWORD si aplica) "
+            "en el entorno o en .streamlit/secrets.toml."
         )
 
     message = EmailMessage()
@@ -61,48 +97,67 @@ def _send_email(*, to_addr: str, subject: str, body: str) -> None:
     user = str(settings["user"])
     password = str(settings["password"])
     use_tls = bool(settings["use_tls"])
+    use_ssl = bool(settings["use_ssl"])
 
-    if use_tls:
-        context = ssl.create_default_context()
-        with smtplib.SMTP(host, port, timeout=30) as smtp:
-            smtp.ehlo()
-            smtp.starttls(context=context)
-            smtp.ehlo()
-            if user:
-                smtp.login(user, password)
-            smtp.send_message(message)
-    else:
-        with smtplib.SMTP(host, port, timeout=30) as smtp:
-            if user:
-                smtp.login(user, password)
-            smtp.send_message(message)
+    try:
+        if use_ssl:
+            context = ssl.create_default_context()
+            with smtplib.SMTP_SSL(host, port, timeout=30, context=context) as smtp:
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(message)
+        elif use_tls:
+            context = ssl.create_default_context()
+            with smtplib.SMTP(host, port, timeout=30) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=context)
+                smtp.ehlo()
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(message)
+        else:
+            with smtplib.SMTP(host, port, timeout=30) as smtp:
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(message)
+    except smtplib.SMTPAuthenticationError as exc:
+        raise RuntimeError(
+            "No se pudo autenticar con el servidor SMTP. Verifique SMTP_USER y SMTP_PASSWORD."
+        ) from exc
+    except smtplib.SMTPConnectError as exc:
+        raise RuntimeError(
+            f"No se pudo conectar al servidor SMTP ({host}:{port}). "
+            "Revise SMTP_HOST, SMTP_PORT y el firewall de salida."
+        ) from exc
+    except OSError as exc:
+        raise RuntimeError(f"Error de red al enviar correo: {exc}") from exc
 
-    logger.info("Auth email sent to %s", to_addr)
+    logger.info("Auth email sent to %s via %s", to_addr, smtp_settings_summary())
 
 
 def send_auth_code_email(*, to_addr: str, code: str) -> None:
     body = (
-        "Quick Control Tower — verification code\n\n"
-        f"Your login verification code is: {code}\n\n"
-        "This code expires in 10 minutes. If you did not request this login, "
-        "you can ignore this email.\n"
+        "Quick Control Tower — código de verificación\n\n"
+        f"Su código de verificación para iniciar sesión es: {code}\n\n"
+        "Este código expira en 10 minutos. Si usted no solicitó este acceso, "
+        "puede ignorar este correo.\n"
     )
     _send_email(
         to_addr=to_addr,
-        subject="Quick Control Tower — login verification code",
+        subject="Quick Control Tower — código de verificación",
         body=body,
     )
 
 
 def send_password_reset_code_email(*, to_addr: str, code: str) -> None:
     body = (
-        "Quick Control Tower — password recovery\n\n"
-        f"Your password reset code is: {code}\n\n"
-        "This code expires in 15 minutes. If you did not request a password reset, "
-        "you can ignore this email.\n"
+        "Quick Control Tower — recuperación de contraseña\n\n"
+        f"Su código para restablecer la contraseña es: {code}\n\n"
+        "Este código expira en 15 minutos. Si usted no solicitó este cambio, "
+        "puede ignorar este correo.\n"
     )
     _send_email(
         to_addr=to_addr,
-        subject="Quick Control Tower — password reset code",
+        subject="Quick Control Tower — recuperación de contraseña",
         body=body,
     )

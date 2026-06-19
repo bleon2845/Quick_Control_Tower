@@ -86,6 +86,12 @@ def test_build_ytd_bl_heatmap_figure_red_yellow_green_scale() -> None:
     assert fig.data[0].colorscale[2][1] == "#CF2417"
     assert fig.data[0].colorscale[-1][1] == "#0FD614"
     assert fig.data[0].textfont.color == "#1A1A1A"
+    current_month_annotations = [
+        ann
+        for ann in fig.layout.annotations
+        if ann.font.color == "#FFFFFF"
+    ]
+    assert len(current_month_annotations) == len(INCOME_ROWS)
 
 
 def test_build_ytd_monthly_total_bar_figure_has_trend_and_compliance() -> None:
