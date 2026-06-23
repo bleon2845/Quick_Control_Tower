@@ -12,6 +12,7 @@ Guía para **IT / plataforma** y checklist de variables. La aplicación es **Str
 |----------|-----|---------|
 | **app** | UI web (puerto 8501) | `streamlit run Home.py` |
 | **scheduler** | ETL Mintsoft, Bigin, EasyPost | `python -m services.etl.scheduler.scheduler` |
+| **mailpit** | SMTP + bandeja web para códigos 2FA (puertos 1025 / 8025) | imagen `axllent/mailpit` |
 | **PostgreSQL** | Persistencia (gestionada por IT o contenedor `db`) | — |
 
 No ejecutar el scheduler dentro del mismo proceso que Streamlit en producción.
@@ -88,7 +89,7 @@ El servidor/contenedor debe poder salir por **HTTPS** hacia:
 - **Mintsoft** (`BASE_URL`)
 - **EasyPost** (`api.easypost.com`)
 - **Zoho Bigin** (`www.zohoapis.com` / accounts Zoho)
-- **SMTP** del proveedor de correo (puerto 587/465) si login con 2FA está activo
+- **Mailpit** (puerto **1025** SMTP interno) o **SMTP** corporativo (587/465) si login con 2FA está activo
 
 Si Mintsoft restringe por IP, registrar la IP pública del servidor de despliegue.
 
@@ -108,6 +109,7 @@ docker compose up -d
 Servicios:
 
 - **app** → puerto **8501** (sin pantalla de login si `QCT_AUTH_DISABLED=true`)
+- **mailpit** → SMTP **1025**, interfaz web **8025** (correos 2FA capturados; ver [Mailpit](https://mailpit.axllent.org/docs/install/))
 - **scheduler** → logs en volumen `logs/` del host si se monta
 - **db** → solo para entornos de prueba; en producción usar RDS/PostgreSQL gestionado
 
@@ -205,10 +207,38 @@ Todas las páginas llaman `require_login()`. Con **`QCT_AUTH_DISABLED=true`** (d
 |----------|-----|
 | `QCT_AUTH_DISABLED` | `false` |
 | `QCT_AUTH_MODE` | `database` (si hay `DATABASE_URL`, es el default) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS` | Envío de códigos 2FA y recuperación de contraseña |
-| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Credenciales remitente |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS`, `SMTP_USE_SSL` | Envío de códigos 2FA y recuperación de contraseña |
+| `SMTP_FROM` | Remitente mostrado en el correo |
+| `SMTP_USER`, `SMTP_PASSWORD` | Solo si el servidor SMTP lo exige (no necesario con Mailpit por defecto) |
+| `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT` | Puertos expuestos del contenedor Mailpit en `docker-compose.yml` |
 
 **No usar en producción:** `QCT_AUTH_DEV_SHOW_CODE=true` (muestra el código en pantalla).
+
+#### Mailpit (envío SMTP en Docker)
+
+Con `docker compose`, el servicio **mailpit** ([documentación](https://mailpit.axllent.org/docs/install/)) recibe los correos de la app por SMTP. Valores típicos en `.env`:
+
+| Variable | Valor (contenedor `app`) |
+|----------|--------------------------|
+| `SMTP_HOST` | `mailpit` |
+| `SMTP_PORT` | `1025` |
+| `SMTP_USE_TLS` | `false` |
+| `SMTP_USE_SSL` | `false` |
+| `SMTP_FROM` | `noreply@su-dominio.com` |
+
+Los códigos 2FA quedan en la **bandeja web** de Mailpit (`http://<servidor>:8025`). Restringir el puerto 8025 a red interna o VPN; opcionalmente proteger la UI con `MP_UI_AUTH` (ver [configuración Docker de Mailpit](https://mailpit.axllent.org/docs/install/docker/)).
+
+Para que los usuarios reciban el código en su **bandeja real** (Gmail, Outlook, etc.), IT puede:
+
+1. Sustituir `SMTP_*` por el servidor corporativo (Office 365, etc.), o  
+2. Configurar **rele SMTP saliente** en Mailpit hacia el proveedor corporativo.
+
+Prueba de envío desde el contenedor:
+
+```bash
+docker compose exec app python scripts/test_smtp.py --to usuario@empresa.com
+# Ver el mensaje en Mailpit → http://localhost:8025
+```
 
 Usuarios en PostgreSQL (`app_users`); alta manual con `scripts/create_app_user.py`. Roles:
 
@@ -232,7 +262,7 @@ Sin usuarios configurados y con auth activada, la app muestra error y no carga c
 | Paso | Verificación |
 |------|----------------|
 | 1 | `QCT_AUTH_DISABLED=false`, `QCT_AUTH_MODE=database` |
-| 2 | `SMTP_*` configurado; prueba de envío desde el servidor |
+| 2 | `SMTP_*` configurado (Mailpit en compose o SMTP corporativo); prueba con `scripts/test_smtp.py` |
 | 3 | Usuarios creados en `app_users` (`create_app_user.py`) |
 | 4 | `DATABASE_URL` apunta a la base correcta (p. ej. `usa_operation`) |
 | 5 | HTTPS en el dominio público |
@@ -257,13 +287,24 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 
 Por defecto, con `QCT_AUTH_DISABLED=true` en `.env` o `secrets.toml`, no hace falta login local.
 
-Para **probar login 2FA** localmente (con SMTP o modo dev):
+Para **probar login 2FA** localmente (con Mailpit, SMTP corporativo o modo dev):
 
 ```powershell
+# Opción A: Mailpit en Docker (recomendado)
+docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit
+
 $env:QCT_AUTH_DISABLED="false"
 $env:QCT_AUTH_MODE="database"
-# SMTP_* o $env:QCT_AUTH_DEV_SHOW_CODE="true"
+$env:SMTP_HOST="localhost"
+$env:SMTP_PORT="1025"
+$env:SMTP_USE_TLS="false"
+$env:SMTP_USE_SSL="false"
+$env:SMTP_FROM="noreply@quickcontroltower.local"
 streamlit run Home.py
+# Tras iniciar sesión, abrir http://localhost:8025 para ver el código 2FA
+
+# Opción B: sin SMTP (solo desarrollo)
+# $env:QCT_AUTH_DEV_SHOW_CODE="true"
 ```
 
 Para **probar modo legacy** (sin 2FA):

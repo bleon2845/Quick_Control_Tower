@@ -70,6 +70,30 @@ def test_send_auth_code_email_uses_starttls(mock_smtp: MagicMock) -> None:
     smtp_instance.send_message.assert_called_once()
 
 
+@patch("services.auth_email.smtplib.SMTP")
+def test_send_auth_code_email_plain_smtp_for_mailpit(mock_smtp: MagicMock) -> None:
+    """Mailpit escucha en 1025 sin TLS ni autenticación."""
+    smtp_instance = MagicMock()
+    mock_smtp.return_value.__enter__.return_value = smtp_instance
+
+    with patch.object(
+        auth_email,
+        "get_config_value",
+        side_effect=lambda key, **kwargs: {
+            "SMTP_HOST": "mailpit",
+            "SMTP_PORT": "1025",
+            "SMTP_USE_TLS": "false",
+            "SMTP_USE_SSL": "false",
+            "SMTP_FROM": "noreply@example.com",
+        }.get(key, kwargs.get("default")),
+    ):
+        auth_email.send_auth_code_email(to_addr="test@example.com", code="123456")
+
+    smtp_instance.starttls.assert_not_called()
+    smtp_instance.login.assert_not_called()
+    smtp_instance.send_message.assert_called_once()
+
+
 @patch("services.auth_email.smtplib.SMTP_SSL")
 def test_send_auth_code_email_uses_ssl(mock_smtp_ssl: MagicMock) -> None:
     smtp_instance = MagicMock()

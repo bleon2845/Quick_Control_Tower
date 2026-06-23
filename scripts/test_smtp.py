@@ -33,6 +33,9 @@ def main() -> int:
     print(f"Usando: {smtp_settings_summary()}")
     send_auth_code_email(to_addr=args.to, code="000000")
     print(f"Correo de prueba enviado a {args.to}")
+    settings = smtp_settings_summary() or ""
+    if "1025" in settings and "plain" in settings.lower():
+        print("Si usa Mailpit, revise la bandeja en http://localhost:8025")
     return 0
 
 

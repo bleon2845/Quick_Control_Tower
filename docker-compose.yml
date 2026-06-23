@@ -18,6 +18,18 @@ services:
       timeout: 5s
       retries: 5
 
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - qct_mailpit_data:/data
+
   app:
     build: .
     ports:
@@ -28,17 +40,20 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
       QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-true}
       QCT_AUTH_MODE: ${QCT_AUTH_MODE:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      # Mailpit (SMTP sin TLS ni auth). Sustituir SMTP_* por servidor corporativo si IT prefiere envío directo.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
       SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
       BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     restart: unless-stopped
 
   scheduler:
@@ -61,3 +76,4 @@ services:
 
 volumes:
   qct_pgdata:
+  qct_mailpit_data:

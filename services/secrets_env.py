@@ -25,7 +25,6 @@ def _trim(val: str | None) -> str | None:
     s = str(val).strip()
     return s if s else None
 
-
 def _streamlit_secrets_root() -> dict[str, Any] | None:
     try:
         from streamlit.runtime.secrets import secrets_singleton
