@@ -1266,13 +1266,16 @@ def _render_csv_download_row(
     key: str,
 ) -> None:
     """Fila de descarga CSV (mismo layout que Budget Compliance)."""
+    from utils.formatters import finance_table_for_csv_export
+
     if df is None or df.empty:
         return
+    export_df = finance_table_for_csv_export(df)
     dl_col, _ = st.columns([1.4, 5])
     with dl_col:
         st.download_button(
             label=label,
-            data=df.to_csv(index=False).encode("utf-8-sig"),
+            data=export_df.to_csv(index=False).encode("utf-8-sig"),
             file_name=file_name,
             mime="text/csv",
             key=key,
@@ -1297,7 +1300,9 @@ def render_exportable_dataframe(
         return
 
     if show_download is None:
-        show_download = use_finance_table
+        show_download = use_finance_table or bool(
+            download_label and download_file_name and download_key
+        )
     if show_download and download_label and download_file_name and download_key:
         csv_source = download_df if download_df is not None else df
         _render_csv_download_row(

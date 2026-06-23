@@ -819,6 +819,35 @@ def _show_budget_compliance_section(
         else:
             ui.render_exportable_dataframe(pending_df)
 
+    with st.expander("Show customers without BDM assignment", expanded=False):
+        missing = list(validation.customer_missing or [])
+        if not missing and validation.consolidated_register is not None:
+            _, missing, _, _ = enrich_consolidated_with_customers(
+                validation.consolidated_register,
+                year=year_sel,
+                month=month_sel,
+            )
+        if not missing:
+            st.info(
+                "All Name Customer values in the register are assigned in "
+                "``customer_quickbooks``. Update assignments in **UPLOADS → Customers** "
+                "when new customers appear."
+            )
+        else:
+            st.warning(
+                f"{len(missing):,} Name Customer value(s) not found in "
+                "``customer_quickbooks`` (no BDM — excluded from commercial analytics):"
+            )
+            missing_df = pd.DataFrame({"Name Customer": missing})
+            ui.render_exportable_dataframe(
+                missing_df,
+                download_label="Download customers without BDM (CSV)",
+                download_file_name=f"customers_missing_bdm_{year_sel}_{month_sel:02d}.csv",
+                download_key="finance_download_customers_missing_bdm",
+                download_df=missing_df,
+                show_download=True,
+            )
+
     _render_ytd_executed_section(
         year_sel=year_sel,
         month_sel=month_sel,
@@ -946,17 +975,24 @@ def _render_customers_summary_section(
 
     st.markdown("<div style='margin-top: 1.5rem;'></div>", unsafe_allow_html=True)
 
+    analysis_year = year_value if year_value is not None else int(year_sel)
+    analysis_month = month_value if month_value is not None else int(month_sel)
+
     summary_table = build_customer_summary_pivot_df(filtered_for_table)
     with st.expander("Month-over-Month Invoiced Customers", expanded=False):
         if summary_table.empty:
             st.info("No invoiced customers match the selected filters.")
         else:
             ui.render_exportable_dataframe(
-                customer_summary_pivot_for_display(summary_table)
+                customer_summary_pivot_for_display(summary_table),
+                download_label="Download invoiced customers (CSV)",
+                download_file_name=(
+                    f"invoiced_customers_mom_{analysis_year}_{analysis_month:02d}.csv"
+                ),
+                download_key="finance_download_invoiced_customers_mom",
+                download_df=summary_table,
+                show_download=True,
             )
-
-    analysis_year = year_value if year_value is not None else int(year_sel)
-    analysis_month = month_value if month_value is not None else int(month_sel)
 
     try:
         inactive_df = load_customer_inactive_bl_snapshot()
@@ -1160,7 +1196,12 @@ def _render_new_customers_section(
             st.info("No new customer detail for the selected analysis period.")
         else:
             ui.render_exportable_dataframe(
-                newcustomer_by_bdm_for_display(detail_table)
+                newcustomer_by_bdm_for_display(detail_table),
+                download_label="Download new customers detail (CSV)",
+                download_file_name=f"newcustomers_detail_{year_sel}_{month_sel:02d}.csv",
+                download_key="finance_download_newcustomers_detail",
+                download_df=detail_table,
+                show_download=True,
             )
 
 
