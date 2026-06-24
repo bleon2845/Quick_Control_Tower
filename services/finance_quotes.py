@@ -252,46 +252,39 @@ def sync_quotes_from_uploaded_file(
 
 def sync_quotes_for_analysis_period(
     *,
-    drayage_df: pd.DataFrame | None,
     ftl_df: pd.DataFrame | None,
     year: int,
     month: int,
     eng: Engine | None = None,
 ) -> int:
-    """Reemplaza cotizaciones del mes/año de análisis por BL cargado en sesión."""
+    """Reemplaza cotizaciones FTL del mes/año de análisis cargadas en sesión."""
     ensure_quotes_consolidated_schema(eng)
     db = eng or engine
 
-    payloads: list[tuple[str, pd.DataFrame | None]] = (
-        (BL_DRAYAGE, drayage_df),
-        (BL_FTL, ftl_df),
-    )
+    if ftl_df is None or ftl_df.empty:
+        return 0
+
     analysis_period = {(int(year), int(month))}
-    total_inserted = 0
+    parse_result = QuotesParseResult(
+        business_line=BL_FTL,
+        dataframe=ftl_df,
+    )
+    records = _records_from_parse_result(
+        parse_result,
+        default_year=int(year),
+        default_month=int(month),
+    )
+    period_records = [
+        record
+        for record in records
+        if record["year"] == int(year) and record["month"] == int(month)
+    ]
     with db.begin() as conn:
-        for business_line, dataframe in payloads:
-            if dataframe is None or dataframe.empty:
-                continue
-            parse_result = QuotesParseResult(
-                business_line=business_line,
-                dataframe=dataframe,
-            )
-            records = _records_from_parse_result(
-                parse_result,
-                default_year=int(year),
-                default_month=int(month),
-            )
-            period_records = [
-                record
-                for record in records
-                if record["year"] == int(year) and record["month"] == int(month)
-            ]
-            _delete_quotes_for_periods(conn, business_line, analysis_period)
-            if not period_records:
-                continue
-            bulk_execute_records(conn, _INSERT_SQL, period_records)
-            total_inserted += len(period_records)
-    return total_inserted
+        _delete_quotes_for_periods(conn, BL_FTL, analysis_period)
+        if not period_records:
+            return 0
+        bulk_execute_records(conn, _INSERT_SQL, period_records)
+    return len(period_records)
 
 
 def quotes_consolidated_has_period(
@@ -348,6 +341,31 @@ def load_quotes_consolidated_long(*, eng: Engine | None = None) -> pd.DataFrame:
     )
     with db.connect() as conn:
         return pd.read_sql(sql, conn)
+
+
+def load_quotes_display_long(
+    *,
+    year: int | None = None,
+    month: int | None = None,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Cotizaciones para pantalla: Drayage desde ``quotes_quickapp`` + FTL desde archivo."""
+    from services.finance_quotes_quickapp import (
+        load_quotes_quickapp_dataframe,
+        quotes_quickapp_as_consolidated_df,
+    )
+
+    file_quotes = load_quotes_consolidated_long(eng=eng)
+    if year is not None and month is not None:
+        quickapp = load_quotes_quickapp_dataframe(year=year, month=month, eng=eng)
+    else:
+        quickapp = load_quotes_quickapp_dataframe(eng=eng)
+    quickapp_quotes = quotes_quickapp_as_consolidated_df(quickapp)
+    if file_quotes.empty:
+        return quickapp_quotes
+    if quickapp_quotes.empty:
+        return file_quotes
+    return pd.concat([quickapp_quotes, file_quotes], ignore_index=True)
 
 
 def available_quote_business_lines(df: pd.DataFrame) -> list[str]:

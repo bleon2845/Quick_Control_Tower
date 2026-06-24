@@ -52,7 +52,6 @@ def get_bi_smart_database_url() -> str | None:
     parsed = make_url(main_url)
     return str(parsed.set(database="bi_smart"))
 
-
 def require_bi_smart_database_url() -> str:
     url = get_bi_smart_database_url()
     if not url:

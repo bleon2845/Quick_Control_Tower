@@ -315,6 +315,13 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         print("\nRefrescando mintsoft_asn_analytics…\n")
         n_analytics = refresh_mintsoft_asn_analytics(engine)
 
+        print("\nRefrescando mintsoft_analysis_container…\n")
+        from services.etl.mintsoft_container_analytics_transform import (
+            refresh_mintsoft_analysis_container,
+        )
+
+        n_container = refresh_mintsoft_analysis_container(engine, verbose=True)
+
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(text("SELECT count(*) FROM public.mintsoft_asn_list")).scalar()
@@ -323,6 +330,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             f"\nSYNC ASN OK — upsert filas: {total_upserted}; "
             f"total mintsoft_asn_list: {n_table}; "
             f"mintsoft_asn_analytics: {n_analytics}; "
+            f"mintsoft_analysis_container: {n_container}; "
             f"API total {total_api_elapsed:.1f}s ({total_api_elapsed / 60:.2f} min); "
             f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min) "
             f"(base={db_name!r})"

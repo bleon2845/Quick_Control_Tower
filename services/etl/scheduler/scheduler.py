@@ -16,7 +16,7 @@ Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_orders: cada 15 min (:00,:15,:30,:45)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
-  - sync_services_report_all (BI Smart QuickApp): 05:00 (diario)
+  - sync_mintsoft_product_cartons: domingos 02:00
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
 Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 """
@@ -46,8 +46,10 @@ from services.etl.sync_bigin_deals import run_sync as sync_deals
 from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
+from services.etl.sync_mintsoft_product_cartons import run_sync as sync_mintsoft_product_cartons
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
+from services.etl.sync_quotations_quickapp import run_sync as sync_quotations_quickapp
 
 
 def _setup_logging() -> logging.Logger:
@@ -112,6 +114,15 @@ def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_mintsoft_asn")
 
 
+def _run_mintsoft_product_cartons_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_mintsoft_product_cartons")
+    try:
+        sync_mintsoft_product_cartons(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_mintsoft_product_cartons")
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_product_cartons")
+
+
 def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_easypost_weekly_rates")
     try:
@@ -137,6 +148,22 @@ def _run_services_report_all_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_services_report_all")
     except Exception:
         logger.exception("Job fallido: sync_services_report_all")
+
+
+def _run_quotations_quickapp_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_quotations_quickapp")
+    try:
+        from datetime import date
+
+        today = date.today()
+        sync_quotations_quickapp(
+            year=today.year,
+            month=today.month,
+            triggered_by="scheduler",
+        )
+        logger.info("Job finalizado OK: sync_quotations_quickapp")
+    except Exception:
+        logger.exception("Job fallido: sync_quotations_quickapp")
 
 
 def main() -> None:
@@ -182,8 +209,29 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
+    scheduler.add_job(
+        lambda: _run_quotations_quickapp_job(logger),
+        trigger="cron",
+        hour=5,
+        minute=5,
+        id="quotes_quickapp",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
 
     # Cada 15 minutos (hora local del proceso); actividades 5 min después de cada ventana de deals.
+    scheduler.add_job(
+        lambda: _run_mintsoft_product_cartons_job(logger),
+        trigger="cron",
+        day_of_week="sun",
+        hour=2,
+        minute=0,
+        id="mintsoft_sync_product_cartons",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
     scheduler.add_job(
         lambda: _run_easypost_weekly_rates_job(logger),
         trigger="cron",
@@ -216,7 +264,8 @@ def main() -> None:
 
     logger.info(
         "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
-        "bi_smart services 05:00; "
+        "bi_smart services 05:00; quotes_quickapp 05:05; "
+        "mintsoft product cartons dom 02:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

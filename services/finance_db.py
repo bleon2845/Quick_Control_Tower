@@ -49,6 +49,13 @@ _INSERT_PRIMUS_SQL = text(
     """
 )
 
+_INSERT_SHIPMENTS_PRIMUS_SQL = text(
+    """
+    INSERT INTO shipments_primus (bol_number, row_data)
+    VALUES (:bol_number, CAST(:row_data AS jsonb))
+    """
+)
+
 _UPSERT_SNAPSHOT_META_SQL = text(
     """
     INSERT INTO finance_snapshot_meta (source, row_count, synced_at)
@@ -93,8 +100,21 @@ def ensure_finance_registers_schema(eng: Engine | None = None) -> None:
             for stmt in statements:
                 conn.execute(text(stmt))
             _migrate_quickbooks_entity_date_sync(conn)
+            _ensure_shipments_primus_table(conn)
 
         _SCHEMA_READY = True
+
+
+def _ensure_shipments_primus_table(conn) -> None:
+    path = Path(__file__).resolve().parents[1] / "scripts" / "048_shipments_primus.sql"
+    body = path.read_text(encoding="utf-8")
+    statements = [
+        s.strip()
+        for s in body.split(";")
+        if s.strip() and not s.strip().startswith("--")
+    ]
+    for stmt in statements:
+        conn.execute(text(stmt))
 
 
 def _quickbooks_primary_key_columns(conn) -> list[str]:
@@ -205,8 +225,27 @@ def load_primus_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
+def load_shipments_primus_dataframe(*, eng: Engine | None = None) -> pd.DataFrame:
+    """Reconstruye el snapshot Shipments Primus desde ``shipments_primus.row_data``."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+    sql = text(
+        """
+        SELECT row_data
+        FROM shipments_primus
+        ORDER BY bol_number
+        """
+    )
+    with db.connect() as conn:
+        rows = conn.execute(sql).mappings().all()
+    if not rows:
+        return pd.DataFrame()
+    records = [dict(row["row_data"] or {}) for row in rows]
+    return pd.DataFrame(records)
+
+
 def finance_table_has_rows(table: str, *, eng: Engine | None = None) -> bool:
-    if table not in {"quickbooks", "primus"}:
+    if table not in {"quickbooks", "primus", "shipments_primus"}:
         raise ValueError(f"Unsupported table: {table}")
     db = eng or engine
     ensure_finance_registers_schema(db)
@@ -481,6 +520,36 @@ def _primus_records_from_dataframe(primus_df: pd.DataFrame) -> list[dict[str, An
             }
         )
     return records
+
+
+def sync_shipments_primus_snapshot(
+    shipments_df: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> int:
+    """Reemplaza por completo la tabla ``shipments_primus`` con el archivo cargado."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+
+    if shipments_df is None or shipments_df.empty:
+        with db.begin() as conn:
+            conn.execute(text("TRUNCATE TABLE shipments_primus"))
+            _upsert_snapshot_meta(conn, source="shipments_primus", row_count=0)
+        return 0
+
+    records = _primus_records_from_dataframe(shipments_df)
+    with db.begin() as conn:
+        conn.execute(text("TRUNCATE TABLE shipments_primus"))
+        if records:
+            bulk_execute_records(
+                conn,
+                _INSERT_SHIPMENTS_PRIMUS_SQL,
+                records,
+                batch_size=batch_size,
+            )
+        _upsert_snapshot_meta(conn, source="shipments_primus", row_count=len(records))
+    return len(records)
 
 
 def sync_primus_snapshot(

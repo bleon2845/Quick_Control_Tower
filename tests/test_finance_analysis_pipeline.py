@@ -8,7 +8,161 @@ from services.finance_analysis_pipeline import (
     STATUS_SKIPPED,
     FinanceAnalysisPipelineTracker,
     format_pipeline_step_line,
+    refresh_quickbooks_derived_with_tracker,
 )
+
+
+def test_refresh_newcustomer_steps_use_analysis_period_only(monkeypatch) -> None:
+    calls: dict[str, frozenset[tuple[int, int]] | set[tuple[int, int]]] = {}
+
+    def _capture(name: str):
+        def _fn(periods):
+            calls[name] = periods
+            return 1
+
+        return _fn
+
+    monkeypatch.setattr(
+        "services.finance_quickbooks_analytics.refresh_quickbooks_analytics",
+        lambda **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_analytics.save_customer_analytics_long",
+        lambda *args, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
+        lambda **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_bl_analytics.save_customer_bl_analytics_long",
+        lambda *args, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_bl_analytics.build_customer_bl_analytics_long_from_quickbooks",
+        lambda **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_commercial_ytd.save_commercial_ytd_long",
+        lambda *args, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_commercial_ytd.build_commercial_ytd_long_from_quickbooks",
+        lambda **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_newcustomer_by_bdm.refresh_newcustomer_by_bdm_for_periods",
+        _capture("by_bdm"),
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_newcustomer_summary.refresh_newcustomer_summary_for_periods",
+        _capture("summary"),
+    )
+    monkeypatch.setattr(
+        "services.finance_newcustomer_bl_distribution.refresh_newcustomer_bl_distribution_for_periods",
+        _capture("bl_distribution"),
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.refresh_customer_inactive_bl_snapshot_for_periods",
+        _capture("inactive"),
+    )
+    monkeypatch.setattr(
+        "services.finance_newcustomer_source.is_newcustomer_manual_source",
+        lambda **kwargs: False,
+    )
+
+    tracker = FinanceAnalysisPipelineTracker(
+        period_label="Jun 2026",
+        log_to_database=False,
+    )
+    refresh_quickbooks_derived_with_tracker(
+        tracker,
+        affected_periods={(2026, 2), (2026, 3), (2026, 4), (2026, 5), (2026, 6)},
+        analysis_period=(2026, 6),
+        from_scratch=True,
+    )
+
+    expected = frozenset({(2026, 6)})
+    assert calls["by_bdm"] == expected
+    assert calls["summary"] == expected
+    assert calls["bl_distribution"] == expected
+    assert calls["inactive"] == expected
+
+
+def test_refresh_newcustomer_runs_for_analysis_month_when_manual_source(
+    monkeypatch,
+) -> None:
+    """Carga manual no debe impedir recalcular el mes de Analysis desde QuickBooks."""
+    calls: dict[str, frozenset[tuple[int, int]] | set[tuple[int, int]]] = {}
+
+    def _capture(name: str):
+        def _fn(periods):
+            calls[name] = periods
+            return 1
+
+        return _fn
+
+    monkeypatch.setattr(
+        "services.finance_quickbooks_analytics.refresh_quickbooks_analytics",
+        lambda **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_analytics.refresh_customer_analytics_for_periods",
+        lambda periods, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_bl_analytics.refresh_customer_bl_analytics_for_periods",
+        lambda periods, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_commercial_ytd.refresh_commercial_ytd_for_periods",
+        lambda periods, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_newcustomer_by_bdm.refresh_newcustomer_by_bdm_for_periods",
+        _capture("by_bdm"),
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_newcustomer_summary.refresh_newcustomer_summary_for_periods",
+        _capture("summary"),
+    )
+    monkeypatch.setattr(
+        "services.finance_newcustomer_bl_distribution.refresh_newcustomer_bl_distribution_for_periods",
+        _capture("bl_distribution"),
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.refresh_customer_inactive_bl_snapshot_for_periods",
+        _capture("inactive"),
+    )
+    monkeypatch.setattr(
+        "services.finance_newcustomer_source.is_newcustomer_manual_source",
+        lambda **kwargs: True,
+    )
+
+    tracker = FinanceAnalysisPipelineTracker(
+        period_label="Jun 2026",
+        log_to_database=False,
+    )
+    refresh_quickbooks_derived_with_tracker(
+        tracker,
+        affected_periods={(2026, 6)},
+        analysis_period=(2026, 6),
+        from_scratch=False,
+    )
+
+    expected = frozenset({(2026, 6)})
+    assert calls["by_bdm"] == expected
+    assert calls["summary"] == expected
+    assert calls["bl_distribution"] == expected
+
+    for step_key in (
+        "quickbooks_newcustomer_by_bdm",
+        "quickbooks_newcustomer_summary_by_bdm",
+        "quickbooks_newcustomer_bl_distribution",
+    ):
+        step = next(s for s in tracker.steps if s.key == step_key)
+        assert step.status == STATUS_COMPLETED
+        assert step.status != STATUS_SKIPPED
 
 
 def test_tracker_complete_and_format_line() -> None:

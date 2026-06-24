@@ -87,7 +87,7 @@ from services.finance_customer_quickbooks import (
     upsert_customer_rows,
     validate_customer_df,
 )
-from services.finance_bl_lines import BL_DRAYAGE, BL_FTL, BL_LTL, BL_WH_QUICK, INCOME_ROWS
+from services.finance_bl_lines import BL_FTL, BL_LTL, BL_WH_QUICK, INCOME_ROWS
 from services.finance_compliance_history import (
     apply_analysis_month_ytd_overlay,
     build_ytd_executed_analysis_table,
@@ -143,6 +143,7 @@ from services.finance_quickbooks_newcustomer_summary import (
     build_newcustomer_ytd_table_with_growth,
     newcustomer_ytd_table_for_display,
 )
+from services.etl.sync_quotations_quickapp import run_sync as sync_quotations_quickapp
 from services.finance_quotes import (
     available_quote_business_lines,
     bdm_filter_options,
@@ -151,19 +152,12 @@ from services.finance_quotes import (
     compute_quotes_summary_metrics,
     customer_filter_options,
     filter_quotes_consolidated,
-    load_quotes_consolidated_long,
+    load_quotes_display_long,
     month_filter_options,
-    sync_quotes_for_analysis_period,
-    quotes_consolidated_has_period,
     year_filter_options,
 )
-from services.finance_quotes_parser import (
-    DRAYAGE_QUOTES_COLUMNS,
-    FTL_QUOTES_COLUMNS,
-    build_drayage_quotes_template_csv,
-    build_ftl_quotes_template_csv,
-    parse_drayage_quotes_file,
-    parse_ftl_quotes_file,
+from services.finance_quotes_quickapp import (
+    load_quotes_quickapp_dataframe,
 )
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
@@ -238,21 +232,11 @@ PRIMUS_FILE_HELP = (
     "Budget Compliance totals run when you click Analysis. "
     f"Mode = LTL → {BL_LTL}; Mode = FULL TRUCKLOAD → {BL_FTL}."
 )
-DRAYAGE_QUOTES_FILE_HELP = (
-    "Required columns: "
-    + ", ".join(DRAYAGE_QUOTES_COLUMNS)
-    + "."
+SHIPMENTS_PRIMUS_FILE_HELP = (
+    "Shipments Primus export (placeholder). Upload is not processed yet."
 )
-FTL_QUOTES_FILE_HELP = (
-    "Required columns: "
-    + ", ".join(FTL_QUOTES_COLUMNS)
-    + "."
-)
-DRAYAGE_QUOTES_TEMPLATE_HELP = (
-    "Template with all Drayage Quotes columns. Fill and upload the file."
-)
-FTL_QUOTES_TEMPLATE_HELP = (
-    "Template with all FTL Quotes columns. Fill and upload the file."
+QUOTES_PRIMUS_FILE_HELP = (
+    "Quotes Primus export (placeholder). Upload is not processed yet."
 )
 BUDGET_TEMPLATE_HELP = (
     "Template with BL, BUDGET, MONTH, and YEAR columns. Fill BUDGET and upload the file."
@@ -264,8 +248,6 @@ _SESSION_PRIMUS = "finance_df_primus"
 _SESSION_PRIMUS_APROBADO = "finance_primus_aprobado"
 _SESSION_PRIMUS_EJECUCION = "finance_primus_en_ejecucion"
 _SESSION_PRIMUS_DETAIL = "finance_primus_detail"
-_SESSION_DRAYAGE_QUOTES = "finance_df_drayage_quotes"
-_SESSION_FTL_QUOTES = "finance_df_ftl_quotes"
 _SESSION_ANALYSIS = "finance_analysis_df"
 _SESSION_SERVICES_SUMMARY = "finance_services_summary_pivot"
 _SESSION_SERVICES_PERIOD = "finance_services_summary_period"
@@ -298,8 +280,6 @@ NEWCUSTOMER_TEMPLATE_HELP = (
 _SIG_BJ = "finance_sig_blue_jay"
 _SIG_QL = "finance_sig_quick"
 _SIG_PRIMUS = "finance_sig_primus"
-_SIG_DRAYAGE = "finance_sig_drayage_quotes"
-_SIG_FTL = "finance_sig_ftl_quotes"
 
 
 def _file_signature(uploaded_file) -> str:
@@ -346,51 +326,7 @@ def _parse_primus_upload(uploaded_file) -> str | None:
         return str(error)
 
 
-def _parse_drayage_quotes_upload(uploaded_file) -> str | None:
-    try:
-        with st.spinner(f"Reading {uploaded_file.name}…"):
-            result = parse_drayage_quotes_file(
-                uploaded_file.getvalue(),
-                filename=uploaded_file.name or "",
-            )
-            st.session_state[_SESSION_DRAYAGE_QUOTES] = result.dataframe
-        return None
-    except Exception as error:
-        st.session_state.pop(_SESSION_DRAYAGE_QUOTES, None)
-        return str(error)
-
-
-def _parse_ftl_quotes_upload(uploaded_file) -> str | None:
-    try:
-        with st.spinner(f"Reading {uploaded_file.name}…"):
-            result = parse_ftl_quotes_file(
-                uploaded_file.getvalue(),
-                filename=uploaded_file.name or "",
-            )
-            st.session_state[_SESSION_FTL_QUOTES] = result.dataframe
-        return None
-    except Exception as error:
-        st.session_state.pop(_SESSION_FTL_QUOTES, None)
-        return str(error)
-
-
 def _clear_downstream_from_primus() -> None:
-    for key in (
-        _SESSION_DRAYAGE_QUOTES,
-        _SESSION_FTL_QUOTES,
-        _SIG_DRAYAGE,
-        _SIG_FTL,
-    ):
-        st.session_state.pop(key, None)
-    _clear_analysis_outputs()
-
-
-def _clear_downstream_from_drayage() -> None:
-    for key in (
-        _SESSION_FTL_QUOTES,
-        _SIG_FTL,
-    ):
-        st.session_state.pop(key, None)
     _clear_analysis_outputs()
 
 
@@ -411,12 +347,8 @@ def _clear_downstream_from_blue_jay() -> None:
         _SESSION_PRIMUS_APROBADO,
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
-        _SESSION_DRAYAGE_QUOTES,
-        _SESSION_FTL_QUOTES,
         _SIG_QL,
         _SIG_PRIMUS,
-        _SIG_DRAYAGE,
-        _SIG_FTL,
     ):
         st.session_state.pop(key, None)
     _clear_analysis_outputs()
@@ -428,11 +360,7 @@ def _clear_downstream_from_quick() -> None:
         _SESSION_PRIMUS_APROBADO,
         _SESSION_PRIMUS_EJECUCION,
         _SESSION_PRIMUS_DETAIL,
-        _SESSION_DRAYAGE_QUOTES,
-        _SESSION_FTL_QUOTES,
         _SIG_PRIMUS,
-        _SIG_DRAYAGE,
-        _SIG_FTL,
     ):
         st.session_state.pop(key, None)
     _clear_analysis_outputs()
@@ -1208,15 +1136,15 @@ def _render_new_customers_section(
 def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
     ui.section_title("QUOTES")
     try:
-        quotes_df = load_quotes_consolidated_long()
+        quotes_df = load_quotes_display_long(year=year_sel, month=month_sel)
     except Exception as error:
         st.error(f"Could not load quotes data: {error}")
         return
 
     if quotes_df.empty:
         st.info(
-            "No quotes in the database yet. Upload **Drayage** and **FTL** quote files "
-            "in UPLOADS, then run **Analysis** to sync and refresh the selected month."
+            "No quotes for this period yet. Run **Analysis** to sync quotes "
+            "from BI Smart (``quotes_quickapp``)."
         )
         return
 
@@ -1560,6 +1488,49 @@ def _show_budget_upload_controls() -> None:
                 st.error(f"Could not update the budget: {error}")
 
 
+def _show_quotes_quickapp_sync_controls() -> None:
+    st.markdown("##### QuickApp quotes (BI Smart)")
+    analysis_year, analysis_month, analysis_label = _get_analysis_period()
+    st.caption(
+        "Extrae cotizaciones desde ``bi_smart.quotations_report_all`` para el mes de análisis "
+        f"**{analysis_label}** (``quote_date``). "
+        "FLORIDA LOCAL INLAND FREIGHT: todas; "
+        "INTERSTATE INLAND FREIGHT: solo ``service_type`` = DRAYAGE."
+    )
+    try:
+        snapshot = load_quotes_quickapp_dataframe(
+            year=analysis_year,
+            month=analysis_month,
+        )
+        has_rows = not snapshot.empty
+    except Exception as error:
+        st.warning(f"Could not read quotes_quickapp: {_finance_db_error_message(error)}")
+        has_rows = False
+        snapshot = None
+    if has_rows and snapshot is not None:
+        st.caption(
+            f"Snapshot del período: **{len(snapshot):,}** fila(s) en ``quotes_quickapp``."
+        )
+    if st.button(
+        "Sync quotes from BI Smart",
+        key="finance_sync_quotes_quickapp",
+    ):
+        try:
+            with st.spinner("Syncing quotations_report_all from BI Smart…"):
+                row_count = sync_quotations_quickapp(
+                    year=analysis_year,
+                    month=analysis_month,
+                    triggered_by="streamlit_manual",
+                )
+            _set_database_update_message(
+                "QuickApp quotes synced successfully for "
+                f"**{analysis_label}**: **{row_count:,}** row(s) in ``quotes_quickapp``."
+            )
+            st.rerun()
+        except Exception as error:
+            st.error(f"Could not sync QuickApp quotes: {_finance_db_error_message(error)}")
+
+
 def _show_analytics_rebuild_controls() -> None:
     st.markdown("##### QuickBooks analytics")
     st.caption(
@@ -1598,8 +1569,6 @@ def _session_files_ready() -> bool:
         _SESSION_BJ in st.session_state
         and _SESSION_QL in st.session_state
         and _primus_loaded_in_session()
-        and _SESSION_DRAYAGE_QUOTES in st.session_state
-        and _SESSION_FTL_QUOTES in st.session_state
     )
 
 
@@ -1743,7 +1712,8 @@ def _execute_finance_analysis(
                 refresh_quickbooks_derived_with_tracker(
                     pipeline_tracker,
                     affected_periods=analytics_periods,
-                    from_scratch=bool(sync_full_file),
+                    analysis_period=(year_sel, month_sel),
+                    from_scratch=bool(sync_full_file and using_session_registers),
                 )
             except Exception as db_error:
                 progress.warning(
@@ -1805,38 +1775,35 @@ def _execute_finance_analysis(
                 st.session_state[_SESSION_PRIMUS_EJECUCION] = primus_en_ejecucion
                 st.session_state[_SESSION_PRIMUS_DETAIL] = primus_detail
 
-        drayage_df = st.session_state.get(_SESSION_DRAYAGE_QUOTES)
-        ftl_df = st.session_state.get(_SESSION_FTL_QUOTES)
-        if drayage_df is not None or ftl_df is not None:
-            pipeline_tracker.start("quotes_consolidated")
-            try:
-                quotes_rows = sync_quotes_for_analysis_period(
-                    drayage_df=drayage_df,
-                    ftl_df=ftl_df,
-                    year=year_sel,
-                    month=month_sel,
-                )
-                pipeline_tracker.complete("quotes_consolidated", rows=quotes_rows)
-            except Exception as db_error:
-                pipeline_tracker.fail(
-                    "quotes_consolidated",
-                    _finance_db_error_message(db_error),
-                )
-                progress.warning(
-                    "Could not save quotes to database: "
-                    f"{_finance_db_error_message(db_error)}"
-                )
-        else:
-            if quotes_consolidated_has_period(year_sel, month_sel):
-                pipeline_tracker.skip(
-                    "quotes_consolidated",
-                    reason="Using existing quotes from database",
-                )
-            else:
-                pipeline_tracker.skip(
-                    "quotes_consolidated",
-                    reason="Upload Drayage and/or FTL quote files to refresh quotes",
-                )
+        pipeline_tracker.skip(
+            "shipments_primus",
+            reason="Shipments Primus upload is not processed yet",
+        )
+        pipeline_tracker.skip(
+            "quotes_consolidated",
+            reason="Quotes Primus upload is not processed yet",
+        )
+
+        pipeline_tracker.start("quotes_quickapp")
+        try:
+            progress.write(
+                f"Syncing quotes from BI Smart for {selected_label} (quote_date)…"
+            )
+            quickapp_rows = sync_quotations_quickapp(
+                year=year_sel,
+                month=month_sel,
+                triggered_by="streamlit_analysis",
+            )
+            pipeline_tracker.complete("quotes_quickapp", rows=quickapp_rows)
+        except Exception as db_error:
+            pipeline_tracker.fail(
+                "quotes_quickapp",
+                _finance_db_error_message(db_error),
+            )
+            progress.warning(
+                "Could not sync quotes from BI Smart: "
+                f"{_finance_db_error_message(db_error)}"
+            )
 
         pipeline_tracker.start("budget_compliance")
         result = run_services_summary(
@@ -1913,7 +1880,7 @@ def _execute_finance_analysis(
 
 
 def _show_system_files_tab() -> None:
-    """Loaders secuenciales: Blue Jay → Quick Logistics → Primus → Drayage → FTL."""
+    """Loaders: Blue Jay → Quick Logistics → Primus (+ optional Primus placeholders)."""
     col_bj, col_ql, col_primus = st.columns(3)
 
     with col_bj:
@@ -1993,74 +1960,32 @@ def _show_system_files_tab() -> None:
 
     primus_ok = _primus_loaded_in_session()
 
-    col_drayage, col_ftl = st.columns(2)
-    with col_drayage:
-        st.download_button(
-            label="Download Drayage Quotes Template",
-            data=build_drayage_quotes_template_csv(),
-            file_name="drayage_quotes_template.csv",
-            mime="text/csv",
-            help=DRAYAGE_QUOTES_TEMPLATE_HELP,
-            key="finance_download_drayage_quotes_template",
-            disabled=not primus_ok,
-        )
-        file_drayage = st.file_uploader(
-            "File Drayage Quotes",
-            type=["csv", "xlsx", "xls"],
-            help=DRAYAGE_QUOTES_FILE_HELP,
-            key="finance_upload_drayage_quotes",
+    col_shipments, col_quotes_primus = st.columns(2)
+    with col_shipments:
+        st.file_uploader(
+            "File Shipments Primus",
+            type=["csv", "xlsx", "xls", "txt"],
+            help=SHIPMENTS_PRIMUS_FILE_HELP,
+            key="finance_upload_shipments_primus",
             disabled=not primus_ok,
         )
         if not primus_ok:
             st.caption("Load Primus first.")
+        else:
+            st.caption("Placeholder — file is not processed yet.")
 
-    if file_drayage is not None and primus_ok:
-        sig = _file_signature(file_drayage)
-        if st.session_state.get(_SIG_DRAYAGE) != sig:
-            drayage_error = _parse_drayage_quotes_upload(file_drayage)
-            if drayage_error:
-                st.error(f"Drayage Quotes: {drayage_error}")
-                st.session_state.pop(_SIG_DRAYAGE, None)
-            else:
-                st.session_state[_SIG_DRAYAGE] = sig
-                _clear_downstream_from_drayage()
-                row_count = len(st.session_state[_SESSION_DRAYAGE_QUOTES])
-                st.success(f"Drayage Quotes: **{row_count:,}** rows loaded.")
-
-    drayage_ok = _SESSION_DRAYAGE_QUOTES in st.session_state
-
-    with col_ftl:
-        st.download_button(
-            label="Download FTL Quotes Template",
-            data=build_ftl_quotes_template_csv(),
-            file_name="ftl_quotes_template.csv",
-            mime="text/csv",
-            help=FTL_QUOTES_TEMPLATE_HELP,
-            key="finance_download_ftl_quotes_template",
-            disabled=not drayage_ok,
+    with col_quotes_primus:
+        st.file_uploader(
+            "File Quotes Primus",
+            type=["csv", "xlsx", "xls", "txt"],
+            help=QUOTES_PRIMUS_FILE_HELP,
+            key="finance_upload_quotes_primus",
+            disabled=not primus_ok,
         )
-        file_ftl = st.file_uploader(
-            "File FTL Quotes",
-            type=["csv", "xlsx", "xls"],
-            help=FTL_QUOTES_FILE_HELP,
-            key="finance_upload_ftl_quotes",
-            disabled=not drayage_ok,
-        )
-        if not drayage_ok:
-            st.caption("Load Drayage Quotes first.")
-
-    if file_ftl is not None and drayage_ok:
-        sig = _file_signature(file_ftl)
-        if st.session_state.get(_SIG_FTL) != sig:
-            ftl_error = _parse_ftl_quotes_upload(file_ftl)
-            if ftl_error:
-                st.error(f"FTL Quotes: {ftl_error}")
-                st.session_state.pop(_SIG_FTL, None)
-            else:
-                st.session_state[_SIG_FTL] = sig
-                _clear_analysis_outputs()
-                row_count = len(st.session_state[_SESSION_FTL_QUOTES])
-                st.success(f"FTL Quotes: **{row_count:,}** rows loaded.")
+        if not primus_ok:
+            st.caption("Load Primus first.")
+        else:
+            st.caption("Placeholder — file is not processed yet.")
 
     all_files_ready = _session_files_ready()
 
@@ -2114,8 +2039,8 @@ def _show_system_files_tab() -> None:
         type="primary",
         disabled=not inputs_ready,
         help=(
-            "Upload all five files in this session, or ensure QuickBooks and Primus "
-            "snapshots already exist in PostgreSQL."
+            "Upload Blue Jay, Quick Logistics, and Primus in this session, "
+            "or ensure QuickBooks and Primus snapshots already exist in PostgreSQL."
         ),
         key="finance_run_analysis",
     )
@@ -2136,13 +2061,14 @@ def _show_system_files_tab() -> None:
             )
         else:
             st.info(
-                "No finance snapshots in the database yet. Upload the five files below "
-                "and click **Analysis**, or load QuickBooks and Primus into PostgreSQL first."
+                "No finance snapshots in the database yet. Upload Blue Jay, Quick Logistics, "
+                "and Primus below and click **Analysis**, or load QuickBooks and Primus "
+                "into PostgreSQL first."
             )
     elif using_session_files:
         st.caption(
-            "Files loaded in this session. Click **Analysis** to sync Quick Books, "
-            "Primus, quotes, and refresh Budget Compliance."
+            "QuickBooks and Primus loaded in this session. Click **Analysis** to sync "
+            "and refresh Budget Compliance."
         )
     elif db_inputs_ready:
         st.caption(
@@ -2162,6 +2088,8 @@ def _show_database_update_tab() -> None:
         _show_newcustomer_by_bdm_upload_controls()
     with st.expander("QuickBooks analytics rebuild", expanded=False):
         _show_analytics_rebuild_controls()
+    with st.expander("QuickApp quotes (BI Smart)", expanded=False):
+        _show_quotes_quickapp_sync_controls()
     _render_database_update_message()
 
 

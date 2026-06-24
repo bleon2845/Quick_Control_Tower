@@ -26,6 +26,11 @@ def _all_pages() -> list[st.Page]:
             icon="📤",
         ),
         st.Page(
+            "screens/Containers.py",
+            title="Containers",
+            icon="📦",
+        ),
+        st.Page(
             "screens/Finances.py",
             title="Finances",
             icon="💰",
