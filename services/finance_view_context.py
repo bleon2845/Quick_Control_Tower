@@ -27,8 +27,6 @@ def finance_db_has_view_data(*, eng: Engine | None = None) -> bool:
             SELECT 1 FROM bi_smart_services_report_all LIMIT 1
         ) OR EXISTS (
             SELECT 1 FROM quickbooks_analytics LIMIT 1
-        ) OR EXISTS (
-            SELECT 1 FROM quotes_consolidated LIMIT 1
         ) AS has_data
         """
     )
@@ -44,7 +42,7 @@ def load_last_analysis_period(*, eng: Engine | None = None) -> tuple[int, int] |
     Periodo más reciente con análisis persistido.
 
     Prioridad: ``quickapp_analytics`` (solo se escribe en Analysis), luego
-    ``quickbooks_analytics`` o ``quotes_consolidated``.
+    ``quickbooks_analytics``.
     """
     db = eng or engine
     sql = text(
@@ -59,9 +57,6 @@ def load_last_analysis_period(*, eng: Engine | None = None) -> tuple[int, int] |
             UNION ALL
             SELECT year AS year_val, month AS month_val, 2 AS priority
             FROM quickbooks_analytics
-            UNION ALL
-            SELECT year AS year_val, month AS month_val, 3 AS priority
-            FROM quotes_consolidated
         ) periods
         ORDER BY priority ASC, year_val DESC, month_val DESC
         LIMIT 1

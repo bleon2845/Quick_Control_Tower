@@ -143,22 +143,6 @@ from services.finance_quickbooks_newcustomer_summary import (
     build_newcustomer_ytd_table_with_growth,
     newcustomer_ytd_table_for_display,
 )
-from services.etl.sync_quotations_quickapp import run_sync as sync_quotations_quickapp
-from services.finance_quotes import (
-    available_quote_business_lines,
-    bdm_filter_options,
-    build_quotes_status_summary,
-    build_quotes_top_profit_display,
-    compute_quotes_summary_metrics,
-    customer_filter_options,
-    filter_quotes_consolidated,
-    load_quotes_display_long,
-    month_filter_options,
-    year_filter_options,
-)
-from services.finance_quotes_quickapp import (
-    load_quotes_quickapp_dataframe,
-)
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
     COL_COMPLIANCE_FORECAST,
@@ -234,9 +218,6 @@ PRIMUS_FILE_HELP = (
 )
 SHIPMENTS_PRIMUS_FILE_HELP = (
     "Shipments Primus export (placeholder). Upload is not processed yet."
-)
-QUOTES_PRIMUS_FILE_HELP = (
-    "Quotes Primus export (placeholder). Upload is not processed yet."
 )
 BUDGET_TEMPLATE_HELP = (
     "Template with BL, BUDGET, MONTH, and YEAR columns. Fill BUDGET and upload the file."
@@ -1133,135 +1114,6 @@ def _render_new_customers_section(
             )
 
 
-def _render_quotes_section(*, year_sel: int, month_sel: int) -> None:
-    ui.section_title("QUOTES")
-    try:
-        quotes_df = load_quotes_display_long(year=year_sel, month=month_sel)
-    except Exception as error:
-        st.error(f"Could not load quotes data: {error}")
-        return
-
-    if quotes_df.empty:
-        st.info(
-            "No quotes for this period yet. Run **Analysis** to sync quotes "
-            "from BI Smart (``quotes_quickapp``)."
-        )
-        return
-
-    bl_options = ["All"] + available_quote_business_lines(quotes_df)
-    year_options = year_filter_options(quotes_df)
-    month_options = month_filter_options()
-
-    default_year = str(year_sel) if str(year_sel) in year_options else year_options[0]
-    default_month = calendar.month_name[month_sel]
-
-    f1, f2, f3, f4, f5 = st.columns(5)
-    with f1:
-        bl_filter = st.selectbox(
-            "Business Line",
-            bl_options,
-            key="finance_quotes_filter_bl",
-        )
-    with f2:
-        year_filter = st.selectbox(
-            "Year",
-            year_options,
-            index=year_options.index(default_year)
-            if default_year in year_options
-            else 0,
-            key="finance_quotes_filter_year",
-        )
-    with f3:
-        month_filter = st.selectbox(
-            "Month",
-            month_options,
-            index=month_options.index(default_month)
-            if default_month in month_options
-            else 0,
-            key="finance_quotes_filter_month",
-        )
-    with f4:
-        customer_filter = st.selectbox(
-            "Customer",
-            customer_filter_options(quotes_df),
-            key="finance_quotes_filter_customer",
-        )
-    with f5:
-        bdm_filter = st.selectbox(
-            "BDM",
-            bdm_filter_options(quotes_df),
-            key="finance_quotes_filter_bdm",
-        )
-
-    year_value = None if year_filter == "All" else int(year_filter)
-    month_value = None
-    if month_filter != "All":
-        month_value = list(calendar.month_name).index(month_filter)
-
-    filtered = filter_quotes_consolidated(
-        quotes_df,
-        business_line=bl_filter,
-        year=year_value,
-        month=month_value,
-        customer=customer_filter,
-        bdm=bdm_filter,
-    )
-    if filtered.empty:
-        st.info("No quotes match the selected filters.")
-        return
-
-    metrics = compute_quotes_summary_metrics(filtered)
-    quote_card_specs: tuple[tuple[str, str, str | None], ...] = (
-        ("QUOTES", str(metrics.quote_count), None),
-        ("TOTAL QUOTED", format_number(metrics.total_rate, decimals=0), None),
-        ("TOTAL COST", format_number(metrics.total_cost, decimals=0), None),
-        ("TOTAL PROFIT", format_number(metrics.total_profit, decimals=0), None),
-        ("% SUCCESS RATE", f"{metrics.success_rate_pct:.1f}%", None),
-        ("WON", str(metrics.won_count), "#4ade80"),
-        ("PENDING", str(metrics.pending_count), "#FDD402"),
-        ("LOST", str(metrics.lost_count), "#ff5c5c"),
-    )
-    card_cols = st.columns(len(quote_card_specs))
-    for col, (title, value, accent) in zip(card_cols, quote_card_specs, strict=True):
-        with col:
-            if accent:
-                ui.finance_accent_metric_card(
-                    title=title,
-                    value=value,
-                    accent_color=accent,
-                    lines=[],
-                    uniform=True,
-                )
-            else:
-                ui.dispatch_total_card(title, value, uniform=True)
-
-    summary_rows = build_quotes_status_summary(filtered)
-    ui.render_quotes_status_summary_table(summary_rows)
-
-    st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
-
-    top_profit = build_quotes_top_profit_display(
-        quotes_df,
-        year=year_sel,
-        month=month_sel,
-        business_line=bl_filter,
-        customer=customer_filter,
-        bdm=bdm_filter,
-    )
-    with st.expander("Top 10 Pending Quotes", expanded=False):
-        if top_profit.empty:
-            st.info(
-                f"No Pending quotes for the analysis month "
-                f"({calendar.month_name[month_sel]} {year_sel})."
-            )
-        else:
-            ui.render_finance_dataframe(
-                top_profit,
-                label_column="Business Line",
-                compact=True,
-            )
-
-
 def _set_database_update_message(message: str) -> None:
     st.session_state[_SESSION_DB_UPDATE_MESSAGE] = message
 
@@ -1486,49 +1338,6 @@ def _show_budget_upload_controls() -> None:
                 st.rerun()
             except Exception as error:
                 st.error(f"Could not update the budget: {error}")
-
-
-def _show_quotes_quickapp_sync_controls() -> None:
-    st.markdown("##### QuickApp quotes (BI Smart)")
-    analysis_year, analysis_month, analysis_label = _get_analysis_period()
-    st.caption(
-        "Extrae cotizaciones desde ``bi_smart.quotations_report_all`` para el mes de análisis "
-        f"**{analysis_label}** (``quote_date``). "
-        "FLORIDA LOCAL INLAND FREIGHT: todas; "
-        "INTERSTATE INLAND FREIGHT: solo ``service_type`` = DRAYAGE."
-    )
-    try:
-        snapshot = load_quotes_quickapp_dataframe(
-            year=analysis_year,
-            month=analysis_month,
-        )
-        has_rows = not snapshot.empty
-    except Exception as error:
-        st.warning(f"Could not read quotes_quickapp: {_finance_db_error_message(error)}")
-        has_rows = False
-        snapshot = None
-    if has_rows and snapshot is not None:
-        st.caption(
-            f"Snapshot del período: **{len(snapshot):,}** fila(s) en ``quotes_quickapp``."
-        )
-    if st.button(
-        "Sync quotes from BI Smart",
-        key="finance_sync_quotes_quickapp",
-    ):
-        try:
-            with st.spinner("Syncing quotations_report_all from BI Smart…"):
-                row_count = sync_quotations_quickapp(
-                    year=analysis_year,
-                    month=analysis_month,
-                    triggered_by="streamlit_manual",
-                )
-            _set_database_update_message(
-                "QuickApp quotes synced successfully for "
-                f"**{analysis_label}**: **{row_count:,}** row(s) in ``quotes_quickapp``."
-            )
-            st.rerun()
-        except Exception as error:
-            st.error(f"Could not sync QuickApp quotes: {_finance_db_error_message(error)}")
 
 
 def _show_analytics_rebuild_controls() -> None:
@@ -1779,31 +1588,6 @@ def _execute_finance_analysis(
             "shipments_primus",
             reason="Shipments Primus upload is not processed yet",
         )
-        pipeline_tracker.skip(
-            "quotes_consolidated",
-            reason="Quotes Primus upload is not processed yet",
-        )
-
-        pipeline_tracker.start("quotes_quickapp")
-        try:
-            progress.write(
-                f"Syncing quotes from BI Smart for {selected_label} (quote_date)…"
-            )
-            quickapp_rows = sync_quotations_quickapp(
-                year=year_sel,
-                month=month_sel,
-                triggered_by="streamlit_analysis",
-            )
-            pipeline_tracker.complete("quotes_quickapp", rows=quickapp_rows)
-        except Exception as db_error:
-            pipeline_tracker.fail(
-                "quotes_quickapp",
-                _finance_db_error_message(db_error),
-            )
-            progress.warning(
-                "Could not sync quotes from BI Smart: "
-                f"{_finance_db_error_message(db_error)}"
-            )
 
         pipeline_tracker.start("budget_compliance")
         result = run_services_summary(
@@ -1960,32 +1744,17 @@ def _show_system_files_tab() -> None:
 
     primus_ok = _primus_loaded_in_session()
 
-    col_shipments, col_quotes_primus = st.columns(2)
-    with col_shipments:
-        st.file_uploader(
-            "File Shipments Primus",
-            type=["csv", "xlsx", "xls", "txt"],
-            help=SHIPMENTS_PRIMUS_FILE_HELP,
-            key="finance_upload_shipments_primus",
-            disabled=not primus_ok,
-        )
-        if not primus_ok:
-            st.caption("Load Primus first.")
-        else:
-            st.caption("Placeholder — file is not processed yet.")
-
-    with col_quotes_primus:
-        st.file_uploader(
-            "File Quotes Primus",
-            type=["csv", "xlsx", "xls", "txt"],
-            help=QUOTES_PRIMUS_FILE_HELP,
-            key="finance_upload_quotes_primus",
-            disabled=not primus_ok,
-        )
-        if not primus_ok:
-            st.caption("Load Primus first.")
-        else:
-            st.caption("Placeholder — file is not processed yet.")
+    st.file_uploader(
+        "File Shipments Primus",
+        type=["csv", "xlsx", "xls", "txt"],
+        help=SHIPMENTS_PRIMUS_FILE_HELP,
+        key="finance_upload_shipments_primus",
+        disabled=not primus_ok,
+    )
+    if not primus_ok:
+        st.caption("Load Primus first.")
+    else:
+        st.caption("Placeholder — file is not processed yet.")
 
     all_files_ready = _session_files_ready()
 
@@ -2088,8 +1857,6 @@ def _show_database_update_tab() -> None:
         _show_newcustomer_by_bdm_upload_controls()
     with st.expander("QuickBooks analytics rebuild", expanded=False):
         _show_analytics_rebuild_controls()
-    with st.expander("QuickApp quotes (BI Smart)", expanded=False):
-        _show_quotes_quickapp_sync_controls()
     _render_database_update_message()
 
 
@@ -2138,16 +1905,12 @@ def _show_finance_indicators(
             year_sel=year_sel,
             month_sel=month_sel,
         )
-        _render_quotes_section(
-            year_sel=year_sel,
-            month_sel=month_sel,
-        )
         return
 
     if finance_db_has_view_data():
         st.info(
             f"No Budget Compliance data for **{selected_label}**. "
-            "Other sections below may still show persisted analytics or quotes."
+            "Other sections below may still show persisted analytics."
         )
     else:
         st.info(
@@ -2164,10 +1927,6 @@ def _show_finance_indicators(
         month_sel=month_sel,
     )
     _render_customers_summary_section(
-        year_sel=year_sel,
-        month_sel=month_sel,
-    )
-    _render_quotes_section(
         year_sel=year_sel,
         month_sel=month_sel,
     )

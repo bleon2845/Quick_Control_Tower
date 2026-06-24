@@ -109,16 +109,6 @@ FINANCE_ANALYSIS_STEP_DEFS: tuple[FinanceAnalysisStepDef, ...] = (
         f"{PIPELINE_FINANCE_ANALYSIS}_shipments_primus",
     ),
     FinanceAnalysisStepDef(
-        "quotes_consolidated",
-        "quotes_consolidated",
-        f"{PIPELINE_FINANCE_ANALYSIS}_quotes_consolidated",
-    ),
-    FinanceAnalysisStepDef(
-        "quotes_quickapp",
-        "quotes_quickapp",
-        f"{PIPELINE_FINANCE_ANALYSIS}_quotes_quickapp",
-    ),
-    FinanceAnalysisStepDef(
         "budget_compliance",
         "Budget Compliance view",
         f"{PIPELINE_FINANCE_ANALYSIS}_budget_compliance",

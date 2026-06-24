@@ -1,18 +1,18 @@
-"""Tests for BI Smart quotations → quotes_quickapp ETL."""
+"""Tests for BI Smart quotations → quickapp_quotes ETL."""
 
 from __future__ import annotations
 
-from services.etl.sync_quotations_quickapp import _build_source_query
-from services.finance_quotes_quickapp import (
+from services.etl.sync_quickapp_quotes import _build_source_query
+from services.finance_quickapp_quotes import (
     FLORIDA_LOCAL_INLAND_FREIGHT,
     INTERSTATE_DRAYAGE_SERVICE_TYPE,
     INTERSTATE_INLAND_FREIGHT,
-    quotes_quickapp_source_where_sql,
+    quickapp_quotes_source_where_sql,
 )
 
 
-def test_quotes_quickapp_source_where_sql() -> None:
-    sql = quotes_quickapp_source_where_sql(year=2026, month=3)
+def test_quickapp_quotes_source_where_sql() -> None:
+    sql = quickapp_quotes_source_where_sql(year=2026, month=3)
     assert FLORIDA_LOCAL_INLAND_FREIGHT in sql
     assert INTERSTATE_INLAND_FREIGHT in sql
     assert INTERSTATE_DRAYAGE_SERVICE_TYPE in sql

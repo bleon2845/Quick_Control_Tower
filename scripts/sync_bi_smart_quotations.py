@@ -1,4 +1,4 @@
-"""Sync BI Smart quotations into quotes_quickapp (same job as the 05:05 ETL)."""
+"""Sync BI Smart quotations into quickapp_quotes (same job as the 05:05 ETL)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from sqlalchemy.engine import make_url
 
 from services.bi_smart_config import get_bi_smart_database_url
 from services.database import engine
-from services.etl.sync_quotations_quickapp import run_sync
+from services.etl.sync_quickapp_quotes import run_sync
 from services.secrets_env import get_database_url
 
 
@@ -62,19 +62,19 @@ def main() -> int:
 
     try:
         with engine.connect() as conn:
-            before = conn.execute(text("SELECT COUNT(*) FROM quotes_quickapp")).scalar()
-        print(f"Rows in quotes_quickapp before sync: {int(before or 0):,}")
+            before = conn.execute(text("SELECT COUNT(*) FROM quickapp_quotes")).scalar()
+        print(f"Rows in quickapp_quotes before sync: {int(before or 0):,}")
 
         row_count = run_sync(triggered_by="manual")
 
         with engine.connect() as conn:
-            after = conn.execute(text("SELECT COUNT(*) FROM quotes_quickapp")).scalar()
+            after = conn.execute(text("SELECT COUNT(*) FROM quickapp_quotes")).scalar()
             last_run = conn.execute(
                 text(
                     """
                     SELECT started_at, status
                     FROM etl_sync_run
-                    WHERE pipeline = 'quotes_quickapp'
+                    WHERE pipeline = 'quickapp_quotes'
                     ORDER BY started_at DESC
                     LIMIT 1
                     """
@@ -83,7 +83,7 @@ def main() -> int:
 
         print()
         print(f"Sync OK: {row_count:,} rows loaded.")
-        print(f"Rows in quotes_quickapp after sync: {int(after or 0):,}")
+        print(f"Rows in quickapp_quotes after sync: {int(after or 0):,}")
         if last_run is not None:
             stamp = last_run["started_at"]
             status = last_run["status"] or "?"

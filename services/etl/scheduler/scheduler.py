@@ -49,7 +49,7 @@ from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
 from services.etl.sync_mintsoft_product_cartons import run_sync as sync_mintsoft_product_cartons
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
-from services.etl.sync_quotations_quickapp import run_sync as sync_quotations_quickapp
+from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
 
 
 def _setup_logging() -> logging.Logger:
@@ -150,20 +150,20 @@ def _run_services_report_all_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_services_report_all")
 
 
-def _run_quotations_quickapp_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_quotations_quickapp")
+def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_quickapp_quotes")
     try:
         from datetime import date
 
         today = date.today()
-        sync_quotations_quickapp(
+        sync_quickapp_quotes(
             year=today.year,
             month=today.month,
             triggered_by="scheduler",
         )
-        logger.info("Job finalizado OK: sync_quotations_quickapp")
+        logger.info("Job finalizado OK: sync_quickapp_quotes")
     except Exception:
-        logger.exception("Job fallido: sync_quotations_quickapp")
+        logger.exception("Job fallido: sync_quickapp_quotes")
 
 
 def main() -> None:
@@ -210,11 +210,11 @@ def main() -> None:
         replace_existing=True,
     )
     scheduler.add_job(
-        lambda: _run_quotations_quickapp_job(logger),
+        lambda: _run_quickapp_quotes_job(logger),
         trigger="cron",
         hour=5,
         minute=5,
-        id="quotes_quickapp",
+        id="quickapp_quotes",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -264,7 +264,7 @@ def main() -> None:
 
     logger.info(
         "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
-        "bi_smart services 05:00; quotes_quickapp 05:05; "
+        "bi_smart services 05:00; quickapp_quotes 05:05; "
         "mintsoft product cartons dom 02:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",

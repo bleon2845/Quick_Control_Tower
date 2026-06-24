@@ -1400,60 +1400,6 @@ def render_finance_dataframe(
     )
 
 
-def render_quotes_status_summary_table(rows: list[Any]) -> None:
-    """Tabla HTML Won / Pending por BL (mismo estilo que Budget Compliance)."""
-    from services.finance_quotes import format_quotes_status_summary_cell
-
-    if not rows:
-        st.info("No quotes data to display.")
-        return
-
-    _inject_finance_table_styles()
-    sub_headers = ("QTY", "$ USD", "PROFIT", "% PROFIT")
-    status_titles = ("WON", "PENDING", "LOST")
-
-    parts: list[str] = [
-        '<div class="qct-fin-table-wrap"><table class="qct-fin-table">',
-        "<thead>",
-        '<tr><th rowspan="2" class="qct-fin-center">BL</th>',
-    ]
-    for title in status_titles:
-        parts.append(
-            f'<th colspan="4" class="qct-fin-center">{html_module.escape(title)}</th>'
-        )
-    parts.append("</tr><tr>")
-    for _title in status_titles:
-        for sub in sub_headers:
-            parts.append(
-                f'<th class="qct-fin-center">{html_module.escape(sub)}</th>'
-            )
-    parts.append("</tr></thead><tbody>")
-
-    for row in rows:
-        row_attr = ' class="qct-fin-total-row"' if row.is_total else ""
-        parts.append(f"<tr{row_attr}>")
-        parts.append(
-            f'<td class="qct-fin-left">{html_module.escape(str(row.bl_label))}</td>'
-        )
-        for cell in (row.won, row.pending, row.lost):
-            qty, usd, profit, pct = format_quotes_status_summary_cell(cell)
-            parts.extend(
-                [
-                    f'<td class="qct-fin-right">{html_module.escape(qty)}</td>',
-                    f'<td class="qct-fin-right">{html_module.escape(usd)}</td>',
-                    f'<td class="qct-fin-right">{html_module.escape(profit)}</td>',
-                    f'<td class="qct-fin-right">{html_module.escape(pct)}</td>',
-                ]
-            )
-        parts.append("</tr>")
-
-    parts.append("</tbody></table></div>")
-    st.markdown(
-        f'<div style="width:100%;">{"".join(parts)}</div>',
-        unsafe_allow_html=True,
-    )
-
-
 def feature_card(title: str, description: str) -> None:
     st.markdown(
         f"""

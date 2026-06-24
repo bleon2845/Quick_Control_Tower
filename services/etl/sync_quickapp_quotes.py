@@ -1,5 +1,5 @@
 """
-Extrae cotizaciones desde BI Smart (``quotations_report_all``) y carga ``quotes_quickapp``.
+Extrae cotizaciones desde BI Smart (``quotations_report_all``) y carga ``quickapp_quotes``.
 
 Filtro aplicado:
   - FLORIDA LOCAL INLAND FREIGHT: todas las filas del mes
@@ -20,14 +20,14 @@ from services.bi_smart_config import require_bi_smart_database_url
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
 from services.etl.sync_run_log import (
-    PIPELINE_BI_SMART_QUOTATIONS_QUICKAPP,
+    PIPELINE_QUICKAPP_QUOTES,
     register_etl_sync,
 )
-from services.finance_quotes_quickapp import (
+from services.finance_quickapp_quotes import (
     FLORIDA_LOCAL_INLAND_FREIGHT,
     INTERSTATE_DRAYAGE_SERVICE_TYPE,
     INTERSTATE_INLAND_FREIGHT,
-    ensure_quotes_quickapp_schema,
+    ensure_quickapp_quotes_schema,
 )
 from services.secrets_env import get_config_value
 
@@ -78,7 +78,7 @@ _TABLE_CANDIDATES_SQL = text(
 
 _DELETE_PERIOD_SQL = text(
     """
-    DELETE FROM quotes_quickapp
+    DELETE FROM quickapp_quotes
     WHERE year = :year
       AND month = :month
     """
@@ -86,7 +86,7 @@ _DELETE_PERIOD_SQL = text(
 
 _INSERT_SQL = text(
     """
-    INSERT INTO quotes_quickapp (
+    INSERT INTO quickapp_quotes (
         service_line,
         service_type,
         quote_date,
@@ -258,8 +258,8 @@ def run_sync(
     )
     batch_id = uuid4()
     try:
-        _log("Asegurando esquema destino quotes_quickapp...")
-        ensure_quotes_quickapp_schema(engine)
+        _log("Asegurando esquema destino quickapp_quotes...")
+        ensure_quickapp_quotes_schema(engine)
 
         _log(
             "Extrayendo quotations_report_all desde base bi_smart "
@@ -291,17 +291,17 @@ def run_sync(
                 conn.execute(_INSERT_SQL, payload)
 
         register_etl_sync(
-            PIPELINE_BI_SMART_QUOTATIONS_QUICKAPP,
+            PIPELINE_QUICKAPP_QUOTES,
             status="success",
             rows_upserted=len(payload),
             triggered_by=triggered_by,
             batch_id=batch_id,
         )
-        _log(f"SYNC OK quotes_quickapp: {len(payload)} filas")
+        _log(f"SYNC OK quickapp_quotes: {len(payload)} filas")
         return len(payload)
     except Exception as exc:
         register_etl_sync(
-            PIPELINE_BI_SMART_QUOTATIONS_QUICKAPP,
+            PIPELINE_QUICKAPP_QUOTES,
             status="error",
             error_message=str(exc),
             triggered_by=triggered_by,
