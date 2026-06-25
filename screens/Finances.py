@@ -143,6 +143,17 @@ from services.finance_quickbooks_newcustomer_summary import (
     build_newcustomer_ytd_table_with_growth,
     newcustomer_ytd_table_for_display,
 )
+from services.finance_quickapp_quotes_analytics import (
+    build_quotes_bl_status_card_metrics,
+    filter_quickapp_quotes_analytics,
+    load_quickapp_quotes_analytics_dataframe,
+    quotes_analytics_bl_filter_options,
+    quotes_analytics_month_filter_options,
+    quotes_analytics_status_filter_options,
+    quotes_analytics_total_invoice_value,
+    quotes_analytics_year_filter_options,
+    quotes_status_accent_color,
+)
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
     COL_COMPLIANCE_FORECAST,
@@ -1114,6 +1125,103 @@ def _render_new_customers_section(
             )
 
 
+@st.fragment
+def _render_quotes_section(
+    *,
+    year_sel: int,
+    month_sel: int,
+) -> None:
+    ui.section_title("QUOTES")
+
+    try:
+        source_df = load_quickapp_quotes_analytics_dataframe()
+    except Exception as error:
+        st.error(f"Could not load quotes analytics: {error}")
+        return
+
+    if source_df.empty:
+        st.info(
+            "No quotes analytics yet. The ETL syncs ``quickapp_quotes`` from BI Smart "
+            "and builds ``quickapp_quotes_analytics`` automatically."
+        )
+        return
+
+    year_options = quotes_analytics_year_filter_options(source_df)
+    month_options = quotes_analytics_month_filter_options()
+    default_year = str(year_sel) if str(year_sel) in year_options else year_options[0]
+    default_month = calendar.month_name[month_sel]
+
+    f1, f2, f3, f4 = st.columns(4)
+    with f1:
+        bl_filter = st.selectbox(
+            "BL",
+            quotes_analytics_bl_filter_options(source_df),
+            key="finance_quotes_filter_bl",
+        )
+    with f2:
+        year_filter = st.selectbox(
+            "Year",
+            year_options,
+            index=year_options.index(default_year)
+            if default_year in year_options
+            else 0,
+            key="finance_quotes_filter_year",
+        )
+    with f3:
+        month_filter = st.selectbox(
+            "Month",
+            month_options,
+            index=month_options.index(default_month)
+            if default_month in month_options
+            else 0,
+            key="finance_quotes_filter_month",
+        )
+    with f4:
+        status_filter = st.selectbox(
+            "Status",
+            quotes_analytics_status_filter_options(source_df),
+            key="finance_quotes_filter_status",
+        )
+
+    year_value = None if year_filter == "All" else int(year_filter)
+    month_value = None
+    if month_filter != "All":
+        month_value = list(calendar.month_name).index(month_filter)
+
+    filtered = filter_quickapp_quotes_analytics(
+        source_df,
+        business_line=bl_filter,
+        year=year_value,
+        month=month_value,
+        status=status_filter,
+    )
+    if filtered.empty:
+        st.info("No quotes match the selected filters.")
+        return
+
+    card_metrics = build_quotes_bl_status_card_metrics(filtered)
+    total_invoice = quotes_analytics_total_invoice_value(filtered)
+
+    ui.dispatch_total_card(
+        "TOTAL QUOTED",
+        f"$ {format_number(total_invoice, decimals=0)}",
+        uniform=True,
+    )
+
+    if not card_metrics.empty:
+        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
+        card_cols = st.columns(len(card_metrics))
+        for col, row in zip(card_cols, card_metrics.itertuples(index=False), strict=True):
+            with col:
+                ui.finance_accent_metric_card(
+                    title=str(row.bl),
+                    value=str(int(row.quote_count)),
+                    accent_color=quotes_status_accent_color(row.quotation_status),
+                    lines=[str(row.quotation_status)],
+                    uniform=True,
+                )
+
+
 def _set_database_update_message(message: str) -> None:
     st.session_state[_SESSION_DB_UPDATE_MESSAGE] = message
 
@@ -1905,6 +2013,10 @@ def _show_finance_indicators(
             year_sel=year_sel,
             month_sel=month_sel,
         )
+        _render_quotes_section(
+            year_sel=year_sel,
+            month_sel=month_sel,
+        )
         return
 
     if finance_db_has_view_data():
@@ -1927,6 +2039,10 @@ def _show_finance_indicators(
         month_sel=month_sel,
     )
     _render_customers_summary_section(
+        year_sel=year_sel,
+        month_sel=month_sel,
+    )
+    _render_quotes_section(
         year_sel=year_sel,
         month_sel=month_sel,
     )

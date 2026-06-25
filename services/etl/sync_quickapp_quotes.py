@@ -28,6 +28,7 @@ from services.finance_quickapp_quotes import (
     INTERSTATE_DRAYAGE_SERVICE_TYPE,
     INTERSTATE_INLAND_FREIGHT,
     ensure_quickapp_quotes_schema,
+    resolve_quickapp_quote_bl,
 )
 from services.secrets_env import get_config_value
 
@@ -89,6 +90,7 @@ _INSERT_SQL = text(
     INSERT INTO quickapp_quotes (
         service_line,
         service_type,
+        bl,
         quote_date,
         year,
         month,
@@ -98,6 +100,7 @@ _INSERT_SQL = text(
     VALUES (
         :service_line,
         :service_type,
+        :bl,
         :quote_date,
         :year,
         :month,
@@ -274,6 +277,10 @@ def run_sync(
             {
                 "service_line": row.get("service_line") or "",
                 "service_type": row.get("service_type") or "",
+                "bl": resolve_quickapp_quote_bl(
+                    row.get("service_line"),
+                    row.get("service_type"),
+                ),
                 "quote_date": row.get("quote_date"),
                 "year": sync_year,
                 "month": sync_month,
@@ -289,6 +296,17 @@ def run_sync(
             )
             if payload:
                 conn.execute(_INSERT_SQL, payload)
+
+        from services.finance_quickapp_quotes_analytics import (
+            refresh_quickapp_quotes_analytics_for_period,
+        )
+
+        analytics_rows = refresh_quickapp_quotes_analytics_for_period(
+            year=sync_year,
+            month=sync_month,
+            eng=engine,
+        )
+        _log(f"Analytics OK quickapp_quotes_analytics: {analytics_rows} filas")
 
         register_etl_sync(
             PIPELINE_QUICKAPP_QUOTES,

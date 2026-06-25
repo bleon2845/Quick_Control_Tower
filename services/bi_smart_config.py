@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy.engine import URL, make_url
 
-from services.secrets_env import get_config_value, require_config
+from services.secrets_env import get_config_value, get_database_url, require_config
 
 
 def _build_url_from_parts() -> str | None:
@@ -45,7 +45,7 @@ def get_bi_smart_database_url() -> str | None:
     if by_parts:
         return by_parts
 
-    main_url = get_config_value("DATABASE_URL")
+    main_url = get_database_url()
     if not main_url:
         return None
 

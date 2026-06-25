@@ -252,6 +252,9 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     )
     from services.finance_newcustomer_source import ensure_newcustomer_source_schema
     from services.finance_quickapp_quotes import ensure_quickapp_quotes_schema
+    from services.finance_quickapp_quotes_analytics import (
+        ensure_quickapp_quotes_analytics_schema,
+    )
     from services.finance_holidays import (
         ensure_finance_holidays_schema,
         seed_finance_holidays_from_constants,
@@ -265,6 +268,7 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     ensure_newcustomer_bl_distribution_schema(engine)
     ensure_newcustomer_source_schema(engine)
     ensure_quickapp_quotes_schema(engine)
+    ensure_quickapp_quotes_analytics_schema(engine)
     ensure_quickbooks_customer_analytics_schema(engine)
     ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)
