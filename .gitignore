@@ -7,6 +7,9 @@ venv/
 .env
 .idea/
 logs/
+
+# Reportes locales opcionales de validación Mintsoft Orders
+reports/mintsoft_orders_validation/*.json
 *.log
 
 # Datos locales / exportaciones (no versionar)

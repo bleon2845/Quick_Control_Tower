@@ -166,6 +166,7 @@ def fetch_orders_list_for_client(
     api: Optional[BaseApiService] = None,
     use_date_filter: bool | None = None,
     months_back: int | None = None,
+    annotate_page: bool = False,
 ) -> List[Dict[str, Any]]:
     """``GET /api/Order/List`` paginado para un ``ClientId``."""
     http = api or _api_for_current_thread()
@@ -231,6 +232,8 @@ def fetch_orders_list_for_client(
             if isinstance(row, dict):
                 row_copy = dict(row)
                 row_copy["_requested_client_id"] = client_id
+                if annotate_page:
+                    row_copy["_api_page"] = page_number
                 rows.append(row_copy)
 
         if page_len < short_limit:
@@ -259,6 +262,8 @@ def build_orders_detail_records(
         flat_header["_requested_client_id"] = flat_header.get(
             "_requested_client_id"
         ) or order.get("_requested_client_id")
+        if order.get("_api_page") is not None:
+            flat_header["_api_page"] = order.get("_api_page")
 
         if not order_items:
             detail_rows.append(_normalize_record_keys(flat_header))
@@ -274,6 +279,8 @@ def build_orders_detail_records(
                 **flat_header,
                 **{f"ITEM_{k}": v for k, v in flat_item.items()},
             }
+            if order.get("_api_page") is not None:
+                merged["_api_page"] = order.get("_api_page")
             detail_rows.append(_normalize_record_keys(merged))
 
     return detail_rows
@@ -287,6 +294,7 @@ def _fetch_orders_by_clients(
     max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
     use_date_filter: bool = False,
     months_back: int | None = None,
+    annotate_page: bool = False,
 ) -> List[Dict[str, Any]]:
     """Llama la API una vez por cliente y consolida filas (misma secuencia que Outbound)."""
     all_rows: List[Dict[str, Any]] = []
@@ -301,6 +309,7 @@ def _fetch_orders_by_clients(
                 max_pages=max_pages_per_client,
                 use_date_filter=use_date_filter,
                 months_back=months_back,
+                annotate_page=annotate_page,
             )
         )
 
@@ -314,6 +323,7 @@ def fetch_orders_for_client_ids(
     max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
     use_date_filter: bool = False,
     months_back: int | None = None,
+    annotate_page: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Misma carga que ``get_orders_dataframes`` / Outbound, con la lista de clientes indicada.
@@ -329,6 +339,7 @@ def fetch_orders_for_client_ids(
         max_pages_per_client=max_pages_per_client,
         use_date_filter=use_date_filter,
         months_back=months_back,
+        annotate_page=annotate_page,
     )
 
 

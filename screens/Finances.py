@@ -143,16 +143,12 @@ from services.finance_quickbooks_newcustomer_summary import (
     build_newcustomer_ytd_table_with_growth,
     newcustomer_ytd_table_for_display,
 )
-from services.finance_quickapp_quotes_analytics import (
-    build_quotes_bl_status_card_metrics,
-    filter_quickapp_quotes_analytics,
-    load_quickapp_quotes_analytics_dataframe,
-    quotes_analytics_bl_filter_options,
-    quotes_analytics_month_filter_options,
-    quotes_analytics_status_filter_options,
-    quotes_analytics_total_invoice_value,
-    quotes_analytics_year_filter_options,
-    quotes_status_accent_color,
+from services.finance_quickapp_quotes_analytics import load_quickapp_quotes_analytics_dataframe
+from services.finance_quickapp_quotes_charts import build_quotes_won_history_figure
+from services.finance_quickapp_quotes_display import (
+    build_quotes_bl_ytd_growth_table,
+    build_quotes_status_display_cards,
+    quotes_bl_ytd_growth_table_for_display,
 )
 from services.finance_services_summary import (
     BUDGET_COMPLIANCE_DISPLAY_NAMES,
@@ -226,9 +222,6 @@ PRIMUS_FILE_HELP = (
     "Current Status, and Mode. Parsed on upload; PostgreSQL sync and "
     "Budget Compliance totals run when you click Analysis. "
     f"Mode = LTL → {BL_LTL}; Mode = FULL TRUCKLOAD → {BL_FTL}."
-)
-SHIPMENTS_PRIMUS_FILE_HELP = (
-    "Shipments Primus export (placeholder). Upload is not processed yet."
 )
 BUDGET_TEMPLATE_HELP = (
     "Template with BL, BUDGET, MONTH, and YEAR columns. Fill BUDGET and upload the file."
@@ -1132,6 +1125,7 @@ def _render_quotes_section(
     month_sel: int,
 ) -> None:
     ui.section_title("QUOTES")
+    period_label = f"{calendar.month_name[month_sel]} {year_sel}"
 
     try:
         source_df = load_quickapp_quotes_analytics_dataframe()
@@ -1141,85 +1135,74 @@ def _render_quotes_section(
 
     if source_df.empty:
         st.info(
-            "No quotes analytics yet. The ETL syncs ``quickapp_quotes`` from BI Smart "
-            "and builds ``quickapp_quotes_analytics`` automatically."
+            "No quotes analytics yet. Run the historical sync script "
+            "``python scripts/sync_quickapp_quotes_history.py --auto-range`` "
+            "or wait for the daily ETL (05:05)."
         )
         return
 
-    year_options = quotes_analytics_year_filter_options(source_df)
-    month_options = quotes_analytics_month_filter_options()
-    default_year = str(year_sel) if str(year_sel) in year_options else year_options[0]
-    default_month = calendar.month_name[month_sel]
-
-    f1, f2, f3, f4 = st.columns(4)
-    with f1:
-        bl_filter = st.selectbox(
-            "BL",
-            quotes_analytics_bl_filter_options(source_df),
-            key="finance_quotes_filter_bl",
-        )
-    with f2:
-        year_filter = st.selectbox(
-            "Year",
-            year_options,
-            index=year_options.index(default_year)
-            if default_year in year_options
-            else 0,
-            key="finance_quotes_filter_year",
-        )
-    with f3:
-        month_filter = st.selectbox(
-            "Month",
-            month_options,
-            index=month_options.index(default_month)
-            if default_month in month_options
-            else 0,
-            key="finance_quotes_filter_month",
-        )
-    with f4:
-        status_filter = st.selectbox(
-            "Status",
-            quotes_analytics_status_filter_options(source_df),
-            key="finance_quotes_filter_status",
+    analysis_df = source_df[
+        (source_df["year"].astype(int) == int(year_sel))
+        & (source_df["month"].astype(int) == int(month_sel))
+    ]
+    if analysis_df.empty:
+        st.info(
+            f"No quotes analytics for **{period_label}**. "
+            "Run ``python scripts/sync_quickapp_quotes_history.py`` for historical months."
         )
 
-    year_value = None if year_filter == "All" else int(year_filter)
-    month_value = None
-    if month_filter != "All":
-        month_value = list(calendar.month_name).index(month_filter)
-
-    filtered = filter_quickapp_quotes_analytics(
+    card_specs = build_quotes_status_display_cards(
         source_df,
-        business_line=bl_filter,
-        year=year_value,
-        month=month_value,
-        status=status_filter,
+        year=year_sel,
+        month=month_sel,
     )
-    if filtered.empty:
-        st.info("No quotes match the selected filters.")
-        return
-
-    card_metrics = build_quotes_bl_status_card_metrics(filtered)
-    total_invoice = quotes_analytics_total_invoice_value(filtered)
-
-    ui.dispatch_total_card(
-        "TOTAL QUOTED",
-        f"$ {format_number(total_invoice, decimals=0)}",
-        uniform=True,
-    )
-
-    if not card_metrics.empty:
-        st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        card_cols = st.columns(len(card_metrics))
-        for col, row in zip(card_cols, card_metrics.itertuples(index=False), strict=True):
+    if card_specs:
+        card_cols = st.columns(len(card_specs))
+        for col, spec in zip(card_cols, card_specs, strict=True):
             with col:
                 ui.finance_accent_metric_card(
-                    title=str(row.bl),
-                    value=str(int(row.quote_count)),
-                    accent_color=quotes_status_accent_color(row.quotation_status),
-                    lines=[str(row.quotation_status)],
+                    title=str(spec["title"]),
+                    value=str(spec["value"]),
+                    accent_color=str(spec["accent_color"]),
+                    lines=[str(spec["subtitle"])],
                     uniform=True,
                 )
+
+    st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
+
+    won_fig = build_quotes_won_history_figure(source_df)
+    if won_fig is not None:
+        st.plotly_chart(
+            won_fig,
+            use_container_width=True,
+            key="finance_quotes_won_history",
+        )
+    else:
+        st.info("No WON quotes in history to chart yet.")
+
+    st.markdown("<div style='margin-top: 1.25rem;'></div>", unsafe_allow_html=True)
+
+    growth_table = build_quotes_bl_ytd_growth_table(
+        source_df,
+        year=year_sel,
+        through_month=month_sel,
+    )
+    if growth_table.empty:
+        st.info(f"No quotes by business line for **{period_label}**.")
+        return
+
+    growth_display = quotes_bl_ytd_growth_table_for_display(growth_table)
+    growth_columns = {
+        col: ui.finance_growth_cell_class
+        for col in growth_display.columns
+        if col.endswith("Δ%") or col == "Avg Growth %"
+    }
+    ui.render_finance_dataframe(
+        growth_display,
+        label_column="BL",
+        use_container_width=False,
+        column_cell_class=growth_columns,
+    )
 
 
 def _set_database_update_message(message: str) -> None:
@@ -1692,11 +1675,6 @@ def _execute_finance_analysis(
                 st.session_state[_SESSION_PRIMUS_EJECUCION] = primus_en_ejecucion
                 st.session_state[_SESSION_PRIMUS_DETAIL] = primus_detail
 
-        pipeline_tracker.skip(
-            "shipments_primus",
-            reason="Shipments Primus upload is not processed yet",
-        )
-
         pipeline_tracker.start("budget_compliance")
         result = run_services_summary(
             year=year_sel,
@@ -1849,20 +1827,6 @@ def _show_system_files_tab() -> None:
                 _clear_downstream_from_primus()
                 row_count = len(st.session_state[_SESSION_PRIMUS])
                 st.success(f"Primus: **{row_count:,}** rows loaded.")
-
-    primus_ok = _primus_loaded_in_session()
-
-    st.file_uploader(
-        "File Shipments Primus",
-        type=["csv", "xlsx", "xls", "txt"],
-        help=SHIPMENTS_PRIMUS_FILE_HELP,
-        key="finance_upload_shipments_primus",
-        disabled=not primus_ok,
-    )
-    if not primus_ok:
-        st.caption("Load Primus first.")
-    else:
-        st.caption("Placeholder — file is not processed yet.")
 
     all_files_ready = _session_files_ready()
 

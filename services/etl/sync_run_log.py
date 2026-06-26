@@ -21,6 +21,7 @@ PIPELINE_MINTSOFT_ORDERS_ANALYTICS = "mintsoft_orders_analytics"
 PIPELINE_EASYPOST_WEEKLY_RATES = "easypost_weekly_rates"
 PIPELINE_BI_SMART_SERVICES_REPORT = "bi_smart_services_report_all"
 PIPELINE_QUICKAPP_QUOTES = "quickapp_quotes"
+PIPELINE_MINTSOFT_ORDERS_DOWNLOAD_VALIDATION = "mintsoft_orders_download_validation"
 PIPELINE_MINTSOFT_PRODUCT_CARTONS = "mintsoft_product_cartons"
 PIPELINE_FINANCE_ANALYSIS = "finance_analysis"
 

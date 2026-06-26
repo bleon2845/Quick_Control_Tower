@@ -14,6 +14,14 @@ from services.finance_quickapp_quotes_analytics import (
     quotes_analytics_total_invoice_value,
     quotes_analytics_total_quote_count,
 )
+from services.finance_quickapp_quotes_charts import build_quotes_won_history_figure
+from services.finance_quickapp_quotes_display import (
+    build_quotes_analysis_month_pivot,
+    build_quotes_bl_ytd_growth_table,
+    build_quotes_status_display_cards,
+    build_quotes_won_monthly_history,
+    quotes_analysis_month_pivot_for_display,
+)
 
 
 def _row(
@@ -179,3 +187,142 @@ def test_filter_and_card_metrics_for_finances_display() -> None:
     cards = build_quotes_bl_status_card_metrics(filtered)
     assert len(cards) == 2
     assert int(cards.loc[cards["quotation_status"] == "WON", "quote_count"].iloc[0]) == 3
+
+
+def _sample_analytics_frame() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "year": 2026,
+                "month": 1,
+                "bl": BL_DRAYAGE,
+                "quotation_status": "WON",
+                "quote_count": 10,
+                "quotation_total_invoice_value": 1000.0,
+                "quotation_total_payment_value": 800.0,
+            },
+            {
+                "year": 2026,
+                "month": 2,
+                "bl": BL_DRAYAGE,
+                "quotation_status": "WON",
+                "quote_count": 12,
+                "quotation_total_invoice_value": 1200.0,
+                "quotation_total_payment_value": 900.0,
+            },
+            {
+                "year": 2026,
+                "month": 6,
+                "bl": BL_DRAYAGE,
+                "quotation_status": "WON",
+                "quote_count": 4,
+                "quotation_total_invoice_value": 400.0,
+                "quotation_total_payment_value": 300.0,
+            },
+            {
+                "year": 2026,
+                "month": 6,
+                "bl": BL_DRAYAGE,
+                "quotation_status": "QUOTED",
+                "quote_count": 2,
+                "quotation_total_invoice_value": 100.0,
+                "quotation_total_payment_value": 80.0,
+            },
+            {
+                "year": 2026,
+                "month": 6,
+                "bl": BL_LOCAL,
+                "quotation_status": "PENDING_RATE",
+                "quote_count": 1,
+                "quotation_total_invoice_value": 50.0,
+                "quotation_total_payment_value": 40.0,
+            },
+            {
+                "year": 2026,
+                "month": 5,
+                "bl": BL_DRAYAGE,
+                "quotation_status": "WON",
+                "quote_count": 3,
+                "quotation_total_invoice_value": 300.0,
+                "quotation_total_payment_value": 200.0,
+            },
+        ]
+    )
+
+
+def test_build_quotes_analysis_month_pivot_for_analysis_month() -> None:
+    pivot = build_quotes_analysis_month_pivot(_sample_analytics_frame(), year=2026, month=6)
+
+    assert list(pivot.columns) == [
+        "BL",
+        "WON",
+        "QUOTED",
+        "PENDING_RATE",
+        "Total Invoice Value",
+    ]
+    drayage = pivot.loc[pivot["BL"] == BL_DRAYAGE].iloc[0]
+    assert int(drayage["WON"]) == 4
+    assert int(drayage["QUOTED"]) == 2
+    assert float(drayage["Total Invoice Value"]) == 500.0
+
+    total = pivot.loc[pivot["BL"] == "TOTAL"].iloc[0]
+    assert int(total["WON"]) == 4
+    assert int(total["QUOTED"]) == 2
+    assert int(total["PENDING_RATE"]) == 1
+    assert float(total["Total Invoice Value"]) == 550.0
+
+
+def test_quotes_analysis_month_pivot_for_display_formats_numbers() -> None:
+    pivot = build_quotes_analysis_month_pivot(_sample_analytics_frame(), year=2026, month=6)
+    display = quotes_analysis_month_pivot_for_display(pivot)
+
+    assert display.loc[display["BL"] == BL_DRAYAGE, "WON"].iloc[0] == "4"
+    assert "$" not in str(display.loc[display["BL"] == "TOTAL", "Total Invoice Value"].iloc[0])
+
+
+def test_build_quotes_won_monthly_history_aggregates_all_bl() -> None:
+    history = build_quotes_won_monthly_history(_sample_analytics_frame())
+
+    assert len(history) == 4
+    june = history.loc[history["month"] == 6].iloc[0]
+    assert int(june["quote_count"]) == 4
+    assert float(june["quotation_total_invoice_value"]) == 400.0
+
+
+def test_build_quotes_status_display_cards_order_and_totals() -> None:
+    specs = build_quotes_status_display_cards(_sample_analytics_frame(), year=2026, month=6)
+
+    titles = [spec["title"] for spec in specs]
+    assert titles == [
+        "QTY WON",
+        "$ WON",
+        "QTY QUOTED",
+        "$ QUOTED",
+        "QTY PENDING RATE",
+        "$ PENDING RATE",
+        "TOTAL QUOTES",
+        "TOTAL VALUE",
+    ]
+    assert specs[-2]["accent_color"] == "#FFFFFF"
+    assert specs[-1]["accent_color"] == "#FFFFFF"
+    assert specs[0]["accent_color"] == specs[1]["accent_color"] == "#4ade80"
+    assert specs[2]["accent_color"] == specs[3]["accent_color"] == "#FDD402"
+    assert specs[4]["accent_color"] == specs[5]["accent_color"] == "#ff5c5c"
+
+
+def test_build_quotes_bl_ytd_growth_table_has_avg_growth() -> None:
+    table = build_quotes_bl_ytd_growth_table(
+        _sample_analytics_frame(),
+        year=2026,
+        through_month=6,
+    )
+    assert "Avg Growth %" in table.columns
+    assert "Jun 2026" in table.columns
+    drayage = table.loc[table["BL"] == BL_DRAYAGE].iloc[0]
+    assert float(drayage["Jun 2026"]) == 500.0
+
+
+def test_build_quotes_won_history_figure_returns_plot() -> None:
+    fig = build_quotes_won_history_figure(_sample_analytics_frame())
+    assert fig is not None
+    assert len(fig.data) == 2

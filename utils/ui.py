@@ -805,9 +805,10 @@ def apply_global_styles() -> None:
         }}
 
         .qct-kpi-card-compact.qct-kpi-card-uniform{{
-            min-height: 96px;
-            height: 96px;
+            min-height: 108px;
+            height: auto;
             justify-content: center;
+            padding-bottom: 14px;
         }}
 
         .qct-kpi-card-compact .qct-kpi-value{{
@@ -821,6 +822,10 @@ def apply_global_styles() -> None:
             margin-bottom: 0;
             line-height: 1.35;
             padding-bottom: 0;
+        }}
+
+        .qct-kpi-card-compact .qct-kpi-sub:last-child{{
+            padding-bottom: 6px;
         }}
 
         .qct-product-rank-list {{
