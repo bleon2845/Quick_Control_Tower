@@ -4,10 +4,37 @@ Enterprise web platform for operational, financial, and commercial analytics, da
 
 ## Main stack
 
+- **Enterprise web:** Next.js (`web/`) + FastAPI (`api/`)
+- **Legacy UI:** Streamlit (migración gradual de `screens/`)
 - Python 3.11+
-- Streamlit
 - PostgreSQL
 - Pandas / SQLAlchemy
+
+Arquitectura C4: **[docs/architecture/c4/README.md](docs/architecture/c4/README.md)**
+
+## Enterprise platform (web + API)
+
+```bash
+# API
+pip install -r api/requirements.txt
+uvicorn api.app.main:app --reload --port 8000
+
+# Web
+cd web && npm install && npm run dev
+```
+
+- Landing empresarial con **English / Spanish**
+- Login con **2FA por email** (reutiliza `services/app_auth_store.py`)
+- Roles **company** (interno) / **client** (portal KPIs por compañía)
+- Audit log: tabla `app_login_log` + `GET /api/auth/login-log`
+
+Docker: `docker compose up -d api web db mailpit`
+
+| Servicio | Puerto | URL |
+|----------|--------|-----|
+| web | 3000 | http://localhost:3000 |
+| api | 8000 | http://localhost:8000/api/docs |
+| Streamlit (legacy) | 8501 | http://localhost:8501 |
 
 ## Application pages
 

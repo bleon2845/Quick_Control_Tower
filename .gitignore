@@ -8,6 +8,11 @@ venv/
 .idea/
 logs/
 
+# Next.js frontend
+web/node_modules/
+web/.next/
+web/out/
+
 # Reportes locales opcionales de validación Mintsoft Orders
 reports/mintsoft_orders_validation/*.json
 *.log

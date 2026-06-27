@@ -357,6 +357,15 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min); "
             f"list: {n_table}; analytics: {n_analytics_table} (base={db_name!r})"
         )
+        try:
+            from api.app.services.kpi.warm_cache import warm_kpi_caches
+            from services.kpi_mv import refresh_kpi_materialized_views
+
+            refresh_kpi_materialized_views()
+            warm_kpi_caches(["outbound"])
+            _log("KPI outbound cache warmed.")
+        except Exception as warm_exc:
+            _log(f"KPI warm cache skipped: {warm_exc}")
         return total_upserted
 
     except Exception as exc:

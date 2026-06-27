@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-quick-black text-white antialiased;
+  }
+
+  ::selection {
+    @apply bg-quick-yellow text-quick-black;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-quick-yellow px-6 py-3 text-sm font-semibold text-quick-black transition-all duration-200 hover:bg-quick-yellow-light hover:shadow-lg hover:shadow-quick-yellow/20 active:scale-[0.98];
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-quick-yellow/30 bg-transparent px-6 py-3 text-sm font-semibold text-quick-yellow transition-all duration-200 hover:border-quick-yellow hover:bg-quick-yellow/10 active:scale-[0.98];
+  }
+
+  .section-heading {
+    @apply font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl;
+  }
+
+  .glass-card {
+    @apply rounded-2xl border border-white/10 bg-quick-gray-dark/80 backdrop-blur-sm;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-gradient-to-r from-quick-yellow via-quick-yellow-light to-quick-yellow bg-clip-text text-transparent;
+  }
+}

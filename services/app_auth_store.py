@@ -99,11 +99,16 @@ def ensure_app_auth_schema(eng: Engine | None = None) -> None:
     from services.etl.schema_bootstrap import _sql_statements
 
     db = eng or engine
-    path = Path(__file__).resolve().parents[1] / "scripts" / "042_app_auth.sql"
-    body = path.read_text(encoding="utf-8")
-    with db.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
+    scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+    for script_name in (
+        "042_app_auth.sql",
+        "043_app_auth_login_log.sql",
+        "044_app_profiles_dashboards.sql",
+    ):
+        body = (scripts_dir / script_name).read_text(encoding="utf-8")
+        with db.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
 
 
 def _row_to_user(row) -> AppUser:

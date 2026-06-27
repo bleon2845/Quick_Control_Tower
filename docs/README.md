@@ -15,6 +15,7 @@
 | [09-reglas-criticas-y-tablas-comportamiento.md](09-reglas-criticas-y-tablas-comportamiento.md) | Upsert, congelación, errores, retries |
 | [10-mantenimiento.md](10-mantenimiento.md) | Cambios de API, BD, nuevas páginas, despliegue |
 | [11-relaciones-internas.md](11-relaciones-internas.md) | Llamadas página→servicio, ETL→tablas, cadenas API |
+| [architecture/c4/README.md](../architecture/c4/README.md) | **Arquitectura C4** (Context, Containers, Components, Code) |
 
 **Raíz del repositorio:** asumir comandos ejecutados desde el directorio del proyecto (`Quick_Control_Tower`).
 

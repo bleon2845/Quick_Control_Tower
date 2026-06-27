@@ -1,0 +1,130 @@
+export type KpiSummary = {
+  total_orders?: number;
+  on_time_orders?: number;
+  late_orders?: number;
+  on_time_pct?: number;
+  late_pct?: number;
+  quantity_expected?: number;
+  quantity_received?: number;
+  quantity_received_pct?: number;
+  quantity_pending?: number;
+  total_lines?: number;
+  cutoff_on_time_orders?: number;
+  cutoff_late_orders?: number;
+  cutoff_on_time_pct?: number;
+  cutoff_late_pct?: number;
+  avg_lines_per_order?: number;
+  total_quantity?: number;
+  avg_quantity_per_order?: number;
+};
+
+export type ProcessMetric = {
+  avg_days?: number;
+  avg_hours?: number;
+  median_days?: number;
+  median_hours?: number;
+};
+
+export type InboundTabData = {
+  summary: KpiSummary;
+  charts: {
+    expectedReceived: Array<{
+      label: string;
+      expected: number;
+      received: number;
+      expectedTrend: number;
+      receivedTrend: number;
+    }>;
+    ordersOnTime: Array<{
+      label: string;
+      totalOrders: number;
+      onTimeOrders: number;
+      lateOrders: number;
+      onTimePct: number;
+      ordersTrend: number;
+      onTimePctTrend: number;
+    }>;
+  };
+  lateAsns?: Record<string, unknown>[];
+  topProducts?: Record<string, unknown>[];
+};
+
+export type InboundDashboard = {
+  empty?: boolean;
+  error?: string;
+  message?: string;
+  meta?: KpiMeta;
+  filters?: KpiFilters;
+  summary?: KpiSummary;
+  summaryByType?: { NORMAL: KpiSummary; RETURN: KpiSummary };
+  tabKey?: "total" | "normal" | "return";
+  tab?: InboundTabData;
+  detailTableMeta?: { totalRows: number };
+  measurementHelp?: { title: string; body: string } | null;
+  lateAsnsMeta?: { totalRows: number };
+  topProductsMeta?: { totalRows: number };
+  cached?: boolean;
+};
+
+export type OutboundDashboard = {
+  empty?: boolean;
+  error?: string;
+  message?: string;
+  meta?: KpiMeta;
+  filters?: KpiFilters;
+  summary?: KpiSummary;
+  processMetrics?: Record<string, ProcessMetric>;
+  measurementHelp?: Array<{ title: string; body: string }>;
+  monthlyDespatched?: Array<{
+    label: string;
+    totalOrders: number;
+    onTimeOrders: number;
+    lateOrders: number;
+    onTimePct: number;
+    onTimePctTrend?: number;
+  }>;
+  volumeTrends?: {
+    units: Array<{ label: string; value: number; highlight: boolean }>;
+    orders: Array<{ label: string; value: number; highlight: boolean }>;
+    lines: Array<{ label: string; value: number; highlight: boolean }>;
+  };
+  channelPie?: Array<{ name: string; value: number; percent: number }>;
+  weekday?: {
+    created: Array<{ day: string; orders: number }>;
+    despatched: Array<{ day: string; orders: number }>;
+  };
+  top10Pos?: Array<{ name: string; orders: number; items: number }>;
+  top10Clients?: Array<{ name: string; orders: number; items: number }>;
+  lateOnTimeOrders?: Record<string, unknown>[];
+  lateCutoffOrders?: Record<string, unknown>[];
+  detailTableMeta?: { totalRows: number };
+  lateOnTimeMeta?: { totalRows: number };
+  lateCutoffMeta?: { totalRows: number };
+  cached?: boolean;
+};
+
+export type KpiDetailPage = {
+  rows: Record<string, unknown>[];
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  error?: string;
+};
+
+export type KpiMeta = {
+  refreshToken: string;
+  clients: string[];
+  canSelectDataSource: boolean;
+  defaultDataSource: "postgresql" | "api";
+};
+
+export type KpiFilters = {
+  year: string;
+  month: string;
+  period: string;
+  client: string;
+  dataSource: "postgresql" | "api";
+};
+
+export type KpiFilterState = KpiFilters;
