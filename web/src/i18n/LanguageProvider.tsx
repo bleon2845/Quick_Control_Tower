@@ -21,13 +21,13 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 const STORAGE_KEY = "qct-locale";
 
 function readStoredLocale(): Locale {
-  if (typeof window === "undefined") return "es";
+  if (typeof window === "undefined") return "en";
   const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === "en" || stored === "es" ? stored : "es";
+  return stored === "en" || stored === "es" ? stored : "en";
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>("es");
+  const [locale, setLocaleState] = useState<Locale>("en");
 
   useEffect(() => {
     setLocaleState(readStoredLocale());

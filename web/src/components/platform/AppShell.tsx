@@ -33,9 +33,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const showDesktopSidebar = !sidebarHidden;
 
   return (
-    <div className="flex min-h-screen bg-quick-black">
+    <div className="flex h-screen overflow-hidden bg-quick-black">
       {showDesktopSidebar && (
-        <div className="hidden shrink-0 lg:flex">
+        <div className="hidden h-screen shrink-0 lg:flex">
           <AppSidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((v) => !v)} />
         </div>
       )}
@@ -53,7 +53,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/5 bg-quick-gray-dark/90 px-3 backdrop-blur-md sm:h-16 sm:px-6">
           <div className="flex items-center gap-2 sm:gap-3">
             <button

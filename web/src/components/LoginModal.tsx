@@ -19,7 +19,6 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const { t, locale } = useTranslation();
   const { login } = useAuth();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
 
   const [step, setStep] = useState<Step>("credentials");
   const [email, setEmail] = useState("");
@@ -30,10 +29,6 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -87,7 +82,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     }
   };
 
-  if (!isOpen || !mounted) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
     <div

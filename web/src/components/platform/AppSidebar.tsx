@@ -10,13 +10,15 @@ import {
   Container,
   DollarSign,
   Home,
+  LayoutDashboard,
   LineChart,
   Package,
   PackageOpen,
   ScanLine,
+  Settings,
   Truck,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
 
@@ -28,17 +30,20 @@ type NavItem = {
 };
 
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
+const FINANCES_PATH = "/platform/finances";
 
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
   { href: `${CUSTOMER_KPI_PATH}/outbound`, labelKey: "sidebar.outbound", icon: Truck },
 ];
 
-const companyItems: NavItem[] = [
-  { href: "/platform", labelKey: "sidebar.home", icon: Home },
-  ...customerKpiItems,
+const financesItems: NavItem[] = [
+  { href: `${FINANCES_PATH}/dashboard`, labelKey: "sidebar.financesDashboard", icon: LayoutDashboard },
+  { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
+];
+
+const comingSoonItems: NavItem[] = [
   { href: "/platform/containers", labelKey: "sidebar.containers", icon: Container, disabled: true },
-  { href: "/platform/finances", labelKey: "sidebar.finances", icon: DollarSign, disabled: true },
   { href: "/platform/rates", labelKey: "sidebar.rates", icon: Package, disabled: true },
   { href: "/platform/inventory", labelKey: "sidebar.inventory", icon: ScanLine, disabled: true },
   { href: "/platform/commercial", labelKey: "sidebar.commercial", icon: BarChart3, disabled: true },
@@ -55,12 +60,28 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const { user } = useAuth();
   const isClient = user?.userType === "client";
 
-  const kpiActive = pathname.startsWith(CUSTOMER_KPI_PATH);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
+  const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
+  const [financesOpen, setFinancesOpen] = useState(financesActive);
 
   useEffect(() => {
-    if (kpiActive) setKpiOpen(true);
-  }, [kpiActive]);
+    setPendingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith(CUSTOMER_KPI_PATH)) setKpiOpen(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith(FINANCES_PATH)) setFinancesOpen(true);
+  }, [pathname]);
+
+  const isActive = useCallback(
+    (href: string) => pendingHref === href || pathname === href,
+    [pendingHref, pathname],
+  );
 
   const linkClass = (href: string, active: boolean, disabled?: boolean) => {
     const base =
@@ -74,37 +95,45 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
     return `${base} text-quick-gray-light hover:bg-white/5 hover:text-white`;
   };
 
-  const renderCustomerKpiSection = () => (
+  const renderExpandableSection = (
+    path: string,
+    labelKey: string,
+    Icon: React.ComponentType<{ className?: string }>,
+    open: boolean,
+    setOpen: (fn: (v: boolean) => boolean) => void,
+    active: boolean,
+    items: NavItem[],
+  ) => (
     <div className="space-y-1">
       <button
         type="button"
-        onClick={() => setKpiOpen((v) => !v)}
-        className={`${linkClass(CUSTOMER_KPI_PATH, kpiActive)} w-full justify-between`}
+        onClick={() => setOpen((v) => !v)}
+        className={`${linkClass(path, active)} w-full justify-between`}
       >
         <span className="flex items-center gap-3">
-          <LineChart className="h-5 w-5 shrink-0 text-quick-yellow" />
-          {!collapsed && <span>{t("sidebar.customerKpi")}</span>}
+          <Icon className="h-5 w-5 shrink-0 text-quick-yellow" />
+          {!collapsed && <span>{t(labelKey)}</span>}
         </span>
         {!collapsed && (
-          <ChevronDown
-            className={`h-4 w-4 transition-transform ${kpiOpen ? "rotate-180" : ""}`}
-          />
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
         )}
       </button>
 
-      {kpiOpen && !collapsed && (
+      {open && !collapsed && (
         <div className="ml-3 space-y-1 border-l border-quick-yellow/20 pl-3">
-          {customerKpiItems.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
+          {items.map((item) => {
+            const ItemIcon = item.icon;
+            const itemActive = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={linkClass(item.href, active)}
+                prefetch
+                onClick={() => setPendingHref(item.href)}
+                className={linkClass(item.href, itemActive)}
                 title={collapsed ? t(item.labelKey) : undefined}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <ItemIcon className="h-4 w-4 shrink-0" />
                 <span>{t(item.labelKey)}</span>
               </Link>
             );
@@ -115,21 +144,51 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   );
 
   const renderClientNav = () => (
-    <nav className="flex flex-col gap-2 p-3">{renderCustomerKpiSection()}</nav>
+    <nav className="flex flex-col gap-2 p-3">
+      {renderExpandableSection(
+        CUSTOMER_KPI_PATH,
+        "sidebar.customerKpi",
+        LineChart,
+        kpiOpen,
+        setKpiOpen,
+        kpiActive,
+        customerKpiItems,
+      )}
+    </nav>
   );
 
   const renderCompanyNav = () => (
     <nav className="flex flex-col gap-1 p-3">
       <Link
         href="/platform"
-        className={linkClass("/platform", pathname === "/platform")}
+        prefetch
+        onClick={() => setPendingHref("/platform")}
+        className={linkClass("/platform", isActive("/platform"))}
         title={collapsed ? t("sidebar.home") : undefined}
       >
         <Home className="h-5 w-5 shrink-0 text-quick-yellow" />
         {!collapsed && <span>{t("sidebar.home")}</span>}
       </Link>
 
-      {renderCustomerKpiSection()}
+      {renderExpandableSection(
+        CUSTOMER_KPI_PATH,
+        "sidebar.customerKpi",
+        LineChart,
+        kpiOpen,
+        setKpiOpen,
+        kpiActive,
+        customerKpiItems,
+      )}
+
+      {renderExpandableSection(
+        FINANCES_PATH,
+        "sidebar.finances",
+        DollarSign,
+        financesOpen,
+        setFinancesOpen,
+        financesActive,
+        financesItems,
+      )}
 
       {!collapsed && (
         <div className="my-2 border-t border-white/5 pt-2">
@@ -139,7 +198,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         </div>
       )}
 
-      {companyItems.slice(3).map((item) => {
+      {comingSoonItems.map((item) => {
         const Icon = item.icon;
         return (
           <span
@@ -161,7 +220,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         collapsed ? "w-[68px]" : "w-60"
       }`}
     >
-      <div className="flex h-14 items-center justify-between gap-2 border-b border-white/5 px-3 sm:h-16">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/5 px-3 sm:h-16">
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-quick-yellow">
             <LineChart className="h-4 w-4 text-quick-black" />
@@ -173,45 +232,19 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
             </div>
           )}
         </div>
-        {!collapsed && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            className="rounded-lg p-1.5 text-quick-gray-light transition hover:bg-white/5 hover:text-white"
-            aria-label={t("sidebar.collapse")}
-            title={t("sidebar.collapse")}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {isClient ? renderClientNav() : renderCompanyNav()}
-
-      <div className="border-t border-white/5 px-2 py-2">
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs text-quick-gray-light transition hover:bg-white/5 hover:text-white"
+          className="shrink-0 rounded-lg p-1.5 text-quick-gray-light transition hover:bg-white/5 hover:text-white"
           aria-label={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
           title={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          {!collapsed && t("sidebar.collapse")}
         </button>
       </div>
 
-      <div className="mt-auto border-t border-white/5 p-2">
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs text-quick-gray-light transition hover:bg-white/5 hover:text-white"
-          aria-label={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
-          title={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
-        >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          {!collapsed && t("sidebar.collapse")}
-        </button>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {isClient ? renderClientNav() : renderCompanyNav()}
       </div>
     </aside>
   );

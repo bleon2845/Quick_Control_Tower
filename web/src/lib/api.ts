@@ -1,5 +1,16 @@
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
+import type {
+  FinanceAnalysisResult,
+  FinanceDashboard,
+  FinanceFilterState,
+  FinanceMeta,
+  FinanceTableKey,
+  FinanceTablePage,
+  FinanceUploadStatus,
+} from "@/types/finance";
+import { financeQuery } from "@/lib/financeStream";
+
 const API_UNREACHABLE =
   `Cannot reach API at ${API_URL}. Start the backend: uvicorn api.app.main:app --reload --port 8000`;
 
@@ -361,6 +372,176 @@ export async function apiGetOutboundDetail(
     })}`,
     { headers: authHeaders(token), credentials: "include", signal },
   );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiInvalidateFinanceCache(token: string): Promise<void> {
+  await apiFetch(`${API_URL}/api/finance/cache/invalidate`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+}
+
+export async function apiGetFinanceMeta(token: string): Promise<FinanceMeta> {
+  const res = await apiFetch(`${API_URL}/api/finance/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceSummary(
+  token: string,
+  filters: FinanceFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<FinanceDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/finance/summary?${financeQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceCharts(
+  token: string,
+  filters: FinanceFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<FinanceDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/finance/charts?${financeQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceTablesMeta(
+  token: string,
+  filters: FinanceFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<FinanceDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/finance/tables/meta?${financeQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceTable(
+  token: string,
+  filters: FinanceFilterState,
+  table: FinanceTableKey,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<FinanceTablePage> {
+  const res = await apiFetch(
+    `${API_URL}/api/finance/tables?${financeQuery(filters, {
+      table,
+      page: String(page),
+      pageSize: String(pageSize),
+    })}`,
+    { headers: authHeaders(token), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceUploadStatus(token: string): Promise<FinanceUploadStatus> {
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/status`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiUploadFinanceFile(
+  token: string,
+  kind: string,
+  file: File,
+): Promise<FinanceUploadStatus & { ok: boolean; rows?: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/${kind}`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCommitFinanceBudget(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/budget/commit`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/customer/commit`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCommitFinanceNewCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/newcustomer/commit`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiRefreshFinanceQbAnalytics(token: string): Promise<{ ok: boolean; counts: Record<string, number> }> {
+  const res = await apiFetch(`${API_URL}/api/finance/uploads/analytics/refresh`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDownloadFinanceTemplate(token: string, kind: string): Promise<Blob> {
+  const res = await apiFetch(`${API_URL}/api/finance/templates/${kind}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
+export async function apiRunFinanceAnalysis(
+  token: string,
+  body: { year: number; month: number; periodLabel: string; syncFullFile: boolean },
+): Promise<FinanceAnalysisResult> {
+  const res = await apiFetch(`${API_URL}/api/finance/analysis/run`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }

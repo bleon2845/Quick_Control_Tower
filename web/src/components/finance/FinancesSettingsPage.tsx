@@ -1,0 +1,476 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp, Download, Upload } from "lucide-react";
+import {
+  apiCommitFinanceBudget,
+  apiCommitFinanceCustomer,
+  apiCommitFinanceNewCustomer,
+  apiDownloadFinanceTemplate,
+  apiGetFinanceMeta,
+  apiGetFinanceUploadStatus,
+  apiInvalidateFinanceCache,
+  apiRefreshFinanceQbAnalytics,
+  apiRunFinanceAnalysis,
+  apiUploadFinanceFile,
+} from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { useTranslation } from "@/i18n/LanguageProvider";
+import type { FinanceMeta, FinanceUploadStatus } from "@/types/finance";
+
+type UploadSlotProps = {
+  label: string;
+  accept: string;
+  disabled?: boolean;
+  hint?: string;
+  loaded?: boolean;
+  rows?: number;
+  onUpload: (file: File) => Promise<void>;
+  loading?: boolean;
+};
+
+function UploadSlot({
+  label,
+  accept,
+  disabled,
+  hint,
+  loaded,
+  rows,
+  onUpload,
+  loading,
+}: UploadSlotProps) {
+  return (
+    <div className="glass-card p-4">
+      <p className="mb-2 text-sm font-semibold text-white">{label}</p>
+      {hint && <p className="mb-2 text-xs text-quick-gray-light">{hint}</p>}
+      {loaded && (
+        <p className="mb-2 text-xs text-green-400">
+          Loaded: {(rows ?? 0).toLocaleString()} rows
+        </p>
+      )}
+      <label
+        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5 ${
+          disabled || loading ? "pointer-events-none opacity-40" : ""
+        }`}
+      >
+        <Upload className="h-4 w-4" />
+        {loading ? "Uploading…" : "Choose file"}
+        <input
+          type="file"
+          accept={accept}
+          className="hidden"
+          disabled={disabled || loading}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (file) await onUpload(file);
+            e.target.value = "";
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
+function RulesExpander() {
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation();
+  return (
+    <div className="glass-card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-white/5"
+      >
+        <span className="text-sm font-semibold text-white">{t("finance.summaryRules")}</span>
+        {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </button>
+      {open && (
+        <div className="border-t border-white/5 px-4 py-3 text-xs text-quick-gray-light">
+          <ul className="list-disc space-y-1 pl-4">
+            <li>BUDGET: budget table by BL, month and analysis year.</li>
+            <li>FACTURADO: sum of Amount by Business Line from QuickBooks register.</li>
+            <li>QuickApp: APROBADO / FINALIZADO / EN EJECUCIÓN columns.</li>
+            <li>Primus: LTL and FTL modes mapped to business lines; excludes invoiced/canceled.</li>
+            <li>TOTAL ACUMULADO: FACTURADO + APROBADO + FINALIZADO + EN EJECUCIÓN.</li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function FinancesSettingsPage() {
+  const { token, user, isLoading: authLoading } = useAuth();
+  const router = useRouter();
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [syncFullFile, setSyncFullFile] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+
+  const metaQuery = useQuery({
+    queryKey: ["finance", "meta"],
+    enabled: Boolean(token) && !authLoading,
+    queryFn: () => apiGetFinanceMeta(token!),
+  });
+
+  const statusQuery = useQuery({
+    queryKey: ["finance", "uploads"],
+    enabled: Boolean(token) && !authLoading,
+    queryFn: () => apiGetFinanceUploadStatus(token!),
+    refetchInterval: 30_000,
+  });
+
+  const meta = metaQuery.data as FinanceMeta | undefined;
+  const status = statusQuery.data as FinanceUploadStatus | undefined;
+
+  useEffect(() => {
+    if (meta?.defaultPeriod) {
+      setYear(meta.defaultPeriod.year);
+      setMonth(meta.defaultPeriod.month);
+    }
+  }, [meta?.defaultPeriod]);
+
+  const refreshStatus = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["finance", "uploads"] });
+  }, [queryClient]);
+
+  const handleUpload = useCallback(
+    async (kind: string, file: File) => {
+      if (!token) return;
+      setUploading(kind);
+      setActionError(null);
+      setActionSuccess(null);
+      try {
+        const res = await apiUploadFinanceFile(token, kind, file);
+        setActionSuccess(`${kind}: ${res.rows?.toLocaleString() ?? 0} rows loaded.`);
+        await refreshStatus();
+      } catch (e) {
+        setActionError(e instanceof Error ? e.message : "Upload failed");
+      } finally {
+        setUploading(null);
+      }
+    },
+    [token, refreshStatus],
+  );
+
+  const handleAnalysis = useCallback(async () => {
+    if (!token || !meta) return;
+    const period = meta.periods.find((p) => p.year === year && p.month === month);
+    setRunning(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await apiRunFinanceAnalysis(token, {
+        year,
+        month,
+        periodLabel: period?.label ?? `${month}/${year}`,
+        syncFullFile,
+      });
+      await apiInvalidateFinanceCache(token);
+      await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      await refreshStatus();
+      setActionSuccess(
+        `Analysis completed. QuickBooks rows synced: ${res.insertedQuickbooks.toLocaleString()}.`,
+      );
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Analysis failed");
+    } finally {
+      setRunning(false);
+    }
+  }, [token, meta, year, month, syncFullFile, queryClient, refreshStatus]);
+
+  const downloadTemplate = useCallback(
+    async (kind: string, filename: string) => {
+      if (!token) return;
+      const blob = await apiDownloadFinanceTemplate(token, kind);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    [token],
+  );
+
+  if (!authLoading && user?.userType === "client") {
+    router.replace("/platform");
+    return null;
+  }
+
+  const bjOk = status?.blueJay.loaded;
+  const qlOk = status?.quickLogistics.loaded;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-white">{t("finance.settingsTitle")}</h2>
+        <p className="mt-1 text-sm text-quick-gray-light">{t("finance.settingsSubtitle")}</p>
+      </div>
+
+      {actionError && (
+        <div className="glass-card border-red-400/30 p-4 text-sm text-red-300">{actionError}</div>
+      )}
+      {actionSuccess && (
+        <div className="glass-card border-green-400/30 p-4 text-sm text-green-300">{actionSuccess}</div>
+      )}
+      {(status?.messages?.length ?? 0) > 0 && (
+        <div className="glass-card p-4 text-sm text-quick-gray-light">
+          {status!.messages!.map((msg) => (
+            <p key={msg}>{msg}</p>
+          ))}
+        </div>
+      )}
+
+      <section>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
+          {t("finance.systemFiles")}
+        </h3>
+        <div className="grid gap-4 md:grid-cols-3">
+          <UploadSlot
+            label="Blue Jay Trucking"
+            accept=".csv,.xlsx,.xls"
+            loaded={status?.blueJay.loaded}
+            rows={status?.blueJay.rows}
+            loading={uploading === "blue_jay"}
+            onUpload={(f) => handleUpload("blue_jay", f)}
+          />
+          <UploadSlot
+            label="Quick Logistics"
+            accept=".csv,.xlsx,.xls"
+            disabled={!bjOk}
+            hint={!bjOk ? "Load Blue Jay first." : undefined}
+            loaded={status?.quickLogistics.loaded}
+            rows={status?.quickLogistics.rows}
+            loading={uploading === "quick_logistics"}
+            onUpload={(f) => handleUpload("quick_logistics", f)}
+          />
+          <UploadSlot
+            label="Primus"
+            accept=".csv,.xlsx,.xls,.txt"
+            disabled={!qlOk}
+            hint={!qlOk ? "Load Quick Logistics first." : undefined}
+            loaded={status?.primus.loaded}
+            rows={status?.primus.rows}
+            loading={uploading === "primus"}
+            onUpload={(f) => handleUpload("primus", f)}
+          />
+        </div>
+      </section>
+
+      <RulesExpander />
+
+      <section className="glass-card p-4">
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
+          {t("finance.runAnalysis")}
+        </h3>
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs text-quick-gray-light">
+            {t("finance.analysisMonth")}
+            <select
+              value={`${year}-${month}`}
+              onChange={(e) => {
+                const [y, m] = e.target.value.split("-").map(Number);
+                setYear(y);
+                setMonth(m);
+              }}
+              className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white"
+            >
+              {(meta?.periods ?? []).map((p) => (
+                <option key={p.label} value={`${p.year}-${p.month}`}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 self-end text-xs text-quick-gray-light">
+            <input
+              type="checkbox"
+              checked={syncFullFile}
+              onChange={(e) => setSyncFullFile(e.target.checked)}
+              disabled={!status?.sessionFilesReady}
+              className="rounded"
+            />
+            Sync full uploaded file to database
+          </label>
+        </div>
+        {!status?.analysisInputsReady && (
+          <p className="mb-3 text-xs text-quick-gray-light">
+            Upload Blue Jay, Quick Logistics, and Primus, or ensure QuickBooks and Primus exist in
+            PostgreSQL.
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={!status?.analysisInputsReady || running}
+          onClick={handleAnalysis}
+          className="rounded-lg bg-quick-yellow px-6 py-2 text-sm font-bold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-40"
+        >
+          {running ? "Running Analysis…" : "Analysis"}
+        </button>
+      </section>
+
+      {status?.lastPipeline && (
+        <section className="glass-card p-4">
+          <h3 className="mb-2 text-sm font-semibold text-white">{t("finance.pipelineTitle")}</h3>
+          <pre className="max-h-64 overflow-auto text-xs text-quick-gray-light">
+            {JSON.stringify(status.lastPipeline, null, 2)}
+          </pre>
+        </section>
+      )}
+
+      <section>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
+          {t("finance.databaseUpdates")}
+        </h3>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="glass-card p-4">
+            <p className="mb-2 font-semibold text-white">Budget</p>
+            <button
+              type="button"
+              onClick={() => downloadTemplate("budget", "budget_template.csv")}
+              className="mb-3 inline-flex items-center gap-1 text-xs text-quick-yellow hover:underline"
+            >
+              <Download className="h-3 w-3" /> Template
+            </button>
+            <UploadSlot
+              label="Budget file"
+              accept=".csv,.xlsx,.xls"
+              loaded={status?.budgetPending.loaded}
+              rows={status?.budgetPending.rows}
+              loading={uploading === "budget"}
+              onUpload={(f) => handleUpload("budget", f)}
+            />
+            <button
+              type="button"
+              disabled={!status?.budgetPending.loaded}
+              onClick={async () => {
+                if (!token) return;
+                try {
+                  await apiCommitFinanceBudget(token);
+                  await refreshStatus();
+                  setActionSuccess("Budget database updated.");
+                } catch (e) {
+                  setActionError(e instanceof Error ? e.message : "Update failed");
+                }
+              }}
+              className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
+            >
+              Update Budget Database
+            </button>
+          </div>
+
+          <div className="glass-card p-4">
+            <p className="mb-2 font-semibold text-white">Customers</p>
+            <button
+              type="button"
+              onClick={() => downloadTemplate("customer", "customer_quickbooks_template.csv")}
+              className="mb-3 inline-flex items-center gap-1 text-xs text-quick-yellow hover:underline"
+            >
+              <Download className="h-3 w-3" /> Template
+            </button>
+            <UploadSlot
+              label="Customer file"
+              accept=".csv,.xlsx,.xls"
+              loaded={status?.customerPending.loaded}
+              rows={status?.customerPending.rows}
+              loading={uploading === "customer"}
+              onUpload={(f) => handleUpload("customer", f)}
+            />
+            <button
+              type="button"
+              disabled={!status?.customerPending.loaded}
+              onClick={async () => {
+                if (!token) return;
+                try {
+                  await apiCommitFinanceCustomer(token);
+                  await apiInvalidateFinanceCache(token);
+                  await queryClient.invalidateQueries({ queryKey: ["finance"] });
+                  await refreshStatus();
+                  setActionSuccess("Customer database updated.");
+                } catch (e) {
+                  setActionError(e instanceof Error ? e.message : "Update failed");
+                }
+              }}
+              className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
+            >
+              Update Customer Database
+            </button>
+          </div>
+
+          <div className="glass-card p-4">
+            <p className="mb-2 font-semibold text-white">New customers by BDM</p>
+            <button
+              type="button"
+              onClick={() => downloadTemplate("newcustomer", "newcustomer_by_bdm_template.csv")}
+              className="mb-3 inline-flex items-center gap-1 text-xs text-quick-yellow hover:underline"
+            >
+              <Download className="h-3 w-3" /> Template
+            </button>
+            <UploadSlot
+              label="New customer file"
+              accept=".csv,.xlsx,.xls"
+              loaded={status?.newcustomerPending.loaded}
+              rows={status?.newcustomerPending.rows}
+              loading={uploading === "newcustomer"}
+              onUpload={(f) => handleUpload("newcustomer", f)}
+            />
+            <button
+              type="button"
+              disabled={!status?.newcustomerPending.loaded}
+              onClick={async () => {
+                if (!token) return;
+                try {
+                  await apiCommitFinanceNewCustomer(token);
+                  await apiInvalidateFinanceCache(token);
+                  await queryClient.invalidateQueries({ queryKey: ["finance"] });
+                  await refreshStatus();
+                  setActionSuccess("New customer database updated.");
+                } catch (e) {
+                  setActionError(e instanceof Error ? e.message : "Update failed");
+                }
+              }}
+              className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
+            >
+              Update New Customer Database
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="glass-card p-4">
+        <h3 className="mb-2 text-sm font-semibold text-white">{t("finance.qbAnalyticsRebuild")}</h3>
+        <p className="mb-3 text-xs text-quick-gray-light">
+          Rebuilds QuickBooks derived analytics from the current quickbooks table.
+        </p>
+        <button
+          type="button"
+          onClick={async () => {
+            if (!token) return;
+            try {
+              const res = await apiRefreshFinanceQbAnalytics(token);
+              await apiInvalidateFinanceCache(token);
+              await queryClient.invalidateQueries({ queryKey: ["finance"] });
+              setActionSuccess(
+                `Analytics rebuilt: ${res.counts.quickbooks_analytics?.toLocaleString() ?? 0} BL rows.`,
+              );
+            } catch (e) {
+              setActionError(e instanceof Error ? e.message : "Rebuild failed");
+            }
+          }}
+          className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/5"
+        >
+          Refresh analytics from quickbooks
+        </button>
+      </section>
+    </div>
+  );
+}

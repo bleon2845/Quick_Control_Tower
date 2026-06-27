@@ -1,0 +1,46 @@
+import { consumeKpiStream } from "@/lib/kpiStream";
+import { financeStreamUrl } from "@/lib/financeStream";
+import type { FinanceFilterState } from "@/types/finance";
+
+export type FinanceStreamPhase = "idle" | "summary" | "charts" | "tables_meta" | "done";
+
+export async function fetchFinanceStream<T>(
+  opts: {
+    token: string;
+    filters: FinanceFilterState;
+    mergePayload: (acc: Partial<T>, event: string, payload: unknown) => Partial<T>;
+    signal?: AbortSignal;
+    onProgress?: (phase: FinanceStreamPhase, partial: Partial<T>) => void;
+  },
+): Promise<T> {
+  const url = financeStreamUrl(opts.filters);
+  let acc: Partial<T> = {};
+
+  await consumeKpiStream(
+    url,
+    {
+      headers: { Authorization: `Bearer ${opts.token}` },
+      credentials: "include",
+    },
+    {
+      summary: (payload) => {
+        acc = opts.mergePayload(acc, "summary", payload);
+        opts.onProgress?.("summary", acc);
+      },
+      charts: (payload) => {
+        acc = opts.mergePayload(acc, "charts", payload);
+        opts.onProgress?.("charts", acc);
+      },
+      tables_meta: (payload) => {
+        acc = opts.mergePayload(acc, "tables_meta", payload);
+        opts.onProgress?.("tables_meta", acc);
+      },
+      done: () => {
+        opts.onProgress?.("done", acc);
+      },
+    },
+    opts.signal,
+  );
+
+  return acc as T;
+}

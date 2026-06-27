@@ -1,0 +1,166 @@
+export type FinancePeriod = {
+  year: number;
+  month: number;
+  label: string;
+};
+
+export type FinanceFilterState = {
+  year: number;
+  month: number;
+  businessLine: string;
+  bdm: string;
+  customer: string;
+};
+
+export type FinanceTableKey =
+  | "quotes"
+  | "customers"
+  | "commercial_ytd"
+  | "newcustomer_ytd"
+  | "newcustomer_detail"
+  | "pending_review"
+  | "mom_customers"
+  | "inactive_customers"
+  | "missing_bdm";
+
+export type FinanceTableMeta = { totalRows: number };
+
+export type FinanceYtdBlCard = {
+  bl: string;
+  amount: number;
+  sharePct: number;
+  avgGrowthPct: number | null;
+  accentColor: string;
+};
+
+export type FinanceBdmCard = {
+  label: string;
+  amount: number;
+  avgMonthly?: number;
+  avgGrowthPct?: number | null;
+  newCustomersCount?: number;
+  avgMonthlyAmount?: number;
+  accentColor: string;
+};
+
+export type FinanceCompliance = {
+  totalBudget: number;
+  totalInvoiced: number;
+  totalInProgress: number;
+  totalExecuted: number;
+  closingForecast: number;
+  complianceForecastPct: number;
+};
+
+export type FinanceComplianceGauges = {
+  workDays: number;
+  cutoffDays: number;
+  remainingWorkDays: number;
+  pctExecution: number;
+};
+
+export type FinanceMetricCard = {
+  label: string;
+  value: string;
+  accentColor: string;
+  subtitle?: string;
+};
+
+export type FinanceGroupedBarChart = {
+  months: string[];
+  series: {
+    name: string;
+    data: number[];
+    color: string;
+    customerCounts?: number[];
+  }[];
+};
+
+export type FinanceMeta = {
+  periods: FinancePeriod[];
+  defaultPeriod: FinancePeriod | null;
+  businessLines: string[];
+  dataStatus: string;
+};
+
+export type FinanceDashboard = {
+  year?: number;
+  month?: number;
+  periodLabel?: string;
+  ytdBlCards?: FinanceYtdBlCard[];
+  ytdTotal?: { amount: number; avgGrowthPct: number | null } | null;
+  compliance?: FinanceCompliance | null;
+  complianceGauges?: FinanceComplianceGauges | null;
+  complianceBlTable?: { columns: string[]; rows: Record<string, string>[] };
+  quotesCards?: FinanceMetricCard[];
+  customerCards?: FinanceMetricCard[];
+  commercialBdmCards?: FinanceBdmCard[];
+  newCustomerBdmCards?: FinanceBdmCard[];
+  ytdMonthlyTotal?: {
+    months: string[];
+    invoiced: number[];
+    compliancePct: (number | null)[];
+    trend: number[];
+    forecast: (number | null)[];
+  };
+  ytdBlHeatmap?: {
+    blLabels: string[];
+    months: string[];
+    values: number[][];
+  };
+  quotesWonHistory?: {
+    periods: string[];
+    quoteCount: number[];
+    invoiceValue: number[];
+  };
+  commercialYtdGrouped?: FinanceGroupedBarChart;
+  newCustomerYtdGrouped?: FinanceGroupedBarChart;
+  quotesMeta?: FinanceTableMeta;
+  customersMeta?: FinanceTableMeta;
+  commercialYtdMeta?: FinanceTableMeta;
+  newCustomerYtdMeta?: FinanceTableMeta;
+  newCustomerDetailMeta?: FinanceTableMeta;
+  pendingReviewMeta?: FinanceTableMeta;
+  momCustomersMeta?: FinanceTableMeta;
+  inactiveCustomersMeta?: FinanceTableMeta;
+  missingBdmMeta?: FinanceTableMeta;
+  meta?: FinanceMeta;
+  empty?: boolean;
+  message?: string;
+  error?: string;
+  cached?: boolean;
+};
+
+export type FinanceTablePage = {
+  columns: string[];
+  rows: Record<string, string>[];
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  table?: FinanceTableKey;
+};
+
+export type FinanceUploadStatus = {
+  blueJay: { loaded: boolean; rows: number };
+  quickLogistics: { loaded: boolean; rows: number };
+  primus: { loaded: boolean; rows: number };
+  budgetPending: { loaded: boolean; rows: number };
+  customerPending: { loaded: boolean; rows: number };
+  newcustomerPending: { loaded: boolean; rows: number };
+  sessionFilesReady: boolean;
+  analysisInputsReady: boolean;
+  dbSnapshotsReady: boolean;
+  dbHasViewData: boolean;
+  lastPipeline?: Record<string, unknown> | null;
+  messages?: string[];
+};
+
+export type FinanceAnalysisResult = {
+  ok: boolean;
+  insertedQuickbooks: number;
+  pipeline: Record<string, unknown>;
+  log: string[];
+  customerMissingCount: number;
+};
+
+export type FinanceZone = "summary" | "charts" | "tables_meta";

@@ -2,13 +2,14 @@
  * Tree-shaken ECharts core + QCT theme (register once).
  */
 import * as echarts from "echarts/core";
-import { BarChart, LineChart, PieChart } from "echarts/charts";
+import { BarChart, HeatmapChart, LineChart, PieChart } from "echarts/charts";
 import {
   GridComponent,
   LegendComponent,
   TooltipComponent,
   TitleComponent,
   DatasetComponent,
+  VisualMapComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { QCT_COLORS } from "./theme";
@@ -17,11 +18,13 @@ echarts.use([
   BarChart,
   LineChart,
   PieChart,
+  HeatmapChart,
   GridComponent,
   LegendComponent,
   TooltipComponent,
   TitleComponent,
   DatasetComponent,
+  VisualMapComponent,
   CanvasRenderer,
 ]);
 
