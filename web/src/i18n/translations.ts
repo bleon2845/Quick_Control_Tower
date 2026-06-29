@@ -457,7 +457,7 @@ export const translations = {
       title: "Financial Analysis",
       subtitle: "Budget, revenue and compliance by business line (Budget Compliance, YTD, Quotes, Customers)",
       filters: "Filters",
-      analysisMonth: "Analysis month",
+      analysisMonth: "Analysis Month",
       businessLine: "Business line",
       budgetCompliance: "Budget Compliance",
       complianceGauges: "Month execution",

@@ -38,12 +38,26 @@ export default function FinanceMetricCard({
       <p className={`pr-4 font-semibold uppercase tracking-widest text-quick-gray-light ${compact ? "text-[9px]" : "text-[10px]"}`}>
         {title}
       </p>
-      <p className={`mt-1.5 font-display font-bold leading-none text-white ${compact ? "text-lg" : "mt-2 text-2xl sm:text-3xl"}`}>
+      <p
+        className={`mt-1.5 font-display font-bold leading-none ${compact ? "text-lg" : "mt-2 text-2xl sm:text-3xl"}`}
+        style={{ color: isWhite ? "#FFFFFF" : accentColor }}
+      >
         {value}
       </p>
-      {subtitle && <p className={`text-quick-gray-light ${compact ? "mt-1 text-[10px]" : "mt-2 text-xs"}`}>{subtitle}</p>}
+      {subtitle && (
+        <p
+          className={`${compact ? "mt-1 text-[10px]" : "mt-2 text-xs"}`}
+          style={{ color: isWhite ? "rgba(255,255,255,0.75)" : `${accentColor}cc` }}
+        >
+          {subtitle}
+        </p>
+      )}
       {lines.map((line) => (
-        <p key={line} className={`text-quick-gray-light ${compact ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>
+        <p
+          key={line}
+          className={`${compact ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}
+          style={{ color: isWhite ? "rgba(255,255,255,0.7)" : `${accentColor}aa` }}
+        >
           {line}
         </p>
       ))}

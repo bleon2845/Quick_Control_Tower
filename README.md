@@ -15,13 +15,22 @@ Arquitectura C4: **[docs/architecture/c4/README.md](docs/architecture/c4/README.
 ## Enterprise platform (web + API)
 
 ```bash
-# API
+# API + Web (recommended — opens API in a second terminal)
+.\scripts\dev-enterprise.ps1
+# or from web/: npm run dev:stack
+
+# Or run separately:
+# API (repo root)
 pip install -r api/requirements.txt
 uvicorn api.app.main:app --reload --port 8000
 
 # Web
 cd web && npm install && npm run dev
 ```
+
+Verify API: http://localhost:8000/health → `{"status":"ok"}`
+
+For local uvicorn (outside Docker), set `DATABASE_URL` to `localhost` (not `db`) in `.env`.
 
 - Landing empresarial con **English / Spanish**
 - Login con **2FA por email** (reutiliza `services/app_auth_store.py`)

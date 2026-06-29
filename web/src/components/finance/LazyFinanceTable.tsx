@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import FinanceDataTable from "@/components/finance/FinanceDataTable";
 import DataTable from "@/components/kpi/DataTable";
 import type { FinanceFilterState, FinanceTableKey, FinanceTablePage } from "@/types/finance";
 
@@ -20,6 +21,12 @@ type LazyFinanceTableProps = {
 };
 
 const PAGE_SIZE = 100;
+
+const FINANCE_STYLED_TABLES: FinanceTableKey[] = [
+  "commercial_ytd",
+  "newcustomer_ytd",
+  "quotes",
+];
 
 export default function LazyFinanceTable({
   title,
@@ -91,7 +98,11 @@ export default function LazyFinanceTable({
           {error && <p className="text-sm text-red-300">{error}</p>}
           {rows.length > 0 && (
             <>
-              <DataTable title={title} rows={rows} totalRows={totalRows} />
+              {FINANCE_STYLED_TABLES.includes(table) ? (
+                <FinanceDataTable title={title} rows={rows} totalRows={totalRows} />
+              ) : (
+                <DataTable title={title} rows={rows} totalRows={totalRows} />
+              )}
               {totalPages > 1 && (
                 <div className="mt-3 flex items-center justify-between text-xs text-quick-gray-light">
                   <span>

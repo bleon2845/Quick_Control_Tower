@@ -9,6 +9,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import PlatformCoverBanner from "@/components/platform/PlatformCoverBanner";
 
 export default function Hero() {
   const { t } = useTranslation();
@@ -22,14 +23,13 @@ export default function Hero() {
 
   return (
     <section id="inicio" className="relative min-h-screen overflow-hidden pt-16">
-      <div className="absolute inset-0 bg-hero-glow" />
-      <div className="absolute inset-0 bg-grid-pattern bg-[size:64px_64px]" />
+      <PlatformCoverBanner variant="hero" />
 
       <div className="absolute left-1/4 top-1/3 h-72 w-72 animate-pulse-glow rounded-full bg-quick-yellow/5 blur-3xl" />
       <div className="absolute bottom-1/4 right-1/4 h-96 w-96 animate-pulse-glow rounded-full bg-quick-yellow/5 blur-3xl" />
 
-      <div className="relative mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-4 py-2 text-sm font-medium text-quick-yellow animate-fade-in">
+      <div className="relative z-10 mx-auto flex min-h-[calc(100vh-4rem)] max-w-7xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6 lg:px-8">
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-4 py-2 text-sm font-medium text-quick-yellow animate-fade-in backdrop-blur-sm">
           <Zap className="h-4 w-4" />
           {t("hero.badge")}
         </div>
@@ -78,7 +78,7 @@ export default function Hero() {
         </div>
       </div>
 
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2">
+      <div className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2">
         <div className="flex h-10 w-6 items-start justify-center rounded-full border-2 border-quick-yellow/40 p-1">
           <div className="h-2 w-1 animate-bounce rounded-full bg-quick-yellow" />
         </div>

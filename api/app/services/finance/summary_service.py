@@ -1,0 +1,284 @@
+"""Finance summary: YTD BL cards, budget compliance, quotes/customer KPI cards."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pandas as pd
+
+from api.app.services.finance.cache_keys import filters_hash
+from api.app.services.finance.common import FinanceFilterParams
+from api.app.services.finance.response_cache import with_finance_cache
+from services.finance_business_days import compute_month_business_metrics
+from services.finance_compliance_history import (
+    build_ytd_executed_by_bl,
+    ytd_bl_card_metrics,
+    ytd_total_card_metrics,
+)
+from services.finance_customer_summary import (
+    customer_bl_count_card_metrics,
+    filter_customer_bl_analytics,
+    load_customer_summary_source,
+)
+from services.finance_multisuser import attach_quickapp_details, build_services_summary_from_database
+from services.finance_newcustomer_gauges import card_ranking_colors, newcustomer_bdm_card_metrics
+from services.finance_quickapp_quotes_analytics import load_quickapp_quotes_analytics_dataframe
+from services.finance_quickapp_quotes_display import build_quotes_status_display_cards
+from services.finance_services_summary import (
+    bl_compliance_forecast_totals,
+    bl_compliance_summary_for_display,
+    budget_compliance_summary_totals,
+)
+from services.finance_quickbooks_commercial_ytd import (
+    build_commercial_ytd_by_bdm,
+    commercial_bdm_card_metrics,
+)
+from services.finance_view_context import get_finance_refresh_token
+
+
+def _ytd_cards(year: int, month: int) -> dict[str, Any]:
+    ytd = build_ytd_executed_by_bl(year, month)
+    if ytd.empty:
+        return {"ytdBlCards": [], "ytdTotal": None}
+
+    bl_metrics = ytd_bl_card_metrics(ytd, through_month=month)
+    total_metrics = ytd_total_card_metrics(ytd)
+    colors = card_ranking_colors(bl_metrics["participation_pct"]) if not bl_metrics.empty else {}
+
+    cards = []
+    for bl, row in bl_metrics.iterrows():
+        cards.append(
+            {
+                "bl": str(bl),
+                "amount": float(row["accum_through_prev"]),
+                "sharePct": float(row["participation_pct"]),
+                "avgGrowthPct": (
+                    float(row["avg_growth_pct"])
+                    if row.get("avg_growth_pct") is not None and not pd.isna(row["avg_growth_pct"])
+                    else None
+                ),
+                "accentColor": colors.get(str(bl), "#FDD402"),
+            }
+        )
+
+    return {
+        "ytdBlCards": cards,
+        "ytdTotal": {
+            "amount": float(total_metrics["accum_through_prev"]),
+            "avgGrowthPct": (
+                float(total_metrics["avg_growth_pct"])
+                if total_metrics.get("avg_growth_pct") is not None
+                else None
+            ),
+        },
+    }
+
+
+def _compliance_summary(year: int, month: int) -> dict[str, Any]:
+    try:
+        validation = build_services_summary_from_database(year=year, month=month)
+    except Exception as exc:
+        return {"compliance": None, "complianceGauges": None, "error": str(exc)}
+
+    if validation is None or validation.matrix is None or validation.matrix.empty:
+        return {"compliance": None, "complianceGauges": None}
+
+    validation = attach_quickapp_details(validation, year=year, month=month)
+    pivot = validation.matrix
+    metrics = compute_month_business_metrics(year, month)
+    totals = budget_compliance_summary_totals(pivot)
+    forecast = bl_compliance_forecast_totals(
+        pivot,
+        work_days=metrics.work_days,
+        cutoff_days=metrics.cutoff_days,
+    )
+
+    return {
+        "compliance": {
+            "totalBudget": float(totals["total_budget"]),
+            "totalInvoiced": float(totals["total_invoiced"]),
+            "totalInProgress": float(totals["total_in_progress"]),
+            "totalExecuted": float(totals["total_executed"]),
+            "closingForecast": float(forecast["closing_forecast"]),
+            "complianceForecastPct": float(forecast["compliance_forecast_pct"]),
+        },
+        "complianceGauges": {
+            "workDays": metrics.work_days,
+            "cutoffDays": metrics.cutoff_days,
+            "remainingWorkDays": metrics.remaining_work_days,
+            "pctExecution": round(metrics.pct_execution * 100, 2),
+        },
+        "complianceBlTable": _compliance_bl_table_payload(
+            pivot,
+            work_days=metrics.work_days,
+            cutoff_days=metrics.cutoff_days,
+        ),
+    }
+
+
+def _compliance_bl_table_payload(
+    pivot: pd.DataFrame,
+    *,
+    work_days: int,
+    cutoff_days: int,
+) -> dict[str, Any]:
+    display = bl_compliance_summary_for_display(
+        pivot,
+        work_days=work_days,
+        cutoff_days=cutoff_days,
+    )
+    if display.empty:
+        return {"columns": [], "rows": []}
+
+    rows: list[dict[str, str]] = []
+    for _, row in display.iterrows():
+        rows.append({str(k): "" if pd.isna(v) else str(v) for k, v in row.items()})
+
+    return {
+        "columns": [str(c) for c in display.columns],
+        "rows": rows,
+    }
+
+
+def _quotes_cards(year: int, month: int) -> list[dict[str, str]]:
+    try:
+        df = load_quickapp_quotes_analytics_dataframe()
+    except Exception:
+        return []
+    raw = build_quotes_status_display_cards(df, year=year, month=month)
+    return [
+        {
+            "label": str(c.get("title", "")),
+            "value": str(c.get("value", "")),
+            "subtitle": str(c.get("subtitle", "")),
+            "accentColor": str(c.get("accent_color", "#FDD402")),
+        }
+        for c in raw
+    ]
+
+
+def _customer_cards(params: FinanceFilterParams) -> list[dict[str, Any]]:
+    try:
+        source = load_customer_summary_source()
+    except Exception:
+        return []
+
+    filtered = filter_customer_bl_analytics(
+        source,
+        year=params.year if params.business_line != "All" else None,
+        month=params.month if params.business_line != "All" else None,
+        bdm=params.bdm,
+        customer=params.customer,
+        business_line=params.business_line,
+    )
+    metrics = customer_bl_count_card_metrics(filtered)
+    if metrics.empty:
+        return []
+
+    total = int(metrics.sum())
+    colors = card_ranking_colors(metrics)
+    cards = [{"label": "Total Customers", "value": str(total), "accentColor": "#FFFFFF"}]
+    for label, count in metrics.items():
+        cards.append(
+            {
+                "label": str(label),
+                "value": str(int(count)),
+                "accentColor": colors.get(str(label), "#FDD402"),
+            }
+        )
+    return cards
+
+
+def _commercial_bdm_cards(year: int, month: int) -> list[dict[str, Any]]:
+    try:
+        ytd = build_commercial_ytd_by_bdm(year, month)
+    except Exception:
+        return []
+    if ytd.empty:
+        return []
+
+    metrics = commercial_bdm_card_metrics(ytd, through_month=month)
+    colors = card_ranking_colors(metrics["participation_pct"])
+    cards: list[dict[str, Any]] = []
+    for bdm, row in metrics.iterrows():
+        cards.append(
+            {
+                "label": str(bdm),
+                "amount": float(row["ytd_total"]),
+                "avgMonthly": float(row["avg_monthly"]),
+                "avgGrowthPct": (
+                    float(row["avg_growth_pct"])
+                    if row.get("avg_growth_pct") is not None and not pd.isna(row["avg_growth_pct"])
+                    else None
+                ),
+                "accentColor": colors.get(str(bdm), "#FDD402"),
+            }
+        )
+    return cards
+
+
+def _newcustomer_bdm_cards(year: int, month: int) -> list[dict[str, Any]]:
+    try:
+        metrics = newcustomer_bdm_card_metrics(year, month)
+    except Exception:
+        return []
+    if metrics.empty:
+        return []
+
+    colors = card_ranking_colors(metrics["participation_pct"])
+    cards: list[dict[str, Any]] = []
+    for bdm, row in metrics.iterrows():
+        cards.append(
+            {
+                "label": str(bdm),
+                "amount": float(row["accum_amount"]),
+                "newCustomersCount": int(row["accum_count"]),
+                "avgMonthlyAmount": float(row["avg_monthly_amount"]),
+                "accentColor": colors.get(str(bdm), "#FDD402"),
+            }
+        )
+    return cards
+
+
+def build_finance_summary(params: FinanceFilterParams) -> dict[str, Any]:
+    refresh_token = get_finance_refresh_token()
+    params_hash = filters_hash(
+        section="summary",
+        year=str(params.year),
+        month=str(params.month),
+        bl=params.business_line,
+    )
+
+    def builder() -> dict[str, Any]:
+        ytd = _ytd_cards(params.year, params.month)
+        compliance_block = _compliance_summary(params.year, params.month)
+        quotes = _quotes_cards(params.year, params.month)
+        customers = _customer_cards(params)
+        commercial = _commercial_bdm_cards(params.year, params.month)
+        newCustomers = _newcustomer_bdm_cards(params.year, params.month)
+
+        empty = not ytd["ytdBlCards"] and compliance_block.get("compliance") is None
+        payload: dict[str, Any] = {
+            "year": params.year,
+            "month": params.month,
+            "periodLabel": f"{params.month}/{params.year}",
+            **ytd,
+            **compliance_block,
+            "quotesCards": quotes,
+            "customerCards": customers,
+            "commercialBdmCards": commercial,
+            "newCustomerBdmCards": newCustomers,
+            "empty": empty,
+        }
+        if empty:
+            payload["message"] = (
+                "No finance analytics for this period. Run Analysis in Streamlit or wait for ETL."
+            )
+        return payload
+
+    return with_finance_cache(
+        section="summary",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+    )

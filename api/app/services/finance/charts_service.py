@@ -1,0 +1,233 @@
+"""Finance charts: YTD monthly total, BL heatmap, quotes won history, commercial/new customer."""
+
+from __future__ import annotations
+
+import calendar
+from typing import Any
+
+import pandas as pd
+
+from api.app.services.finance.cache_keys import filters_hash
+from api.app.services.finance.common import FinanceFilterParams
+from api.app.services.finance.response_cache import with_finance_cache
+from services.finance_compliance_history import (
+    apply_analysis_month_ytd_overlay,
+    build_ytd_executed_by_bl,
+    build_ytd_pct_execution_by_bl,
+    ytd_heatmap_matrix,
+    ytd_monthly_invoiced_totals,
+)
+from services.finance_multisuser import build_services_summary_from_database
+from services.finance_quickapp_quotes_analytics import load_quickapp_quotes_analytics_dataframe
+from services.finance_quickapp_quotes_display import build_quotes_won_monthly_history
+from services.finance_quickbooks_commercial_ytd import (
+    COL_COMMERCIAL,
+    build_commercial_ytd_by_bdm,
+    commercial_ytd_long_for_grouped_chart,
+)
+from services.finance_quickbooks_newcustomer_summary import newcustomer_summary_long_for_chart
+from services.finance_services_summary import bl_closing_forecast_by_bl, bl_compliance_forecast_totals
+from services.finance_business_days import compute_month_business_metrics
+from services.finance_view_context import get_finance_refresh_token
+
+_COMMERCIAL_PALETTE = (
+    "#5B9BD5",
+    "#70AD47",
+    "#FDD402",
+    "#ED7D31",
+    "#A5A5A5",
+    "#4472C4",
+    "#264478",
+    "#9E480E",
+)
+
+
+def _linear_trend(values: list[float]) -> list[float]:
+    if not values:
+        return []
+    if len(values) == 1:
+        return [float(values[0])]
+    xs = list(range(len(values)))
+    mean_x = sum(xs) / len(xs)
+    mean_y = sum(values) / len(values)
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom == 0:
+        return [mean_y] * len(values)
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=True)) / denom
+    intercept = mean_y - slope * mean_x
+    return [slope * x + intercept for x in xs]
+
+
+def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
+    ytd = build_ytd_executed_by_bl(year, month)
+    if ytd.empty:
+        return {"months": [], "invoiced": [], "compliancePct": [], "trend": [], "forecast": []}
+
+    ytd_pct = build_ytd_pct_execution_by_bl(year, month)
+    pivot = None
+    forecast_closing = None
+    forecast_pct = None
+    try:
+        validation = build_services_summary_from_database(year=year, month=month)
+        if validation and validation.matrix is not None and not validation.matrix.empty:
+            pivot = validation.matrix
+            metrics = compute_month_business_metrics(year, month)
+            closing_by_bl, compliance_pct_by_bl = bl_closing_forecast_by_bl(
+                pivot,
+                work_days=metrics.work_days,
+                cutoff_days=metrics.cutoff_days,
+            )
+            ytd, ytd_pct = apply_analysis_month_ytd_overlay(
+                ytd,
+                closing_by_bl=closing_by_bl,
+                compliance_pct_by_bl=compliance_pct_by_bl,
+                ytd_pct=ytd_pct,
+            )
+            forecast = bl_compliance_forecast_totals(
+                pivot,
+                work_days=metrics.work_days,
+                cutoff_days=metrics.cutoff_days,
+            )
+            forecast_closing = forecast.get("closing_forecast")
+            forecast_pct = forecast.get("compliance_forecast_pct")
+    except Exception:
+        pass
+
+    totals = ytd_monthly_invoiced_totals(ytd, year=year)
+    months = totals["Month"].tolist()
+    invoiced = [float(v or 0) for v in totals["Total Invoiced"].tolist()]
+    compliance = [
+        float(v) if v is not None and not (isinstance(v, float) and pd.isna(v)) else None
+        for v in totals["Compliance %"].tolist()
+    ]
+    trend = _linear_trend(invoiced)
+
+    forecast_vals: list[float | None] = [None] * len(months)
+    if forecast_closing is not None and months:
+        forecast_vals[-1] = float(forecast_closing)
+        if forecast_pct is not None and compliance:
+            compliance[-1] = float(forecast_pct)
+
+    return {
+        "months": months,
+        "invoiced": invoiced,
+        "compliancePct": compliance,
+        "trend": trend,
+        "forecast": forecast_vals,
+    }
+
+
+def _ytd_heatmap_chart(year: int, month: int) -> dict[str, Any]:
+    ytd = build_ytd_executed_by_bl(year, month)
+    if ytd.empty:
+        return {"blLabels": [], "months": [], "values": []}
+
+    ytd_pct = build_ytd_pct_execution_by_bl(year, month)
+    bl_labels, months, z_matrix, _ = ytd_heatmap_matrix(ytd, ytd_pct=ytd_pct)
+    return {
+        "blLabels": bl_labels,
+        "months": months,
+        "values": z_matrix,
+    }
+
+
+def _bdm_grouped_bar_payload(
+    long_df: pd.DataFrame,
+    *,
+    month_order: list[str],
+    bdm_col: str = COL_COMMERCIAL,
+    amount_col: str = "Amount",
+    count_col: str | None = None,
+) -> dict[str, Any]:
+    if long_df.empty:
+        return {"months": month_order, "series": []}
+
+    bdms = sorted({str(v) for v in long_df[bdm_col].dropna().unique()})
+    series: list[dict[str, Any]] = []
+    for idx, bdm in enumerate(bdms):
+        subset = long_df[long_df[bdm_col].astype(str) == bdm]
+        data: list[float] = []
+        counts: list[int] | None = [] if count_col else None
+        for month_label in month_order:
+            month_rows = subset[subset["Month"] == month_label]
+            if month_rows.empty:
+                data.append(0.0)
+                if counts is not None:
+                    counts.append(0)
+                continue
+            amount_k = float(month_rows[amount_col].sum()) / 1000.0
+            data.append(round(amount_k, 1))
+            if counts is not None and count_col:
+                counts.append(int(month_rows[count_col].sum()))
+        item: dict[str, Any] = {
+            "name": bdm,
+            "data": data,
+            "color": _COMMERCIAL_PALETTE[idx % len(_COMMERCIAL_PALETTE)],
+        }
+        if counts is not None:
+            item["customerCounts"] = counts
+        series.append(item)
+    return {"months": month_order, "series": series}
+
+
+def _commercial_ytd_grouped_chart(year: int, month: int) -> dict[str, Any]:
+    ytd = build_commercial_ytd_by_bdm(year, month)
+    month_order = [calendar.month_abbr[m] for m in range(1, month + 1)]
+    if ytd.empty:
+        return {"months": month_order, "series": []}
+    long_df = commercial_ytd_long_for_grouped_chart(ytd, year=year)
+    return _bdm_grouped_bar_payload(long_df, month_order=month_order)
+
+
+def _newcustomer_ytd_grouped_chart(year: int, month: int) -> dict[str, Any]:
+    month_order = [calendar.month_abbr[m] for m in range(1, month + 1)]
+    long_df = newcustomer_summary_long_for_chart(year, month)
+    if long_df.empty:
+        return {"months": month_order, "series": []}
+    return _bdm_grouped_bar_payload(
+        long_df,
+        month_order=month_order,
+        count_col="NewCustomersCount",
+    )
+
+
+def _quotes_won_chart() -> dict[str, Any]:
+    try:
+        df = load_quickapp_quotes_analytics_dataframe()
+    except Exception:
+        return {"periods": [], "quoteCount": [], "invoiceValue": []}
+
+    history = build_quotes_won_monthly_history(df)
+    if history.empty:
+        return {"periods": [], "quoteCount": [], "invoiceValue": []}
+
+    return {
+        "periods": history["period_label"].astype(str).tolist(),
+        "quoteCount": [int(v) for v in history["quote_count"].tolist()],
+        "invoiceValue": [float(v) for v in history["quotation_total_invoice_value"].tolist()],
+    }
+
+
+def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
+    refresh_token = get_finance_refresh_token()
+    params_hash = filters_hash(
+        section="charts",
+        year=str(params.year),
+        month=str(params.month),
+    )
+
+    def builder() -> dict[str, Any]:
+        return {
+            "ytdMonthlyTotal": _ytd_monthly_chart(params.year, params.month),
+            "ytdBlHeatmap": _ytd_heatmap_chart(params.year, params.month),
+            "quotesWonHistory": _quotes_won_chart(),
+            "commercialYtdGrouped": _commercial_ytd_grouped_chart(params.year, params.month),
+            "newCustomerYtdGrouped": _newcustomer_ytd_grouped_chart(params.year, params.month),
+        }
+
+    return with_finance_cache(
+        section="charts",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+    )

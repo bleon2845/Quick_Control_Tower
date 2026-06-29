@@ -13,7 +13,7 @@ Ejecución desde la raíz del repositorio:
 Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_clients: 00:00 (diario)
   - sync_mintsoft_asn: minutos 0, 30 (cada 30 min)
-  - sync_mintsoft_orders: cada 15 min (:00,:15,:30,:45)
+  - sync_mintsoft_orders: cada hora en punto (:00)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
   - sync_mintsoft_product_cartons: domingos 02:00
@@ -193,7 +193,7 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_mintsoft_orders_job(logger),
         trigger="cron",
-        minute="0,15,30,45",
+        minute=0,
         id="mintsoft_sync_orders",
         max_instances=1,
         coalesce=True,
@@ -263,7 +263,7 @@ def main() -> None:
     )
 
     logger.info(
-        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada 15 min; "
+        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada hora :00; "
         "bi_smart services 05:00; quickapp_quotes 05:05; "
         "mintsoft product cartons dom 02:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "

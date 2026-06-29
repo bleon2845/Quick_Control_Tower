@@ -22,10 +22,11 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
 from services.api.orders_list import (
-    MAX_PAGES_PER_CLIENT,
+    DEFAULT_MAX_PAGES_PER_CLIENT,
     ORDERS_LIST_ENDPOINT,
     build_orders_detail_records,
     fetch_orders_for_client_ids,
+    format_client_pages_plan,
     get_etl_order_client_ids,
 )
 from services.database import engine
@@ -367,19 +368,26 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             "yes",
             "y",
         )
-        max_pages = int(os.environ.get("ETL_ORDERS_MAX_PAGES", str(MAX_PAGES_PER_CLIENT)))
+        pages_override = os.environ.get("ETL_ORDERS_MAX_PAGES", "").strip()
         months_back = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", "3"))
 
-        _log(
-            f"\nDescarga validación Orders ({ORDERS_LIST_ENDPOINT}) — "
-            f"{max_pages} pag/cliente, api_page por fila"
-        )
+        if pages_override:
+            _log(
+                f"\nDescarga validación Orders ({ORDERS_LIST_ENDPOINT}) — "
+                f"ETL_ORDERS_MAX_PAGES={pages_override} para todos, api_page por fila"
+            )
+        else:
+            _log(
+                f"\nDescarga validación Orders ({ORDERS_LIST_ENDPOINT}) — "
+                f"paginas por cliente (default {DEFAULT_MAX_PAGES_PER_CLIENT}), api_page por fila"
+            )
+            _log(f"Plan paginas: {format_client_pages_plan(client_ids)}")
         _log(f"Clientes active='Y': {client_ids}\n")
 
         t0 = time.perf_counter()
         raw_orders = fetch_orders_for_client_ids(
             client_ids,
-            max_pages_per_client=max_pages,
+            max_pages_per_client=int(pages_override) if pages_override else None,
             use_date_filter=use_date_filter,
             months_back=months_back,
             annotate_page=True,

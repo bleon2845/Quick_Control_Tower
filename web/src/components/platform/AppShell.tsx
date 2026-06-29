@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LogOut, Menu, PanelLeft, PanelLeftClose, X } from "lucide-react";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ApiOfflineBanner from "@/components/platform/ApiOfflineBanner";
 import AppSidebar from "@/components/platform/AppSidebar";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -103,6 +104,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="relative flex-1 overflow-auto p-3 sm:p-5 lg:p-6">
+          <div className="mb-4">
+            <ApiOfflineBanner />
+          </div>
           {sidebarHidden && (
             <button
               type="button"

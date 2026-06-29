@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Download, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Loader2, Upload } from "lucide-react";
+import FinanceAnalysisProgress from "@/components/finance/FinanceAnalysisProgress";
 import {
   apiCommitFinanceBudget,
   apiCommitFinanceCustomer,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import type { FinanceMeta, FinanceUploadStatus } from "@/types/finance";
+import type { FinanceAnalysisResult, FinanceMeta, FinanceUploadStatus } from "@/types/finance";
 
 type UploadSlotProps = {
   label: string;
@@ -29,6 +30,7 @@ type UploadSlotProps = {
   rows?: number;
   onUpload: (file: File) => Promise<void>;
   loading?: boolean;
+  justLoadedRows?: number | null;
 };
 
 function UploadSlot({
@@ -40,35 +42,72 @@ function UploadSlot({
   rows,
   onUpload,
   loading,
+  justLoadedRows,
 }: UploadSlotProps) {
+  const showLoadedMessage = loading || justLoadedRows != null || loaded;
+  const loadedCount = justLoadedRows ?? rows ?? 0;
+
   return (
     <div className="glass-card p-4">
       <p className="mb-2 text-sm font-semibold text-white">{label}</p>
       {hint && <p className="mb-2 text-xs text-quick-gray-light">{hint}</p>}
-      {loaded && (
-        <p className="mb-2 text-xs text-green-400">
-          Loaded: {(rows ?? 0).toLocaleString()} rows
-        </p>
+
+      {showLoadedMessage ? (
+        <div className="flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-quick-black/40 px-3 py-2.5 text-xs">
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-quick-yellow" />
+              <span className="text-quick-gray-light">Uploading…</span>
+            </>
+          ) : (
+            <span className="font-semibold text-emerald-400">
+              Loaded: {loadedCount.toLocaleString()} rows
+            </span>
+          )}
+        </div>
+      ) : (
+        <label
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5 ${
+            disabled ? "pointer-events-none opacity-40" : ""
+          }`}
+        >
+          <Upload className="h-4 w-4" />
+          Choose file
+          <input
+            type="file"
+            accept={accept}
+            className="hidden"
+            disabled={disabled}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (file) await onUpload(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
       )}
-      <label
-        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5 ${
-          disabled || loading ? "pointer-events-none opacity-40" : ""
-        }`}
-      >
-        <Upload className="h-4 w-4" />
-        {loading ? "Uploading…" : "Choose file"}
-        <input
-          type="file"
-          accept={accept}
-          className="hidden"
-          disabled={disabled || loading}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (file) await onUpload(file);
-            e.target.value = "";
-          }}
-        />
-      </label>
+
+      {!loading && showLoadedMessage && (
+        <label
+          className={`mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-quick-gray-light transition hover:bg-white/5 ${
+            disabled ? "pointer-events-none opacity-40" : ""
+          }`}
+        >
+          <Upload className="h-3.5 w-3.5" />
+          Replace file
+          <input
+            type="file"
+            accept={accept}
+            className="hidden"
+            disabled={disabled}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (file) await onUpload(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
     </div>
   );
 }
@@ -111,7 +150,10 @@ export default function FinancesSettingsPage() {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [syncFullFile, setSyncFullFile] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadedRows, setUploadedRows] = useState<Record<string, number>>({});
   const [running, setRunning] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<FinanceAnalysisResult | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -147,10 +189,9 @@ export default function FinancesSettingsPage() {
       if (!token) return;
       setUploading(kind);
       setActionError(null);
-      setActionSuccess(null);
       try {
         const res = await apiUploadFinanceFile(token, kind, file);
-        setActionSuccess(`${kind}: ${res.rows?.toLocaleString() ?? 0} rows loaded.`);
+        setUploadedRows((prev) => ({ ...prev, [kind]: res.rows ?? 0 }));
         await refreshStatus();
       } catch (e) {
         setActionError(e instanceof Error ? e.message : "Upload failed");
@@ -165,6 +206,8 @@ export default function FinancesSettingsPage() {
     if (!token || !meta) return;
     const period = meta.periods.find((p) => p.year === year && p.month === month);
     setRunning(true);
+    setAnalysisError(null);
+    setAnalysisResult(null);
     setActionError(null);
     setActionSuccess(null);
     try {
@@ -174,14 +217,12 @@ export default function FinancesSettingsPage() {
         periodLabel: period?.label ?? `${month}/${year}`,
         syncFullFile,
       });
+      setAnalysisResult(res);
       await apiInvalidateFinanceCache(token);
       await queryClient.invalidateQueries({ queryKey: ["finance"] });
       await refreshStatus();
-      setActionSuccess(
-        `Analysis completed. QuickBooks rows synced: ${res.insertedQuickbooks.toLocaleString()}.`,
-      );
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Analysis failed");
+      setAnalysisError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
       setRunning(false);
     }
@@ -240,6 +281,7 @@ export default function FinancesSettingsPage() {
             accept=".csv,.xlsx,.xls"
             loaded={status?.blueJay.loaded}
             rows={status?.blueJay.rows}
+            justLoadedRows={uploadedRows.blue_jay ?? null}
             loading={uploading === "blue_jay"}
             onUpload={(f) => handleUpload("blue_jay", f)}
           />
@@ -250,6 +292,7 @@ export default function FinancesSettingsPage() {
             hint={!bjOk ? "Load Blue Jay first." : undefined}
             loaded={status?.quickLogistics.loaded}
             rows={status?.quickLogistics.rows}
+            justLoadedRows={uploadedRows.quick_logistics ?? null}
             loading={uploading === "quick_logistics"}
             onUpload={(f) => handleUpload("quick_logistics", f)}
           />
@@ -260,6 +303,7 @@ export default function FinancesSettingsPage() {
             hint={!qlOk ? "Load Quick Logistics first." : undefined}
             loaded={status?.primus.loaded}
             rows={status?.primus.rows}
+            justLoadedRows={uploadedRows.primus ?? null}
             loading={uploading === "primus"}
             onUpload={(f) => handleUpload("primus", f)}
           />
@@ -272,42 +316,43 @@ export default function FinancesSettingsPage() {
         <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
           {t("finance.runAnalysis")}
         </h3>
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs text-quick-gray-light">
-            {t("finance.analysisMonth")}
-            <select
-              value={`${year}-${month}`}
-              onChange={(e) => {
-                const [y, m] = e.target.value.split("-").map(Number);
-                setYear(y);
-                setMonth(m);
-              }}
-              className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white"
-            >
-              {(meta?.periods ?? []).map((p) => (
-                <option key={p.label} value={`${p.year}-${p.month}`}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2 self-end text-xs text-quick-gray-light">
-            <input
-              type="checkbox"
-              checked={syncFullFile}
-              onChange={(e) => setSyncFullFile(e.target.checked)}
-              disabled={!status?.sessionFilesReady}
-              className="rounded"
-            />
-            Sync full uploaded file to database
-          </label>
-        </div>
+        <label className="mb-3 block text-xs text-quick-gray-light">
+          Analysis Month
+          <select
+            value={`${year}-${month}`}
+            onChange={(e) => {
+              const [y, m] = e.target.value.split("-").map(Number);
+              setYear(y);
+              setMonth(m);
+            }}
+            className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white sm:max-w-md"
+          >
+            {(meta?.periods ?? []).map((p) => (
+              <option key={p.label} value={`${p.year}-${p.month}`}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="mb-4 flex items-start gap-2 text-xs text-quick-gray-light sm:max-w-xl">
+          <input
+            type="checkbox"
+            checked={syncFullFile}
+            onChange={(e) => setSyncFullFile(e.target.checked)}
+            disabled={!status?.sessionFilesReady}
+            className="mt-0.5 rounded"
+          />
+          Rebuild Historical Database from Uploaded File
+        </label>
+
         {!status?.analysisInputsReady && (
           <p className="mb-3 text-xs text-quick-gray-light">
             Upload Blue Jay, Quick Logistics, and Primus, or ensure QuickBooks and Primus exist in
             PostgreSQL.
           </p>
         )}
+
         <button
           type="button"
           disabled={!status?.analysisInputsReady || running}
@@ -316,9 +361,15 @@ export default function FinancesSettingsPage() {
         >
           {running ? "Running Analysis…" : "Analysis"}
         </button>
+
+        {(running || analysisResult || analysisError) && (
+          <div className="mt-4">
+            <FinanceAnalysisProgress running={running} result={analysisResult} error={analysisError} />
+          </div>
+        )}
       </section>
 
-      {status?.lastPipeline && (
+      {status?.lastPipeline && !running && (
         <section className="glass-card p-4">
           <h3 className="mb-2 text-sm font-semibold text-white">{t("finance.pipelineTitle")}</h3>
           <pre className="max-h-64 overflow-auto text-xs text-quick-gray-light">
@@ -346,6 +397,7 @@ export default function FinancesSettingsPage() {
               accept=".csv,.xlsx,.xls"
               loaded={status?.budgetPending.loaded}
               rows={status?.budgetPending.rows}
+              justLoadedRows={uploadedRows.budget ?? null}
               loading={uploading === "budget"}
               onUpload={(f) => handleUpload("budget", f)}
             />
@@ -382,6 +434,7 @@ export default function FinancesSettingsPage() {
               accept=".csv,.xlsx,.xls"
               loaded={status?.customerPending.loaded}
               rows={status?.customerPending.rows}
+              justLoadedRows={uploadedRows.customer ?? null}
               loading={uploading === "customer"}
               onUpload={(f) => handleUpload("customer", f)}
             />
@@ -420,6 +473,7 @@ export default function FinancesSettingsPage() {
               accept=".csv,.xlsx,.xls"
               loaded={status?.newcustomerPending.loaded}
               rows={status?.newcustomerPending.rows}
+              justLoadedRows={uploadedRows.newcustomer ?? null}
               loading={uploading === "newcustomer"}
               onUpload={(f) => handleUpload("newcustomer", f)}
             />

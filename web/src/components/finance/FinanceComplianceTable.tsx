@@ -33,13 +33,13 @@ export default function FinanceComplianceTable({ columns, rows }: FinanceComplia
 
   return (
     <div className="mb-6 overflow-x-auto bg-[#111111]">
-      <table className="w-full min-w-[720px] border-collapse text-sm">
+      <table className="w-full min-w-[720px] border-collapse text-sm sm:text-base">
         <thead>
           <tr>
             {columns.map((col) => (
               <th
                 key={col}
-                className={`border border-quick-black bg-quick-yellow px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-quick-black whitespace-nowrap ${
+                className={`border border-quick-black bg-quick-yellow px-3 py-3 text-xs font-bold uppercase tracking-wide text-quick-black whitespace-nowrap sm:text-sm ${
                   isLabelColumn(col) ? "text-left" : "text-right"
                 }`}
               >
@@ -62,7 +62,7 @@ export default function FinanceComplianceTable({ columns, rows }: FinanceComplia
                   return (
                     <td
                       key={col}
-                      className={`border px-3 py-2 ${align} ${totalStyle} ${!isTotal ? complianceCellClass(cellValue, col) : ""}`}
+                      className={`border px-3 py-2.5 ${align} ${totalStyle} ${!isTotal ? complianceCellClass(cellValue, col) : ""}`}
                     >
                       {cellValue}
                     </td>

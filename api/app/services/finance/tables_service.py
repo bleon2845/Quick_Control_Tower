@@ -1,0 +1,293 @@
+"""Finance tables: quotes, customers, commercial, new customers, expanders (paginated)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import pandas as pd
+
+from api.app.services.finance.cache_keys import filters_hash
+from api.app.services.finance.common import FinanceFilterParams
+from api.app.services.finance.response_cache import with_finance_cache
+from api.app.services.finance.serialize import df_page_payload
+from services.finance_customer_inactive_bl import (
+    customer_inactive_bl_for_display,
+    filter_customer_inactive_bl,
+    load_customer_inactive_bl_snapshot,
+    refresh_customer_inactive_bl_snapshot,
+)
+from services.finance_customer_summary import (
+    build_customer_summary_pivot_df,
+    customer_summary_pivot_for_display,
+    filter_customer_bl_analytics,
+    load_customer_summary_source,
+)
+from services.finance_multisuser import build_services_summary_from_database
+from services.finance_quickapp_quotes_analytics import load_quickapp_quotes_analytics_dataframe
+from services.finance_quickapp_quotes_display import (
+    build_quotes_bl_ytd_growth_table,
+    quotes_bl_ytd_growth_table_for_display,
+)
+from services.finance_quickbooks_commercial_ytd import (
+    build_commercial_ytd_by_bdm,
+    build_commercial_ytd_table_with_growth,
+    commercial_ytd_table_for_display,
+)
+from services.finance_quickbooks_newcustomer_by_bdm import (
+    build_newcustomer_detail_for_display,
+    newcustomer_by_bdm_for_display,
+)
+from services.finance_quickbooks_newcustomer_summary import (
+    build_newcustomer_amount_ytd_by_bdm,
+    build_newcustomer_ytd_table_with_growth,
+    newcustomer_ytd_table_for_display,
+)
+from services.finance_register_income import pending_review_for_period
+from services.finance_table_totals import append_row_and_column_totals, commercial_ytd_summable_columns
+from services.finance_view_context import get_finance_refresh_token
+
+TableKey = Literal[
+    "quotes",
+    "customers",
+    "commercial_ytd",
+    "newcustomer_ytd",
+    "newcustomer_detail",
+    "pending_review",
+    "mom_customers",
+    "inactive_customers",
+    "missing_bdm",
+]
+
+TABLE_META_KEYS: dict[TableKey, str] = {
+    "quotes": "quotesMeta",
+    "customers": "customersMeta",
+    "commercial_ytd": "commercialYtdMeta",
+    "newcustomer_ytd": "newCustomerYtdMeta",
+    "newcustomer_detail": "newCustomerDetailMeta",
+    "pending_review": "pendingReviewMeta",
+    "mom_customers": "momCustomersMeta",
+    "inactive_customers": "inactiveCustomersMeta",
+    "missing_bdm": "missingBdmMeta",
+}
+
+
+def _filtered_customer_source(params: FinanceFilterParams) -> pd.DataFrame:
+    source = load_customer_summary_source()
+    if source.empty:
+        return source
+    year_val = params.year if params.business_line != "All" else None
+    month_val = params.month if params.business_line != "All" else None
+    return filter_customer_bl_analytics(
+        source,
+        year=year_val,
+        month=month_val,
+        bdm=params.bdm,
+        customer=params.customer,
+        business_line=params.business_line,
+    )
+
+
+def _quotes_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    df = load_quickapp_quotes_analytics_dataframe()
+    if df.empty:
+        return pd.DataFrame()
+    growth = build_quotes_bl_ytd_growth_table(
+        df,
+        year=params.year,
+        through_month=params.month,
+    )
+    if growth.empty:
+        return pd.DataFrame()
+    return quotes_bl_ytd_growth_table_for_display(growth)
+
+
+def _customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    filtered = _filtered_customer_source(params)
+    if filtered.empty:
+        return pd.DataFrame()
+    pivot = build_customer_summary_pivot_df(filtered)
+    if pivot.empty:
+        return pd.DataFrame()
+    return customer_summary_pivot_for_display(pivot)
+
+
+def _mom_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    return _customers_table_df(params)
+
+
+def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    ytd = build_commercial_ytd_by_bdm(params.year, params.month)
+    if ytd.empty:
+        return pd.DataFrame()
+    growth_table = build_commercial_ytd_table_with_growth(ytd)
+    if growth_table.empty:
+        return pd.DataFrame()
+    growth_with_totals = append_row_and_column_totals(
+        growth_table,
+        label_column="BDM",
+        sum_columns=commercial_ytd_summable_columns(
+            list(growth_table.columns),
+            label_column="BDM",
+        ),
+    )
+    return commercial_ytd_table_for_display(growth_with_totals)
+
+
+def _newcustomer_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    amount_ytd = build_newcustomer_amount_ytd_by_bdm(params.year, params.month)
+    if amount_ytd.empty:
+        return pd.DataFrame()
+    growth_table = build_newcustomer_ytd_table_with_growth(amount_ytd)
+    if growth_table.empty:
+        return pd.DataFrame()
+    growth_with_totals = append_row_and_column_totals(
+        growth_table,
+        label_column="BDM",
+        sum_columns=commercial_ytd_summable_columns(
+            list(growth_table.columns),
+            label_column="BDM",
+        ),
+    )
+    return newcustomer_ytd_table_for_display(growth_with_totals)
+
+
+def _newcustomer_detail_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    detail = build_newcustomer_detail_for_display(params.year, params.month)
+    if detail.empty:
+        return pd.DataFrame()
+    return newcustomer_by_bdm_for_display(detail)
+
+
+def _pending_review_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    try:
+        validation = build_services_summary_from_database(year=params.year, month=params.month)
+    except Exception:
+        return pd.DataFrame()
+    consolidated = validation.consolidated_register if validation else None
+    return pending_review_for_period(
+        consolidated if consolidated is not None else pd.DataFrame(),
+        year=params.year,
+        month=params.month,
+    )
+
+
+def _missing_bdm_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    try:
+        validation = build_services_summary_from_database(year=params.year, month=params.month)
+    except Exception:
+        return pd.DataFrame()
+    missing = list(validation.customer_missing or []) if validation else []
+    if not missing:
+        return pd.DataFrame()
+    return pd.DataFrame({"Name Customer": missing})
+
+
+def _inactive_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    try:
+        inactive_df = load_customer_inactive_bl_snapshot()
+    except Exception:
+        inactive_df = pd.DataFrame()
+
+    analysis_year = params.year
+    analysis_month = params.month
+    inactive_filtered = (
+        inactive_df[
+            (inactive_df["analysis_year"] == analysis_year)
+            & (inactive_df["analysis_month"] == analysis_month)
+        ]
+        if not inactive_df.empty
+        else inactive_df
+    )
+    if inactive_filtered.empty:
+        try:
+            refresh_customer_inactive_bl_snapshot(
+                year=analysis_year,
+                month=analysis_month,
+            )
+            inactive_df = load_customer_inactive_bl_snapshot()
+            inactive_filtered = (
+                inactive_df[
+                    (inactive_df["analysis_year"] == analysis_year)
+                    & (inactive_df["analysis_month"] == analysis_month)
+                ]
+                if not inactive_df.empty
+                else inactive_df
+            )
+        except Exception:
+            return pd.DataFrame()
+
+    inactive_filtered = filter_customer_inactive_bl(
+        inactive_filtered,
+        bdm=params.bdm,
+        customer=params.customer,
+        business_line=params.business_line,
+    )
+    return customer_inactive_bl_for_display(inactive_filtered)
+
+
+def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
+    builders = {
+        "quotes": _quotes_table_df,
+        "customers": _customers_table_df,
+        "commercial_ytd": _commercial_ytd_table_df,
+        "newcustomer_ytd": _newcustomer_ytd_table_df,
+        "newcustomer_detail": _newcustomer_detail_table_df,
+        "pending_review": _pending_review_table_df,
+        "mom_customers": _mom_customers_table_df,
+        "inactive_customers": _inactive_customers_table_df,
+        "missing_bdm": _missing_bdm_table_df,
+    }
+    return builders[table](params)
+
+
+def build_finance_tables_meta(params: FinanceFilterParams) -> dict[str, Any]:
+    refresh_token = get_finance_refresh_token()
+    params_hash = filters_hash(
+        section="tables_meta",
+        **{k: str(v) for k, v in params.__dict__.items()},
+    )
+
+    def builder() -> dict[str, Any]:
+        meta: dict[str, Any] = {}
+        for table_key, meta_key in TABLE_META_KEYS.items():
+            df = _table_df(params, table_key)
+            meta[meta_key] = {"totalRows": len(df)}
+        return meta
+
+    return with_finance_cache(
+        section="tables_meta",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+        ttl=300,
+    )
+
+
+def build_finance_table(
+    params: FinanceFilterParams,
+    *,
+    table: TableKey,
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    refresh_token = get_finance_refresh_token()
+    params_hash = filters_hash(
+        section=f"table_{table}",
+        page=str(page),
+        page_size=str(page_size),
+        **{k: str(v) for k, v in params.__dict__.items()},
+    )
+
+    def builder() -> dict[str, Any]:
+        df = _table_df(params, table)
+        payload = df_page_payload(df, page=page, page_size=page_size)
+        payload["table"] = table
+        return payload
+
+    return with_finance_cache(
+        section=f"table_{table}",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+        ttl=300,
+    )

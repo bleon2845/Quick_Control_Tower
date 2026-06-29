@@ -21,10 +21,25 @@ ORDERS_LIST_ENDPOINT = "/api/Order/List"
 
 _LEGACY_CLIENT_IDS = [7, 11, 12, 42, 45, 51, 52, 54, 57, 56]
 DEFAULT_PAGE_PARAM = "PageNo"
-# UI / pruebas locales (Outbound puede seguir con pocos clientes vía CLIENT_IDS).
-MAX_PAGES_PER_CLIENT = 10
-# ETL alineado con Outbound: mismas páginas por cliente que la página KPI.
-MAX_PAGES_ETL = MAX_PAGES_PER_CLIENT
+# Páginas API Order/List por cliente (ETL y Outbound). Sin entrada → default.
+DEFAULT_MAX_PAGES_PER_CLIENT = 3
+CLIENT_MAX_PAGES: dict[int, int] = {
+    7: 1,
+    11: 3,
+    15: 1,
+    42: 3,
+    45: 10,
+    49: 1,
+    52: 3,
+    53: 1,
+    54: 1,
+    56: 1,
+    57: 6,
+    59: 3,
+}
+# Compatibilidad con imports y docs anteriores.
+MAX_PAGES_PER_CLIENT = DEFAULT_MAX_PAGES_PER_CLIENT
+MAX_PAGES_ETL = DEFAULT_MAX_PAGES_PER_CLIENT
 # Parar paginación si la página trae menos filas (evita páginas vacías repetidas).
 ETL_PAGE_SHORT_LIMIT = 50
 # Ventana por defecto del ETL (``SinceDate`` / ``ToDate`` en Mintsoft).
@@ -117,6 +132,23 @@ def get_order_client_ids_from_db() -> List[int]:
         return list(_LEGACY_CLIENT_IDS)
 
 
+def get_max_pages_for_client(client_id: int) -> int:
+    """
+    Páginas máximas de ``/api/Order/List`` para un ``client_id``.
+
+    ``ETL_ORDERS_MAX_PAGES`` (si está definido) fuerza el mismo valor para todos.
+    """
+    raw_override = os.environ.get("ETL_ORDERS_MAX_PAGES", "").strip()
+    if raw_override:
+        return int(raw_override)
+    return CLIENT_MAX_PAGES.get(int(client_id), DEFAULT_MAX_PAGES_PER_CLIENT)
+
+
+def format_client_pages_plan(client_ids: List[int]) -> str:
+    """Resumen legible ``client_id:paginas`` para logs."""
+    return ", ".join(f"{cid}:{get_max_pages_for_client(cid)}" for cid in client_ids)
+
+
 def get_etl_order_client_ids() -> List[int]:
     """
     Clientes del ETL — por defecto ``mintsoft_client`` con ``active = 'Y'``.
@@ -162,13 +194,15 @@ def fetch_orders_list_for_client(
     *,
     endpoint: str = ORDERS_LIST_ENDPOINT,
     params: Optional[Dict[str, Any]] = None,
-    max_pages: int = MAX_PAGES_ETL,
+    max_pages: int | None = None,
     api: Optional[BaseApiService] = None,
     use_date_filter: bool | None = None,
     months_back: int | None = None,
     annotate_page: bool = False,
 ) -> List[Dict[str, Any]]:
     """``GET /api/Order/List`` paginado para un ``ClientId``."""
+    if max_pages is None:
+        max_pages = get_max_pages_for_client(client_id)
     http = api or _api_for_current_thread()
     base_params = dict(params or {})
     if use_date_filter is None:
@@ -291,7 +325,7 @@ def _fetch_orders_by_clients(
     params: Optional[Dict[str, Any]] = None,
     client_ids: Optional[List[int]] = None,
     *,
-    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+    max_pages_per_client: int | None = None,
     use_date_filter: bool = False,
     months_back: int | None = None,
     annotate_page: bool = False,
@@ -301,12 +335,17 @@ def _fetch_orders_by_clients(
     client_ids = client_ids or CLIENT_IDS
 
     for client_id in client_ids:
+        pages = (
+            max_pages_per_client
+            if max_pages_per_client is not None
+            else get_max_pages_for_client(client_id)
+        )
         all_rows.extend(
             fetch_orders_list_for_client(
                 client_id,
                 endpoint=endpoint,
                 params=params,
-                max_pages=max_pages_per_client,
+                max_pages=pages,
                 use_date_filter=use_date_filter,
                 months_back=months_back,
                 annotate_page=annotate_page,
@@ -320,7 +359,7 @@ def fetch_orders_for_client_ids(
     client_ids: List[int],
     *,
     endpoint: str = ORDERS_LIST_ENDPOINT,
-    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+    max_pages_per_client: int | None = None,
     use_date_filter: bool = False,
     months_back: int | None = None,
     annotate_page: bool = False,
@@ -444,7 +483,7 @@ def get_orders_dataframes(
     params: Dict[str, Any] | None = None,
     client_ids: List[int] | None = None,
     *,
-    max_pages_per_client: int = MAX_PAGES_PER_CLIENT,
+    max_pages_per_client: int | None = None,
 ) -> Dict[str, pd.DataFrame]:
     response = _fetch_orders_by_clients(
         endpoint=endpoint,

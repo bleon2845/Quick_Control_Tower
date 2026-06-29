@@ -17,6 +17,7 @@ from api.app.config import get_settings
 from api.app.middleware.timing import TimingMiddleware
 from api.app.routers.auth import router as auth_router
 from api.app.routers.dashboards import router as dashboards_router
+from api.app.routers.finance import router as finance_router
 from api.app.routers.kpi import router as kpi_router
 
 settings = get_settings()
@@ -31,8 +32,10 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    # Dev: Next.js may use 3001/3002 if 3000 is busy (OneDrive / multiple npm run dev)
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+    # Dev: Next.js may use alternate ports or LAN IP (Network URL in next dev)
+    allow_origin_regex=(
+        r"http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}):\d+"
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -43,6 +46,7 @@ app.add_middleware(TimingMiddleware)
 
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(dashboards_router, prefix=settings.api_prefix)
+app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
 
 

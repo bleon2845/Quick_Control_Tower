@@ -5,24 +5,58 @@ import type { FinanceDashboard } from "@/types/finance";
 
 function compactUsdLabel(value: number | null | undefined): string {
   if (value == null) return "";
-  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(value) >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
-  return `$${Math.round(value)}`;
+  if (Math.abs(value) >= 1_000_000) return `$${Math.round(value / 1_000_000)}M`;
+  if (Math.abs(value) >= 1_000) return `$${Math.round(value / 1_000)}K`;
+  return `$${Math.round(value).toLocaleString()}`;
 }
 
 function pctLabel(value: number | null | undefined): string {
   if (value == null) return "";
-  return `${value.toFixed(0)}%`;
+  return `${Math.round(value)}%`;
+}
+
+function formatTooltipUsd(value: number | null | undefined): string {
+  if (value == null) return "—";
+  return `$${Math.round(value).toLocaleString()}`;
+}
+
+function monthlyTooltipFormatter(params: unknown): string {
+  const items = (Array.isArray(params) ? params : [params]) as Array<
+    CallbackDataParams & { axisValue?: string }
+  >;
+  if (!items.length) return "";
+  const header = String(items[0].axisValue ?? "");
+  const lines = items
+    .filter((p) => p.seriesName !== "Closing forecast")
+    .map((p) => {
+      const val = typeof p.value === "number" ? p.value : null;
+      if (p.seriesName === "Compliance %") {
+        return `${p.marker ?? ""}${p.seriesName}: ${pctLabel(val)}`;
+      }
+      return `${p.marker ?? ""}${p.seriesName}: ${formatTooltipUsd(val)}`;
+    });
+  return `${header}<br/>${lines.join("<br/>")}`;
 }
 
 export function ytdMonthlyTotalOption(
   chart: NonNullable<FinanceDashboard["ytdMonthlyTotal"]>,
 ): EChartsOption {
+  const barData = chart.invoiced.map((v, i) =>
+    chart.forecast[i] != null ? chart.forecast[i] : v,
+  );
+  const barColors = chart.invoiced.map((_, i) =>
+    chart.forecast[i] != null ? "#A5A5A5" : QCT_COLORS.yellow,
+  );
+
   return {
-    tooltip: { trigger: "axis" },
+    tooltip: { trigger: "axis", formatter: monthlyTooltipFormatter },
     legend: { data: ["Invoiced", "Trend", "Compliance %"], bottom: 0 },
-    grid: { left: 48, right: 48, top: 32, bottom: 48 },
-    xAxis: { type: "category", data: chart.months },
+    grid: { left: 48, right: 48, top: 32, bottom: 56 },
+    xAxis: {
+      type: "category",
+      data: chart.months,
+      axisTick: { alignWithLabel: true },
+    },
     yAxis: [
       { type: "value", name: "USD" },
       { type: "value", name: "%", min: 0, max: 120 },
@@ -31,30 +65,17 @@ export function ytdMonthlyTotalOption(
       {
         name: "Invoiced",
         type: "bar",
-        data: chart.invoiced.map((v, i) =>
-          chart.forecast[i] != null ? null : v,
-        ),
-        itemStyle: { color: QCT_COLORS.yellow },
+        barWidth: "52%",
+        data: barData.map((value, i) => ({
+          value,
+          itemStyle: { color: barColors[i] },
+        })),
         label: {
           show: true,
           position: "insideBottom",
           verticalAlign: "bottom",
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 9,
-          color: "#111111",
-        },
-      },
-      {
-        name: "Closing forecast",
-        type: "bar",
-        data: chart.forecast,
-        itemStyle: { color: "#A5A5A5" },
-        label: {
-          show: true,
-          position: "insideBottom",
-          verticalAlign: "bottom",
-          formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 9,
+          fontSize: 10,
           color: "#111111",
         },
       },
@@ -77,12 +98,18 @@ export function ytdMonthlyTotalOption(
           show: true,
           position: "top",
           formatter: (p) => pctLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 9,
+          fontSize: 10,
           color: QCT_COLORS.green,
         },
       },
     ],
   };
+}
+
+function heatmapValueLabel(val: number): string {
+  if (Math.abs(val) >= 1_000_000) return `${Math.round(val / 1_000_000)}M`;
+  if (Math.abs(val) >= 1_000) return `${Math.round(val / 1_000)}K`;
+  return String(Math.round(val));
 }
 
 export function ytdBlHeatmapOption(
@@ -103,11 +130,16 @@ export function ytdBlHeatmapOption(
         const tuple = params.value;
         if (!tuple) return "";
         const [xi, yi, val] = tuple;
-        return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: ${val.toLocaleString()}`;
+        return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: $${Math.round(val).toLocaleString()}`;
       },
     },
-    grid: { left: 100, right: 24, top: 32, bottom: 48 },
-    xAxis: { type: "category", data: chart.months, splitArea: { show: true } },
+    grid: { left: 100, right: 24, top: 32, bottom: 88 },
+    xAxis: {
+      type: "category",
+      data: chart.months,
+      splitArea: { show: true },
+      axisTick: { alignWithLabel: true },
+    },
     yAxis: { type: "category", data: chart.blLabels, splitArea: { show: true } },
     visualMap: {
       min: 0,
@@ -115,7 +147,10 @@ export function ytdBlHeatmapOption(
       calculable: false,
       orient: "horizontal",
       left: "center",
-      bottom: 0,
+      bottom: 4,
+      itemWidth: 14,
+      itemHeight: 120,
+      textStyle: { color: "#ccc", fontSize: 10 },
       inRange: { color: ["#CF2417", "#FFEB3B", "#0FD614"] },
     },
     series: [
@@ -128,11 +163,10 @@ export function ytdBlHeatmapOption(
             const tuple = p.value as [number, number, number] | undefined;
             const val = tuple?.[2];
             if (val == null) return "";
-            if (Math.abs(val) >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
-            if (Math.abs(val) >= 1_000) return `${(val / 1_000).toFixed(0)}K`;
-            return String(Math.round(val));
+            return heatmapValueLabel(val);
           },
-          fontSize: 9,
+          fontSize: 11,
+          fontWeight: "bold",
           color: "#111",
         },
         emphasis: { itemStyle: { shadowBlur: 6 } },
@@ -162,7 +196,7 @@ export function bdmGroupedBarOption(
               showCustomerCounts && series?.customerCounts
                 ? ` · ${series.customerCounts[idx] ?? 0} cust.`
                 : "";
-            return `<strong>${item.seriesName}</strong>: $${(item.value ?? 0).toLocaleString()}K${count}`;
+            return `<strong>${item.seriesName}</strong>: $${Math.round(item.value ?? 0).toLocaleString()}K${count}`;
           })
           .join("<br/>")
           .concat(`<br/><span style="opacity:0.7">${month}</span>`);
@@ -170,7 +204,7 @@ export function bdmGroupedBarOption(
     },
     legend: { type: "scroll", bottom: 0, data: chart.series.map((s) => s.name) },
     grid: { left: 48, right: 24, top: 24, bottom: 56 },
-    xAxis: { type: "category", data: chart.months },
+    xAxis: { type: "category", data: chart.months, axisTick: { alignWithLabel: true } },
     yAxis: { type: "value", name: yAxisName },
     series: chart.series.map((s) => ({
       name: s.name,

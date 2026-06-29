@@ -138,6 +138,12 @@ export default function FinancesDashboard() {
           className="transition-opacity duration-300 ease-out"
           style={{ opacity: refreshing ? 0.85 : 1 }}
         >
+          {data.complianceGauges && (
+            <div className="mb-4">
+              <ComplianceGauges gauges={data.complianceGauges} />
+            </div>
+          )}
+
           {data.compliance && (
             <>
               <KpiSectionHeader
@@ -147,26 +153,23 @@ export default function FinancesDashboard() {
                 refreshing={zoneRefreshing === "summary"}
               />
               <FinanceMetricCardRow>
-                <FinanceMetricCard title="Total Budget" value={formatUsd(data.compliance.totalBudget)} compact />
-                <FinanceMetricCard title="Total Invoiced" value={formatUsd(data.compliance.totalInvoiced)} compact />
-                <FinanceMetricCard title="In Progress" value={formatUsd(data.compliance.totalInProgress)} compact />
-                <FinanceMetricCard title="Total Executed" value={formatUsd(data.compliance.totalExecuted)} compact />
+                <FinanceMetricCard title="Total Budget" value={formatUsd(data.compliance.totalBudget)} compact accentColor="#FDD402" />
+                <FinanceMetricCard title="Total Invoiced" value={formatUsd(data.compliance.totalInvoiced)} compact accentColor="#4ade80" />
+                <FinanceMetricCard title="In Progress" value={formatUsd(data.compliance.totalInProgress)} compact accentColor="#60a5fa" />
+                <FinanceMetricCard title="Total Executed" value={formatUsd(data.compliance.totalExecuted)} compact accentColor="#a78bfa" />
                 <FinanceMetricCard
                   title="Closing Forecast"
                   value={formatUsd(data.compliance.closingForecast)}
                   compact
+                  accentColor="#A5A5A5"
                 />
                 <FinanceMetricCard
                   title="% Compl. Forecast"
                   value={formatPct(data.compliance.complianceForecastPct)}
                   compact
+                  accentColor="#FDD402"
                 />
               </FinanceMetricCardRow>
-              {data.complianceGauges && (
-                <div className="mb-6">
-                  <ComplianceGauges gauges={data.complianceGauges} />
-                </div>
-              )}
               {data.complianceBlTable && data.complianceBlTable.rows.length > 0 && (
                 <FinanceComplianceTable
                   columns={data.complianceBlTable.columns}

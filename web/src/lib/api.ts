@@ -12,7 +12,21 @@ import type {
 import { financeQuery } from "@/lib/financeStream";
 
 const API_UNREACHABLE =
-  `Cannot reach API at ${API_URL}. Start the backend: uvicorn api.app.main:app --reload --port 8000`;
+  `Cannot reach API at ${API_URL}. Ensure the backend is running (scripts/start-api.ps1 from repo root). ` +
+  `Open the web app at http://localhost:3000 (not the Network IP) unless NEXT_PUBLIC_API_URL matches your LAN host.`;
+
+export function getApiBaseUrl(): string {
+  return API_URL;
+}
+
+export async function apiCheckHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/health`, { method: "GET", cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   try {
@@ -51,13 +65,24 @@ export interface AuthUser {
 
 async function parseError(res: Response): Promise<string> {
   try {
-    const data = await res.json();
-    if (typeof data.detail === "string") return data.detail;
-    if (typeof data.message === "string") return data.message;
-    if (Array.isArray(data.detail)) return data.detail.map((d: { msg?: string }) => d.msg).join(", ");
-    return "Request failed";
+    const text = await res.text();
+    if (!text) return `Request failed (${res.status})`;
+    try {
+      const data = JSON.parse(text) as {
+        detail?: string | Array<{ msg?: string }>;
+        message?: string;
+      };
+      if (typeof data.detail === "string") return data.detail;
+      if (typeof data.message === "string") return data.message;
+      if (Array.isArray(data.detail)) {
+        return data.detail.map((d) => d.msg).filter(Boolean).join(", ") || `Request failed (${res.status})`;
+      }
+    } catch {
+      if (text.length <= 300) return text;
+    }
+    return `Request failed (${res.status})`;
   } catch {
-    return "Request failed";
+    return `Request failed (${res.status})`;
   }
 }
 

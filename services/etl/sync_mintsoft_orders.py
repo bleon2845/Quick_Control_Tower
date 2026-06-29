@@ -1,7 +1,7 @@
 """
 Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_list`` (+ namevalues).
 
-Igual que Outbound API: ``IncludeOrderItems``, 10 páginas/cliente, sin filtro de fecha.
+Igual que Outbound API: ``IncludeOrderItems``, páginas por cliente (default 3), sin filtro de fecha.
 Clientes desde ``mintsoft_client`` con ``active='Y'``.
 Upsert ligero (solo payload) y refresh de ``mintsoft_orders_analytics``.
 """
@@ -18,10 +18,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from services.api.orders_list import (
-    MAX_PAGES_PER_CLIENT,
+    DEFAULT_MAX_PAGES_PER_CLIENT,
     ORDERS_LIST_ENDPOINT,
     build_orders_dataframes_from_order_list,
     fetch_orders_for_client_ids,
+    format_client_pages_plan,
     get_etl_order_client_ids,
 )
 from services.database import engine
@@ -259,14 +260,24 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             "yes",
             "y",
         )
-        max_pages = int(os.environ.get("ETL_ORDERS_MAX_PAGES", str(MAX_PAGES_PER_CLIENT)))
         months_back = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", "3"))
+        pages_override = os.environ.get("ETL_ORDERS_MAX_PAGES", "").strip()
+        pages_plan = format_client_pages_plan(client_ids)
 
         n_clients = len(client_ids)
-        _log(
-            f"\nSincronizando Orders ({ORDERS_LIST_ENDPOINT}) — "
-            f"igual API Outbound: {max_pages} pag/cliente, IncludeOrderItems=True"
-        )
+        if pages_override:
+            _log(
+                f"\nSincronizando Orders ({ORDERS_LIST_ENDPOINT}) — "
+                f"ETL_ORDERS_MAX_PAGES={pages_override} para todos los clientes, "
+                f"IncludeOrderItems=True"
+            )
+        else:
+            _log(
+                f"\nSincronizando Orders ({ORDERS_LIST_ENDPOINT}) — "
+                f"paginas por cliente (default {DEFAULT_MAX_PAGES_PER_CLIENT}), "
+                f"IncludeOrderItems=True"
+            )
+            _log(f"Plan paginas: {pages_plan}")
         if use_date_filter:
             _log(
                 f"Filtro fecha activo (ETL_ORDERS_USE_DATE_FILTER): ultimos {months_back} mes(es)"
@@ -279,7 +290,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log("Extrayendo ordenes de la API (un cliente tras otro)…\n")
         raw_orders = fetch_orders_for_client_ids(
             client_ids,
-            max_pages_per_client=max_pages,
+            max_pages_per_client=int(pages_override) if pages_override else None,
             use_date_filter=use_date_filter,
             months_back=months_back,
         )
