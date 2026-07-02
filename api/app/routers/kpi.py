@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from api.app.dependencies import AuthContext, require_auth_context
 from api.app.services.kpi.observability import record_latency_ms, snapshot_metrics
+from api.app.services.snapshot.observability import snapshot_metrics as dashboard_snapshot_metrics
 from api.app.services.kpi.common import KpiFilterParams
 from api.app.services.kpi.data_cache import invalidate_analytics_cache
 from api.app.services.kpi.inbound_service import (
@@ -32,6 +33,8 @@ from api.app.services.kpi.outbound_service import (
     build_outbound_table,
     build_outbound_tables_meta,
 )
+from api.app.services.kpi.inbound_snapshot_service import read_inbound_snapshot_stream
+from api.app.services.kpi.outbound_snapshot_service import read_outbound_snapshot_stream
 from api.app.services.kpi.response_cache import invalidate_response_cache
 
 router = APIRouter(prefix="/kpi", tags=["kpi"])
@@ -72,7 +75,10 @@ def kpi_metrics(
     auth: Annotated[AuthContext, Depends(require_auth_context)],
 ) -> dict:
     del auth
-    return snapshot_metrics()
+    return {
+        **snapshot_metrics(),
+        "dashboardSnapshots": dashboard_snapshot_metrics(),
+    }
 
 
 # --- Inbound ---
@@ -186,6 +192,54 @@ async def inbound_stream(
     )
 
 
+@router.get("/inbound/snapshot/stream")
+async def inbound_snapshot_stream(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    params: Annotated[KpiFilterParams, Depends(_filter_params)],
+    tab: Literal["total", "normal", "return"] = Query("total"),
+) -> StreamingResponse:
+    user = auth.user
+
+    async def event_generator() -> AsyncIterator[str]:
+        stream_start = time.perf_counter()
+        cached = read_inbound_snapshot_stream(params, tab=tab)
+
+        t0 = time.perf_counter()
+        summary = cached.get("summary") or build_inbound_summary(user, params)
+        if cached.get("summary"):
+            summary = {**summary, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        yield _sse_event("summary", summary)
+        if summary.get("empty") or summary.get("error"):
+            yield _sse_event("done", {"ok": True})
+            record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+            return
+
+        t0 = time.perf_counter()
+        charts = cached.get("charts") or build_inbound_charts(user, params, tab=tab)
+        if cached.get("charts"):
+            charts = {**charts, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        yield _sse_event("charts", charts)
+
+        t0 = time.perf_counter()
+        tables_meta = cached.get("tables_meta") or build_inbound_tables_meta(
+            user, params, tab=tab
+        )
+        if cached.get("tables_meta"):
+            tables_meta = {**tables_meta, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        yield _sse_event("tables_meta", tables_meta)
+        yield _sse_event("done", {"ok": True})
+        record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 # --- Outbound ---
 
 
@@ -279,6 +333,51 @@ async def outbound_stream(
 
         t0 = time.perf_counter()
         tables_meta = build_outbound_tables_meta(user, params)
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        yield _sse_event("tables_meta", tables_meta)
+        yield _sse_event("done", {"ok": True})
+        record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/outbound/snapshot/stream")
+async def outbound_snapshot_stream(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    params: Annotated[KpiFilterParams, Depends(_filter_params)],
+) -> StreamingResponse:
+    user = auth.user
+
+    async def event_generator() -> AsyncIterator[str]:
+        stream_start = time.perf_counter()
+        cached = read_outbound_snapshot_stream(params)
+
+        t0 = time.perf_counter()
+        summary = cached.get("summary") or build_outbound_summary(user, params)
+        if cached.get("summary"):
+            summary = {**summary, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        yield _sse_event("summary", summary)
+        if summary.get("empty") or summary.get("error"):
+            yield _sse_event("done", {"ok": True})
+            record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+            return
+
+        t0 = time.perf_counter()
+        charts = cached.get("charts") or build_outbound_charts(user, params)
+        if cached.get("charts"):
+            charts = {**charts, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        yield _sse_event("charts", charts)
+
+        t0 = time.perf_counter()
+        tables_meta = cached.get("tables_meta") or build_outbound_tables_meta(user, params)
+        if cached.get("tables_meta"):
+            tables_meta = {**tables_meta, "snapshot": True}
         record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})

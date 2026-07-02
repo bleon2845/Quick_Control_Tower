@@ -1,4 +1,6 @@
 -- Columnas explícitas del payload ASN (migración para tablas creadas antes del esquema ampliado).
+ALTER TABLE mintsoft_asn_list ADD COLUMN IF NOT EXISTS po_reference text;
+ALTER TABLE mintsoft_asn_list ADD COLUMN IF NOT EXISTS booked_in_date timestamptz;
 ALTER TABLE mintsoft_asn_list ADD COLUMN IF NOT EXISTS asn_status_name text;
 ALTER TABLE mintsoft_asn_list ADD COLUMN IF NOT EXISTS client_short_name text;
 ALTER TABLE mintsoft_asn_list ADD COLUMN IF NOT EXISTS estimated_delivery timestamptz;

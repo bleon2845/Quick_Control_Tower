@@ -304,7 +304,7 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         period="month",
     )
 
-    if expected_received_df.empty or orders_period_df.empty:
+    if expected_received_df.empty:
         st.info("No historical data available for the selected filters.")
         return
 
@@ -312,27 +312,32 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         expected_received_df["PERIOD_SORT"] = pd.PeriodIndex(
             expected_received_df["PERIOD"], freq="M"
         ).to_timestamp()
-        orders_period_df["PERIOD_SORT"] = pd.PeriodIndex(
-            orders_period_df["PERIOD"], freq="M"
-        ).to_timestamp()
         expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime(
             "%b %Y"
         )
-        orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%b %Y")
+        if not orders_period_df.empty:
+            orders_period_df["PERIOD_SORT"] = pd.PeriodIndex(
+                orders_period_df["PERIOD"], freq="M"
+            ).to_timestamp()
+            orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%b %Y")
     else:
         expected_received_df["PERIOD_SORT"] = pd.to_datetime(
             expected_received_df["PERIOD"], errors="coerce"
         )
-        orders_period_df["PERIOD_SORT"] = pd.to_datetime(
-            orders_period_df["PERIOD"], errors="coerce"
-        )
         expected_received_df["PERIOD_LABEL"] = expected_received_df["PERIOD_SORT"].dt.strftime(
             "%d %b %Y"
         )
-        orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime("%d %b %Y")
+        if not orders_period_df.empty:
+            orders_period_df["PERIOD_SORT"] = pd.to_datetime(
+                orders_period_df["PERIOD"], errors="coerce"
+            )
+            orders_period_df["PERIOD_LABEL"] = orders_period_df["PERIOD_SORT"].dt.strftime(
+                "%d %b %Y"
+            )
 
     expected_received_df = expected_received_df.sort_values("PERIOD_SORT").reset_index(drop=True)
-    orders_period_df = orders_period_df.sort_values("PERIOD_SORT").reset_index(drop=True)
+    if not orders_period_df.empty:
+        orders_period_df = orders_period_df.sort_values("PERIOD_SORT").reset_index(drop=True)
 
     expected_trend = expected_received_df["QUANTITY_EXPECTED"].rolling(window=3, min_periods=1).mean()
     received_trend = expected_received_df["QUANTITY_RECEIVED"].rolling(window=3, min_periods=1).mean()
@@ -394,79 +399,82 @@ def render_type_historical_charts(type_filter: str | None, key_suffix: str) -> N
         key=f"historical_expected_received_chart_{key_suffix}",
     )
 
-    total_orders_trend = orders_period_df["TOTAL_ORDERS"].rolling(window=3, min_periods=1).mean()
-    on_time_pct_trend = orders_period_df["ON_TIME_PCT"].rolling(window=3, min_periods=1).mean()
+    if orders_period_df.empty:
+        st.info("No on-time order data for the selected filters (quantities chart above).")
+    else:
+        total_orders_trend = orders_period_df["TOTAL_ORDERS"].rolling(window=3, min_periods=1).mean()
+        on_time_pct_trend = orders_period_df["ON_TIME_PCT"].rolling(window=3, min_periods=1).mean()
 
-    fig_orders = make_subplots(specs=[[{"secondary_y": True}]])
-    fig_orders.add_trace(
-        go.Bar(
-            x=orders_period_df["PERIOD_LABEL"],
-            y=orders_period_df["TOTAL_ORDERS"],
-            name="Total Orders",
-            marker_color="#FDD402",
-            text=orders_period_df["ON_TIME_ORDERS"].map(lambda value: f"{value:,.0f}"),
-            textposition="inside",
-            insidetextanchor="start",
-            customdata=orders_period_df[["ON_TIME_ORDERS", "LATE_ORDERS", "ON_TIME_PCT"]].to_numpy(),
-            hovertemplate=(
-                "<b>%{x}</b><br>"
-                "Total Orders: %{y}<br>"
-                "On Time Orders: %{customdata[0]}<br>"
-                "Late Orders: %{customdata[1]}<br>"
-                "On Time %: %{customdata[2]}%<extra></extra>"
+        fig_orders = make_subplots(specs=[[{"secondary_y": True}]])
+        fig_orders.add_trace(
+            go.Bar(
+                x=orders_period_df["PERIOD_LABEL"],
+                y=orders_period_df["TOTAL_ORDERS"],
+                name="Total Orders",
+                marker_color="#FDD402",
+                text=orders_period_df["ON_TIME_ORDERS"].map(lambda value: f"{value:,.0f}"),
+                textposition="inside",
+                insidetextanchor="start",
+                customdata=orders_period_df[["ON_TIME_ORDERS", "LATE_ORDERS", "ON_TIME_PCT"]].to_numpy(),
+                hovertemplate=(
+                    "<b>%{x}</b><br>"
+                    "Total Orders: %{y}<br>"
+                    "On Time Orders: %{customdata[0]}<br>"
+                    "Late Orders: %{customdata[1]}<br>"
+                    "On Time %: %{customdata[2]}%<extra></extra>"
+                ),
             ),
-        ),
-        secondary_y=False,
-    )
-    fig_orders.add_trace(
-        go.Scatter(
-            x=orders_period_df["PERIOD_LABEL"],
-            y=total_orders_trend,
-            mode="lines",
-            name="Orders Trend",
-            line=dict(color="#B8B8B8", width=2, dash="dash"),
-        ),
-        secondary_y=False,
-    )
-    fig_orders.add_trace(
-        go.Scatter(
-            x=orders_period_df["PERIOD_LABEL"],
-            y=orders_period_df["ON_TIME_PCT"],
-            mode="lines+markers+text",
-            name="On Time %",
-            text=orders_period_df["ON_TIME_PCT"].map(lambda value: f"{value:.1f}%"),
-            textposition="top center",
-            textfont=dict(color="#A9FD02"),
-            line=dict(color="#A9FD02", width=2),
-            marker=dict(size=8),
-            hovertemplate="<b>%{x}</b><br>On Time %: %{y:.1f}%<extra></extra>",
-        ),
-        secondary_y=True,
-    )
-    fig_orders.add_trace(
-        go.Scatter(
-            x=orders_period_df["PERIOD_LABEL"],
-            y=on_time_pct_trend,
-            mode="lines",
-            name="On Time % Trend",
-            line=dict(color="#FFE96A", width=2, dash="dot"),
-            hovertemplate="<b>%{x}</b><br>On Time % Trend: %{y:.1f}%<extra></extra>",
-        ),
-        secondary_y=True,
-    )
-    fig_orders.update_layout(
-        xaxis_title=f"{period_option}",
-        yaxis_title="Orders",
-        legend_title="Metric",
-        margin=dict(t=20, r=20, l=20, b=20),
-    )
-    fig_orders.update_yaxes(title_text="Orders", secondary_y=False)
-    fig_orders.update_yaxes(title_text="On Time %", secondary_y=True, range=[0, 100])
-    st.plotly_chart(
-        fig_orders,
-        use_container_width=True,
-        key=f"historical_orders_chart_{key_suffix}",
-    )
+            secondary_y=False,
+        )
+        fig_orders.add_trace(
+            go.Scatter(
+                x=orders_period_df["PERIOD_LABEL"],
+                y=total_orders_trend,
+                mode="lines",
+                name="Orders Trend",
+                line=dict(color="#B8B8B8", width=2, dash="dash"),
+            ),
+            secondary_y=False,
+        )
+        fig_orders.add_trace(
+            go.Scatter(
+                x=orders_period_df["PERIOD_LABEL"],
+                y=orders_period_df["ON_TIME_PCT"],
+                mode="lines+markers+text",
+                name="On Time %",
+                text=orders_period_df["ON_TIME_PCT"].map(lambda value: f"{value:.1f}%"),
+                textposition="top center",
+                textfont=dict(color="#A9FD02"),
+                line=dict(color="#A9FD02", width=2),
+                marker=dict(size=8),
+                hovertemplate="<b>%{x}</b><br>On Time %: %{y:.1f}%<extra></extra>",
+            ),
+            secondary_y=True,
+        )
+        fig_orders.add_trace(
+            go.Scatter(
+                x=orders_period_df["PERIOD_LABEL"],
+                y=on_time_pct_trend,
+                mode="lines",
+                name="On Time % Trend",
+                line=dict(color="#FFE96A", width=2, dash="dot"),
+                hovertemplate="<b>%{x}</b><br>On Time % Trend: %{y:.1f}%<extra></extra>",
+            ),
+            secondary_y=True,
+        )
+        fig_orders.update_layout(
+            xaxis_title=f"{period_option}",
+            yaxis_title="Orders",
+            legend_title="Metric",
+            margin=dict(t=20, r=20, l=20, b=20),
+        )
+        fig_orders.update_yaxes(title_text="Orders", secondary_y=False)
+        fig_orders.update_yaxes(title_text="On Time %", secondary_y=True, range=[0, 100])
+        st.plotly_chart(
+            fig_orders,
+            use_container_width=True,
+            key=f"historical_orders_chart_{key_suffix}",
+        )
 
     if df_filtered_asn is None or df_filtered_asn.empty:
         return

@@ -15,13 +15,14 @@ logger = logging.getLogger("qct.kpi.mv")
 
 MV_INBOUND_EXPECTED = "mv_inbound_monthly_kpi"
 MV_INBOUND_ONTIME = "mv_inbound_monthly_ontime"
+MV_OUTBOUND_MONTHLY_KPI = "mv_outbound_monthly_kpi"
 MV_OUTBOUND_MONTHLY = "mv_outbound_monthly_ontime"
 
 
 def refresh_kpi_materialized_views(*, eng: Engine | None = None) -> None:
     """Refresh KPI materialized views (call after ETL analytics refresh)."""
     db = eng or get_engine()
-    views = [MV_INBOUND_EXPECTED, MV_INBOUND_ONTIME, MV_OUTBOUND_MONTHLY]
+    views = [MV_INBOUND_EXPECTED, MV_INBOUND_ONTIME, MV_OUTBOUND_MONTHLY_KPI, MV_OUTBOUND_MONTHLY]
     with db.connect() as conn:
         for view in views:
             exists = conn.execute(

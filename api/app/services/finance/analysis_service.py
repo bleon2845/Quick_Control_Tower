@@ -8,6 +8,7 @@ import pandas as pd
 from sqlalchemy.exc import OperationalError
 
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
+from api.app.services.finance.snapshot_service import build_finance_snapshots_for_period
 from api.app.services.finance.session_store import get_session, session_files_ready
 from services.finance_analysis_pipeline import (
     FinanceAnalysisPipelineTracker,
@@ -289,6 +290,11 @@ def run_finance_analysis_pipeline(
     payload = pipeline_tracker.to_session_payload()
     session.last_pipeline = payload
     invalidate_finance_response_cache()
+
+    try:
+        build_finance_snapshots_for_period(year, month)
+    except Exception:
+        log_lines.append("Dashboard snapshots could not be refreshed for this period.")
 
     return {
         "ok": True,

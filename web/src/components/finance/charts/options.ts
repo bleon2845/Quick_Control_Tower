@@ -238,11 +238,31 @@ export function bdmGroupedBarOption(
 export function quotesWonHistoryOption(
   chart: NonNullable<FinanceDashboard["quotesWonHistory"]>,
 ): EChartsOption {
+  const counts = chart.quoteCount.map((v) => Number(v));
+  const trend =
+    counts.length <= 1
+      ? [...counts]
+      : counts.map((_, i) => {
+          const xs = counts.map((_, idx) => idx);
+          const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+          const meanY = counts.reduce((a, b) => a + b, 0) / counts.length;
+          const denom = xs.reduce((acc, x) => acc + (x - meanX) ** 2, 0);
+          if (denom === 0) return meanY;
+          const slope =
+            xs.reduce((acc, x, idx) => acc + (x - meanX) * (counts[idx] - meanY), 0) / denom;
+          const intercept = meanY - slope * meanX;
+          return slope * i + intercept;
+        });
+
   return {
     tooltip: { trigger: "axis" },
-    legend: { data: ["WON count", "Invoice value"], bottom: 0 },
-    grid: { left: 48, right: 48, top: 24, bottom: 48 },
-    xAxis: { type: "category", data: chart.periods, axisLabel: { rotate: 45 } },
+    legend: { data: ["WON count", "Trend", "Invoice value"], bottom: 0 },
+    grid: { left: 48, right: 48, top: 32, bottom: 56 },
+    xAxis: {
+      type: "category",
+      data: chart.periods,
+      axisTick: { alignWithLabel: true },
+    },
     yAxis: [
       { type: "value", name: "Count" },
       { type: "value", name: "USD" },
@@ -251,14 +271,26 @@ export function quotesWonHistoryOption(
       {
         name: "WON count",
         type: "bar",
-        data: chart.quoteCount,
+        barWidth: "52%",
+        data: counts,
         itemStyle: { color: QCT_COLORS.yellow },
         label: {
           show: true,
-          position: "top",
-          fontSize: 9,
-          color: "#ddd",
+          position: "insideBottom",
+          verticalAlign: "bottom",
+          formatter: (p) =>
+            p.value != null ? Math.round(Number(p.value)).toLocaleString() : "",
+          fontSize: 10,
+          color: "#111111",
         },
+      },
+      {
+        name: "Trend",
+        type: "line",
+        data: trend,
+        lineStyle: { color: "#FFFFFF", type: "dashed" },
+        showSymbol: true,
+        symbolSize: 4,
       },
       {
         name: "Invoice value",
@@ -271,7 +303,7 @@ export function quotesWonHistoryOption(
           show: true,
           position: "top",
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 9,
+          fontSize: 10,
           color: QCT_COLORS.green,
         },
       },

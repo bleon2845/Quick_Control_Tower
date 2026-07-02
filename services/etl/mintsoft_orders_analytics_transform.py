@@ -68,9 +68,14 @@ _SELECT_REFRESHABLE_BATCH_SQL = text(
 )
 
 
-def _analytics_refresh_includes_terminal() -> bool:
-    """``ETL_ORDERS_ANALYTICS_REFRESH_ALL=true`` recalcula todo el historial (backfill)."""
-    return os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_ALL", "false").lower() in (
+def _analytics_refresh_includes_terminal(refresh_all: bool | None = None) -> bool:
+    """
+    ``refresh_all=True`` recalcula todo el historial (incl. DESPATCHED/CANCELLED).
+    Por defecto ``true`` para que cada sync ETL actualice KPIs outbound completos.
+    """
+    if refresh_all is not None:
+        return refresh_all
+    return os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_ALL", "true").lower() in (
         "1",
         "true",
         "yes",
@@ -334,17 +339,22 @@ def _upsert_records(engine: Engine, records: list[dict[str, Any]]) -> None:
             conn.execute(_UPSERT_SQL, chunk)
 
 
-def refresh_mintsoft_orders_analytics(engine: Engine, *, verbose: bool = True) -> int:
+def refresh_mintsoft_orders_analytics(
+    engine: Engine,
+    *,
+    verbose: bool = True,
+    refresh_all: bool | None = None,
+) -> int:
     """
     Upsert desde ``mintsoft_orders_list`` sin TRUNCATE.
 
-    Rutinario: solo filas no terminales (estado distinto de DESPATCHED y CANCELLED).
-    Backfill completo: ``ETL_ORDERS_ANALYTICS_REFRESH_ALL=true``.
+    Por defecto recalcula **todas** las filas (incl. DESPATCHED/CANCELLED) para KPIs
+    outbound. ``refresh_all=False`` limita a órdenes no terminales (modo incremental).
     """
     from datetime import datetime, timezone
 
     run_marker = datetime.now(timezone.utc)
-    refresh_all = _analytics_refresh_includes_terminal()
+    refresh_all = _analytics_refresh_includes_terminal(refresh_all)
 
     with engine.connect() as conn:
         total_list = conn.execute(text("SELECT count(*) FROM mintsoft_orders_list")).scalar() or 0

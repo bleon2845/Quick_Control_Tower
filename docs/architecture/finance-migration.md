@@ -56,6 +56,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 
 ## Referencias
 
+- [`dashboard-snapshots.md`](dashboard-snapshots.md) — Fase 5 snapshots PostgreSQL
 - [`kpi-enterprise-phase1.md`](kpi-enterprise-phase1.md)
 - [`kpi-enterprise-phase2.md`](kpi-enterprise-phase2.md)
 - [`.cursor/rules/migration-enterprise-qct.mdc`](../../.cursor/rules/migration-enterprise-qct.mdc)

@@ -1,5 +1,10 @@
 import type { KpiFilterState } from "@/types/kpi";
 
+export function kpiApiMode(): "default" | "snapshot" {
+  const mode = process.env.NEXT_PUBLIC_KPI_API_MODE?.toLowerCase();
+  return mode === "snapshot" ? "snapshot" : "default";
+}
+
 type SseHandler = (payload: unknown) => void;
 
 function parseSseBlock(block: string): { event: string; data: string } | null {
@@ -71,5 +76,9 @@ export function kpiStreamUrl(
     ...extra,
   });
   const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-  return `${base}/api/kpi/${dataset}/stream?${params.toString()}`;
+  const streamPath =
+    kpiApiMode() === "snapshot"
+      ? `/api/kpi/${dataset}/snapshot/stream`
+      : `/api/kpi/${dataset}/stream`;
+  return `${base}${streamPath}?${params.toString()}`;
 }

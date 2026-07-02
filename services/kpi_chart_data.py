@@ -83,19 +83,14 @@ def inbound_historical_chart_data(
         type_filter=type_filter,
     )
 
-    if expected_df.empty or orders_df.empty:
+    if expected_df.empty:
         return {"expectedReceived": [], "ordersOnTime": []}
 
     expected_df = _period_labels_from_df(expected_df)
-    orders_df = _period_labels_from_df(orders_df)
-
     exp_expected = expected_df["QUANTITY_EXPECTED"].astype(float).tolist()
     exp_received = expected_df["QUANTITY_RECEIVED"].astype(float).tolist()
 
-    total_orders = orders_df["TOTAL_ORDERS"].astype(float).tolist()
-    on_time_pct = orders_df["ON_TIME_PCT"].astype(float).tolist()
-
-    return {
+    result: dict[str, Any] = {
         "expectedReceived": [
             {
                 "label": row["PERIOD_LABEL"],
@@ -106,19 +101,28 @@ def inbound_historical_chart_data(
             }
             for i, row in expected_df.iterrows()
         ],
-        "ordersOnTime": [
-            {
-                "label": row["PERIOD_LABEL"],
-                "totalOrders": int(row["TOTAL_ORDERS"]),
-                "onTimeOrders": int(row["ON_TIME_ORDERS"]),
-                "lateOrders": int(row["LATE_ORDERS"]),
-                "onTimePct": float(row["ON_TIME_PCT"]),
-                "ordersTrend": _rolling_mean(total_orders)[i],
-                "onTimePctTrend": _rolling_mean(on_time_pct)[i],
-            }
-            for i, row in orders_df.iterrows()
-        ],
+        "ordersOnTime": [],
     }
+
+    if orders_df.empty:
+        return result
+
+    orders_df = _period_labels_from_df(orders_df)
+    total_orders = orders_df["TOTAL_ORDERS"].astype(float).tolist()
+    on_time_pct = orders_df["ON_TIME_PCT"].astype(float).tolist()
+    result["ordersOnTime"] = [
+        {
+            "label": row["PERIOD_LABEL"],
+            "totalOrders": int(row["TOTAL_ORDERS"]),
+            "onTimeOrders": int(row["ON_TIME_ORDERS"]),
+            "lateOrders": int(row["LATE_ORDERS"]),
+            "onTimePct": float(row["ON_TIME_PCT"]),
+            "ordersTrend": _rolling_mean(total_orders)[i],
+            "onTimePctTrend": _rolling_mean(on_time_pct)[i],
+        }
+        for i, row in orders_df.iterrows()
+    ]
+    return result
 
 
 def outbound_monthly_despatched_series(

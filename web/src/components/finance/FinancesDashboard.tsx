@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   apiGetFinanceTable,
@@ -27,13 +27,10 @@ import {
 import { formatPct } from "@/lib/kpiFormat";
 import type { FinanceDashboard, FinanceFilterState, FinanceTableKey } from "@/types/finance";
 
-type ChartSection = "ytd" | "quotes";
-
 export default function FinancesDashboard() {
   const { token, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
-  const [chartSection, setChartSection] = useState<ChartSection>("ytd");
 
   const {
     meta,
@@ -204,119 +201,74 @@ export default function FinancesDashboard() {
 
           <>
             <KpiSectionHeader
-              title={t("finance.charts")}
+              title={t("finance.chartYtd")}
               updatedAt={zoneTimestamps.charts}
               onRefresh={() => refreshZone("charts")}
               refreshing={zoneRefreshing === "charts"}
             />
-            <div className="mb-4 flex flex-wrap gap-2">
-              {(
-                [
-                  { key: "ytd" as const, label: t("finance.chartYtd") },
-                  { key: "quotes" as const, label: t("finance.chartQuotes") },
-                ] as const
-              ).map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setChartSection(key)}
-                  className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                    chartSection === key
-                      ? "bg-quick-yellow text-quick-black"
-                      : "border border-white/10 text-quick-gray-light hover:bg-white/5"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {chartSection === "ytd" && (
-              <div className="mb-6 grid gap-4">
-                {(data.ytdBlCards?.length ?? 0) > 0 && (
-                  <>
-                    <SectionTitle>{t("finance.ytdAccumulated")}</SectionTitle>
-                    <FinanceMetricCardRow>
-                      {data.ytdBlCards!.map((card) => (
-                        <FinanceMetricCard
-                          key={card.bl}
-                          compact
-                          title={card.bl}
-                          value={formatUsd(card.amount)}
-                          accentColor={card.accentColor}
-                          lines={[
-                            `${card.sharePct.toFixed(1)}%`,
-                            avgGrowthLabel(card.avgGrowthPct),
-                          ]}
-                        />
-                      ))}
-                      {data.ytdTotal && (
-                        <FinanceMetricCard
-                          compact
-                          title="TOTAL"
-                          value={formatUsd(data.ytdTotal.amount)}
-                          accentColor="#FFFFFF"
-                          lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
-                        />
-                      )}
-                    </FinanceMetricCardRow>
-                  </>
-                )}
-                {chartsReady ? (
-                  <>
-                    <ChartCard
-                      title="Total Invoiced by Month"
-                      subtitle="YTD monthly totals with compliance overlay"
-                      height={380}
-                      exportFilename="finance-ytd-monthly"
-                      empty={!monthlyOption}
-                      emptyMessage="No YTD monthly data for this period."
-                    >
-                      {monthlyOption && (
-                        <LazyEChart option={monthlyOption} height={380} skeletonVariant="combo" />
-                      )}
-                    </ChartCard>
-                    <ChartCard
-                      title="Invoiced by Business Line"
-                      subtitle="Heatmap by BL and month"
-                      height={360}
-                      exportFilename="finance-ytd-heatmap"
-                      empty={!heatmapOption}
-                      emptyMessage="No BL heatmap data."
-                    >
-                      {heatmapOption && (
-                        <LazyEChart option={heatmapOption} height={360} skeletonVariant="bar" />
-                      )}
-                    </ChartCard>
-                  </>
-                ) : (
-                  <div className="flex h-48 items-center justify-center rounded-xl border border-white/10">
-                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {chartSection === "quotes" && (
-              chartsReady ? (
-                <ChartCard
-                  title="WON Quotes History"
-                  subtitle="Monthly WON count and invoice value"
-                  height={360}
-                  exportFilename="finance-quotes-won"
-                  empty={!quotesOption}
-                  emptyMessage="No WON quotes history."
-                >
-                  {quotesOption && (
-                    <LazyEChart option={quotesOption} height={360} skeletonVariant="combo" />
-                  )}
-                </ChartCard>
+            <div className="mb-6 grid gap-4">
+              {(data.ytdBlCards?.length ?? 0) > 0 && (
+                <>
+                  <SectionTitle>{t("finance.ytdAccumulated")}</SectionTitle>
+                  <FinanceMetricCardRow>
+                    {data.ytdBlCards!.map((card) => (
+                      <FinanceMetricCard
+                        key={card.bl}
+                        compact
+                        title={card.bl}
+                        value={formatUsd(card.amount)}
+                        accentColor={card.accentColor}
+                        lines={[
+                          `${card.sharePct.toFixed(1)}%`,
+                          avgGrowthLabel(card.avgGrowthPct),
+                        ]}
+                      />
+                    ))}
+                    {data.ytdTotal && (
+                      <FinanceMetricCard
+                        compact
+                        title="TOTAL"
+                        value={formatUsd(data.ytdTotal.amount)}
+                        accentColor="#FFFFFF"
+                        lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
+                      />
+                    )}
+                  </FinanceMetricCardRow>
+                </>
+              )}
+              {chartsReady ? (
+                <>
+                  <ChartCard
+                    title="Total Invoiced by Month"
+                    subtitle="YTD monthly totals with compliance overlay"
+                    height={380}
+                    exportFilename="finance-ytd-monthly"
+                    empty={!monthlyOption}
+                    emptyMessage="No YTD monthly data for this period."
+                  >
+                    {monthlyOption && (
+                      <LazyEChart option={monthlyOption} height={380} skeletonVariant="combo" />
+                    )}
+                  </ChartCard>
+                  <ChartCard
+                    title="Invoiced by Business Line"
+                    subtitle="Heatmap by BL and month"
+                    height={360}
+                    exportFilename="finance-ytd-heatmap"
+                    empty={!heatmapOption}
+                    emptyMessage="No BL heatmap data."
+                  >
+                    {heatmapOption && (
+                      <LazyEChart option={heatmapOption} height={360} skeletonVariant="bar" />
+                    )}
+                  </ChartCard>
+                </>
               ) : (
-                <div className="mb-6 flex h-48 items-center justify-center rounded-xl border border-white/10">
+                <div className="flex h-48 items-center justify-center rounded-xl border border-white/10">
                   <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
                 </div>
-              )
-            )}
+              )}
+            </div>
           </>
 
           {(data.commercialBdmCards?.length ?? 0) > 0 && (
@@ -463,21 +415,43 @@ export default function FinancesDashboard() {
             </>
           )}
 
-          {(data.quotesCards?.length ?? 0) > 0 && (
+          {((data.quotesCards?.length ?? 0) > 0 || quotesOption) && (
             <>
               <SectionTitle>{t("finance.quotes")}</SectionTitle>
-              <FinanceMetricCardRow>
-                {data.quotesCards!.map((card) => (
-                  <FinanceMetricCard
-                    key={card.label}
-                    compact
-                    title={card.label}
-                    value={card.value}
-                    accentColor={card.accentColor}
-                    subtitle={card.subtitle}
-                  />
-                ))}
-              </FinanceMetricCardRow>
+              {(data.quotesCards?.length ?? 0) > 0 && (
+                <FinanceMetricCardRow>
+                  {data.quotesCards!.map((card) => (
+                    <FinanceMetricCard
+                      key={card.label}
+                      compact
+                      title={card.label}
+                      value={card.value}
+                      accentColor={card.accentColor}
+                      subtitle={card.subtitle}
+                    />
+                  ))}
+                </FinanceMetricCardRow>
+              )}
+              {chartsReady ? (
+                <div className="mb-6">
+                  <ChartCard
+                    title="WON Quotes History"
+                    subtitle="Monthly WON count and invoice value (YTD)"
+                    height={380}
+                    exportFilename="finance-quotes-won"
+                    empty={!quotesOption}
+                    emptyMessage="No WON quotes history."
+                  >
+                    {quotesOption && (
+                      <LazyEChart option={quotesOption} height={380} skeletonVariant="combo" />
+                    )}
+                  </ChartCard>
+                </div>
+              ) : (
+                <div className="mb-6 flex h-48 items-center justify-center rounded-xl border border-white/10">
+                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+                </div>
+              )}
             </>
           )}
 

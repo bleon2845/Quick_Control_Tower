@@ -20,6 +20,7 @@ from api.app.services.finance.charts_service import build_finance_charts
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.meta_service import build_finance_meta
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
+from api.app.services.finance.snapshot_service import read_finance_snapshot_stream
 from api.app.services.finance.summary_service import build_finance_summary
 from api.app.services.finance.tables_service import TableKey, build_finance_table, build_finance_tables_meta
 from api.app.services.finance.upload_service import (
@@ -271,6 +272,59 @@ async def finance_stream(
 
         t0 = time.perf_counter()
         tables_meta = build_finance_tables_meta(params)
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        yield _sse_event("tables_meta", tables_meta)
+        yield _sse_event("done", {"ok": True})
+        record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/snapshot/meta")
+def finance_snapshot_meta(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    del auth
+    return build_finance_meta()
+
+
+@router.get("/snapshot/stream")
+async def finance_snapshot_stream(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[FinanceFilterParams, Depends(_filter_params)],
+) -> StreamingResponse:
+    del auth
+
+    async def event_generator() -> AsyncIterator[str]:
+        stream_start = time.perf_counter()
+        cached = read_finance_snapshot_stream(params)
+
+        t0 = time.perf_counter()
+        summary = cached.get("summary") or build_finance_summary(params)
+        if cached.get("summary"):
+            summary = {**summary, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        yield _sse_event("summary", summary)
+        if summary.get("empty") and not summary.get("ytdBlCards"):
+            yield _sse_event("done", {"ok": True})
+            record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
+            return
+
+        t0 = time.perf_counter()
+        charts = cached.get("charts") or build_finance_charts(params)
+        if cached.get("charts"):
+            charts = {**charts, "snapshot": True}
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        yield _sse_event("charts", charts)
+
+        t0 = time.perf_counter()
+        tables_meta = cached.get("tables_meta") or build_finance_tables_meta(params)
+        if cached.get("tables_meta"):
+            tables_meta = {**tables_meta, "snapshot": True}
         record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})

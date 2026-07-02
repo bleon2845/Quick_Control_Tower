@@ -3,14 +3,15 @@ Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_list`` (+ namevalues).
 
 Igual que Outbound API: ``IncludeOrderItems``, páginas por cliente (default 3), sin filtro de fecha.
 Clientes desde ``mintsoft_client`` con ``active='Y'``.
-Upsert ligero (solo payload) y refresh de ``mintsoft_orders_analytics``.
+Upsert con columnas denormalizadas + refresh completo de ``mintsoft_orders_analytics``.
 """
 
 from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 from uuid import uuid4
 
 import pandas as pd
@@ -25,6 +26,7 @@ from services.api.orders_list import (
     format_client_pages_plan,
     get_etl_order_client_ids,
 )
+from services.constants.order_constants import ORDER_STATUS_BY_ID
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
 from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
@@ -35,27 +37,150 @@ from services.etl.sync_run_log import (
     register_etl_sync,
 )
 
+ColType = Literal["text", "int", "numeric", "ts"]
+
+_PAYLOAD_COLUMN_SPECS: list[tuple[str, str, ColType]] = [
+    ("order_number", "ORDERNUMBER", "text"),
+    ("order_status_id", "ORDERSTATUSID", "int"),
+    ("order_status_name", "ORDER_STATUS_NAME", "text"),
+    ("order_date", "ORDERDATE", "ts"),
+    ("despatch_date", "DESPATCHDATE", "ts"),
+    ("required_despatch_date", "REQUIREDDESPATCHDATE", "ts"),
+    ("picking_finish_time", "PICKINGFINISHTIME", "ts"),
+    ("mintsoft_clientid", "CLIENTID", "int"),
+    ("client_short_name", "CLIENTSHORTNAME", "text"),
+    ("requested_client_id", "REQUESTED_CLIENT_ID", "int"),
+    ("channel_name", "CHANNEL_NAME", "text"),
+    ("warehouse_id", "WAREHOUSEID", "int"),
+    ("external_order_reference", "EXTERNALORDERREFERENCE", "text"),
+    ("firstname", "FIRSTNAME", "text"),
+    ("company_name", "COMPANYNAME", "text"),
+    ("postcode", "POSTCODE", "text"),
+    ("town", "TOWN", "text"),
+    ("item_sku", "ITEM_SKU", "text"),
+    ("item_quantity", "ITEM_QUANTITY", "numeric"),
+    ("item_productid", "ITEM_PRODUCTID", "int"),
+    ("courier_service_id", "COURIERSERVICEID", "int"),
+    ("total_items", "TOTALITEMS", "numeric"),
+]
+
+_DATA_COLS = [c[0] for c in _PAYLOAD_COLUMN_SPECS]
+
 # JSONB grande por fila: lotes pequeños + commit por chunk evitan cortes en PostgreSQL remoto.
 _UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "250"))
 _UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_UPSERT_RETRIES", "3"))
 
-_UPSERT_LIST_SQL = text(
-    """
+
+def _pick(norm: dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        value = norm.get(key)
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        return value
+    return None
+
+
+def _coerce_int(val: object) -> object:
+    if val is None:
+        return None
+    try:
+        if isinstance(val, float) and pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    try:
+        return int(float(val))
+    except (TypeError, ValueError):
+        return None
+
+
+def _coerce_numeric(val: object) -> object:
+    if val is None:
+        return None
+    try:
+        if isinstance(val, float) and pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_timestamptz(val: object) -> object:
+    if val is None:
+        return None
+    try:
+        if isinstance(val, float) and pd.isna(val):
+            return None
+    except TypeError:
+        pass
+    if isinstance(val, datetime):
+        return val.replace(microsecond=0)
+    ts = pd.to_datetime(val, utc=True, errors="coerce")
+    if pd.isna(ts):
+        return None
+    return ts.to_pydatetime().replace(microsecond=0)
+
+
+def _coerce_column(val: object, col_type: ColType) -> object:
+    if col_type == "int":
+        return _coerce_int(val)
+    if col_type == "numeric":
+        return _coerce_numeric(val)
+    if col_type == "ts":
+        return _parse_timestamptz(val)
+    val_out = val
+    if val_out is None:
+        return None
+    try:
+        if pd.isna(val_out):
+            return None
+    except TypeError:
+        pass
+    return val_out
+
+
+def _resolve_order_status_name(norm: dict[str, Any]) -> object:
+    name = _pick(norm, "ORDER_STATUS_NAME", "ORDERSTATUSNAME", "ORDERSTATUS")
+    if name is not None:
+        return str(name).strip().upper()
+    status_id = _coerce_int(_pick(norm, "ORDERSTATUSID", "ORDER_STATUS_ID"))
+    if status_id is not None:
+        return ORDER_STATUS_BY_ID.get(int(status_id))
+    return None
+
+
+def _build_upsert_list_sql() -> text:
+    insert_cols = ["client_id", "order_id", "order_item_id", *_DATA_COLS, "row_payload"]
+    placeholders = [f":{c}" for c in insert_cols[:-1]] + ["CAST(:row_payload AS jsonb)"]
+    insert_cols_sql = ", ".join(insert_cols)
+    placeholders_sql = ", ".join(placeholders)
+    updates = ",\n        ".join(f"{c} = EXCLUDED.{c}" for c in _DATA_COLS)
+    return text(
+        f"""
     INSERT INTO mintsoft_orders_list (
-        client_id, order_id, order_item_id, row_payload,
+        {insert_cols_sql},
         api_last_seen_at, db_updated_at
     )
     VALUES (
-        :client_id, :order_id, :order_item_id, CAST(:row_payload AS jsonb),
+        {placeholders_sql},
         now(), now()
     )
     ON CONFLICT (client_id, order_id, order_item_id)
     DO UPDATE SET
+        {updates},
         row_payload = EXCLUDED.row_payload,
         api_last_seen_at = now(),
         db_updated_at = now()
     """
-)
+    )
+
+
+_UPSERT_LIST_SQL = _build_upsert_list_sql()
 
 _UPSERT_NAMEVALUES_SQL = text(
     """
@@ -103,12 +228,40 @@ def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]
     else:
         order_item_id = int(raw_item_id)
 
-    return {
+    params: dict[str, Any] = {
         "client_id": int(req_id),
         "order_id": int(order_id),
         "order_item_id": order_item_id,
         "row_payload": dumps_jsonb(norm),
     }
+
+    status_name = _resolve_order_status_name(norm)
+    if status_name is not None:
+        norm["ORDER_STATUS_NAME"] = status_name
+
+    for sql_col, payload_key, col_type in _PAYLOAD_COLUMN_SPECS:
+        if sql_col == "order_status_name":
+            params[sql_col] = status_name
+            continue
+        if sql_col == "requested_client_id":
+            params[sql_col] = int(req_id)
+            continue
+        if sql_col == "picking_finish_time":
+            raw = _pick(
+                norm,
+                "PICKINGFINISHTIME_EFFECTIVE",
+                "PICKINGFINISHTIME",
+                "PICKING_FINISH_TIME",
+            )
+            params[sql_col] = _coerce_column(raw, col_type)
+            continue
+        if sql_col == "channel_name":
+            raw = _pick(norm, "CHANNEL_NAME", "CHANNEL")
+            params[sql_col] = _coerce_column(raw, col_type)
+            continue
+        params[sql_col] = _coerce_column(norm.get(payload_key), col_type)
+
+    return params
 
 
 def _prepare_upsert_connection(conn) -> None:
@@ -335,7 +488,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         )
         _log("Refrescando mintsoft_orders_analytics…\n")
         try:
-            n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True)
+            n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True, refresh_all=True)
             register_etl_sync(
                 PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
                 status="success",

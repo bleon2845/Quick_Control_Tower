@@ -52,3 +52,12 @@ def session_files_ready(session: FinanceUploadSession) -> bool:
         and session.primus is not None
         and not session.primus.empty
     )
+
+
+def dedupe_session_messages(session: FinanceUploadSession) -> None:
+    session.messages = list(dict.fromkeys(session.messages))
+
+
+def append_session_message(session: FinanceUploadSession, message: str) -> None:
+    session.messages = [entry for entry in session.messages if entry != message]
+    session.messages.append(message)

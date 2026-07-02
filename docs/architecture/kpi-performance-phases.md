@@ -86,6 +86,19 @@ cd web && npm run dev:clean
 
 ---
 
+## Fase 5 — Snapshots (implementada)
+
+| Mejora | Ubicación |
+|--------|-----------|
+| Tablas `dashboard_snapshot` | `scripts/050_dashboard_snapshots.sql` |
+| Refresh diario transform-only | `scripts/refresh_dashboard_snapshots.py` |
+| SSE snapshot Finance/KPI | `/api/finance/snapshot/stream`, `/api/kpi/*/snapshot/stream` |
+| Toggle frontend | `NEXT_PUBLIC_FINANCE_API_MODE`, `NEXT_PUBLIC_KPI_API_MODE` |
+
+Ver [`dashboard-snapshots.md`](dashboard-snapshots.md).
+
+---
+
 ## Referencias
 
 ```

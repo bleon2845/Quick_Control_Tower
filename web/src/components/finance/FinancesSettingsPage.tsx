@@ -156,6 +156,9 @@ export default function FinancesSettingsPage() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [committing, setCommitting] = useState<
+    "budget" | "customer" | "newcustomer" | "qb-analytics" | null
+  >(null);
 
   const metaQuery = useQuery({
     queryKey: ["finance", "meta"],
@@ -265,8 +268,8 @@ export default function FinancesSettingsPage() {
       )}
       {(status?.messages?.length ?? 0) > 0 && (
         <div className="glass-card p-4 text-sm text-quick-gray-light">
-          {status!.messages!.map((msg) => (
-            <p key={msg}>{msg}</p>
+          {status!.messages!.map((msg, index) => (
+            <p key={`status-msg-${index}`}>{msg}</p>
           ))}
         </div>
       )}
@@ -403,20 +406,26 @@ export default function FinancesSettingsPage() {
             />
             <button
               type="button"
-              disabled={!status?.budgetPending.loaded}
+              disabled={!status?.budgetPending.loaded || committing === "budget"}
               onClick={async () => {
-                if (!token) return;
+                if (!token || committing) return;
+                setCommitting("budget");
+                setActionError(null);
                 try {
-                  await apiCommitFinanceBudget(token);
+                  const res = await apiCommitFinanceBudget(token);
                   await refreshStatus();
-                  setActionSuccess("Budget database updated.");
+                  setActionSuccess(
+                    `Budget database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
+                  );
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
+                } finally {
+                  setCommitting(null);
                 }
               }}
               className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
             >
-              Update Budget Database
+              {committing === "budget" ? "Updating…" : "Update Budget Database"}
             </button>
           </div>
 
@@ -440,22 +449,28 @@ export default function FinancesSettingsPage() {
             />
             <button
               type="button"
-              disabled={!status?.customerPending.loaded}
+              disabled={!status?.customerPending.loaded || committing === "customer"}
               onClick={async () => {
-                if (!token) return;
+                if (!token || committing) return;
+                setCommitting("customer");
+                setActionError(null);
                 try {
-                  await apiCommitFinanceCustomer(token);
+                  const res = await apiCommitFinanceCustomer(token);
                   await apiInvalidateFinanceCache(token);
                   await queryClient.invalidateQueries({ queryKey: ["finance"] });
                   await refreshStatus();
-                  setActionSuccess("Customer database updated.");
+                  setActionSuccess(
+                    `Customer database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
+                  );
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
+                } finally {
+                  setCommitting(null);
                 }
               }}
               className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
             >
-              Update Customer Database
+              {committing === "customer" ? "Updating…" : "Update Customer Database"}
             </button>
           </div>
 
@@ -479,22 +494,28 @@ export default function FinancesSettingsPage() {
             />
             <button
               type="button"
-              disabled={!status?.newcustomerPending.loaded}
+              disabled={!status?.newcustomerPending.loaded || committing === "newcustomer"}
               onClick={async () => {
-                if (!token) return;
+                if (!token || committing) return;
+                setCommitting("newcustomer");
+                setActionError(null);
                 try {
-                  await apiCommitFinanceNewCustomer(token);
+                  const res = await apiCommitFinanceNewCustomer(token);
                   await apiInvalidateFinanceCache(token);
                   await queryClient.invalidateQueries({ queryKey: ["finance"] });
                   await refreshStatus();
-                  setActionSuccess("New customer database updated.");
+                  setActionSuccess(
+                    `New customer database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
+                  );
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
+                } finally {
+                  setCommitting(null);
                 }
               }}
               className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
             >
-              Update New Customer Database
+              {committing === "newcustomer" ? "Updating…" : "Update New Customer Database"}
             </button>
           </div>
         </div>
@@ -507,8 +528,11 @@ export default function FinancesSettingsPage() {
         </p>
         <button
           type="button"
+          disabled={committing === "qb-analytics"}
           onClick={async () => {
-            if (!token) return;
+            if (!token || committing) return;
+            setCommitting("qb-analytics");
+            setActionError(null);
             try {
               const res = await apiRefreshFinanceQbAnalytics(token);
               await apiInvalidateFinanceCache(token);
@@ -518,11 +542,13 @@ export default function FinancesSettingsPage() {
               );
             } catch (e) {
               setActionError(e instanceof Error ? e.message : "Rebuild failed");
+            } finally {
+              setCommitting(null);
             }
           }}
-          className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/5"
+          className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/5 disabled:opacity-40"
         >
-          Refresh analytics from quickbooks
+          {committing === "qb-analytics" ? "Rebuilding…" : "Refresh analytics from quickbooks"}
         </button>
       </section>
     </div>

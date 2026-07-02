@@ -8,9 +8,11 @@ import pandas as pd
 
 from api.app.services.finance.session_store import (
     FinanceUploadSession,
+    append_session_message,
     clear_analysis_outputs,
     clear_downstream_from_blue_jay,
     clear_downstream_from_quick,
+    dedupe_session_messages,
     get_session,
     session_files_ready,
 )
@@ -83,6 +85,7 @@ def _upload_status(session: FinanceUploadSession) -> dict[str, Any]:
 
 def build_uploads_status(user_id: int) -> dict[str, Any]:
     session = get_session(user_id)
+    dedupe_session_messages(session)
     db_ready = False
     try:
         db_ready = finance_table_has_rows("quickbooks") and finance_table_has_rows("primus")
@@ -177,7 +180,7 @@ def commit_budget_update(user_id: int) -> dict[str, Any]:
     updated = upsert_budget_rows(session.budget_pending)
     session.budget_pending = None
     clear_analysis_outputs(session)
-    session.messages.append(f"Budget database updated: {updated:,} record(s).")
+    append_session_message(session, f"Budget database updated: {updated:,} record(s).")
     return {"ok": True, "updated": updated, **_upload_status(session)}
 
 
@@ -189,9 +192,10 @@ def commit_customer_update(user_id: int) -> dict[str, Any]:
     bdm_counts = refresh_bdm_dependent_analytics_from_scratch()
     session.customer_pending = None
     clear_analysis_outputs(session)
-    session.messages.append(
+    append_session_message(
+        session,
         f"Customer database updated: {updated:,} record(s). "
-        f"Commercial YTD rebuilt: {bdm_counts['quickbooks_commercial_ytd']:,} rows."
+        f"Commercial YTD rebuilt: {bdm_counts['quickbooks_commercial_ytd']:,} rows.",
     )
     return {
         "ok": True,
@@ -208,7 +212,7 @@ def commit_newcustomer_update(user_id: int) -> dict[str, Any]:
     updated = upsert_newcustomer_by_bdm_upload_rows(session.newcustomer_pending)
     session.newcustomer_pending = None
     clear_analysis_outputs(session)
-    session.messages.append(f"New customer database updated: {updated:,} record(s).")
+    append_session_message(session, f"New customer database updated: {updated:,} record(s).")
     return {"ok": True, "updated": updated, **_upload_status(session)}
 
 

@@ -19,6 +19,7 @@ from api.app.routers.auth import router as auth_router
 from api.app.routers.dashboards import router as dashboards_router
 from api.app.routers.finance import router as finance_router
 from api.app.routers.kpi import router as kpi_router
+from api.app.routers.snapshots import router as snapshots_router
 
 settings = get_settings()
 
@@ -48,6 +49,7 @@ app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(dashboards_router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
+app.include_router(snapshots_router, prefix=settings.api_prefix)
 
 
 @app.get("/health")

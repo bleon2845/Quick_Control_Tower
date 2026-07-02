@@ -2,46 +2,45 @@ import pandas as pd
 
 # NEW FUNCTIONS TO INBOUND_CLIENT_KPIS.py ===================================================================================================================
 
-# Funtion to calculate count and sum of columns
-def calculate_poreference_on_time_summary(
-    df: pd.DataFrame,
-    order_column: str = "POREFERENCE",
-    status_column: str = "ON_TIME",
-    type_column: str = "TYPE",
-) -> dict:
-    def calculate_quantity_received_pct(quantity_expected: float, quantity_received: float) -> float:
-        expected_value = pd.to_numeric(pd.Series([quantity_expected]), errors="coerce").fillna(0).iloc[0]
-        received_value = pd.to_numeric(pd.Series([quantity_received]), errors="coerce").fillna(0).iloc[0]
-        if expected_value <= 0:
-            return 0
-        return round((received_value / expected_value) * 100, 1)
+INBOUND_ASN_ID_COLUMN = "ID"
+INBOUND_ORDER_KEY_COLUMN = "_INBOUND_ASN_KEY"
 
-    required_columns = [order_column, status_column]
-    missing_columns = [col for col in required_columns if col not in df.columns]
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {missing_columns}")
 
-    working_df = df.copy()
-    working_df = working_df.dropna(subset=[order_column])
-    working_df[order_column] = working_df[order_column].astype("string").str.strip()
-    working_df = working_df[working_df[order_column] != ""]
+def _empty_inbound_summary() -> dict:
+    return {
+        "total_orders": 0,
+        "on_time_orders": 0,
+        "late_orders": 0,
+        "on_time_pct": 0,
+        "late_pct": 0,
+        "quantity_expected": 0,
+        "quantity_received": 0,
+        "quantity_received_pct": 0,
+        "quantity_pending": 0,
+        "total_lines": 0,
+    }
 
-    working_df[status_column] = (
-        working_df[status_column]
-        .astype("string")
-        .str.upper()
-        .str.strip()
-    )
 
-    valid_statuses = {"ON TIME", "LATE"}  # Expected normalized statuses
-    working_df = working_df[working_df[status_column].isin(valid_statuses)]
-    if working_df.empty:
+def _calculate_quantity_received_pct(quantity_expected: float, quantity_received: float) -> float:
+    expected_value = pd.to_numeric(pd.Series([quantity_expected]), errors="coerce").fillna(0).iloc[0]
+    received_value = pd.to_numeric(pd.Series([quantity_received]), errors="coerce").fillna(0).iloc[0]
+    if expected_value <= 0:
+        return 0
+    return round((received_value / expected_value) * 100, 1)
+
+
+def _coerce_inbound_quantity_columns(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    for quantity_column in ("QUANTITYEXPECTED", "QUANTITYBOOKED", "QUANTITYEXPECTEDLEFT"):
+        if quantity_column in out.columns:
+            out[quantity_column] = pd.to_numeric(out[quantity_column], errors="coerce").fillna(0)
+    return out
+
+
+def _summarize_inbound_quantities(df: pd.DataFrame) -> dict:
+    """Cantidades y líneas sobre todas las filas del DataFrame filtrado."""
+    if df is None or df.empty:
         return {
-            "total_orders": 0,
-            "on_time_orders": 0,
-            "late_orders": 0,
-            "on_time_pct": 0,
-            "late_pct": 0,
             "quantity_expected": 0,
             "quantity_received": 0,
             "quantity_received_pct": 0,
@@ -49,48 +48,101 @@ def calculate_poreference_on_time_summary(
             "total_lines": 0,
         }
 
-    for quantity_column in ["QUANTITYEXPECTED", "QUANTITYBOOKED", "QUANTITYEXPECTEDLEFT"]:
-        if quantity_column in working_df.columns:
-            working_df[quantity_column] = pd.to_numeric(
-                working_df[quantity_column],
-                errors="coerce"
-            ).fillna(0)
+    working_df = _coerce_inbound_quantity_columns(df)
+    quantity_expected = (
+        float(working_df["QUANTITYEXPECTED"].sum()) if "QUANTITYEXPECTED" in working_df.columns else 0
+    )
+    quantity_received = (
+        float(working_df["QUANTITYBOOKED"].sum()) if "QUANTITYBOOKED" in working_df.columns else 0
+    )
+    quantity_pending = (
+        float(working_df["QUANTITYEXPECTEDLEFT"].sum())
+        if "QUANTITYEXPECTEDLEFT" in working_df.columns
+        else 0
+    )
+    total_lines = int(working_df["SKU"].notna().sum()) if "SKU" in working_df.columns else 0
+    return {
+        "quantity_expected": round(quantity_expected, 2),
+        "quantity_received": round(quantity_received, 2),
+        "quantity_received_pct": _calculate_quantity_received_pct(quantity_expected, quantity_received),
+        "quantity_pending": round(quantity_pending, 2),
+        "total_lines": total_lines,
+    }
 
-    if type_column in working_df.columns:
-        working_df[type_column] = (
-            working_df[type_column]
-            .astype("string")
-            .str.upper()
-            .str.strip()
-        )
 
-    def resolve_order_status(status_series: pd.Series) -> str | None:
-        statuses = set(status_series.dropna().tolist())
-        if "LATE" in statuses:
-            return "Late"
-        if "ON TIME" in statuses:
-            return "On Time"
-        return None
+def add_inbound_asn_key_column(
+    df: pd.DataFrame,
+    *,
+    id_column: str = INBOUND_ASN_ID_COLUMN,
+    target_column: str = INBOUND_ORDER_KEY_COLUMN,
+) -> pd.DataFrame:
+    """Clave de conteo ASN: siempre ``ID`` (cabecera ASN), no ``POREFERENCE``."""
+    out = df.copy()
+    if id_column not in out.columns:
+        out[target_column] = pd.NA
+        return out
+    asn_ids = pd.to_numeric(out[id_column], errors="coerce")
+    out[target_column] = asn_ids.astype("Int64").astype("string")
+    return out
+
+
+# Compatibilidad con imports previos.
+add_inbound_order_key_column = add_inbound_asn_key_column
+
+
+def _resolve_inbound_order_status(status_series: pd.Series) -> str | None:
+    statuses = set(status_series.dropna().tolist())
+    if "LATE" in statuses:
+        return "Late"
+    if "ON TIME" in statuses:
+        return "On Time"
+    return None
+
+
+# Funtion to calculate count and sum of columns
+def calculate_poreference_on_time_summary(
+    df: pd.DataFrame,
+    order_column: str = "POREFERENCE",
+    status_column: str = "ON_TIME",
+    type_column: str = "TYPE",
+) -> dict:
+    if df is None or df.empty:
+        return _empty_inbound_summary()
+
+    if status_column not in df.columns:
+        raise ValueError(f"Missing required columns: [{status_column}]")
+    if INBOUND_ASN_ID_COLUMN not in df.columns:
+        raise ValueError(f"Missing required columns: [{INBOUND_ASN_ID_COLUMN}]")
+
+    quantity_summary = _summarize_inbound_quantities(df)
+    order_df = add_inbound_asn_key_column(df)
+    key_column = INBOUND_ORDER_KEY_COLUMN
+
+    order_df = order_df.dropna(subset=[key_column])
+    order_df[key_column] = order_df[key_column].astype("string").str.strip()
+    order_df = order_df[order_df[key_column] != ""]
+    order_df[status_column] = (
+        order_df[status_column]
+        .astype("string")
+        .str.upper()
+        .str.strip()
+    )
+    order_df = order_df[order_df[status_column].isin({"ON TIME", "LATE"})]
+
+    if order_df.empty:
+        return {**_empty_inbound_summary(), **quantity_summary}
 
     order_level_df = (
-        working_df
-        .groupby(order_column, as_index=False, dropna=False)
-        .agg(
-            ORDER_STATUS=(status_column, resolve_order_status),
-        )
+        order_df
+        .groupby(key_column, as_index=False, dropna=False)
+        .agg(ORDER_STATUS=(status_column, _resolve_inbound_order_status))
     )
 
-    total_orders = int(order_level_df[order_column].nunique())
+    total_orders = int(order_level_df[key_column].nunique())
     on_time_orders = int((order_level_df["ORDER_STATUS"] == "On Time").sum())
     late_orders = int((order_level_df["ORDER_STATUS"] == "Late").sum())
-
     on_time_pct = round((on_time_orders / total_orders) * 100, 1) if total_orders > 0 else 0
     late_pct = round((late_orders / total_orders) * 100, 1) if total_orders > 0 else 0
-    quantity_expected = float(working_df["QUANTITYEXPECTED"].sum()) if "QUANTITYEXPECTED" in working_df.columns else 0
-    quantity_received = float(working_df["QUANTITYBOOKED"].sum()) if "QUANTITYBOOKED" in working_df.columns else 0
-    quantity_received_pct = calculate_quantity_received_pct(quantity_expected, quantity_received)
-    quantity_pending = float(working_df["QUANTITYEXPECTEDLEFT"].sum()) if "QUANTITYEXPECTEDLEFT" in working_df.columns else 0
-    total_lines = int(working_df["SKU"].notna().sum()) if "SKU" in working_df.columns else 0
 
     return {
         "total_orders": total_orders,
@@ -98,11 +150,7 @@ def calculate_poreference_on_time_summary(
         "late_orders": late_orders,
         "on_time_pct": on_time_pct,
         "late_pct": late_pct,
-        "quantity_expected": round(quantity_expected, 2),
-        "quantity_received": round(quantity_received, 2),
-        "quantity_received_pct": quantity_received_pct,
-        "quantity_pending": round(quantity_pending, 2),
-        "total_lines": total_lines,
+        **quantity_summary,
     }
 
 # Function to calculate the same POREFERENCE on-time summary split by TYPE
@@ -214,10 +262,11 @@ def calculate_orders_on_time_by_period(
             columns=["PERIOD", "TOTAL_ORDERS", "ON_TIME_ORDERS", "LATE_ORDERS", "ON_TIME_PCT"]
         )
 
-    required_columns = [date_column, order_column, status_column]
-    missing_columns = [col for col in required_columns if col not in df.columns]
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {missing_columns}")
+    if date_column not in df.columns or status_column not in df.columns:
+        missing = [c for c in (date_column, status_column) if c not in df.columns]
+        raise ValueError(f"Missing required columns: {missing}")
+    if INBOUND_ASN_ID_COLUMN not in df.columns:
+        raise ValueError(f"Missing required columns: [{INBOUND_ASN_ID_COLUMN}]")
 
     working_df = df.copy()
     if type_filter and type_column in working_df.columns:
@@ -225,11 +274,14 @@ def calculate_orders_on_time_by_period(
         working_df[type_column] = working_df[type_column].astype("string").str.upper().str.strip()
         working_df = working_df[working_df[type_column] == normalized_type]
 
+    working_df = add_inbound_asn_key_column(working_df)
+    key_column = INBOUND_ORDER_KEY_COLUMN
+
     working_df[date_column] = pd.to_datetime(working_df[date_column], errors="coerce")
-    working_df[order_column] = working_df[order_column].astype("string").str.strip()
+    working_df[key_column] = working_df[key_column].astype("string").str.strip()
     working_df[status_column] = working_df[status_column].astype("string").str.upper().str.strip()
-    working_df = working_df.dropna(subset=[date_column, order_column])
-    working_df = working_df[working_df[order_column] != ""]
+    working_df = working_df.dropna(subset=[date_column, key_column])
+    working_df = working_df[working_df[key_column] != ""]
     working_df = working_df[working_df[status_column].isin({"ON TIME", "LATE"})]
 
     period = str(period).lower().strip()
@@ -258,7 +310,7 @@ def calculate_orders_on_time_by_period(
 
     order_period_df = (
         working_df
-        .groupby(["PERIOD", order_column], as_index=False, dropna=False)
+        .groupby(["PERIOD", key_column], as_index=False, dropna=False)
         .agg(ORDER_STATUS=(status_column, resolve_order_status))
     )
 
@@ -266,7 +318,7 @@ def calculate_orders_on_time_by_period(
         order_period_df
         .groupby("PERIOD", as_index=False)
         .agg(
-            TOTAL_ORDERS=(order_column, "nunique"),
+            TOTAL_ORDERS=(key_column, "nunique"),
             ON_TIME_ORDERS=("ORDER_STATUS", lambda s: int((s == "ON TIME").sum())),
             LATE_ORDERS=("ORDER_STATUS", lambda s: int((s == "LATE").sum())),
         )
