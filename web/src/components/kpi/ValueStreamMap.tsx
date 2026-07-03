@@ -129,13 +129,9 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
                   </p>
                 </div>
 
-                <div
-                  className={`grid transition-all duration-300 ease-in-out ${
-                    isOpen ? "mt-3 grid-rows-[1fr] opacity-100" : "mt-0 grid-rows-[0fr] opacity-0"
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    <div className="rounded-lg border border-quick-yellow/20 bg-quick-black/60 p-3 transition-opacity duration-300">
+                {isOpen && (
+                  <div className="absolute left-0 right-0 top-full z-40 mt-2">
+                    <div className="rounded-lg border border-quick-yellow/20 bg-quick-black/95 p-3 shadow-xl shadow-black/50">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-quick-yellow">
                         How it is measured
                       </p>
@@ -149,11 +145,11 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
                       </p>
                     </div>
                   </div>
-                </div>
+                )}
               </button>
 
               {index < STREAM_STEPS.length - 1 && (
-                <div className="flex w-6 shrink-0 items-center justify-center self-center pt-12">
+                <div className="flex w-6 shrink-0 items-center justify-center self-start mt-14">
                   <div
                     className={`h-0.5 w-full rounded-full ${
                       index === 2 ? "bg-red-400/50" : "bg-emerald-400/50"

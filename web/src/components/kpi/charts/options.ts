@@ -1,5 +1,30 @@
 import type { EChartsOption } from "echarts";
+import { formatNumber, formatPct } from "@/lib/kpiFormat";
 import { ECHART_BASE, QCT_COLORS, axisStyle, legendStyle, tooltipStyle } from "./theme";
+
+const MAX_BAR_RED = "#EF4444";
+
+function barBottomLabel(color = "#111111") {
+  return {
+    show: true,
+    position: "insideBottom" as const,
+    verticalAlign: "bottom" as const,
+    distance: 4,
+    formatter: (p: { value?: number }) => formatNumber(typeof p.value === "number" ? p.value : 0),
+    fontSize: 10,
+    color,
+  };
+}
+
+function barInsideEndLabel(color = "#111111") {
+  return {
+    show: true,
+    position: "insideRight" as const,
+    formatter: (p: { value?: number }) => formatNumber(typeof p.value === "number" ? p.value : 0),
+    fontSize: 10,
+    color,
+  };
+}
 
 export function expectedReceivedOption(
   data: Array<{ label: string; expected: number; received: number; expectedTrend: number; receivedTrend: number }>,
@@ -7,8 +32,9 @@ export function expectedReceivedOption(
   const labels = data.map((d) => d.label);
   return {
     ...ECHART_BASE,
+    grid: { ...ECHART_BASE.grid, bottom: 48 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
-    legend: { ...legendStyle(), data: ["Expected", "Received", "Expected Trend", "Received Trend"] },
+    legend: { ...legendStyle(), data: ["Expected", "Received"] },
     xAxis: { type: "category", data: labels, ...axisStyle() },
     yAxis: { type: "value", name: "Units", ...axisStyle() },
     series: [
@@ -24,20 +50,7 @@ export function expectedReceivedOption(
         type: "bar",
         data: data.map((d) => d.received),
         itemStyle: { color: QCT_COLORS.yellow },
-      },
-      {
-        name: "Expected Trend",
-        type: "line",
-        data: data.map((d) => d.expectedTrend),
-        lineStyle: { color: QCT_COLORS.yellowLight, type: "dotted" },
-        symbol: "none",
-      },
-      {
-        name: "Received Trend",
-        type: "line",
-        data: data.map((d) => d.receivedTrend),
-        lineStyle: { color: QCT_COLORS.gray, type: "dashed" },
-        symbol: "none",
+        label: barBottomLabel("#111111"),
       },
     ],
   };
@@ -55,8 +68,9 @@ export function ordersOnTimeOption(
   const labels = data.map((d) => d.label);
   return {
     ...ECHART_BASE,
+    grid: { ...ECHART_BASE.grid, bottom: 48, top: 48 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
-    legend: { ...legendStyle(), data: ["Total Orders", "Orders Trend", "On Time %", "On Time % Trend"] },
+    legend: { ...legendStyle(), data: ["Total Orders", "On Time %"] },
     xAxis: { type: "category", data: labels, ...axisStyle() },
     yAxis: [
       { type: "value", name: "Orders", ...axisStyle() },
@@ -68,14 +82,7 @@ export function ordersOnTimeOption(
         type: "bar",
         data: data.map((d) => d.totalOrders),
         itemStyle: { color: QCT_COLORS.yellow },
-        yAxisIndex: 0,
-      },
-      {
-        name: "Orders Trend",
-        type: "line",
-        data: data.map((d) => d.ordersTrend),
-        lineStyle: { color: QCT_COLORS.gray, type: "dashed" },
-        symbol: "none",
+        label: barBottomLabel("#111111"),
         yAxisIndex: 0,
       },
       {
@@ -85,14 +92,15 @@ export function ordersOnTimeOption(
         itemStyle: { color: QCT_COLORS.green },
         lineStyle: { color: QCT_COLORS.green, width: 2 },
         symbolSize: 8,
-        yAxisIndex: 1,
-      },
-      {
-        name: "On Time % Trend",
-        type: "line",
-        data: data.map((d) => d.onTimePctTrend),
-        lineStyle: { color: QCT_COLORS.yellowLight, type: "dotted" },
-        symbol: "none",
+        label: {
+          show: true,
+          position: "top",
+          distance: 6,
+          formatter: (p: { value?: number }) =>
+            formatPct(typeof p.value === "number" ? p.value : 0),
+          fontSize: 11,
+          color: QCT_COLORS.textLight,
+        },
         yAxisIndex: 1,
       },
     ],
@@ -105,8 +113,9 @@ export function monthlyDespatchedOption(
   const labels = data.map((d) => d.label);
   return {
     ...ECHART_BASE,
+    grid: { ...ECHART_BASE.grid, bottom: 48, top: 48 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
-    legend: { ...legendStyle(), data: ["Despatched Orders", "On Time %", "On Time % Trend"] },
+    legend: { ...legendStyle(), data: ["Despatched Orders", "On Time %"] },
     xAxis: { type: "category", data: labels, ...axisStyle() },
     yAxis: [
       { type: "value", name: "Orders", ...axisStyle() },
@@ -118,22 +127,29 @@ export function monthlyDespatchedOption(
         type: "bar",
         data: data.map((d) => d.totalOrders),
         itemStyle: { color: QCT_COLORS.yellow },
+        label: barBottomLabel("#111111"),
         yAxisIndex: 0,
       },
       {
         name: "On Time %",
         type: "line",
         data: data.map((d) => d.onTimePct),
+        itemStyle: {
+          color: QCT_COLORS.green,
+          borderColor: QCT_COLORS.green,
+          borderWidth: 2,
+        },
         lineStyle: { color: QCT_COLORS.green, width: 2 },
         symbolSize: 8,
-        yAxisIndex: 1,
-      },
-      {
-        name: "On Time % Trend",
-        type: "line",
-        data: data.map((d) => d.onTimePctTrend ?? d.onTimePct),
-        lineStyle: { color: QCT_COLORS.yellowLight, type: "dotted" },
-        symbol: "none",
+        label: {
+          show: true,
+          position: "top",
+          distance: 6,
+          formatter: (p: { value?: number }) =>
+            formatPct(typeof p.value === "number" ? p.value : 0),
+          fontSize: 11,
+          color: QCT_COLORS.textLight,
+        },
         yAxisIndex: 1,
       },
     ],
@@ -146,6 +162,7 @@ export function volumeTrendOption(
 ): EChartsOption {
   return {
     ...ECHART_BASE,
+    grid: { ...ECHART_BASE.grid, bottom: 48 },
     title: { text: title, textStyle: { color: QCT_COLORS.textLight, fontSize: 13 }, left: 0 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
     xAxis: { type: "category", data: data.map((d) => d.label), ...axisStyle() },
@@ -155,8 +172,9 @@ export function volumeTrendOption(
         type: "bar",
         data: data.map((d) => ({
           value: d.value,
-          itemStyle: { color: d.highlight ? QCT_COLORS.green : QCT_COLORS.yellow },
+          itemStyle: { color: d.highlight ? MAX_BAR_RED : QCT_COLORS.yellow },
         })),
+        label: barBottomLabel(),
       },
     ],
   };
@@ -166,14 +184,28 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
   return {
     ...ECHART_BASE,
     tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)", ...tooltipStyle() },
-    legend: { ...legendStyle(), orient: "vertical", right: 0, top: "middle" },
+    legend: { ...legendStyle(), orient: "vertical", left: 8, top: "middle" },
     series: [
       {
         type: "pie",
         radius: ["40%", "70%"],
-        center: ["40%", "50%"],
+        center: ["62%", "50%"],
         data: data.map((d) => ({ name: d.name, value: d.value })),
-        label: { color: QCT_COLORS.text },
+        label: {
+          show: true,
+          position: "inside",
+          color: "#111111",
+          fontSize: 10,
+          fontWeight: 600,
+          formatter: (p) => {
+            const param = p as { value?: number; percent?: number };
+            const count = formatNumber(typeof param.value === "number" ? param.value : 0);
+            const pct =
+              typeof param.percent === "number" ? `${param.percent.toFixed(1)}%` : "";
+            return `${count}\n${pct}`;
+          },
+        },
+        labelLine: { show: false },
         itemStyle: {
           borderRadius: 4,
           borderColor: QCT_COLORS.dark,
@@ -184,31 +216,38 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
   };
 }
 
-export function weekdayBarOption(title: string, data: Array<{ day: string; orders: number }>): EChartsOption {
+export function weekdayBarOption(data: Array<{ day: string; orders: number }>): EChartsOption {
+  const maxOrders = Math.max(...data.map((d) => d.orders), 0);
+
   return {
     ...ECHART_BASE,
-    title: { text: title, textStyle: { color: QCT_COLORS.textLight, fontSize: 13 }, left: 0 },
+    grid: { ...ECHART_BASE.grid, bottom: 48 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
     xAxis: { type: "category", data: data.map((d) => d.day.slice(0, 3)), ...axisStyle() },
     yAxis: { type: "value", name: "Orders", ...axisStyle() },
     series: [
       {
         type: "bar",
-        data: data.map((d) => d.orders),
-        itemStyle: { color: QCT_COLORS.yellow },
+        data: data.map((d) => ({
+          value: d.orders,
+          itemStyle: {
+            color: d.orders === maxOrders && maxOrders > 0 ? MAX_BAR_RED : QCT_COLORS.yellow,
+          },
+        })),
+        label: barBottomLabel(),
       },
     ],
   };
 }
 
-export function top10BarOption(
-  title: string,
-  data: Array<{ name: string; orders: number; items: number }>,
-): EChartsOption {
+export function top10BarOption(data: Array<{ name: string; orders: number; items: number }>): EChartsOption {
   const names = data.map((d) => d.name).reverse();
+  const ordersReversed = data.map((d) => d.orders).reverse();
+  const itemsReversed = data.map((d) => d.items).reverse();
+  const maxOrders = Math.max(...data.map((d) => d.orders), 0);
+
   return {
     ...ECHART_BASE,
-    title: { text: title, textStyle: { color: QCT_COLORS.textLight, fontSize: 13 }, left: 0 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
     legend: { ...legendStyle(), data: ["Orders", "Items"] },
     grid: { ...ECHART_BASE.grid, left: 120 },
@@ -218,14 +257,20 @@ export function top10BarOption(
       {
         name: "Orders",
         type: "bar",
-        data: data.map((d) => d.orders).reverse(),
-        itemStyle: { color: QCT_COLORS.yellow },
+        data: ordersReversed.map((orders) => ({
+          value: orders,
+          itemStyle: {
+            color: orders === maxOrders && maxOrders > 0 ? MAX_BAR_RED : QCT_COLORS.yellow,
+          },
+        })),
+        label: barInsideEndLabel(),
       },
       {
         name: "Items",
         type: "bar",
-        data: data.map((d) => d.items).reverse(),
+        data: itemsReversed,
         itemStyle: { color: QCT_COLORS.brown },
+        label: barInsideEndLabel("#ffffff"),
       },
     ],
   };

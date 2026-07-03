@@ -19,7 +19,7 @@ import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import LazyDetailTable from "@/components/kpi/LazyDetailTable";
 import LazyLateTable from "@/components/kpi/LazyLateTable";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
-import KpiSectionHeader from "@/components/kpi/KpiSectionHeader";
+import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
 import {
   channelPieOption,
   monthlyDespatchedOption,
@@ -29,17 +29,25 @@ import {
 } from "@/components/kpi/charts/options";
 import { useAuth } from "@/context/AuthContext";
 import ValueStreamMap from "@/components/kpi/ValueStreamMap";
-import type { KpiFilterState, OutboundDashboard } from "@/types/kpi";
+import type { KpiFilterState, KpiSummary, OutboundDashboard, SummaryDelta } from "@/types/kpi";
 
-type ChartSection = "monthly" | "distribution" | "weekday" | "rankings";
+type ChartSection = "monthly" | "distribution" | "volumeTrends" | "weekday" | "rankings";
 type VolumeMetric = "units" | "orders" | "lines";
 
 const CHART_SECTIONS: { key: ChartSection; label: string }[] = [
   { key: "monthly", label: "Monthly" },
   { key: "distribution", label: "Channel & Volume" },
+  { key: "volumeTrends", label: "Volume Trends" },
   { key: "weekday", label: "Weekday" },
   { key: "rankings", label: "Top 10" },
 ];
+
+function summaryDelta(
+  deltas: OutboundDashboard["summaryDeltas"] | undefined,
+  key: keyof KpiSummary,
+): SummaryDelta | undefined {
+  return deltas?.[key];
+}
 
 function mergeOutboundPayload(
   acc: Partial<OutboundDashboard>,
@@ -132,6 +140,7 @@ export default function OutboundDashboardView() {
 
   const isLanders = appliedFilters.client.toUpperCase() === "LANDERS";
   const summary = data?.summary;
+  const summaryDeltas = data?.summaryDeltas;
   const pm = data?.processMetrics;
   const chartsReady = phase === "charts" || phase === "tables_meta" || phase === "done";
 
@@ -154,19 +163,19 @@ export default function OutboundDashboardView() {
     return volumeTrendOption(label, map[volumeMetric]);
   }, [data?.volumeTrends, volumeMetric]);
   const createdWeekdayOption = useMemo(
-    () => (data?.weekday ? weekdayBarOption("Created by Weekday", data.weekday.created) : null),
+    () => (data?.weekday ? weekdayBarOption(data.weekday.created) : null),
     [data?.weekday],
   );
   const despatchedWeekdayOption = useMemo(
-    () => (data?.weekday ? weekdayBarOption("Despatched by Weekday", data.weekday.despatched) : null),
+    () => (data?.weekday ? weekdayBarOption(data.weekday.despatched) : null),
     [data?.weekday],
   );
   const topClientsOption = useMemo(
-    () => (data?.top10Clients ? top10BarOption("Top 10 Clients", data.top10Clients) : null),
+    () => (data?.top10Clients ? top10BarOption(data.top10Clients) : null),
     [data?.top10Clients],
   );
   const topPosOption = useMemo(
-    () => (data?.top10Pos ? top10BarOption("Top 10 Points of Sale", data.top10Pos) : null),
+    () => (data?.top10Pos ? top10BarOption(data.top10Pos) : null),
     [data?.top10Pos],
   );
 
@@ -210,25 +219,36 @@ export default function OutboundDashboardView() {
           className="transition-opacity duration-300 ease-out"
           style={{ opacity: refreshing ? 0.85 : 1 }}
         >
-          <KpiSectionHeader
+          <KpiSectionTitle
             title="Orders Compliance"
             updatedAt={zoneTimestamps.summary}
             onRefresh={() => refreshZone("summary")}
             refreshing={zoneRefreshing === "summary"}
           />
           <KpiGrid cols={isLanders ? 5 : 3}>
-            <KpiCard label="Total Orders" value={formatNumber(summary.total_orders)} accent="yellow" />
+            <KpiCard
+              label="Total Orders"
+              value={formatNumber(summary.total_orders)}
+              accent="yellow"
+              delta={summaryDelta(summaryDeltas, "total_orders")}
+              deltaDrivesAccent
+              reserveSublabelSpace
+            />
             <KpiCard
               label="On Time"
               value={formatPct(summary.on_time_pct)}
               sublabel={`${formatNumber(summary.on_time_orders)} / ${formatNumber(summary.total_orders)}`}
               accent="green"
+              delta={summaryDelta(summaryDeltas, "on_time_pct")}
+              deltaDrivesAccent
             />
             <KpiCard
               label="Late"
               value={formatPct(summary.late_pct)}
               sublabel={`${formatNumber(summary.late_orders)} / ${formatNumber(summary.total_orders)}`}
               accent="red"
+              delta={summaryDelta(summaryDeltas, "late_pct")}
+              deltaDrivesAccent
             />
             {isLanders && (
               <>
@@ -237,12 +257,16 @@ export default function OutboundDashboardView() {
                   value={formatPct(summary.cutoff_on_time_pct)}
                   sublabel={`${formatNumber(summary.cutoff_on_time_orders)} orders`}
                   accent="green"
+                  delta={summaryDelta(summaryDeltas, "cutoff_on_time_pct")}
+                  deltaDrivesAccent
                 />
                 <KpiCard
                   label="Cutoff Late"
                   value={formatPct(summary.cutoff_late_pct)}
                   sublabel={`${formatNumber(summary.cutoff_late_orders)} orders`}
                   accent="red"
+                  delta={summaryDelta(summaryDeltas, "cutoff_late_pct")}
+                  deltaDrivesAccent
                 />
               </>
             )}
@@ -254,10 +278,30 @@ export default function OutboundDashboardView() {
 
           <SectionTitle>Orders Lines &amp; Quantity</SectionTitle>
           <KpiGrid cols={4}>
-            <KpiCard label="Total Lines" value={formatNumber(summary.total_lines)} plain />
-            <KpiCard label="Avg Lines / Order" value={formatDecimal(summary.avg_lines_per_order, 1)} plain />
-            <KpiCard label="Total Quantity" value={formatNumber(summary.total_quantity)} plain />
-            <KpiCard label="Avg Quantity / Order" value={formatDecimal(summary.avg_quantity_per_order, 1)} plain />
+            <KpiCard
+              label="Total Lines"
+              value={formatNumber(summary.total_lines)}
+              delta={summaryDelta(summaryDeltas, "total_lines")}
+              deltaDrivesAccent
+            />
+            <KpiCard
+              label="Avg Lines / Order"
+              value={formatDecimal(summary.avg_lines_per_order, 1)}
+              delta={summaryDelta(summaryDeltas, "avg_lines_per_order")}
+              deltaDrivesAccent
+            />
+            <KpiCard
+              label="Total Quantity"
+              value={formatNumber(summary.total_quantity)}
+              delta={summaryDelta(summaryDeltas, "total_quantity")}
+              deltaDrivesAccent
+            />
+            <KpiCard
+              label="Avg Quantity / Order"
+              value={formatDecimal(summary.avg_quantity_per_order, 1)}
+              delta={summaryDelta(summaryDeltas, "avg_quantity_per_order")}
+              deltaDrivesAccent
+            />
           </KpiGrid>
 
           {pm && (
@@ -269,7 +313,7 @@ export default function OutboundDashboardView() {
 
           {chartsReady && (
             <>
-              <KpiSectionHeader
+              <KpiSectionTitle
                 title="Analytics Charts"
                 updatedAt={zoneTimestamps.charts}
                 onRefresh={() => refreshZone("charts")}
@@ -295,7 +339,6 @@ export default function OutboundDashboardView() {
               {chartSection === "monthly" && (
                 <ChartCard
                   title="Monthly Despatched Orders & On-Time %"
-                  subtitle="Despatched orders and on-time percentage by month"
                   height={360}
                   exportFilename="outbound-monthly-despatched"
                   empty={!monthlyOption}
@@ -315,57 +358,57 @@ export default function OutboundDashboardView() {
               )}
 
               {chartSection === "distribution" && (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <ChartCard
-                    title="Despatched Orders by Channel"
-                    height={340}
-                    exportFilename="outbound-channel-pie"
-                    empty={!channelOption}
-                    emptyMessage="No channel breakdown for selected filters."
-                    emptyHint={emptyHint}
-                    onResetFilters={resetFilters}
-                  >
-                    {channelOption && (
-                      <LazyEChart option={channelOption} height={340} skeletonVariant="pie" />
-                    )}
-                  </ChartCard>
+                <ChartCard
+                  title="Despatched Orders by Channel"
+                  height={360}
+                  exportFilename="outbound-channel-pie"
+                  empty={!channelOption}
+                  emptyMessage="No channel breakdown for selected filters."
+                  emptyHint={emptyHint}
+                  onResetFilters={resetFilters}
+                >
+                  {channelOption && (
+                    <LazyEChart option={channelOption} height={360} skeletonVariant="pie" />
+                  )}
+                </ChartCard>
+              )}
 
-                  <ChartCard
-                    title="Outbound Volume Trends"
-                    subtitle="Despatched volume by month"
-                    height={340}
-                    exportFilename="outbound-volume-trends"
-                    empty={!volumeOption}
-                    emptyMessage="No volume trend data for selected filters."
-                    emptyHint={emptyHint}
-                    onResetFilters={resetFilters}
-                  >
-                    <div className="mb-3 flex gap-2">
-                      {(["units", "orders", "lines"] as VolumeMetric[]).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setVolumeMetric(m)}
-                          className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
-                            volumeMetric === m
-                              ? "bg-quick-yellow text-quick-black"
-                              : "border border-white/10 text-quick-gray-light"
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                    {volumeOption && (
-                      <LazyEChart
-                        option={volumeOption}
-                        height={300}
-                        dataPointCount={data?.volumeTrends?.[volumeMetric]?.length}
-                        skeletonVariant="line"
-                      />
-                    )}
-                  </ChartCard>
-                </div>
+              {chartSection === "volumeTrends" && (
+                <ChartCard
+                  title="Outbound Volume Trends"
+                  subtitle="Despatched volume by month"
+                  height={360}
+                  exportFilename="outbound-volume-trends"
+                  empty={!volumeOption}
+                  emptyMessage="No volume trend data for selected filters."
+                  emptyHint={emptyHint}
+                  onResetFilters={resetFilters}
+                >
+                  <div className="mb-3 flex gap-2">
+                    {(["units", "orders", "lines"] as VolumeMetric[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setVolumeMetric(m)}
+                        className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
+                          volumeMetric === m
+                            ? "bg-quick-yellow text-quick-black"
+                            : "border border-white/10 text-quick-gray-light"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                  {volumeOption && (
+                    <LazyEChart
+                      option={volumeOption}
+                      height={320}
+                      dataPointCount={data?.volumeTrends?.[volumeMetric]?.length}
+                      skeletonVariant="bar"
+                    />
+                  )}
+                </ChartCard>
               )}
 
               {chartSection === "weekday" && (

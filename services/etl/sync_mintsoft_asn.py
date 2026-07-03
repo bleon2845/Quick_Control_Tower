@@ -2,32 +2,41 @@
 Sincroniza ``GET /api/ASN/List`` por cliente → ``mintsoft_asn_list``.
 
 Solo clientes con ``mintsoft_client.active = 'Y'``.
-La API devuelve como máximo ~100 ASN recientes por cliente; upsert sin borrar historial.
+Filtro API por defecto: ``BookedInStartInterval`` / ``BookedInEndInterval`` (5 días, 00:00 UTC → ahora).
+Upsert incremental: solo filas nuevas o con cambio de ``asn_status_name``; chunks de 250.
+
+``ETL_ASN_DATE_RANGE=none`` — sin filtro BookedIn (legacy ~100 ASN recientes).
+Diagnóstico: ``python -m services.etl.sync_mintsoft_asn_download_validation``
 """
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Literal
+from uuid import uuid4
 
 import pandas as pd
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from services.api.asn_list import (
     ASN_LIST_ENDPOINT,
     build_asn_dataframes_from_asn_list,
+    describe_etl_asn_api_params,
     fetch_asn_list_for_client,
-    get_asn_client_ids_from_db,
+    get_etl_asn_client_ids,
+    resolve_etl_asn_api_params,
 )
 from services.database import engine
+from services.etl.etl_timing import format_seconds, print_timing_breakdown
 from services.etl.json_safe import dumps_jsonb
-from services.etl.schema_bootstrap import ensure_mintsoft_asn_schema
 from services.etl.mintsoft_asn_analytics_transform import refresh_mintsoft_asn_analytics
+from services.etl.schema_bootstrap import ensure_mintsoft_asn_schema
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, register_etl_sync
 
 ColType = Literal["text", "bool", "int", "numeric", "ts"]
 
-# (columna SQL, clave payload normalizada, tipo)
 _PAYLOAD_COLUMN_SPECS: list[tuple[str, str, ColType]] = [
     ("shipped", "SHIPPED", "bool"),
     ("mintsoft_clientid", "CLIENTID", "int"),
@@ -79,6 +88,24 @@ _PAYLOAD_COLUMN_SPECS: list[tuple[str, str, ColType]] = [
 ]
 
 _DATA_COLS = [c[0] for c in _PAYLOAD_COLUMN_SPECS]
+
+_UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ASN_UPSERT_CHUNK", "250"))
+_UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ASN_UPSERT_RETRIES", "3"))
+
+_ASN_TIMING_PHASES: tuple[tuple[str, str], ...] = (
+    ("schema", "Esquema DDL"),
+    ("api", "Extracción API (suma clientes)"),
+    ("transform", "Transform DataFrames"),
+    ("list_upsert", "Upsert mintsoft_asn_list"),
+    ("analytics", "Refresh mintsoft_asn_analytics"),
+    ("container", "Refresh mintsoft_analysis_container"),
+    ("materialized_views", "Refresh MVs / capas mensuales"),
+    ("warm_cache", "Warm cache inbound"),
+)
+
+
+def _log(msg: str) -> None:
+    print(msg, flush=True)
 
 
 def _sql_value(val: object) -> object:
@@ -158,20 +185,36 @@ def _normalize_row_keys(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]:
-    norm = _normalize_row_keys(row)
-    req_id = norm.get("REQUESTED_CLIENT_ID") or norm.get("_REQUESTED_CLIENT_ID") or client_id
-    norm["REQUESTED_CLIENT_ID"] = req_id
+def _normalize_status(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        value = value.get("Name") or value.get("name")
+    text_val = str(value).strip()
+    return text_val.upper() if text_val else None
 
+
+def _row_asn_key(norm: dict[str, Any]) -> tuple[int, int] | None:
     asn_id = norm.get("ID")
     if asn_id is None:
-        raise ValueError("Fila ASN sin ID de cabecera")
-
+        return None
     raw_item_id = norm.get("ITEM_ID")
     if raw_item_id is None or (isinstance(raw_item_id, float) and pd.isna(raw_item_id)):
         asn_item_id = 0
     else:
         asn_item_id = int(raw_item_id)
+    return int(asn_id), asn_item_id
+
+
+def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]:
+    norm = _normalize_row_keys(row)
+    req_id = norm.get("REQUESTED_CLIENT_ID") or norm.get("_REQUESTED_CLIENT_ID") or client_id
+    norm["REQUESTED_CLIENT_ID"] = req_id
+
+    key = _row_asn_key(norm)
+    if key is None:
+        raise ValueError("Fila ASN sin ID de cabecera")
+    asn_id, asn_item_id = key
 
     status = norm.get("ASNSTATUS_NAME") or norm.get("ASNSTATUS")
     if isinstance(status, dict):
@@ -181,7 +224,7 @@ def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]
 
     params: dict[str, Any] = {
         "client_id": int(client_id),
-        "asn_id": int(asn_id),
+        "asn_id": asn_id,
         "asn_item_id": asn_item_id,
         "row_payload": dumps_jsonb(norm),
     }
@@ -221,36 +264,170 @@ def _build_upsert_sql() -> text:
 _UPSERT_SQL = _build_upsert_sql()
 
 
-def upsert_asn_detail_rows(rows: list[dict[str, Any]]) -> int:
-    n = 0
-    with engine.begin() as conn:
-        for row in rows:
-            client_id = (
-                row.get("REQUESTED_CLIENT_ID")
-                or row.get("_REQUESTED_CLIENT_ID")
-                or row.get("_requested_client_id")
-            )
-            if client_id is None:
-                continue
+def _prepare_upsert_connection(conn) -> None:
+    conn.execute(text("SET lock_timeout = '120s'"))
+    conn.execute(text("SET statement_timeout = '600s'"))
+
+
+def _execute_upsert_chunks(params_list: list[dict[str, Any]], *, label: str) -> int:
+    if not params_list:
+        return 0
+
+    total = len(params_list)
+    n_chunks = (total + _UPSERT_CHUNK_SIZE - 1) // _UPSERT_CHUNK_SIZE
+    upserted = 0
+
+    for chunk_idx, start in enumerate(range(0, total, _UPSERT_CHUNK_SIZE), start=1):
+        chunk = params_list[start : start + _UPSERT_CHUNK_SIZE]
+        for attempt in range(1, _UPSERT_MAX_RETRIES + 1):
             try:
-                params = _detail_row_to_params(int(client_id), row)
-            except (ValueError, TypeError):
-                continue
-            conn.execute(_UPSERT_SQL, params)
-            n += 1
-    return n
+                with engine.begin() as conn:
+                    _prepare_upsert_connection(conn)
+                    conn.execute(_UPSERT_SQL, chunk)
+                break
+            except OperationalError as exc:
+                if attempt >= _UPSERT_MAX_RETRIES:
+                    raise
+                wait_s = min(2.0 * attempt, 10.0)
+                _log(
+                    f"  Chunk {chunk_idx}/{n_chunks} failed ({exc.__class__.__name__}); "
+                    f"retry {attempt}/{_UPSERT_MAX_RETRIES} in {wait_s:.0f}s…"
+                )
+                time.sleep(wait_s)
+
+        upserted += len(chunk)
+        if n_chunks > 1 and (chunk_idx % 10 == 0 or chunk_idx == n_chunks):
+            _log(f"  Upserted {upserted:,}/{total:,} {label} ({chunk_idx}/{n_chunks} chunks)")
+
+    return upserted
 
 
-def sync_asn_for_client(client_id: int) -> tuple[int, int, int, float]:
+def _load_existing_asn_statuses(
+    client_id: int,
+    asn_ids: list[int],
+) -> dict[tuple[int, int], str | None]:
+    if not asn_ids:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT asn_id, asn_item_id, asn_status_name
+                FROM mintsoft_asn_list
+                WHERE client_id = :cid
+                  AND asn_id = ANY(:asn_ids)
+                """
+            ),
+            {"cid": client_id, "asn_ids": asn_ids},
+        ).fetchall()
+    result: dict[tuple[int, int], str | None] = {}
+    for asn_id, asn_item_id, status_name in rows:
+        result[(int(asn_id), int(asn_item_id))] = _normalize_status(status_name)
+    return result
+
+
+def _row_needs_upsert(
+    row: dict[str, Any],
+    *,
+    existing: dict[tuple[int, int], str | None],
+) -> bool:
+    norm = _normalize_row_keys(row)
+    key = _row_asn_key(norm)
+    if key is None:
+        return False
+    if key not in existing:
+        return True
+    new_status = _normalize_status(norm.get("ASNSTATUS_NAME") or norm.get("ASNSTATUS"))
+    return existing[key] != new_status
+
+
+def upsert_asn_detail_rows(
+    rows: list[dict[str, Any]],
+    *,
+    client_id: int | None = None,
+) -> tuple[int, int]:
+    """
+    Upsert incremental por estado.
+
+    Returns:
+        ``(upserted, skipped_unchanged)``
+    """
+    params_list: list[dict[str, Any]] = []
+    asn_ids: set[int] = set()
+
+    for row in rows:
+        cid = (
+            client_id
+            or row.get("REQUESTED_CLIENT_ID")
+            or row.get("_REQUESTED_CLIENT_ID")
+            or row.get("_requested_client_id")
+        )
+        if cid is None:
+            continue
+        norm = _normalize_row_keys(row)
+        key = _row_asn_key(norm)
+        if key is not None:
+            asn_ids.add(key[0])
+
+    resolved_client = int(client_id) if client_id is not None else None
+    if resolved_client is None and rows:
+        first_cid = (
+            rows[0].get("REQUESTED_CLIENT_ID")
+            or rows[0].get("_REQUESTED_CLIENT_ID")
+            or rows[0].get("_requested_client_id")
+        )
+        resolved_client = int(first_cid) if first_cid is not None else None
+
+    existing: dict[tuple[int, int], str | None] = {}
+    if resolved_client is not None:
+        existing = _load_existing_asn_statuses(resolved_client, sorted(asn_ids))
+
+    skipped = 0
+    for row in rows:
+        cid = (
+            client_id
+            or row.get("REQUESTED_CLIENT_ID")
+            or row.get("_REQUESTED_CLIENT_ID")
+            or row.get("_requested_client_id")
+        )
+        if cid is None:
+            continue
+        if not _row_needs_upsert(row, existing=existing):
+            skipped += 1
+            continue
+        try:
+            params_list.append(_detail_row_to_params(int(cid), row))
+        except (ValueError, TypeError):
+            continue
+
+    if not params_list:
+        return 0, skipped
+
+    upserted = _execute_upsert_chunks(params_list, label="ASN lines")
+    return upserted, skipped
+
+
+def sync_asn_for_client(
+    client_id: int,
+    *,
+    api_params: dict[str, Any] | None = None,
+) -> tuple[int, int, int, int, float, float, float]:
+    """
+    Returns:
+        api_count, lines_with_items, upserted, skipped, api_elapsed, transform_elapsed, db_elapsed
+    """
     t_api = time.perf_counter()
-    raw = fetch_asn_list_for_client(client_id)
+    raw = fetch_asn_list_for_client(client_id, params=api_params)
     api_elapsed = time.perf_counter() - t_api
+
+    t_transform = time.perf_counter()
     tagged = [{**dict(a), "_requested_client_id": client_id} for a in raw]
     frames = build_asn_dataframes_from_asn_list(tagged)
     df_detail = frames["asn_detail"]
+    transform_elapsed = time.perf_counter() - t_transform
 
     if df_detail.empty:
-        return len(raw), 0, 0, api_elapsed
+        return len(raw), 0, 0, 0, api_elapsed, transform_elapsed, 0.0
 
     if "REQUESTED_CLIENT_ID" not in df_detail.columns:
         df_detail = df_detail.copy()
@@ -261,21 +438,28 @@ def sync_asn_for_client(client_id: int) -> tuple[int, int, int, float]:
         with_items = int(df_detail["ITEM_ID"].notna().sum())
 
     records = df_detail.to_dict(orient="records")
-    upserted = upsert_asn_detail_rows(records)
-    return len(raw), with_items, upserted, api_elapsed
+    t_db = time.perf_counter()
+    upserted, skipped = upsert_asn_detail_rows(records, client_id=client_id)
+    db_elapsed = time.perf_counter() - t_db
+    return len(raw), with_items, upserted, skipped, api_elapsed, transform_elapsed, db_elapsed
 
 
 def run_sync(*, triggered_by: str = "manual") -> int:
+    batch_id = uuid4()
     total_upserted = 0
-    total_api_elapsed = 0.0
+    total_skipped = 0
+    timings: dict[str, float] = {}
     try:
         t0 = time.perf_counter()
-        print("\nAsegurando esquema PostgreSQL (mintsoft_asn_list)…\n")
-        ensure_mintsoft_asn_schema(engine)
 
-        client_ids = get_asn_client_ids_from_db()
+        t_phase = time.perf_counter()
+        _log("\nAsegurando esquema PostgreSQL (mintsoft_asn_list)…\n")
+        ensure_mintsoft_asn_schema(engine)
+        timings["schema"] = time.perf_counter() - t_phase
+
+        client_ids = get_etl_asn_client_ids()
         if not client_ids:
-            print(
+            _log(
                 "No hay clientes activos (active='Y') en mintsoft_client. "
                 "Ejecute: python -m services.etl.sync_mintsoft_clients"
             )
@@ -284,66 +468,118 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 status="success",
                 rows_upserted=0,
                 triggered_by=triggered_by,
+                batch_id=batch_id,
             )
             return 0
 
-        print(
-            f"\nSincronizando ASN ({ASN_LIST_ENDPOINT}) para "
-            f"{len(client_ids)} clientes activos…\n"
-        )
+        api_params, api_mode = resolve_etl_asn_api_params()
+        n_clients = len(client_ids)
 
-        for client_id in client_ids:
+        _log(
+            f"\nSincronizando ASN ({ASN_LIST_ENDPOINT}) para "
+            f"{n_clients} clientes activos…\n"
+        )
+        _log(describe_etl_asn_api_params(api_params, mode=api_mode))
+        _log(
+            f"Upsert incremental (nuevo o cambio estado); chunks de {_UPSERT_CHUNK_SIZE}\n"
+        )
+        _log(f"Clientes: {client_ids}\n")
+
+        total_api_elapsed = 0.0
+        total_transform_elapsed = 0.0
+        total_db_elapsed = 0.0
+
+        for idx, client_id in enumerate(client_ids, start=1):
             try:
-                api_count, lines_with_items, upserted, api_elapsed = sync_asn_for_client(client_id)
+                (
+                    api_count,
+                    lines_with_items,
+                    upserted,
+                    skipped,
+                    api_elapsed,
+                    transform_elapsed,
+                    db_elapsed,
+                ) = sync_asn_for_client(client_id, api_params=api_params or None)
                 total_upserted += upserted
+                total_skipped += skipped
                 total_api_elapsed += api_elapsed
-                print(
-                    f"  Cliente {client_id}: {api_count} ASN en API -> "
-                    f"{lines_with_items} lineas con ITEM_ID -> {upserted} filas upsert; "
-                    f"API {api_elapsed:.1f}s ({api_elapsed / 60:.2f} min)"
+                total_transform_elapsed += transform_elapsed
+                total_db_elapsed += db_elapsed
+                _log(
+                    f"  [{idx}/{n_clients}] Cliente {client_id}: {api_count} ASN en API -> "
+                    f"{lines_with_items} lineas con ITEM_ID -> {upserted} upsert, "
+                    f"{skipped} sin cambio; "
+                    f"API {format_seconds(api_elapsed)} | "
+                    f"transform {format_seconds(transform_elapsed)} | "
+                    f"BD {format_seconds(db_elapsed)}"
                 )
             except Exception as exc:
-                print(f"  Cliente {client_id}: ERROR — {exc}")
+                _log(f"  [{idx}/{n_clients}] Cliente {client_id}: ERROR — {exc}")
+
+        timings["api"] = total_api_elapsed
+        timings["transform"] = total_transform_elapsed
+        timings["list_upsert"] = total_db_elapsed
 
         register_etl_sync(
             PIPELINE_MINTSOFT_ASN,
             status="success",
             rows_upserted=total_upserted,
             triggered_by=triggered_by,
+            batch_id=batch_id,
         )
 
-        print("\nRefrescando mintsoft_asn_analytics…\n")
-        n_analytics = refresh_mintsoft_asn_analytics(engine)
+        _log(
+            f"\nList sync OK — upsert: {total_upserted}; omitidas (mismo estado): {total_skipped}; "
+            f"API {format_seconds(total_api_elapsed)} + "
+            f"transform {format_seconds(total_transform_elapsed)} + "
+            f"BD {format_seconds(total_db_elapsed)}\n"
+        )
 
-        print("\nRefrescando mintsoft_analysis_container…\n")
+        t_phase = time.perf_counter()
+        _log("Refrescando mintsoft_asn_analytics…\n")
+        n_analytics = refresh_mintsoft_asn_analytics(engine)
+        timings["analytics"] = time.perf_counter() - t_phase
+
+        t_phase = time.perf_counter()
+        _log("\nRefrescando mintsoft_analysis_container…\n")
         from services.etl.mintsoft_container_analytics_transform import (
             refresh_mintsoft_analysis_container,
         )
 
         n_container = refresh_mintsoft_analysis_container(engine, verbose=True)
+        timings["container"] = time.perf_counter() - t_phase
 
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(text("SELECT count(*) FROM public.mintsoft_asn_list")).scalar()
-        total_elapsed = time.perf_counter() - t0
-        print(
-            f"\nSYNC ASN OK — upsert filas: {total_upserted}; "
-            f"total mintsoft_asn_list: {n_table}; "
-            f"mintsoft_asn_analytics: {n_analytics}; "
-            f"mintsoft_analysis_container: {n_container}; "
-            f"API total {total_api_elapsed:.1f}s ({total_api_elapsed / 60:.2f} min); "
-            f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min) "
-            f"(base={db_name!r})"
-        )
+
+        t_phase = time.perf_counter()
         try:
             from api.app.services.kpi.warm_cache import warm_kpi_caches
             from services.kpi_mv import refresh_kpi_materialized_views
 
-            refresh_kpi_materialized_views()
+            _log("Actualizando capas mensuales inbound…\n")
+            refresh_kpi_materialized_views(inbound_verbose=True)
+            timings["materialized_views"] = time.perf_counter() - t_phase
+
+            t_warm = time.perf_counter()
             warm_kpi_caches(["inbound"])
-            print("KPI inbound cache warmed.")
+            timings["warm_cache"] = time.perf_counter() - t_warm
+            _log("KPI inbound cache warmed.")
         except Exception as warm_exc:
-            print(f"KPI warm cache skipped: {warm_exc}")
+            timings["materialized_views"] = timings.get("materialized_views", 0.0)
+            timings["warm_cache"] = 0.0
+            _log(f"KPI warm cache skipped: {warm_exc}")
+
+        timings["total"] = time.perf_counter() - t0
+        _log(
+            f"\nSYNC ASN OK — upsert filas: {total_upserted}; omitidas: {total_skipped}; "
+            f"total mintsoft_asn_list: {n_table}; "
+            f"mintsoft_asn_analytics: {n_analytics}; "
+            f"mintsoft_analysis_container: {n_container} "
+            f"(base={db_name!r})"
+        )
+        print_timing_breakdown("sync_mintsoft_asn", timings, _ASN_TIMING_PHASES)
         return total_upserted
 
     except Exception as exc:
@@ -352,6 +588,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             status="error",
             error_message=str(exc),
             triggered_by=triggered_by,
+            batch_id=batch_id,
         )
         raise
 

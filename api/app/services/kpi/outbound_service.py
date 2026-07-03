@@ -33,6 +33,7 @@ from services.kpi_chart_data import (
 )
 from services.kpi_help_text import outbound_cutoff_help, outbound_ontime_help
 from services.kpi_json import dataframe_to_records, summary_dict
+from services.outbound_summary_deltas import build_outbound_summary_deltas
 
 EMPTY_SUMMARY: dict[str, Any] = {
     "total_orders": 0,
@@ -167,23 +168,43 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
     params_hash = _params_hash(params, section="summary")
 
     def _build() -> dict[str, Any]:
-        frames, err = _load_frames(user, params)
-        if err:
-            return err
-        assert frames is not None
-        df_complete, _, _, df_view = frames
+        params.client = enforce_client_for_user(params.client, user)
+        try:
+            df_raw = _load_raw_df()
+        except Exception as exc:
+            return {"error": str(exc), "empty": True}
 
-        summary = (
-            out_analysis.calculate_despatched_ontime_summary(
-                df_complete,
+        if df_raw.empty:
+            return {
+                "empty": True,
+                "message": "mintsoft_orders_analytics is empty. Run: python -m services.etl.sync_mintsoft_orders",
+                "meta": build_outbound_meta(user),
+            }
+
+        df_complete, _, _, df_view = _finalize_views(df_raw, params)
+
+        def _calc_summary(frame: pd.DataFrame) -> dict[str, Any]:
+            if frame.empty:
+                return EMPTY_SUMMARY.copy()
+            return out_analysis.calculate_despatched_ontime_summary(
+                frame,
                 order_column="ORDERNUMBER",
                 status_column="ORDER_STATUS_NAME",
                 ontime_column="ONTIME",
                 quantity_column="ITEM_QUANTITY",
                 despatched_value="DESPATCHED",
             )
-            if not df_complete.empty
-            else EMPTY_SUMMARY.copy()
+
+        summary = _calc_summary(df_complete) if not df_complete.empty else EMPTY_SUMMARY.copy()
+
+        summary_deltas = build_outbound_summary_deltas(
+            df_raw,
+            year=params.year,
+            month=params.month,
+            period=params.period,
+            client=params.client,
+            summary_current=summary,
+            calculate_summary=_calc_summary,
         )
 
         process_metrics = (
@@ -223,6 +244,7 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
                 "dataSource": params.data_source,
             },
             "summary": summary_dict(summary),
+            "summaryDeltas": summary_deltas,
             "processMetrics": {
                 k: summary_dict(v) if isinstance(v, dict) else v for k, v in process_metrics.items()
             },

@@ -1,3 +1,13 @@
+export type SummaryDelta = {
+  pctChange: number | null;
+  direction: "up" | "down" | "flat";
+  sentiment: "positive" | "negative" | "neutral";
+  comparisonLabel: string;
+  priorValue?: number | null;
+  valueKind?: "count" | "percent" | "decimal";
+  unit?: string | null;
+};
+
 export type KpiSummary = {
   total_orders?: number;
   on_time_orders?: number;
@@ -27,6 +37,7 @@ export type ProcessMetric = {
 
 export type InboundTabData = {
   summary: KpiSummary;
+  summaryDeltas?: Partial<Record<keyof KpiSummary, SummaryDelta>>;
   charts: {
     expectedReceived: Array<{
       label: string;
@@ -73,6 +84,7 @@ export type OutboundDashboard = {
   meta?: KpiMeta;
   filters?: KpiFilters;
   summary?: KpiSummary;
+  summaryDeltas?: Partial<Record<keyof KpiSummary, SummaryDelta>>;
   processMetrics?: Record<string, ProcessMetric>;
   measurementHelp?: Array<{ title: string; body: string }>;
   monthlyDespatched?: Array<{

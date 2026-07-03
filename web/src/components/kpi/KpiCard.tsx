@@ -1,6 +1,9 @@
 "use client";
 
 import { memo } from "react";
+import { Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { formatDecimal, formatNumber, formatPct } from "@/lib/kpiFormat";
+import type { SummaryDelta } from "@/types/kpi";
 
 type KpiCardProps = {
   label: string;
@@ -8,6 +11,9 @@ type KpiCardProps = {
   sublabel?: string;
   accent?: "yellow" | "green" | "red" | "neutral";
   plain?: boolean;
+  delta?: SummaryDelta;
+  deltaDrivesAccent?: boolean;
+  reserveSublabelSpace?: boolean;
 };
 
 const accentStyles = {
@@ -33,15 +39,98 @@ const accentStyles = {
   },
 };
 
-export default memo(function KpiCard({ label, value, sublabel, accent = "neutral", plain = false }: KpiCardProps) {
-  const style = accentStyles[accent];
+const deltaTextStyles = {
+  positive: "text-emerald-400",
+  negative: "text-red-400",
+  neutral: "text-quick-yellow",
+};
 
-  if (plain) {
+function sentimentToAccent(sentiment: SummaryDelta["sentiment"]): KpiCardProps["accent"] {
+  if (sentiment === "positive") return "green";
+  if (sentiment === "negative") return "red";
+  return "yellow";
+}
+
+function formatDeltaPct(pctChange: number | null | undefined): string {
+  if (pctChange == null || Number.isNaN(pctChange)) return "—";
+  const sign = pctChange > 0 ? "+" : "";
+  return `${sign}${pctChange}%`;
+}
+
+function formatPriorValue(delta: SummaryDelta): string | null {
+  if (delta.priorValue == null || Number.isNaN(delta.priorValue)) return null;
+
+  const kind = delta.valueKind ?? "count";
+  if (kind === "percent") {
+    return `Prior: ${formatPct(delta.priorValue)}`;
+  }
+  if (kind === "decimal") {
+    return `Prior: ${formatDecimal(delta.priorValue, 1)}`;
+  }
+  if (delta.unit) {
+    return `Prior: ${formatNumber(delta.priorValue)} ${delta.unit}`;
+  }
+  return `Prior: ${formatNumber(delta.priorValue)}`;
+}
+
+function SublabelRow({
+  sublabel,
+  reserveSpace,
+}: {
+  sublabel?: string;
+  reserveSpace?: boolean;
+}) {
+  if (!sublabel && !reserveSpace) return null;
+
+  return (
+    <p className="mt-2 min-h-5 text-xs leading-5 text-quick-gray-light">
+      {sublabel ?? "\u00A0"}
+    </p>
+  );
+}
+
+function DeltaIndicator({ delta }: { delta: SummaryDelta }) {
+  const Icon =
+    delta.direction === "up" ? TrendingUp : delta.direction === "down" ? TrendingDown : Minus;
+  const colorClass = deltaTextStyles[delta.sentiment];
+  const priorText = formatPriorValue(delta);
+
+  return (
+    <div className="mt-2 space-y-0.5">
+      <div className={`flex items-center gap-1 text-sm font-semibold ${colorClass}`}>
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>{formatDeltaPct(delta.pctChange)}</span>
+      </div>
+      {priorText && <p className="text-[10px] text-quick-gray-light">{priorText}</p>}
+      {delta.comparisonLabel && (
+        <p className="text-[10px] text-quick-gray-light">{delta.comparisonLabel}</p>
+      )}
+    </div>
+  );
+}
+
+export default memo(function KpiCard({
+  label,
+  value,
+  sublabel,
+  accent = "neutral",
+  plain = false,
+  delta,
+  deltaDrivesAccent = false,
+  reserveSublabelSpace = false,
+}: KpiCardProps) {
+  const resolvedAccent =
+    deltaDrivesAccent && delta ? sentimentToAccent(delta.sentiment) : accent;
+  const style = accentStyles[resolvedAccent];
+  const showAccentCard = !plain || deltaDrivesAccent;
+
+  if (!showAccentCard) {
     return (
       <div className="rounded-xl border border-white/10 bg-quick-black/40 p-4 sm:p-5">
         <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
         <p className="mt-2 font-display text-2xl font-bold leading-none text-white sm:text-3xl">{value}</p>
-        {sublabel && <p className="mt-2 text-xs text-quick-gray-light">{sublabel}</p>}
+        <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
+        {delta && <DeltaIndicator delta={delta} />}
       </div>
     );
   }
@@ -51,10 +140,12 @@ export default memo(function KpiCard({ label, value, sublabel, accent = "neutral
       <span className={`absolute right-3 top-3 h-2 w-2 rounded-full ${style.dot} opacity-80`} />
       <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
       <p className={`mt-2 font-display text-2xl font-bold leading-none sm:text-3xl ${style.value}`}>{value}</p>
-      {sublabel && <p className="mt-2 text-xs text-quick-gray-light">{sublabel}</p>}
+      <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
+      {delta && <DeltaIndicator delta={delta} />}
     </div>
   );
 });
+
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="mb-4 mt-6 border-b border-quick-yellow/20 pb-2 font-display text-base font-bold uppercase tracking-wide text-quick-yellow sm:text-lg">

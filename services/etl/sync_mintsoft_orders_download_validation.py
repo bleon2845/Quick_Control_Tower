@@ -43,6 +43,7 @@ from services.etl.mintsoft_client_shortname_lookup import (
     resolve_client_short_name,
 )
 from services.etl.schema_bootstrap import ensure_mintsoft_orders_download_validation_schema
+from services.etl.etl_timing import print_timing_breakdown
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS_DOWNLOAD_VALIDATION,
     register_etl_sync,
@@ -50,6 +51,13 @@ from services.etl.sync_run_log import (
 
 _INSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_VALIDATION_INSERT_CHUNK", "250"))
 _INSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_VALIDATION_INSERT_RETRIES", "3"))
+
+_ORDERS_VALIDATION_TIMING_PHASES: tuple[tuple[str, str], ...] = (
+    ("schema", "Esquema DDL"),
+    ("api", "Extracción API"),
+    ("transform", "Transform + mapeo validación"),
+    ("db", "TRUNCATE + INSERT snapshot"),
+)
 
 
 class PartialValidationInsertError(RuntimeError):
@@ -373,9 +381,14 @@ def summarize_rows_by_page(params: list[dict[str, Any]]) -> dict[int, int]:
 def run_sync(*, triggered_by: str = "manual") -> int:
     batch_id = uuid4()
     validation_run_id = uuid4()
+    timings: dict[str, float] = {}
     try:
+        t0 = time.perf_counter()
+
+        t_phase = time.perf_counter()
         _log("Asegurando esquema mintsoft_orders_download_validation…")
         ensure_mintsoft_orders_download_validation_schema(engine)
+        timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_etl_order_client_ids()
         if not client_ids:
@@ -414,7 +427,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         ))
         _log(f"Clientes active='Y': {client_ids}\n")
 
-        t0 = time.perf_counter()
+        t_api = time.perf_counter()
         _log("Extrayendo órdenes de la API (misma llamada que sync_mintsoft_orders)…\n")
         raw_orders = fetch_orders_for_client_ids(
             client_ids,
@@ -424,6 +437,9 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             annotate_page=True,
             params=api_date_params,
         )
+        timings["api"] = time.perf_counter() - t_api
+
+        t_transform = time.perf_counter()
         detail_rows = build_orders_detail_records(raw_orders)
         client_shortname_lookup = load_mintsoft_client_shortname_lookup(engine)
         _log(f"Catálogo short_name (mintsoft_client): {len(client_shortname_lookup)} clientes")
@@ -432,6 +448,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             validation_run_id=validation_run_id,
             client_shortname_lookup=client_shortname_lookup,
         )
+        timings["transform"] = time.perf_counter() - t_transform
 
         page_summary = summarize_rows_by_page(params)
         _log(f"Órdenes API (cabeceras): {len(raw_orders):,}")
@@ -464,8 +481,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         if n_shortname_backfill:
             _log(f"  Backfill client_short_name en validación: {n_shortname_backfill} fila(s)")
 
-        db_elapsed = time.perf_counter() - t_db
-        elapsed = time.perf_counter() - t0
+        timings["db"] = time.perf_counter() - t_db
+        timings["total"] = time.perf_counter() - t0
         register_etl_sync(
             PIPELINE_MINTSOFT_ORDERS_DOWNLOAD_VALIDATION,
             status="success",
@@ -475,8 +492,12 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         )
         _log(
             f"\nOK validación orders: {rows_inserted:,} filas "
-            f"(run_id={validation_run_id}); "
-            f"BD {db_elapsed:.1f}s; total {elapsed:.1f}s"
+            f"(run_id={validation_run_id})"
+        )
+        print_timing_breakdown(
+            "sync_mintsoft_orders_download_validation",
+            timings,
+            _ORDERS_VALIDATION_TIMING_PHASES,
         )
         return rows_inserted
     except Exception as exc:

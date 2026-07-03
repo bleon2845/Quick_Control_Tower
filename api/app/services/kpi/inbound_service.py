@@ -24,6 +24,7 @@ from services.etl.mintsoft_asn_analytics_transform import (
     load_analytics_dataframe,
 )
 from services.inbound_asn_pipeline import HISTORICAL_DATE_COLUMN
+from services.inbound_summary_deltas import build_inbound_summary_deltas
 from services.kpi_chart_data import inbound_historical_chart_data
 from services.kpi_help_text import inbound_ontime_help
 from services.kpi_json import dataframe_to_records, summary_dict
@@ -129,21 +130,37 @@ def _params_hash(params: KpiFilterParams, **extra: str) -> str:
     )
 
 
+def _inbound_summary_for_df(df: pd.DataFrame) -> dict[str, Any]:
+    return asn_analysis.calculate_poreference_on_time_summary(
+        df,
+        order_column="POREFERENCE",
+        status_column="ON_TIME",
+        type_column="TYPE",
+    )
+
+
 def _tab_charts_payload(
     df_filtered: pd.DataFrame,
     df_historical: pd.DataFrame,
+    df_raw: pd.DataFrame,
     *,
     params: KpiFilterParams,
     type_filter: str | None,
 ) -> dict[str, Any]:
     df_tab = _filter_tab_df(df_filtered, type_filter)
     df_hist = _filter_tab_df(df_historical, type_filter)
+    df_raw_tab = _filter_tab_df(df_raw, type_filter)
 
-    summary = asn_analysis.calculate_poreference_on_time_summary(
-        df_tab,
-        order_column="POREFERENCE",
-        status_column="ON_TIME",
-        type_column="TYPE",
+    summary = _inbound_summary_for_df(df_tab)
+    summary_payload = summary_dict(summary)
+    summary_deltas = build_inbound_summary_deltas(
+        df_raw_tab,
+        year=params.year,
+        month=params.month,
+        period=params.period,
+        client=params.client,
+        summary_current=summary_payload,
+        calculate_summary=lambda frame: summary_dict(_inbound_summary_for_df(frame)),
     )
     charts = inbound_historical_chart_data(
         df_hist,
@@ -152,7 +169,11 @@ def _tab_charts_payload(
         type_filter=type_filter,
         client_filter=params.client,
     )
-    return {"summary": summary_dict(summary), "charts": charts}
+    return {
+        "summary": summary_payload,
+        "summaryDeltas": summary_deltas,
+        "charts": charts,
+    }
 
 
 def build_inbound_meta(user: AppUser) -> dict[str, Any]:
@@ -240,9 +261,11 @@ def build_inbound_charts(
         assert frames is not None
         df_historical, df_filtered, _ = frames
         try:
+            df_raw = _load_raw_df()
             tab_payload = _tab_charts_payload(
                 df_filtered,
                 df_historical,
+                df_raw,
                 params=params,
                 type_filter=type_filter,
             )

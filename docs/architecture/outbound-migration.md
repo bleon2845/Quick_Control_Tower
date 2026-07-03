@@ -249,6 +249,7 @@ Quick_Control_Tower/
 │   ├── outbound_orders_pipeline.py     # Transformaciones de negocio
 │   ├── outbound_monthly_kpi_layers.py  # Capas mensuales archive/recent
 │   ├── out_analysis.py                 # Summary, tablas late, process time
+│   ├── outbound_summary_deltas.py      # Deltas % periodo anterior (sin ETL extra)
 │   ├── kpi_chart_data.py               # Series para gráficos (sin Plotly)
 │   ├── kpi_mv.py                       # Refresh MV + query capas/MV
 │   ├── filters.py                      # Filtros year/month/period/client
@@ -359,7 +360,7 @@ Presentar toda la UI Outbound y conectar datos del hook progresivo con visualiza
 Visualiza cuatro etapas del proceso outbound con promedios y medianas de días/horas hábiles.
 
 ### Responsabilidad
-Traducir `processMetrics` del backend en tarjetas expandibles con descripción de negocio.
+Traducir `processMetrics` del backend en tarjetas expandibles con descripción de negocio. Las tarjetas expanden en overlay absoluto para no desplazar el layout; los conectores verde/rojo permanecen anclados con offset fijo desde la parte superior.
 
 ### Dependencias
 - Importa: `ProcessMetric` type, `formatDecimal`, Lucide icons
@@ -448,7 +449,7 @@ Cargar DataFrame analítico, aplicar filtros, construir DTOs JSON cacheables por
 | `_params_hash` | `params`, `**extra` | `str` | Hash para clave de caché |
 | `_load_frames` | `user`, `params` | frames \| error dict | Carga + filtra; enforce client auth |
 | `build_outbound_meta` | `user` | `dict` | Clientes, refresh token |
-| `build_outbound_summary` | `user`, `params` | `dict` | KPIs, process metrics, help, detail meta |
+| `build_outbound_summary` | `user`, `params` | `dict` | KPIs, summaryDeltas, process metrics, help, detail meta |
 | `build_outbound_charts` | `user`, `params` | `dict` | Series para todos los gráficos |
 | `build_outbound_table` | `user`, `params`, table, page, page_size | `dict` | Tabla late_ontime o late_cutoff paginada |
 | `build_outbound_tables_meta` | `user`, `params` | `dict` | Conteos totalRows por tabla |
@@ -537,6 +538,36 @@ Mantenimiento incremental de agregados mensuales outbound (archive + recent).
 
 ---
 
+## services/outbound_summary_deltas.py
+
+### Propósito
+Calcular variación porcentual periodo-a-periodo para tarjetas KPI outbound **en tiempo de lectura** (sin cambios ETL).
+
+### Funciones
+
+| Función | Descripción |
+|---------|-------------|
+| `resolve_comparison_context` | Resuelve periodo anterior y label según filtros activos |
+| `build_summary_deltas` | Compara dos dicts summary → `summaryDeltas` por métrica |
+| `build_outbound_summary_deltas` | Orquestador usado por `build_outbound_summary` |
+
+### Reglas de periodo comparativo (Option A)
+
+| Filtros | Label (inglés) | Periodo comparado |
+|---------|----------------|-------------------|
+| `month` ≠ All | `vs. prior month` | Mes calendario anterior |
+| `period` ≠ All, `month` = All | `vs. prior quarter` | Trimestre anterior |
+| `year` ≠ All, resto All | `vs. prior year` | Año anterior |
+| Todo All | `vs. prior month` | Último mes con datos vs mes anterior (valor tarjeta = histórico completo) |
+
+### Semántica delta
+
+- Umbral flat: `|pctChange| < 1.0` → `direction: flat`, `sentiment: neutral`
+- Métricas invertidas (`late_pct`, `cutoff_late_pct`): subida = `sentiment: negative`
+- Respuesta incluida en SSE `summary` como `summaryDeltas`; **no** calcular en React
+
+---
+
 ## services/kpi_chart_data.py (funciones Outbound)
 
 | Función | Parámetros | Retorno | Descripción |
@@ -563,7 +594,7 @@ Mantenimiento incremental de agregados mensuales outbound (archive + recent).
 
 | Función | Parámetros | Retorno | Descripción |
 |---------|------------|---------|-------------|
-| `run_sync` | `triggered_by?` | `int` | ETL completo: API → list → analytics → layers → warm cache |
+| `run_sync` | `triggered_by?` | `int` | ETL completo: API → list → analytics → layers → warm cache; imprime **desglose tiempos** por fase |
 | `upsert_order_detail_rows` | `df_detail` | `int` | Upsert chunks a `mintsoft_orders_list` |
 | `upsert_order_namevalue_rows` | `df_namevalues` | `int` | Upsert namevalues |
 | `_execute_upsert_chunks` | `conn`, rows, sql | — | Batches con reintentos |
@@ -588,7 +619,7 @@ Permitir verificar qué trae la API (paginación, fechas, estados, clientes) cua
 
 | Función | Parámetros | Retorno | Descripción |
 |---------|------------|---------|-------------|
-| `run_sync` | `triggered_by?` | `int` | Orquestador: API → TRUNCATE + INSERT snapshot |
+| `run_sync` | `triggered_by?` | `int` | Orquestador: API → TRUNCATE + INSERT snapshot; **desglose tiempos** al finalizar |
 | `insert_validation_rows` | `params_list`, `eng?`, chunk opts | `int` | Reemplaza tabla; TRUNCATE en mismo tx que primer chunk |
 | `build_validation_params` | `detail_rows`, `validation_run_id`, lookup | `list[dict]` | Convierte filas API a parámetros INSERT |
 | `detail_row_to_validation_params` | `row`, `validation_run_id`, lookup | `dict \| None` | Mapeo columna a columna; requiere `_API_PAGE` |
@@ -654,7 +685,8 @@ Constantes compartidas: reglas ontime, feriados US, remap canales LANDERS, colum
 | Archivo | Rol en Outbound |
 |---------|-----------------|
 | `KpiFiltersPanel.tsx` | Year, Month, Period, Client + Refresh |
-| `KpiCard.tsx` | Tarjetas métricas con acentos de color |
+| `KpiCard.tsx` | Tarjetas métricas con acentos, deltas % e iconos de tendencia |
+| `KpiSectionTitle.tsx` | Título amarillo de sección + Updated / Refresh |
 | `ChartCard.tsx` | Wrapper chart + empty state + PNG export |
 | `LazyEChart.tsx` | Render ECharts con skeleton |
 | `LazyLateTable.tsx` | Tabla colapsable server-paginated |
@@ -864,7 +896,7 @@ El ETL principal **no** alimenta el dashboard directamente desde la API en tiemp
 |----------|-----------|
 | KPIs Cutoff On Time / Late | `client === 'LANDERS'` |
 | Tabla Late Cutoff Orders | LANDERS + totalRows > 0 |
-| Top 10 Clients | LANDERS + chart section rankings |
+| Top 10 Clients | LANDERS + tab rankings **Top 10** |
 
 ---
 
@@ -1101,7 +1133,7 @@ Parámetros de filtro comunes (Query):
 | Campo | Valor |
 |-------|-------|
 | **Método** | GET |
-| **Descripción** | KPIs de cumplimiento, líneas, cantidad, process metrics, help panels |
+| **Descripción** | KPIs de cumplimiento, líneas, cantidad, process metrics, help panels, **summaryDeltas** |
 | **Parámetros** | year, month, period, client |
 | **Respuesta** | Ver ejemplo abajo |
 | **Errores** | 401; `{ empty: true, message }` si analytics vacío |
@@ -1128,6 +1160,23 @@ Authorization: Bearer <token>
     "avg_lines_per_order": 2.72,
     "total_quantity": 8500,
     "avg_quantity_per_order": 6.8
+  },
+  "summaryDeltas": {
+    "total_orders": {
+      "pctChange": 8.4,
+      "direction": "up",
+      "sentiment": "positive",
+      "comparisonLabel": "vs. prior month",
+      "priorValue": 191,
+      "valueKind": "count",
+      "unit": "orders"
+    },
+    "on_time_pct": {
+      "pctChange": -0.5,
+      "direction": "flat",
+      "sentiment": "neutral",
+      "comparisonLabel": "vs. prior month"
+    }
   },
   "processMetrics": {
     "time_start_operation": { "avg_days": 0.5, "avg_hours": 4.2, "median_days": 0.3, "median_hours": 2.8 },
@@ -1245,6 +1294,38 @@ Default client = `user.clientShortname`; debounce 450ms antes de aplicar.
 
 ---
 
+## KPI Cards: variación periodo anterior (`summaryDeltas`)
+
+### Descripción visual
+Cada tarjeta de **Orders Compliance** y **Orders Lines & Quantity** muestra debajo del valor:
+- Porcentaje de variación con icono (↑ / ↓ / —)
+- Texto en inglés del periodo comparativo (`comparisonLabel`)
+
+### Títulos de sección
+- **Orders Compliance** y **Analytics Charts** usan `KpiSectionTitle` (amarillo, mismo estilo que `SectionTitle`) con Updated / Refresh.
+- **Orders Lines & Quantity** mantiene `SectionTitle` (sin refresh de zona).
+
+### Colores de tarjeta
+
+| Sección | Comportamiento |
+|---------|----------------|
+| Orders Compliance | `deltaDrivesAccent`: borde y valor según `sentiment`. `reserveSublabelSpace` en Total Orders para alinear variación con tarjetas que tienen sublabel. |
+| Orders Lines & Quantity | `deltaDrivesAccent`: borde y valor según `sentiment`. |
+
+Cada delta incluye `priorValue`, `valueKind` y `unit` (opcional) para mostrar texto `Prior: 191 orders` o `Prior: 94.3%` bajo el porcentaje de variación.
+
+### Endpoint
+Mismo `GET /api/kpi/outbound/summary` / SSE `summary` — sin request adicional.
+
+### Cálculo backend
+`build_outbound_summary` → `build_outbound_summary_deltas(df_raw, params, summary, calculate_summary)`  
+Coste: +1 filtrado pandas + +1 `calculate_despatched_ontime_summary` en cache miss (mismo DataFrame cacheado).
+
+### Anti-patrón
+No calcular deltas en el frontend ni añadir jobs ETL solo para variación.
+
+---
+
 ## KPI Card: Total Orders
 
 ### Descripción visual
@@ -1268,7 +1349,7 @@ Total de pedidos DESPATCHED en el periodo filtrado.
 ```
 
 ### Mapeo Frontend
-`formatNumber(summary.total_orders)` → `KpiCard label="Total Orders"`
+`formatNumber(summary.total_orders)` → `KpiCard label="Total Orders"` + `delta={summaryDeltas.total_orders}`
 
 ---
 
@@ -1287,7 +1368,7 @@ Columna `ontime` en analytics (calculada en pipeline)
 Porcentaje = `(on_time_orders / total_orders) * 100`, redondeo 1 decimal
 
 ### Mapeo Frontend
-`formatPct(summary.on_time_pct)` + sublabel con conteos
+`formatPct(summary.on_time_pct)` + sublabel con conteos + `summaryDeltas` (`deltaDrivesAccent`)
 
 ---
 
@@ -1309,12 +1390,15 @@ Volumen operativo: líneas totales, promedio líneas/orden, cantidad total, prom
 ### Origen
 Agregación sobre DESPATCHED en `calculate_despatched_ontime_summary`
 
+### UI
+`KpiCard` con `deltaDrivesAccent` — color de tarjeta según `summaryDeltas.*.sentiment` (verde / amarillo / rojo).
+
 ---
 
 ## Value Stream Map
 
 ### Descripción visual
-4 pasos horizontales expandibles: Operation Start, Picking, Stage, Total Processing.
+4 pasos horizontales expandibles: Operation Start, Picking, Stage, Total Processing. Conectores verde (etapas 1–2) y rojo (etapa 3→4) con posición fija; al expandir una tarjeta el panel "How it is measured" se superpone (`absolute`) sin mover los conectores.
 
 ### Objetivo
 Visualizar tiempos promedio y medianos (días/horas hábiles) por etapa.
@@ -1341,14 +1425,37 @@ Una fila por ORDERNUMBER (dedup); avg/median sobre DESPATCHED
 ```
 
 ### Mapeo Frontend
-`ValueStreamMap metrics={pm}` → cada step lee `metrics[step.key]`
+`ValueStreamMap metrics={pm}` → cada step lee `metrics[step.key]`; toggle expande overlay; conectores `self-start mt-14`.
+
+---
+
+## Analytics Charts (tabs)
+
+### Descripción
+Sección con cinco pestañas que montan un solo gráfico (o par) a la vez para rendimiento (`max 1–2 ECharts` activos).
+
+| Tab | Contenido |
+|-----|-----------|
+| **Monthly** | Combo barras + línea on-time % (sin trend line; labels negros en barras, blancos en línea) |
+| **Channel & Volume** | Pie de pedidos por canal (leyenda izquierda; datalabels negros: cantidad + %) |
+| **Volume Trends** | Barras mensuales con toggle Units / Orders / Lines |
+| **Weekday** | Created y Despatched by weekday (grid 2 columnas) |
+| **Top 10** | Rankings Clients (LANDERS) y Points of Sale |
+
+Título de sección: `KpiSectionTitle` (amarillo) + Updated / Refresh por zona charts.
+
+### Estado frontend
+`chartSection` en `OutboundDashboard.tsx`: `monthly` \| `distribution` \| `volumeTrends` \| `weekday` \| `rankings`
+
+### Mapeo Frontend
+`CHART_SECTIONS` → botones; solo el bloque del tab activo renderiza `ChartCard` + `LazyEChart`.
 
 ---
 
 ## Chart: Monthly Despatched Orders & On-Time %
 
 ### Descripción visual
-Gráfico combo: barras = total orders; línea = on-time %.
+Gráfico combo sin subtítulo en `ChartCard`: barras = total orders (datalabels negros en la base inferior); línea verde = on-time % con marcadores y borde verde, datalabels blancos encima de cada punto. **No** se renderiza la serie On Time % Trend (el backend puede seguir enviando `onTimePctTrend` en JSON).
 
 ### Endpoint Backend
 `/api/kpi/outbound/charts` → `monthlyDespatched`
@@ -1358,7 +1465,7 @@ Gráfico combo: barras = total orders; línea = on-time %.
 **Fallback:** `mv_outbound_monthly_ontime` o agregación pandas sobre DataFrame
 
 ### Transformaciones
-Tendencia lineal (`onTimePctTrend`) via regresión numpy
+Tendencia lineal (`onTimePctTrend`) calculada en backend vía regresión numpy; **no expuesta** en el gráfico Next.js (solo barras + línea on-time %).
 
 ### JSON recibido
 ```json
@@ -1370,11 +1477,14 @@ Tendencia lineal (`onTimePctTrend`) via regresión numpy
 ```
 
 ### Mapeo Frontend
-`monthlyDespatchedOption(data)` → ECharts combo; eje X = label; barras = totalOrders; línea = onTimePct
+`monthlyDespatchedOption(data)` → ECharts combo; barras con labels negros `insideBottom`; línea onTimePct con labels blancos `top` y `borderColor` verde; sin serie trend.
 
 ---
 
 ## Chart: Despatched Orders by Channel (Pie)
+
+### Descripción visual
+Donut con leyenda vertical a la izquierda (no superpuesta al gráfico); serie desplazada al centro-derecha (`center: 62%`). Colores de segmentos: paleta ECharts por defecto (sin override). Datalabels negros dentro de cada segmento: cantidad de pedidos + porcentaje (sin nombre de canal; el nombre queda en leyenda).
 
 ### Endpoint
 `/api/kpi/outbound/charts` → `channelPie`
@@ -1383,27 +1493,30 @@ Tendencia lineal (`onTimePctTrend`) via regresión numpy
 `mintsoft_orders_analytics.CHANNEL_NAME`, DESPATCHED, dedup por ORDERNUMBER
 
 ### Mapeo Frontend
-`channelPieOption()` → pie ECharts; series = value; leyenda = name + percent
+`channelPieOption()` → pie ECharts; colores default; leyenda `left: 8`; labels negros `inside` con cantidad y %
 
 ---
 
 ## Chart: Outbound Volume Trends
 
 ### Descripción
-Línea temporal con toggle Units / Orders / Lines.
+Barras mensuales por métrica (Units / Orders / Lines). Tab dedicado **Volume Trends** (separado de Channel & Volume). Datalabels en la base inferior de cada barra; mes pico resaltado en rojo (`#EF4444`).
 
 ### Endpoint
 `volumeTrends.units|orders|lines`
 
 ### Transformaciones
-Agrupa por mes; `highlight: true` en mes pico
+Agrupa por mes; `highlight: true` en mes pico (barra roja en frontend)
 
 ### Mapeo Frontend
-Botones cambian `volumeMetric` state → `volumeTrendOption(label, data)`
+Tab `volumeTrends` → botones cambian `volumeMetric` state → `volumeTrendOption(label, data)` con datalabels `insideBottom`
 
 ---
 
 ## Chart: Created / Despatched by Weekday
+
+### Descripción visual
+Barras por día Lun–Dom con datalabels en la base inferior; la barra de mayor valor se marca en rojo (`#EF4444`). Título únicamente en `ChartCard` (sin duplicar en ECharts).
 
 ### Endpoint
 `weekday.created`, `weekday.despatched`
@@ -1412,11 +1525,14 @@ Botones cambian `volumeMetric` state → `volumeTrendOption(label, data)`
 ORDERDATE (todos) vs DESPATCHDATE (solo DESPATCHED)
 
 ### Mapeo Frontend
-`weekdayBarOption(title, data)` → barras por día Lun–Dom
+`weekdayBarOption(data)` → barras por día Lun–Dom; título solo en `ChartCard` (sin `title` ECharts); max orders en rojo; labels en base de barra
 
 ---
 
 ## Chart: Top 10 Clients (LANDERS)
+
+### Descripción visual
+Barras horizontales Orders + Items con datalabels dentro de cada barra; barra Orders de mayor valor en rojo. Título únicamente en `ChartCard`.
 
 ### Endpoint
 `top10Clients` (vacío si client ≠ LANDERS)
@@ -1427,6 +1543,9 @@ GROUP BY FIRSTNAME en DESPATCHED
 ---
 
 ## Chart: Top 10 Points of Sale
+
+### Descripción visual
+Misma convención que Top 10 Clients: datalabels en barras; mayor Orders en rojo. Título solo en `ChartCard` (evita doble título con ECharts).
 
 ### Endpoint
 `top10Pos`
@@ -1769,8 +1888,18 @@ python -m services.etl.sync_mintsoft_orders_download_validation
 - Conteo órdenes API vs filas detalle vs filas guardadas
 - Desglose filas por `api_page`
 - `validation_run_id` de la corrida
+- Bloque `=== Desglose tiempos sync_mintsoft_orders_download_validation ===` (schema / API / transform / BD / TOTAL con %)
 
-### Consultas SQL de verificación útiles
+### Desglose tiempos ETL (Outbound)
+
+Módulo compartido: `services/etl/etl_timing.py` (`format_seconds`, `print_timing_breakdown`).
+
+| Script | Bloque final |
+|--------|----------------|
+| `python -m services.etl.sync_mintsoft_orders` | Fases: schema, API, transform, list upsert, analytics, MVs, warm cache |
+| `python -m services.etl.sync_mintsoft_orders_download_validation` | schema, API, transform, TRUNCATE+INSERT |
+
+### Consultas SQL de verificación útiles (Outbound validation)
 
 **Conteo por página (detectar truncamiento):**
 ```sql
@@ -1791,10 +1920,7 @@ ORDER BY 1, 2;
 
 **Comparar volumen validation vs list (misma corrida manual):**
 ```sql
--- Filas en snapshot de validación
 SELECT COUNT(*) FROM mintsoft_orders_download_validation;
-
--- Filas en list (histórico acumulado — no equivalente 1:1 tras TRUNCATE validation)
 SELECT COUNT(*) FROM mintsoft_orders_list;
 ```
 
@@ -1805,7 +1931,7 @@ FROM mintsoft_orders_download_validation
 GROUP BY validation_run_id;
 ```
 
-### Comportamiento ante errores
+### Comportamiento ante errores (Outbound validation)
 
 | Escenario | Comportamiento |
 |-----------|----------------|
@@ -1814,7 +1940,7 @@ GROUP BY validation_run_id;
 | Fallo en chunk intermedio | `PartialValidationInsertError` con `rows_committed`; sync log status `error` |
 | Sin clientes activos | Exit 0, 0 filas; mensaje para ejecutar `sync_mintsoft_clients` |
 
-### Tests automatizados
+### Tests automatizados (Outbound validation)
 
 Archivo: `tests/test_mintsoft_orders_download_validation.py`
 

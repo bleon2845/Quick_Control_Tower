@@ -23,14 +23,16 @@ def refresh_kpi_materialized_views(
     *,
     eng: Engine | None = None,
     outbound_verbose: bool = False,
+    inbound_verbose: bool = False,
 ) -> None:
-    """Refresh inbound KPI MVs; outbound uses archive+recent layers when present."""
+    """Refresh KPI monthly layers; legacy MV REFRESH only when layer tables are missing."""
     db = eng or get_engine()
 
+    from services.inbound_monthly_kpi_layers import refresh_inbound_monthly_layers
     from services.outbound_monthly_kpi_layers import refresh_outbound_monthly_layers
 
-    layer_summary = refresh_outbound_monthly_layers(eng=db, verbose=outbound_verbose)
-    if layer_summary.get("skipped"):
+    outbound_summary = refresh_outbound_monthly_layers(eng=db, verbose=outbound_verbose)
+    if outbound_summary.get("skipped"):
         with db.connect() as conn:
             for view in (MV_OUTBOUND_MONTHLY_KPI, MV_OUTBOUND_MONTHLY):
                 exists = conn.execute(
@@ -52,24 +54,29 @@ def refresh_kpi_materialized_views(
                 conn.commit()
                 logger.info("Refreshed materialized view %s (legacy fallback)", view)
 
-    inbound_views = [MV_INBOUND_EXPECTED, MV_INBOUND_ONTIME]
-    with db.connect() as conn:
-        for view in inbound_views:
-            exists = conn.execute(
-                text(
-                    "SELECT 1 FROM pg_matviews WHERE schemaname = 'public' AND matviewname = :name"
-                ),
-                {"name": view},
-            ).scalar()
-            if not exists:
-                logger.info("MV %s not found — skip refresh (run scripts/045_kpi_analytics_perf.sql)", view)
-                continue
-            try:
-                conn.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"))
-            except Exception:
-                conn.execute(text(f"REFRESH MATERIALIZED VIEW {view}"))
-            conn.commit()
-            logger.info("Refreshed materialized view %s", view)
+    inbound_summary = refresh_inbound_monthly_layers(eng=db, verbose=inbound_verbose)
+    if inbound_summary.get("skipped"):
+        inbound_views = [MV_INBOUND_EXPECTED, MV_INBOUND_ONTIME]
+        with db.connect() as conn:
+            for view in inbound_views:
+                exists = conn.execute(
+                    text(
+                        "SELECT 1 FROM pg_matviews WHERE schemaname = 'public' AND matviewname = :name"
+                    ),
+                    {"name": view},
+                ).scalar()
+                if not exists:
+                    logger.info(
+                        "MV %s not found — skip refresh (run scripts/045 or 053)",
+                        view,
+                    )
+                    continue
+                try:
+                    conn.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"))
+                except Exception:
+                    conn.execute(text(f"REFRESH MATERIALIZED VIEW {view}"))
+                conn.commit()
+                logger.info("Refreshed materialized view %s (legacy fallback)", view)
 
 
 def _mv_exists(conn, name: str) -> bool:
@@ -106,26 +113,45 @@ def fetch_inbound_expected_received_mv(
     type_filter: str | None = None,
     eng: Engine | None = None,
 ) -> list[dict[str, Any]] | None:
-    """Monthly expected vs received from MV; None if MV unavailable."""
+    """Monthly expected vs received from layers or MV; None if unavailable."""
     db = eng or get_engine()
     with db.connect() as conn:
-        if not _mv_exists(conn, MV_INBOUND_EXPECTED):
-            return None
+        from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
 
         client_sql, client_params = _client_clause(client)
         year_sql, year_params = _year_clause(year)
         type_sql, type_params = _type_clause(type_filter)
 
-        sql = f"""
-            SELECT month_start,
-                   SUM(quantity_expected) AS quantity_expected,
-                   SUM(quantity_received) AS quantity_received
-            FROM {MV_INBOUND_EXPECTED}
-            WHERE 1=1 {client_sql} {year_sql} {type_sql}
-            GROUP BY month_start
-            ORDER BY month_start
-        """
-        rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        if inbound_monthly_layers_exist(eng=db):
+            sql = f"""
+                SELECT month_start,
+                       SUM(quantity_expected) AS quantity_expected,
+                       SUM(quantity_received) AS quantity_received
+                FROM (
+                    SELECT client_shortname, month_start, type, quantity_expected, quantity_received
+                    FROM inbound_monthly_kpi_archive
+                    UNION ALL
+                    SELECT client_shortname, month_start, type, quantity_expected, quantity_received
+                    FROM inbound_monthly_kpi_recent
+                ) combined
+                WHERE 1=1 {client_sql} {year_sql} {type_sql}
+                GROUP BY month_start
+                ORDER BY month_start
+            """
+            rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        elif _mv_exists(conn, MV_INBOUND_EXPECTED):
+            sql = f"""
+                SELECT month_start,
+                       SUM(quantity_expected) AS quantity_expected,
+                       SUM(quantity_received) AS quantity_received
+                FROM {MV_INBOUND_EXPECTED}
+                WHERE 1=1 {client_sql} {year_sql} {type_sql}
+                GROUP BY month_start
+                ORDER BY month_start
+            """
+            rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        else:
+            return None
 
     if not rows:
         return []
@@ -162,24 +188,44 @@ def fetch_inbound_orders_ontime_mv(
 ) -> list[dict[str, Any]] | None:
     db = eng or get_engine()
     with db.connect() as conn:
-        if not _mv_exists(conn, MV_INBOUND_ONTIME):
-            return None
+        from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
 
         client_sql, client_params = _client_clause(client)
         year_sql, year_params = _year_clause(year)
         type_sql, type_params = _type_clause(type_filter)
 
-        sql = f"""
-            SELECT month_start,
-                   SUM(total_orders) AS total_orders,
-                   SUM(on_time_orders) AS on_time_orders,
-                   SUM(late_orders) AS late_orders
-            FROM {MV_INBOUND_ONTIME}
-            WHERE 1=1 {client_sql} {year_sql} {type_sql}
-            GROUP BY month_start
-            ORDER BY month_start
-        """
-        rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        if inbound_monthly_layers_exist(eng=db):
+            sql = f"""
+                SELECT month_start,
+                       SUM(total_orders) AS total_orders,
+                       SUM(on_time_orders) AS on_time_orders,
+                       SUM(late_orders) AS late_orders
+                FROM (
+                    SELECT client_shortname, month_start, type, total_orders, on_time_orders, late_orders
+                    FROM inbound_monthly_ontime_archive
+                    UNION ALL
+                    SELECT client_shortname, month_start, type, total_orders, on_time_orders, late_orders
+                    FROM inbound_monthly_ontime_recent
+                ) combined
+                WHERE 1=1 {client_sql} {year_sql} {type_sql}
+                GROUP BY month_start
+                ORDER BY month_start
+            """
+            rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        elif _mv_exists(conn, MV_INBOUND_ONTIME):
+            sql = f"""
+                SELECT month_start,
+                       SUM(total_orders) AS total_orders,
+                       SUM(on_time_orders) AS on_time_orders,
+                       SUM(late_orders) AS late_orders
+                FROM {MV_INBOUND_ONTIME}
+                WHERE 1=1 {client_sql} {year_sql} {type_sql}
+                GROUP BY month_start
+                ORDER BY month_start
+            """
+            rows = conn.execute(text(sql), {**client_params, **year_params, **type_params}).mappings().all()
+        else:
+            return None
 
     if not rows:
         return []

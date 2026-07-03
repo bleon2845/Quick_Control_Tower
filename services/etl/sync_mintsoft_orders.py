@@ -41,6 +41,7 @@ from services.etl.mintsoft_client_shortname_lookup import (
     resolve_client_short_name,
 )
 from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
+from services.etl.etl_timing import format_seconds, print_timing_breakdown
 from services.etl.schema_bootstrap import ensure_mintsoft_orders_schema
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS,
@@ -80,6 +81,16 @@ _DATA_COLS = [c[0] for c in _PAYLOAD_COLUMN_SPECS]
 # JSONB grande por fila: lotes pequeños + commit por chunk evitan cortes en PostgreSQL remoto.
 _UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "250"))
 _UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_UPSERT_RETRIES", "3"))
+
+_ORDERS_TIMING_PHASES: tuple[tuple[str, str], ...] = (
+    ("schema", "Esquema DDL"),
+    ("api", "Extracción API"),
+    ("transform", "Transform DataFrames"),
+    ("list_upsert", "Upsert mintsoft_orders_list + namevalues"),
+    ("analytics", "Refresh mintsoft_orders_analytics"),
+    ("materialized_views", "Refresh MVs / capas mensuales"),
+    ("warm_cache", "Warm cache outbound"),
+)
 
 
 def _pick(norm: dict[str, Any], *keys: str) -> Any:
@@ -423,9 +434,14 @@ def _count_orders_per_client(
 def run_sync(*, triggered_by: str = "manual") -> int:
     batch_id = uuid4()
     total_upserted = 0
+    timings: dict[str, float] = {}
     try:
+        t0 = time.perf_counter()
+
+        t_phase = time.perf_counter()
         _log("\nAsegurando esquema PostgreSQL (mintsoft_orders_list)…\n")
         ensure_mintsoft_orders_schema(engine)
+        timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_etl_order_client_ids()
         if not client_ids:
@@ -478,7 +494,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         ))
         _log(f"Clientes active='Y': {client_ids}\n")
 
-        t0 = time.perf_counter()
+        t_api = time.perf_counter()
         _log("Extrayendo ordenes de la API (un cliente tras otro)…\n")
         raw_orders = fetch_orders_for_client_ids(
             client_ids,
@@ -487,7 +503,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             months_back=months_back,
             params=api_date_params,
         )
-        api_elapsed = time.perf_counter() - t0
+        api_elapsed = time.perf_counter() - t_api
+        timings["api"] = api_elapsed
 
         order_counts = _count_orders_per_client(raw_orders, client_ids)
         for idx, client_id in enumerate(client_ids, start=1):
@@ -497,10 +514,12 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             else:
                 _log(f"  [{idx}/{n_clients}] Cliente {client_id}: {n_orders} orders API")
 
-        _log(f"\nAPI lista en {api_elapsed:.1f}s — transformando {len(raw_orders)} ordenes…\n")
+        _log(f"\nAPI lista en {format_seconds(api_elapsed)} — transformando {len(raw_orders)} ordenes…\n")
+        t_transform = time.perf_counter()
         frames = build_orders_dataframes_from_order_list(raw_orders)
         df_detail = frames["orders_detail"]
         df_namevalues = frames["order_namevalues"]
+        timings["transform"] = time.perf_counter() - t_transform
 
         records = df_detail.to_dict(orient="records") if not df_detail.empty else []
         _log(
@@ -519,6 +538,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         if n_shortname_backfill:
             _log(f"  Backfill client_short_name en list: {n_shortname_backfill} fila(s)")
         db_elapsed = time.perf_counter() - t_db
+        timings["list_upsert"] = db_elapsed
 
         register_etl_sync(
             PIPELINE_MINTSOFT_ORDERS,
@@ -531,9 +551,11 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(
             f"\nList sync OK — lineas: {total_upserted}; "
             f"namevalues orders: {n_namevalues}; "
-            f"API {api_elapsed:.1f}s ({api_elapsed / 60:.2f} min) + "
-            f"BD {db_elapsed:.1f}s ({db_elapsed / 60:.2f} min)\n"
+            f"API {format_seconds(api_elapsed)} + "
+            f"transform {format_seconds(timings['transform'])} + "
+            f"BD {format_seconds(db_elapsed)}\n"
         )
+        t_phase = time.perf_counter()
         _log("Refrescando mintsoft_orders_analytics…\n")
         try:
             n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True)
@@ -554,6 +576,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             )
             raise
 
+        timings["analytics"] = time.perf_counter() - t_phase
+
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(
@@ -562,23 +586,32 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             n_analytics_table = conn.execute(
                 text("SELECT count(*) FROM public.mintsoft_orders_analytics")
             ).scalar()
-        total_elapsed = time.perf_counter() - t0
-        _log(
-            f"\nSYNC ORDERS OK — upsert: {total_upserted}; "
-            f"analytics: {n_analytics}; "
-            f"total {total_elapsed:.1f}s ({total_elapsed / 60:.2f} min); "
-            f"list: {n_table}; analytics: {n_analytics_table} (base={db_name!r})"
-        )
+
+        t_phase = time.perf_counter()
         try:
             from api.app.services.kpi.warm_cache import warm_kpi_caches
             from services.kpi_mv import refresh_kpi_materialized_views
 
-            _log("Actualizando capas mensuales outbound + MVs inbound…\n")
+            _log("Actualizando capas mensuales outbound + inbound…\n")
             refresh_kpi_materialized_views(outbound_verbose=True)
+            timings["materialized_views"] = time.perf_counter() - t_phase
+
+            t_warm = time.perf_counter()
             warm_kpi_caches(["outbound"])
+            timings["warm_cache"] = time.perf_counter() - t_warm
             _log("KPI outbound cache warmed.")
         except Exception as warm_exc:
+            timings["materialized_views"] = timings.get("materialized_views", 0.0)
+            timings["warm_cache"] = 0.0
             _log(f"KPI warm cache skipped: {warm_exc}")
+
+        timings["total"] = time.perf_counter() - t0
+        _log(
+            f"\nSYNC ORDERS OK — upsert: {total_upserted}; "
+            f"analytics: {n_analytics}; "
+            f"list: {n_table}; analytics: {n_analytics_table} (base={db_name!r})"
+        )
+        print_timing_breakdown("sync_mintsoft_orders", timings, _ORDERS_TIMING_PHASES)
         return total_upserted
 
     except Exception as exc:

@@ -16,14 +16,18 @@ Ej. 10 jul 2026 → recent jul; jun se congela en archive.
 from __future__ import annotations
 
 import logging
-import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import get_engine
+from services.kpi_monthly_calendar import (
+    archive_cutoff_exclusive,
+    months_to_freeze,
+    months_to_refresh_recent,
+)
 
 logger = logging.getLogger("qct.outbound.monthly_layers")
 
@@ -31,8 +35,6 @@ TABLE_KPI_ARCHIVE = "outbound_monthly_kpi_archive"
 TABLE_KPI_RECENT = "outbound_monthly_kpi_recent"
 TABLE_ONTIME_ARCHIVE = "outbound_monthly_ontime_archive"
 TABLE_ONTIME_RECENT = "outbound_monthly_ontime_recent"
-
-_DEFAULT_BOUNDARY_DAY = 5
 
 _ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE = """
       AND client_shortname IS NOT NULL
@@ -148,50 +150,6 @@ _MISSING_ARCHIVE_MONTHS_SQL = text(
     ORDER BY 1
     """
 )
-
-
-def _boundary_day() -> int:
-    raw = os.environ.get("ETL_OUTBOUND_MONTHLY_BOUNDARY_DAY", str(_DEFAULT_BOUNDARY_DAY)).strip()
-    try:
-        return max(1, min(28, int(raw)))
-    except ValueError:
-        return _DEFAULT_BOUNDARY_DAY
-
-
-def _month_start(d: date) -> date:
-    return d.replace(day=1)
-
-
-def _previous_month(month_start: date) -> date:
-    return _month_start(month_start - timedelta(days=1))
-
-
-def months_to_refresh_recent(*, run_at: datetime | None = None) -> list[date]:
-    """
-    Meses que se recalculan en ``*_recent`` en esta corrida.
-
-    Días 1–N: mes anterior + mes actual. Resto del mes: solo mes actual.
-    """
-    now = run_at or datetime.now(timezone.utc)
-    today = now.astimezone(timezone.utc).date()
-    current = _month_start(today)
-    if today.day <= _boundary_day():
-        return sorted([_previous_month(current), current])
-    return [current]
-
-
-def archive_cutoff_exclusive(*, run_at: datetime | None = None) -> date:
-    """Meses en archive son estrictamente anteriores a este ``month_start``."""
-    return min(months_to_refresh_recent(run_at=run_at))
-
-
-def months_to_freeze(*, run_at: datetime | None = None) -> list[date]:
-    """Tras el día N, el mes anterior sale de recent y se congela en archive."""
-    now = run_at or datetime.now(timezone.utc)
-    today = now.astimezone(timezone.utc).date()
-    if today.day <= _boundary_day():
-        return []
-    return [_previous_month(_month_start(today))]
 
 
 def outbound_monthly_layers_exist(*, eng: Engine | None = None) -> bool:

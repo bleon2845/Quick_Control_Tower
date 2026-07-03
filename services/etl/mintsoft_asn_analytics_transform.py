@@ -1,5 +1,9 @@
 """
-Refresco de ``mintsoft_asn_analytics`` desde ``mintsoft_asn_list``.
+Refresco incremental de ``mintsoft_asn_analytics`` desde ``mintsoft_asn_list``.
+
+Solo **INSERT** de filas que:
+- no existen aún en ``mintsoft_asn_analytics``, y
+- tienen ``asn_status_name`` en BOOKEDIN, BOOKEDIN-PARTIAL o PARTIALLYBOOKED.
 """
 
 from __future__ import annotations
@@ -11,6 +15,10 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from services.constants.asn_constants import (
+    ANALYTICS_ALLOWED_ASN_STATUS_LABELS,
+    is_allowed_inbound_analytics_status,
+)
 from services.etl.json_safe import dumps_jsonb, sanitize_for_jsonb
 from services.inbound_asn_pipeline import (
     prepare_analytics_dataframe_for_inbound,
@@ -19,6 +27,44 @@ from services.inbound_asn_pipeline import (
 
 _READ_BATCH_SIZE = 10_000
 _INSERT_CHUNK_SIZE = 1000
+
+# Filtro SQL equivalente a ``is_allowed_inbound_analytics_status`` (compact upper).
+_STATUS_FILTER_SQL = """
+    regexp_replace(upper(trim(coalesce(s.asn_status_name, ''))), '[\\s_-]+', '', 'g')
+    IN ('BOOKEDIN', 'BOOKEDINPARTIAL', 'PARTIALLYBOOKED')
+"""
+
+_COUNT_PENDING_SQL = text(
+    f"""
+    SELECT count(*)
+    FROM mintsoft_asn_list AS s
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM mintsoft_asn_analytics AS a
+        WHERE a.client_id = s.client_id
+          AND a.asn_id = s.asn_id
+          AND a.asn_item_id = s.asn_item_id
+    )
+    AND {_STATUS_FILTER_SQL}
+    """
+)
+
+_LOAD_PENDING_BATCH_SQL = text(
+    f"""
+    SELECT s.client_id, s.asn_id, s.asn_item_id, s.row_payload
+    FROM mintsoft_asn_list AS s
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM mintsoft_asn_analytics AS a
+        WHERE a.client_id = s.client_id
+          AND a.asn_id = s.asn_id
+          AND a.asn_item_id = s.asn_item_id
+    )
+    AND {_STATUS_FILTER_SQL}
+    ORDER BY s.client_id, s.asn_id, s.asn_item_id
+    LIMIT :lim OFFSET :off
+    """
+)
 
 
 def _log(msg: str) -> None:
@@ -124,6 +170,10 @@ def _dataframe_to_analytics_records(
         else:
             item_id = int(item_id)
 
+        status_raw = row.get("ASNSTATUS_NAME") or row.get("ASNSTATUS")
+        if not is_allowed_inbound_analytics_status(status_raw):
+            continue
+
         clean = sanitize_for_jsonb(
             {
                 str(k).upper(): v
@@ -137,7 +187,7 @@ def _dataframe_to_analytics_records(
     return records
 
 
-_UPSERT_SQL = text(
+_INSERT_SQL = text(
     """
     INSERT INTO mintsoft_asn_analytics (
         client_id, asn_id, asn_item_id,
@@ -155,24 +205,7 @@ _UPSERT_SQL = text(
         :quantity_expected, :quantity_booked, :quantity_received, :received_pct,
         CAST(:analytics_row AS jsonb), :refreshed_at
     )
-    ON CONFLICT (client_id, asn_id, asn_item_id)
-    DO UPDATE SET
-        client_shortname = EXCLUDED.client_shortname,
-        po_reference = EXCLUDED.po_reference,
-        asn_status = EXCLUDED.asn_status,
-        booked_in_date = EXCLUDED.booked_in_date,
-        estimated_delivery = EXCLUDED.estimated_delivery,
-        estimated_time_to_dock = EXCLUDED.estimated_time_to_dock,
-        type = EXCLUDED.type,
-        on_time = EXCLUDED.on_time,
-        days_process = EXCLUDED.days_process,
-        sku = EXCLUDED.sku,
-        quantity_expected = EXCLUDED.quantity_expected,
-        quantity_booked = EXCLUDED.quantity_booked,
-        quantity_received = EXCLUDED.quantity_received,
-        received_pct = EXCLUDED.received_pct,
-        analytics_row = EXCLUDED.analytics_row,
-        refreshed_at = EXCLUDED.refreshed_at
+    ON CONFLICT (client_id, asn_id, asn_item_id) DO NOTHING
     """
 )
 
@@ -190,47 +223,51 @@ _DELETE_ORPHANS_SQL = text(
 )
 
 
-def _upsert_records(engine: Engine, records: list[dict[str, Any]]) -> None:
+def _insert_records(engine: Engine, records: list[dict[str, Any]]) -> int:
+    if not records:
+        return 0
+    inserted = 0
     for start in range(0, len(records), _INSERT_CHUNK_SIZE):
         chunk = records[start : start + _INSERT_CHUNK_SIZE]
         with engine.begin() as conn:
-            conn.execute(_UPSERT_SQL, chunk)
+            result = conn.execute(_INSERT_SQL, chunk)
+            inserted += int(result.rowcount or 0)
+    return inserted
 
 
 def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> int:
-    """Upsert desde ``mintsoft_asn_list`` sin TRUNCATE (compatible con Streamlit abierto)."""
+    """Inserta solo filas nuevas en analytics (estados Booked In permitidos)."""
     from datetime import datetime, timezone
 
     run_marker = datetime.now(timezone.utc)
+    allowed_label = ", ".join(ANALYTICS_ALLOWED_ASN_STATUS_LABELS)
 
     with engine.connect() as conn:
-        total_source = conn.execute(text("SELECT count(*) FROM mintsoft_asn_list")).scalar() or 0
+        total_list = conn.execute(text("SELECT count(*) FROM mintsoft_asn_list")).scalar() or 0
+        total_analytics = conn.execute(text("SELECT count(*) FROM mintsoft_asn_analytics")).scalar() or 0
+        pending = conn.execute(_COUNT_PENDING_SQL).scalar() or 0
 
     if verbose:
-        _log(f"  Filas en mintsoft_asn_list: {total_source}")
+        _log(f"  Filas en mintsoft_asn_list: {total_list}")
+        _log(f"  Filas en mintsoft_asn_analytics: {total_analytics}")
+        _log(f"  Pendientes insert (nuevas + estado permitido): {pending}")
+        _log(f"  Estados permitidos: {allowed_label}")
 
-    if total_source == 0:
+    if pending == 0:
         with engine.begin() as conn:
             conn.execute(text("SET lock_timeout = '120s'"))
             deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
         if verbose:
-            _log(f"  mintsoft_asn_list vacia - filas analytics eliminadas: {deleted or 0}")
+            _log(f"  Sin filas nuevas — huérfanas eliminadas: {deleted or 0}")
         return 0
 
-    total_upserted = 0
+    total_inserted = 0
     offset = 0
 
-    while offset < total_source:
+    while offset < pending:
         with engine.connect() as conn:
             batch_rows = conn.execute(
-                text(
-                    """
-                    SELECT client_id, asn_id, asn_item_id, row_payload
-                    FROM mintsoft_asn_list
-                    ORDER BY client_id, asn_id, asn_item_id
-                    LIMIT :lim OFFSET :off
-                    """
-                ),
+                _LOAD_PENDING_BATCH_SQL,
                 {"lim": _READ_BATCH_SIZE, "off": offset},
             ).fetchall()
 
@@ -241,12 +278,14 @@ def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> i
         df = transform_asn_detail_for_analytics(raw)
         records = _dataframe_to_analytics_records(df, refreshed_at=run_marker)
         if records:
-            _upsert_records(engine, records)
-            total_upserted += len(records)
+            total_inserted += _insert_records(engine, records)
 
         offset += len(batch_rows)
         if verbose:
-            _log(f"  Procesadas {offset}/{total_source} fuente -> {total_upserted} analytics")
+            _log(
+                f"  Leídas {offset}/{pending} candidatas -> "
+                f"{total_inserted} insertadas en analytics"
+            )
 
     with engine.begin() as conn:
         conn.execute(text("SET lock_timeout = '120s'"))
@@ -254,10 +293,10 @@ def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> i
 
     if verbose:
         _log(
-            f"  mintsoft_asn_analytics listo: {total_upserted} filas upsert; "
-            f"huerfanas eliminadas: {deleted or 0}"
+            f"  mintsoft_asn_analytics listo: {total_inserted} filas insertadas; "
+            f"huérfanas eliminadas: {deleted or 0}"
         )
-    return total_upserted
+    return total_inserted
 
 
 # Columnas SQL denormalizadas: fuente de verdad si el JSON no trae el campo.
