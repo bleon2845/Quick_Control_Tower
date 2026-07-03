@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import FinanceDataTable from "@/components/finance/FinanceDataTable";
 import DataTable from "@/components/kpi/DataTable";
+import { fetchAllTablePages } from "@/lib/exportTableCsv";
 import type { FinanceFilterState, FinanceTableKey, FinanceTablePage } from "@/types/finance";
 
 type LazyFinanceTableProps = {
@@ -11,6 +12,7 @@ type LazyFinanceTableProps = {
   totalRows: number;
   filters: FinanceFilterState;
   table: FinanceTableKey;
+  downloadFilename?: string;
   fetchPage: (
     filters: FinanceFilterState,
     table: FinanceTableKey,
@@ -33,6 +35,7 @@ export default function LazyFinanceTable({
   totalRows,
   filters,
   table,
+  downloadFilename,
   fetchPage,
 }: LazyFinanceTableProps) {
   const [open, setOpen] = useState(false);
@@ -60,6 +63,18 @@ export default function LazyFinanceTable({
     },
     [fetchPage, filters, table],
   );
+
+  const fetchAllRowsForExport = useCallback(
+    (signal: AbortSignal) =>
+      fetchAllTablePages(
+        totalRows,
+        (page, pageSize, exportSignal) => fetchPage(filters, table, page, pageSize, exportSignal),
+        signal,
+      ),
+    [fetchPage, filters, table, totalRows],
+  );
+
+  const resolvedDownloadFilename = downloadFilename ?? `${table}.csv`;
 
   useEffect(() => {
     if (!open) return;
@@ -99,9 +114,21 @@ export default function LazyFinanceTable({
           {rows.length > 0 && (
             <>
               {FINANCE_STYLED_TABLES.includes(table) ? (
-                <FinanceDataTable title={title} rows={rows} totalRows={totalRows} />
+                <FinanceDataTable
+                  title={title}
+                  rows={rows}
+                  totalRows={totalRows}
+                  downloadFilename={resolvedDownloadFilename}
+                  fetchAllRowsForExport={fetchAllRowsForExport}
+                />
               ) : (
-                <DataTable title={title} rows={rows} totalRows={totalRows} />
+                <DataTable
+                  title={title}
+                  rows={rows}
+                  totalRows={totalRows}
+                  downloadFilename={resolvedDownloadFilename}
+                  fetchAllRowsForExport={fetchAllRowsForExport}
+                />
               )}
               {totalPages > 1 && (
                 <div className="mt-3 flex items-center justify-between text-xs text-quick-gray-light">

@@ -1,9 +1,13 @@
 """
 Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_list`` (+ namevalues).
 
-Igual que Outbound API: ``IncludeOrderItems``, páginas por cliente (default 3), sin filtro de fecha.
+``IncludeOrderItems``, páginas por cliente (default 3), filtro ``SinceDespatchDate``/``ToDespatchDate`` ayer → hoy (UTC).
 Clientes desde ``mintsoft_client`` con ``active='Y'``.
-Upsert con columnas denormalizadas + refresh completo de ``mintsoft_orders_analytics``.
+Upsert con columnas denormalizadas + insert de filas nuevas en ``mintsoft_orders_analytics``
+(DESPATCHED recientes desde list; historial conservado, sin UPDATE ni DELETE).
+
+``ETL_ORDERS_DATE_RANGE=none`` — sin filtro de fecha (como Outbound).
+``ETL_ORDERS_DATE_RANGE=months`` + ``ETL_ORDERS_MONTHS_BACK`` — ventana en meses.
 """
 
 from __future__ import annotations
@@ -22,13 +26,20 @@ from services.api.orders_list import (
     DEFAULT_MAX_PAGES_PER_CLIENT,
     ORDERS_LIST_ENDPOINT,
     build_orders_dataframes_from_order_list,
+    describe_etl_orders_date_range,
     fetch_orders_for_client_ids,
     format_client_pages_plan,
     get_etl_order_client_ids,
+    resolve_etl_orders_date_range,
 )
 from services.constants.order_constants import ORDER_STATUS_BY_ID
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
+from services.etl.mintsoft_client_shortname_lookup import (
+    backfill_orders_list_client_short_names,
+    load_mintsoft_client_shortname_lookup,
+    resolve_client_short_name,
+)
 from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
 from services.etl.schema_bootstrap import ensure_mintsoft_orders_schema
 from services.etl.sync_run_log import (
@@ -213,7 +224,13 @@ def _normalize_row_keys(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any] | None:
+def _detail_row_to_params(
+    client_id: int,
+    row: dict[str, Any],
+    *,
+    client_shortname_lookup: dict[int, str] | None = None,
+) -> dict[str, Any] | None:
+    lookup = client_shortname_lookup or {}
     norm = _normalize_row_keys(row)
     req_id = norm.get("REQUESTED_CLIENT_ID") or norm.get("_REQUESTED_CLIENT_ID") or client_id
     norm["REQUESTED_CLIENT_ID"] = req_id
@@ -228,23 +245,36 @@ def _detail_row_to_params(client_id: int, row: dict[str, Any]) -> dict[str, Any]
     else:
         order_item_id = int(raw_item_id)
 
+    resolved_client_id = int(req_id)
+    status_name = _resolve_order_status_name(norm)
+    if status_name is not None:
+        norm["ORDER_STATUS_NAME"] = status_name
+
+    api_short_name = _pick(norm, "CLIENTSHORTNAME", "CLIENT_SHORT_NAME")
+    resolved_short_name = resolve_client_short_name(
+        resolved_client_id,
+        api_short_name,
+        lookup=lookup,
+    )
+    if resolved_short_name:
+        norm["CLIENTSHORTNAME"] = resolved_short_name
+
     params: dict[str, Any] = {
-        "client_id": int(req_id),
+        "client_id": resolved_client_id,
         "order_id": int(order_id),
         "order_item_id": order_item_id,
         "row_payload": dumps_jsonb(norm),
     }
-
-    status_name = _resolve_order_status_name(norm)
-    if status_name is not None:
-        norm["ORDER_STATUS_NAME"] = status_name
 
     for sql_col, payload_key, col_type in _PAYLOAD_COLUMN_SPECS:
         if sql_col == "order_status_name":
             params[sql_col] = status_name
             continue
         if sql_col == "requested_client_id":
-            params[sql_col] = int(req_id)
+            params[sql_col] = resolved_client_id
+            continue
+        if sql_col == "client_short_name":
+            params[sql_col] = resolved_short_name
             continue
         if sql_col == "picking_finish_time":
             raw = _pick(
@@ -308,7 +338,15 @@ def _execute_upsert_chunks(
     return upserted
 
 
-def upsert_order_detail_rows(rows: list[dict[str, Any]]) -> int:
+def upsert_order_detail_rows(
+    rows: list[dict[str, Any]],
+    *,
+    client_shortname_lookup: dict[int, str] | None = None,
+) -> int:
+    lookup = client_shortname_lookup
+    if lookup is None:
+        lookup = load_mintsoft_client_shortname_lookup(engine)
+
     params_list: list[dict[str, Any]] = []
     for row in rows:
         client_id = (
@@ -318,7 +356,11 @@ def upsert_order_detail_rows(rows: list[dict[str, Any]]) -> int:
         )
         if client_id is None:
             continue
-        params = _detail_row_to_params(int(client_id), row)
+        params = _detail_row_to_params(
+            int(client_id),
+            row,
+            client_shortname_lookup=lookup,
+        )
         if params is not None:
             params_list.append(params)
 
@@ -407,13 +449,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             )
             return 0
 
-        use_date_filter = os.environ.get("ETL_ORDERS_USE_DATE_FILTER", "false").lower() in (
-            "1",
-            "true",
-            "yes",
-            "y",
+        date_range_mode = os.environ.get("ETL_ORDERS_DATE_RANGE", "yesterday_today").strip().lower()
+        api_date_params, use_date_filter, months_back, date_range_mode = resolve_etl_orders_date_range(
+            date_range_mode=date_range_mode,
         )
-        months_back = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", "3"))
         pages_override = os.environ.get("ETL_ORDERS_MAX_PAGES", "").strip()
         pages_plan = format_client_pages_plan(client_ids)
 
@@ -431,12 +470,12 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 f"IncludeOrderItems=True"
             )
             _log(f"Plan paginas: {pages_plan}")
-        if use_date_filter:
-            _log(
-                f"Filtro fecha activo (ETL_ORDERS_USE_DATE_FILTER): ultimos {months_back} mes(es)"
-            )
-        else:
-            _log("Sin filtro SinceDate/ToDate (como pagina Outbound)")
+        _log(describe_etl_orders_date_range(
+            api_date_params,
+            use_date_filter=use_date_filter,
+            months_back=months_back,
+            mode=date_range_mode,
+        ))
         _log(f"Clientes active='Y': {client_ids}\n")
 
         t0 = time.perf_counter()
@@ -446,6 +485,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             max_pages_per_client=int(pages_override) if pages_override else None,
             use_date_filter=use_date_filter,
             months_back=months_back,
+            params=api_date_params,
         )
         api_elapsed = time.perf_counter() - t0
 
@@ -468,8 +508,16 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             f"(chunks de {_UPSERT_CHUNK_SIZE})…\n"
         )
         t_db = time.perf_counter()
-        total_upserted = upsert_order_detail_rows(records)
+        client_shortname_lookup = load_mintsoft_client_shortname_lookup(engine)
+        _log(f"Catálogo short_name (mintsoft_client): {len(client_shortname_lookup)} clientes")
+        total_upserted = upsert_order_detail_rows(
+            records,
+            client_shortname_lookup=client_shortname_lookup,
+        )
         n_namevalues = upsert_order_namevalue_rows(df_namevalues)
+        n_shortname_backfill = backfill_orders_list_client_short_names(engine)
+        if n_shortname_backfill:
+            _log(f"  Backfill client_short_name en list: {n_shortname_backfill} fila(s)")
         db_elapsed = time.perf_counter() - t_db
 
         register_etl_sync(
@@ -488,7 +536,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         )
         _log("Refrescando mintsoft_orders_analytics…\n")
         try:
-            n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True, refresh_all=True)
+            n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True)
             register_etl_sync(
                 PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
                 status="success",
@@ -525,7 +573,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             from api.app.services.kpi.warm_cache import warm_kpi_caches
             from services.kpi_mv import refresh_kpi_materialized_views
 
-            refresh_kpi_materialized_views()
+            _log("Actualizando capas mensuales outbound + MVs inbound…\n")
+            refresh_kpi_materialized_views(outbound_verbose=True)
             warm_kpi_caches(["outbound"])
             _log("KPI outbound cache warmed.")
         except Exception as warm_exc:

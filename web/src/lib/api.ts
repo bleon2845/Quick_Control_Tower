@@ -1,6 +1,14 @@
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 import type {
+  CommercialDashboard,
+  CommercialFilterState,
+  CommercialMeta,
+  CommercialTableKey,
+  CommercialTablePage,
+} from "@/types/commercial";
+import { commercialQuery } from "@/lib/commercialStream";
+import type {
   FinanceAnalysisResult,
   FinanceDashboard,
   FinanceFilterState,
@@ -508,7 +516,7 @@ export async function apiUploadFinanceFile(
   return res.json();
 }
 
-export async function apiCommitFinanceBudget(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+export async function apiCommitFinanceBudget(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${API_URL}/api/finance/uploads/budget/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -518,7 +526,7 @@ export async function apiCommitFinanceBudget(token: string): Promise<FinanceUplo
   return res.json();
 }
 
-export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${API_URL}/api/finance/uploads/customer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -528,7 +536,7 @@ export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUp
   return res.json();
 }
 
-export async function apiCommitFinanceNewCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean }> {
+export async function apiCommitFinanceNewCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${API_URL}/api/finance/uploads/newcustomer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -567,6 +575,87 @@ export async function apiRunFinanceAnalysis(
     credentials: "include",
     body: JSON.stringify(body),
   });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+// --- Commercial KPIs ---
+
+export async function apiInvalidateCommercialCache(token: string): Promise<void> {
+  await apiFetch(`${API_URL}/api/commercial/cache/invalidate`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+}
+
+export async function apiGetCommercialMeta(token: string): Promise<CommercialMeta> {
+  const res = await apiFetch(`${API_URL}/api/commercial/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetCommercialSummary(
+  token: string,
+  filters: CommercialFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<CommercialDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/commercial/summary?${commercialQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetCommercialCharts(
+  token: string,
+  filters: CommercialFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<CommercialDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/commercial/charts?${commercialQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetCommercialTablesMeta(
+  token: string,
+  filters: CommercialFilterState,
+  signal?: AbortSignal,
+): Promise<Partial<CommercialDashboard>> {
+  const res = await apiFetch(`${API_URL}/api/commercial/tables/meta?${commercialQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetCommercialTable(
+  token: string,
+  filters: CommercialFilterState,
+  table: CommercialTableKey,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<CommercialTablePage> {
+  const res = await apiFetch(
+    `${API_URL}/api/commercial/tables?${commercialQuery(filters, {
+      table,
+      page: String(page),
+      pageSize: String(pageSize),
+    })}`,
+    { headers: authHeaders(token), credentials: "include", signal },
+  );
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }

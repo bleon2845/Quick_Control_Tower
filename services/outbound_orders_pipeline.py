@@ -14,7 +14,6 @@ from services.constants.outbound_constants import (
     DATETIME_COLUMNS_API,
     DEFAULT_ONTIME_RULE,
     HISTORICAL_DATE_COLUMN,
-    ID_SHORTNAME_DICT,
     LANDERS_CHANNEL_REMAP,
     NAME_ORDER_STATUS,
     NAMEVALUE_TARGET_NAMES,
@@ -98,13 +97,6 @@ def transform_orders_detail_for_analytics(
         target_column="ORDER_STATUS_NAME",
         mapping=NAME_ORDER_STATUS,
         default_value="UNKNOWN",
-    )
-
-    df = col.add_clientshortname_from_clientid(
-        df,
-        clientid_column="CLIENTID",
-        target_column="CLIENTSHORTNAME",
-        mapping=ID_SHORTNAME_DICT,
     )
 
     if "CHANNEL_NAME" not in df.columns and "CHANNEL" in df.columns:

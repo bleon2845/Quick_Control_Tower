@@ -2,15 +2,14 @@
 
 import { memo, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Download } from "lucide-react";
-
-const WORKER_THRESHOLD = 50;
+import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
 
 type DataTableProps = {
   title: string;
   rows: Record<string, unknown>[];
   totalRows?: number;
   downloadFilename?: string;
+  fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
   maxHeight?: number;
   virtualize?: boolean;
 };
@@ -23,6 +22,7 @@ function DataTableInner({
   rows,
   totalRows,
   downloadFilename,
+  fetchAllRowsForExport,
   maxHeight = 400,
   virtualize = true,
 }: DataTableProps) {
@@ -46,44 +46,6 @@ function DataTableInner({
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
   });
-
-  const handleDownload = () => {
-    if (!rows.length) return;
-
-    const runDownload = (csv: string) => {
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = downloadFilename ?? "export.csv";
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    if (typeof Worker !== "undefined" && rows.length >= WORKER_THRESHOLD) {
-      const worker = new Worker(new URL("@/workers/csvExport.worker.ts", import.meta.url));
-      worker.onmessage = (event: MessageEvent<{ type: string; csv: string }>) => {
-        if (event.data.type === "result") runDownload(event.data.csv);
-        worker.terminate();
-      };
-      worker.postMessage({ type: "export", columns, rows });
-      return;
-    }
-
-    const header = columns.join(",");
-    const body = rows
-      .map((row) =>
-        columns
-          .map((c) => {
-            const val = row[c];
-            const str = val == null ? "" : String(val);
-            return str.includes(",") || str.includes('"') ? `"${str.replace(/"/g, '""')}"` : str;
-          })
-          .join(","),
-      )
-      .join("\n");
-    runDownload([header, body].join("\n"));
-  };
 
   if (!rows.length) {
     return (
@@ -120,10 +82,13 @@ function DataTableInner({
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-lg border border-white/10 bg-quick-black/60 px-3 py-1.5 text-sm text-white"
           />
-          <button type="button" onClick={handleDownload} className="btn-secondary px-3 py-1.5 text-xs">
-            <Download className="h-4 w-4" />
-            CSV
-          </button>
+          <TableCsvExportButton
+            rows={rows}
+            columns={columns}
+            totalRows={totalRows}
+            downloadFilename={downloadFilename}
+            fetchAllRows={fetchAllRowsForExport}
+          />
         </div>
       </div>
       <div ref={scrollRef} className="overflow-auto" style={{ maxHeight }}>

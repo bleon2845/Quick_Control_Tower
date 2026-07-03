@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from uuid import uuid4
 
 from services.etl.sync_mintsoft_orders_download_validation import (
@@ -73,6 +74,44 @@ def test_partial_validation_insert_error_carries_committed_count() -> None:
     err = PartialValidationInsertError("failed mid-run", rows_committed=5000)
     assert err.rows_committed == 5000
     assert "failed" in str(err)
+
+
+def test_resolve_etl_orders_date_range_yesterday_today(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.api.orders_list import (
+        describe_etl_orders_date_range,
+        resolve_etl_orders_date_range,
+    )
+
+    monkeypatch.setenv("ETL_ORDERS_DATE_RANGE", "yesterday_today")
+    api_params, use_filter, months, mode = resolve_etl_orders_date_range()
+    assert mode == "yesterday_today"
+    assert use_filter is False
+    assert api_params is not None
+    assert "SinceDespatchDate" in api_params
+    assert "ToDespatchDate" in api_params
+    msg = describe_etl_orders_date_range(
+        api_params, use_date_filter=use_filter, months_back=months, mode=mode
+    )
+    assert "SinceDespatchDate=" in msg
+
+
+def test_detail_row_to_validation_params_enriches_short_name_from_catalog() -> None:
+    run_id = uuid4()
+    record = detail_row_to_validation_params(
+        {
+            "_API_PAGE": 1,
+            "REQUESTED_CLIENT_ID": 42,
+            "ID": 200,
+            "ITEM_ID": 0,
+            "ORDERNUMBER": "ORD-2",
+        },
+        validation_run_id=run_id,
+        client_shortname_lookup={42: "FOCO"},
+    )
+    assert record is not None
+    assert record["client_short_name"] == "FOCO"
 
 
 def test_insert_validation_rows_empty_truncates_only(monkeypatch) -> None:

@@ -47,3 +47,4 @@ flowchart TB
 | Flujo ETL | `docs/02-arquitectura.md` | [02-containers.md](02-containers.md) |
 | Tablas BD | `docs/03-base-de-datos.md` | [04-code.md](04-code.md) § Auth |
 | Streamlit pages | `docs/05-streamlit.md` | Migración → `web/` |
+| Commercial KPIs | `screens/Commercial_KPIs.py` | [commercial-migration.md](../commercial-migration.md) |

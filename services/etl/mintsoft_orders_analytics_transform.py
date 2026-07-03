@@ -1,15 +1,23 @@
 """
 Refresco de ``mintsoft_orders_analytics`` desde ``mintsoft_orders_list`` + namevalues.
 
-Por defecto solo recalcula filas cuyo estado no es DESPATCHED ni CANCELLED
-(ver ``TERMINAL_ORDER_STATUS_*`` en ``order_constants``).
+Solo **inserta** filas nuevas (``ON CONFLICT DO NOTHING``). Antes de transformar en pandas,
+excluye en SQL las filas cuya PK ya existe en ``mintsoft_orders_analytics``.
+
+Modos (``ETL_ORDERS_ANALYTICS_REFRESH_MODE``):
+
+- ``despatched_recent`` (default): candidatas desde list con ``order_status_name = DESPATCHED``
+  y ``despatch_date >=`` hoy UTC 00:00 menos N días (``ETL_ORDERS_ANALYTICS_DESPATCH_DAYS_BACK``, default 5).
+- ``open``: pedidos no terminales (excluye DESPATCHED / CANCELLED).
+- ``all``: todo el historial en ``mintsoft_orders_list``.
 """
 
 from __future__ import annotations
 
 import math
 import os
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from typing import Any, Literal
 
 import pandas as pd
 from sqlalchemy import text
@@ -27,6 +35,8 @@ from services.outbound_orders_pipeline import (
 
 _READ_BATCH_SIZE = 10_000
 _INSERT_CHUNK_SIZE = 1000
+_DEFAULT_DESPATCH_DAYS_BACK = 5
+RefreshMode = Literal["despatched_recent", "open", "all"]
 
 # Excluye DESPATCHED / CANCELLED por nombre en payload, columna SQL o ORDERSTATUSID.
 _LIST_ROW_NOT_TERMINAL_WHERE = """
@@ -49,11 +59,54 @@ _LIST_ROW_NOT_TERMINAL_WHERE = """
     )
 """
 
+_LIST_ROW_DESPATCHED_WHERE = """
+    (
+        UPPER(TRIM(COALESCE(order_status_name, ''))) = 'DESPATCHED'
+        OR order_status_id = 4
+        OR UPPER(TRIM(COALESCE(row_payload->>'ORDER_STATUS_NAME', ''))) = 'DESPATCHED'
+        OR (
+            CASE
+                WHEN row_payload ? 'ORDERSTATUSID'
+                     AND jsonb_typeof(row_payload->'ORDERSTATUSID') = 'number'
+                    THEN (row_payload->>'ORDERSTATUSID')::int
+                WHEN NULLIF(TRIM(row_payload->>'ORDERSTATUSID'), '') ~ '^[0-9]+(\\.[0-9]+)?$'
+                    THEN TRIM(row_payload->>'ORDERSTATUSID')::numeric::int
+                ELSE NULL
+            END
+        ) = 4
+    )
+    AND despatch_date IS NOT NULL
+    AND despatch_date >= :despatch_since
+"""
+
+# Omite filas cuya PK ya está en analytics (evita transform pandas innecesario).
+_LIST_ROW_NOT_IN_ANALYTICS_WHERE = """
+    NOT EXISTS (
+        SELECT 1
+        FROM mintsoft_orders_analytics AS a
+        WHERE a.client_id = mintsoft_orders_list.client_id
+          AND a.order_id = mintsoft_orders_list.order_id
+          AND a.order_item_id = mintsoft_orders_list.order_item_id
+    )
+"""
+
+# Excluye filas sin nombre de cliente utilizable en list (columna o payload JSON).
+_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE = """
+    NULLIF(TRIM(COALESCE(
+        client_short_name,
+        row_payload->>'CLIENTSHORTNAME',
+        row_payload->>'ClientShortName',
+        ''
+    )), '') IS NOT NULL
+"""
+
 _COUNT_REFRESHABLE_SQL = text(
     f"""
     SELECT count(*)
     FROM mintsoft_orders_list
     WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
+      AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
     """
 )
 
@@ -62,25 +115,120 @@ _SELECT_REFRESHABLE_BATCH_SQL = text(
     SELECT client_id, order_id, order_item_id, row_payload
     FROM mintsoft_orders_list
     WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
+      AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
+    ORDER BY client_id, order_id, order_item_id
+    LIMIT :lim OFFSET :off
+    """
+)
+
+_COUNT_DESPATCHED_RECENT_SQL = text(
+    f"""
+    SELECT count(*)
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_DESPATCHED_WHERE}
+      AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
+    """
+)
+
+_COUNT_DESPATCHED_RECENT_IN_LIST_SQL = text(
+    f"""
+    SELECT count(*)
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_DESPATCHED_WHERE}
+    """
+)
+
+_SELECT_DESPATCHED_RECENT_BATCH_SQL = text(
+    f"""
+    SELECT client_id, order_id, order_item_id, row_payload
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_DESPATCHED_WHERE}
+      AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
+    ORDER BY client_id, order_id, order_item_id
+    LIMIT :lim OFFSET :off
+    """
+)
+
+_COUNT_ALL_NOT_IN_ANALYTICS_SQL = text(
+    f"""
+    SELECT count(*)
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
+    """
+)
+
+_SELECT_ALL_NOT_IN_ANALYTICS_BATCH_SQL = text(
+    f"""
+    SELECT client_id, order_id, order_item_id, row_payload
+    FROM mintsoft_orders_list
+    WHERE {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
+      AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
     ORDER BY client_id, order_id, order_item_id
     LIMIT :lim OFFSET :off
     """
 )
 
 
+def _despatch_days_back() -> int:
+    raw = os.environ.get(
+        "ETL_ORDERS_ANALYTICS_DESPATCH_DAYS_BACK",
+        str(_DEFAULT_DESPATCH_DAYS_BACK),
+    ).strip()
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return _DEFAULT_DESPATCH_DAYS_BACK
+
+
+def despatch_window_start_utc(
+    *,
+    run_at: datetime | None = None,
+    days_back: int | None = None,
+) -> datetime:
+    """
+    Inicio de ventana ``despatch_date`` en UTC: hoy 00:00 menos ``days_back`` días.
+
+    Ej.: corrida 2026-07-02 con ``days_back=5`` → ``2026-06-27 00:00:00+00``.
+    """
+    now = run_at or datetime.now(timezone.utc)
+    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+    back = _despatch_days_back() if days_back is None else max(0, days_back)
+    return today_start - timedelta(days=back)
+
+
+def _resolve_refresh_mode(
+    *,
+    refresh_mode: str | None = None,
+    refresh_all: bool | None = None,
+) -> RefreshMode:
+    if refresh_all is True:
+        return "all"
+    if refresh_all is False:
+        return "open"
+    raw = (refresh_mode or os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_MODE", "")).strip().lower()
+    if not raw:
+        legacy = os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_ALL", "").strip().lower()
+        if legacy in ("1", "true", "yes", "y"):
+            return "all"
+        if legacy in ("0", "false", "no", "n"):
+            return "open"
+        return "despatched_recent"
+    if raw in ("despatched_recent", "despatched", "recent_despatched"):
+        return "despatched_recent"
+    if raw in ("open", "non_terminal", "incremental"):
+        return "open"
+    if raw in ("all", "full", "true", "1"):
+        return "all"
+    return "despatched_recent"
+
+
 def _analytics_refresh_includes_terminal(refresh_all: bool | None = None) -> bool:
-    """
-    ``refresh_all=True`` recalcula todo el historial (incl. DESPATCHED/CANCELLED).
-    Por defecto ``true`` para que cada sync ETL actualice KPIs outbound completos.
-    """
-    if refresh_all is not None:
-        return refresh_all
-    return os.environ.get("ETL_ORDERS_ANALYTICS_REFRESH_ALL", "true").lower() in (
-        "1",
-        "true",
-        "yes",
-        "y",
-    )
+    """Compatibilidad legacy — preferir ``_resolve_refresh_mode``."""
+    return _resolve_refresh_mode(refresh_all=refresh_all) == "all"
 
 
 def _log(msg: str) -> None:
@@ -275,7 +423,7 @@ def _dataframe_to_analytics_records(
     return records
 
 
-_UPSERT_SQL = text(
+_INSERT_NEW_SQL = text(
     """
     INSERT INTO mintsoft_orders_analytics (
         client_id, order_id, order_item_id,
@@ -295,48 +443,25 @@ _UPSERT_SQL = text(
         :processcomplete_days, :timestartpicking_days, :totaltimepicking_days, :timestage_days,
         CAST(:analytics_row AS jsonb), :refreshed_at
     )
-    ON CONFLICT (client_id, order_id, order_item_id)
-    DO UPDATE SET
-        client_shortname = EXCLUDED.client_shortname,
-        order_number = EXCLUDED.order_number,
-        order_status_name = EXCLUDED.order_status_name,
-        order_date = EXCLUDED.order_date,
-        despatch_date = EXCLUDED.despatch_date,
-        required_despatch_date = EXCLUDED.required_despatch_date,
-        picking_finish_time = EXCLUDED.picking_finish_time,
-        channel_name = EXCLUDED.channel_name,
-        item_sku = EXCLUDED.item_sku,
-        item_quantity = EXCLUDED.item_quantity,
-        ontime = EXCLUDED.ontime,
-        cutoff_time_compliance = EXCLUDED.cutoff_time_compliance,
-        processcomplete_days = EXCLUDED.processcomplete_days,
-        timestartpicking_days = EXCLUDED.timestartpicking_days,
-        totaltimepicking_days = EXCLUDED.totaltimepicking_days,
-        timestage_days = EXCLUDED.timestage_days,
-        analytics_row = EXCLUDED.analytics_row,
-        refreshed_at = EXCLUDED.refreshed_at
-    """
-)
-
-_DELETE_ORPHANS_SQL = text(
-    """
-    DELETE FROM mintsoft_orders_analytics AS a
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM mintsoft_orders_list AS s
-        WHERE s.client_id = a.client_id
-          AND s.order_id = a.order_id
-          AND s.order_item_id = a.order_item_id
-    )
+    ON CONFLICT (client_id, order_id, order_item_id) DO NOTHING
     """
 )
 
 
-def _upsert_records(engine: Engine, records: list[dict[str, Any]]) -> None:
+def _insert_new_records(engine: Engine, records: list[dict[str, Any]]) -> int:
+    """Inserta solo claves que aún no existen en ``mintsoft_orders_analytics``."""
+    if not records:
+        return 0
+
+    inserted = 0
     for start in range(0, len(records), _INSERT_CHUNK_SIZE):
         chunk = records[start : start + _INSERT_CHUNK_SIZE]
         with engine.begin() as conn:
-            conn.execute(_UPSERT_SQL, chunk)
+            result = conn.execute(_INSERT_NEW_SQL, chunk)
+            rowcount = result.rowcount
+            if rowcount is not None and rowcount >= 0:
+                inserted += rowcount
+    return inserted
 
 
 def refresh_mintsoft_orders_analytics(
@@ -344,109 +469,131 @@ def refresh_mintsoft_orders_analytics(
     *,
     verbose: bool = True,
     refresh_all: bool | None = None,
+    refresh_mode: str | None = None,
 ) -> int:
     """
-    Upsert desde ``mintsoft_orders_list`` sin TRUNCATE.
+    Inserta filas nuevas desde ``mintsoft_orders_list`` (sin UPDATE ni DELETE).
 
-    Por defecto recalcula **todas** las filas (incl. DESPATCHED/CANCELLED) para KPIs
-    outbound. ``refresh_all=False`` limita a órdenes no terminales (modo incremental).
+    Default (``despatched_recent``): candidatas DESPATCHED con ``despatch_date`` en ventana reciente.
+    ``refresh_mode=open``: pedidos no terminales. ``refresh_mode=all``: historial completo en list.
     """
-    from datetime import datetime, timezone
-
     run_marker = datetime.now(timezone.utc)
-    refresh_all = _analytics_refresh_includes_terminal(refresh_all)
+    mode = _resolve_refresh_mode(refresh_mode=refresh_mode, refresh_all=refresh_all)
+    despatch_since = despatch_window_start_utc(run_at=run_marker)
+    despatch_params = {"despatch_since": despatch_since}
 
     with engine.connect() as conn:
         total_list = conn.execute(text("SELECT count(*) FROM mintsoft_orders_list")).scalar() or 0
-        if refresh_all:
-            total_refreshable = total_list
+        list_candidates = 0
+        if mode == "all":
+            list_candidates = total_list
+            total_refreshable = (
+                conn.execute(_COUNT_ALL_NOT_IN_ANALYTICS_SQL).scalar() or 0
+            )
+        elif mode == "despatched_recent":
+            list_candidates = (
+                conn.execute(_COUNT_DESPATCHED_RECENT_IN_LIST_SQL, despatch_params).scalar() or 0
+            )
+            total_refreshable = (
+                conn.execute(_COUNT_DESPATCHED_RECENT_SQL, despatch_params).scalar() or 0
+            )
         else:
+            list_candidates = conn.execute(
+                text(
+                    f"""
+                    SELECT count(*)
+                    FROM mintsoft_orders_list
+                    WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
+                    """
+                )
+            ).scalar() or 0
             total_refreshable = conn.execute(_COUNT_REFRESHABLE_SQL).scalar() or 0
 
     if verbose:
         _log(f"  Filas en mintsoft_orders_list: {total_list}")
-        if refresh_all:
-            _log("  Modo refresh: TODAS las filas (ETL_ORDERS_ANALYTICS_REFRESH_ALL)")
+        if mode == "all":
+            _log(
+                f"  Modo insert: historial completo — "
+                f"{list_candidates} en list; {total_refreshable} nuevas (sin PK en analytics)"
+            )
+        elif mode == "despatched_recent":
+            _log(
+                "  Modo insert: DESPATCHED con despatch_date >= "
+                f"{despatch_since.isoformat()} "
+                f"(ultimos {_despatch_days_back()} dias desde 00:00 UTC) — "
+                f"{list_candidates} candidatas en list; "
+                f"{total_refreshable} nuevas (sin PK en analytics)"
+            )
         else:
             _log(
-                f"  Modo refresh: solo no terminales "
-                f"({', '.join(sorted(TERMINAL_ORDER_STATUS_NAMES))} excluidos) "
-                f"-> {total_refreshable} filas"
+                f"  Modo insert: solo no terminales "
+                f"({', '.join(sorted(TERMINAL_ORDER_STATUS_NAMES))} excluidos) — "
+                f"{list_candidates} en list; {total_refreshable} nuevas (sin PK en analytics)"
             )
 
     if total_list == 0:
-        with engine.begin() as conn:
-            conn.execute(text("SET lock_timeout = '120s'"))
-            deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
         if verbose:
-            _log(f"  mintsoft_orders_list vacia - filas analytics eliminadas: {deleted or 0}")
+            _log("  mintsoft_orders_list vacia - sin candidatas para insertar")
+        return 0
+
+    if total_refreshable == 0:
+        if verbose:
+            _log("  Sin filas nuevas que insertar (todas las candidatas ya estan en analytics)")
         return 0
 
     nv_lookup = _load_namevalues_lookup(engine)
     if verbose:
         _log(f"  Ordenes con namevalues: {len(nv_lookup)}")
 
-    total_upserted = 0
+    total_candidates = 0
+    total_inserted = 0
     offset = 0
 
-    if total_refreshable == 0:
-        if verbose:
-            _log("  Sin filas abiertas que refrescar (analytics historicas sin cambios)")
+    if mode == "all":
+        select_sql = _SELECT_ALL_NOT_IN_ANALYTICS_BATCH_SQL
+        batch_params: dict[str, Any] = {"lim": _READ_BATCH_SIZE, "off": 0}
+    elif mode == "despatched_recent":
+        select_sql = _SELECT_DESPATCHED_RECENT_BATCH_SQL
+        batch_params = {"lim": _READ_BATCH_SIZE, "off": 0, **despatch_params}
     else:
-        select_sql = (
-            text(
-                """
-                SELECT client_id, order_id, order_item_id, row_payload
-                FROM mintsoft_orders_list
-                ORDER BY client_id, order_id, order_item_id
-                LIMIT :lim OFFSET :off
-                """
-            )
-            if refresh_all
-            else _SELECT_REFRESHABLE_BATCH_SQL
-        )
+        select_sql = _SELECT_REFRESHABLE_BATCH_SQL
+        batch_params = {"lim": _READ_BATCH_SIZE, "off": 0}
 
-        while offset < total_refreshable:
-            with engine.connect() as conn:
-                batch_rows = conn.execute(
-                    select_sql,
-                    {"lim": _READ_BATCH_SIZE, "off": offset},
-                ).fetchall()
+    while offset < total_refreshable:
+        batch_params["off"] = offset
+        with engine.connect() as conn:
+            batch_rows = conn.execute(select_sql, batch_params).fetchall()
 
-            if not batch_rows:
-                break
+        if not batch_rows:
+            break
 
-            raw = _payloads_from_rows(batch_rows)
-            if not refresh_all:
-                raw = _filter_non_terminal_dataframe(raw)
-            if raw.empty:
-                offset += len(batch_rows)
-                continue
-
-            df_nv = _namevalues_for_batch(raw, nv_lookup)
-            df = transform_orders_detail_for_analytics(raw, df_nv)
-            records = _dataframe_to_analytics_records(df, refreshed_at=run_marker)
-            if records:
-                _upsert_records(engine, records)
-                total_upserted += len(records)
-
+        raw = _payloads_from_rows(batch_rows)
+        if mode == "open":
+            raw = _filter_non_terminal_dataframe(raw)
+        if raw.empty:
             offset += len(batch_rows)
-            if verbose:
-                _log(
-                    f"  Procesadas {offset}/{total_refreshable} elegibles "
-                    f"-> {total_upserted} analytics upsert"
-                )
+            continue
 
-    with engine.begin() as conn:
-        conn.execute(text("SET lock_timeout = '120s'"))
-        deleted = conn.execute(_DELETE_ORPHANS_SQL).rowcount
+        df_nv = _namevalues_for_batch(raw, nv_lookup)
+        df = transform_orders_detail_for_analytics(raw, df_nv)
+        records = _dataframe_to_analytics_records(df, refreshed_at=run_marker)
+        if records:
+            total_candidates += len(records)
+            total_inserted += _insert_new_records(engine, records)
+
+        offset += len(batch_rows)
+        if verbose:
+            _log(
+                f"  Procesadas {offset}/{total_refreshable} nuevas "
+                f"-> {total_inserted} insertadas"
+            )
 
     if verbose:
         _log(
-            f"  mintsoft_orders_analytics listo: {total_upserted} filas upsert; "
-            f"huerfanas eliminadas: {deleted or 0}"
+            f"  mintsoft_orders_analytics listo: {total_inserted} filas nuevas insertadas "
+            f"({total_candidates} candidatas evaluadas; historial conservado)"
         )
-    return total_upserted
+    return total_inserted
 
 
 def _coerce_status_id(val: object) -> int | None:

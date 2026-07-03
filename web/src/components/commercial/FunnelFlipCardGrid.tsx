@@ -1,0 +1,37 @@
+"use client";
+
+import { useState } from "react";
+import type { CommercialFunnelCard } from "@/types/commercial";
+import FunnelFlipCard from "@/components/commercial/FunnelFlipCard";
+
+type Props = {
+  cards: CommercialFunnelCard[];
+};
+
+export default function FunnelFlipCardGrid({ cards }: Props) {
+  const [flipped, setFlipped] = useState(false);
+
+  if (!cards.length) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => setFlipped((v) => !v)}
+      className="mb-6 w-full cursor-pointer text-left"
+      aria-label="Toggle funnel cards"
+    >
+      <div
+        className={`grid gap-3 ${
+          cards.length <= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+        }`}
+      >
+        {cards.map((card) => (
+          <FunnelFlipCard key={card.stage} card={card} flipped={flipped} />
+        ))}
+      </div>
+      <p className="mt-2 text-center text-[10px] text-quick-gray-light">
+        Click cards to toggle count / amount view
+      </p>
+    </button>
+  );
+}

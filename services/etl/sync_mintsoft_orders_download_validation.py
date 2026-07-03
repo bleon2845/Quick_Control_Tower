@@ -1,11 +1,16 @@
 """
 Descarga Mintsoft Orders a tabla plana de validación (``mintsoft_orders_download_validation``).
 
-Copia la lógica de ``sync_mintsoft_orders`` pero:
+Misma extracción API que ``sync_mintsoft_orders`` (``ETL_ORDERS_DATE_RANGE``, clientes, páginas).
+Cada corrida **reemplaza** el contenido de la tabla: TRUNCATE + INSERT del snapshot API.
+
 - Sin ``row_payload``; columnas tipadas para filtrar en SQL.
 - ``api_page`` marca la página API de cada fila.
-- Cada corrida reemplaza el snapshot: TRUNCATE solo tras insertar el primer chunk OK.
 - Insert por chunk con commit independiente y reintentos (RDS remoto).
+
+Uso:
+  python scripts/sync_mintsoft_orders_download_validation.py
+  python -m services.etl.sync_mintsoft_orders_download_validation
 """
 
 from __future__ import annotations
@@ -25,11 +30,18 @@ from services.api.orders_list import (
     DEFAULT_MAX_PAGES_PER_CLIENT,
     ORDERS_LIST_ENDPOINT,
     build_orders_detail_records,
+    describe_etl_orders_date_range,
     fetch_orders_for_client_ids,
     format_client_pages_plan,
     get_etl_order_client_ids,
+    resolve_etl_orders_date_range,
 )
 from services.database import engine
+from services.etl.mintsoft_client_shortname_lookup import (
+    backfill_validation_client_short_names,
+    load_mintsoft_client_shortname_lookup,
+    resolve_client_short_name,
+)
 from services.etl.schema_bootstrap import ensure_mintsoft_orders_download_validation_schema
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS_DOWNLOAD_VALIDATION,
@@ -201,16 +213,17 @@ def insert_validation_rows(
     max_retries: int | None = None,
 ) -> int:
     """
-    Inserta filas en chunks con commit por lote y reintentos.
+    Reemplaza el snapshot: TRUNCATE + INSERT de ``params_list``.
 
     El TRUNCATE ocurre en la misma transacción que el **primer** chunk insertado;
     si ese chunk falla tras todos los reintentos, la tabla anterior no se borra.
-  """
+    """
     db = eng or engine
     size = chunk_size if chunk_size is not None else _INSERT_CHUNK_SIZE
     retries = max_retries if max_retries is not None else _INSERT_MAX_RETRIES
 
     if not params_list:
+        _log("  Sin filas API guardables — vaciando mintsoft_orders_download_validation (TRUNCATE)")
         with db.begin() as conn:
             _prepare_insert_connection(conn)
             conn.execute(_TRUNCATE_SQL)
@@ -219,6 +232,10 @@ def insert_validation_rows(
     total = len(params_list)
     n_chunks = (total + size - 1) // size
     inserted = 0
+    _log(
+        f"  Reemplazando snapshot: TRUNCATE + {total:,} fila(s) API "
+        f"({n_chunks} chunk(s) de {size})"
+    )
 
     for chunk_idx, start in enumerate(range(0, total, size), start=1):
         chunk = params_list[start : start + size]
@@ -260,7 +277,9 @@ def detail_row_to_validation_params(
     row: dict[str, Any],
     *,
     validation_run_id,
+    client_shortname_lookup: dict[int, str] | None = None,
 ) -> dict[str, Any] | None:
+    lookup = client_shortname_lookup or {}
     norm = _normalize_row_keys(row)
     api_page = _coerce_int(_pick(norm, "_API_PAGE", "API_PAGE"))
     if api_page is None:
@@ -274,6 +293,12 @@ def detail_row_to_validation_params(
         return None
 
     order_item_id = _coerce_int(_pick(norm, "ITEM_ID")) or 0
+
+    resolved_short_name = resolve_client_short_name(
+        client_id,
+        _pick(norm, "CLIENTSHORTNAME", "CLIENT_SHORT_NAME"),
+        lookup=lookup,
+    )
 
     return {
         "validation_run_id": validation_run_id,
@@ -298,7 +323,7 @@ def detail_row_to_validation_params(
             )
         ),
         "mintsoft_clientid": _coerce_int(_pick(norm, "MINTSOFTCLIENTID", "CLIENTID")),
-        "client_short_name": _pick(norm, "CLIENTSHORTNAME", "CLIENT_SHORT_NAME"),
+        "client_short_name": resolved_short_name,
         "requested_client_id": client_id,
         "channel_name": _pick(norm, "CHANNEL_NAME", "CHANNEL"),
         "warehouse_id": _coerce_int(_pick(norm, "WAREHOUSEID", "WAREHOUSE_ID")),
@@ -323,10 +348,15 @@ def build_validation_params(
     detail_rows: list[dict[str, Any]],
     *,
     validation_run_id,
+    client_shortname_lookup: dict[int, str] | None = None,
 ) -> list[dict[str, Any]]:
     params: list[dict[str, Any]] = []
     for row in detail_rows:
-        record = detail_row_to_validation_params(row, validation_run_id=validation_run_id)
+        record = detail_row_to_validation_params(
+            row,
+            validation_run_id=validation_run_id,
+            client_shortname_lookup=client_shortname_lookup,
+        )
         if record is not None:
             params.append(record)
     return params
@@ -362,14 +392,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             )
             return 0
 
-        use_date_filter = os.environ.get("ETL_ORDERS_USE_DATE_FILTER", "false").lower() in (
-            "1",
-            "true",
-            "yes",
-            "y",
-        )
+        api_date_params, use_date_filter, months_back, date_range_mode = resolve_etl_orders_date_range()
         pages_override = os.environ.get("ETL_ORDERS_MAX_PAGES", "").strip()
-        months_back = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", "3"))
 
         if pages_override:
             _log(
@@ -382,20 +406,31 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 f"paginas por cliente (default {DEFAULT_MAX_PAGES_PER_CLIENT}), api_page por fila"
             )
             _log(f"Plan paginas: {format_client_pages_plan(client_ids)}")
+        _log(describe_etl_orders_date_range(
+            api_date_params,
+            use_date_filter=use_date_filter,
+            months_back=months_back,
+            mode=date_range_mode,
+        ))
         _log(f"Clientes active='Y': {client_ids}\n")
 
         t0 = time.perf_counter()
+        _log("Extrayendo órdenes de la API (misma llamada que sync_mintsoft_orders)…\n")
         raw_orders = fetch_orders_for_client_ids(
             client_ids,
             max_pages_per_client=int(pages_override) if pages_override else None,
             use_date_filter=use_date_filter,
             months_back=months_back,
             annotate_page=True,
+            params=api_date_params,
         )
         detail_rows = build_orders_detail_records(raw_orders)
+        client_shortname_lookup = load_mintsoft_client_shortname_lookup(engine)
+        _log(f"Catálogo short_name (mintsoft_client): {len(client_shortname_lookup)} clientes")
         params = build_validation_params(
             detail_rows,
             validation_run_id=validation_run_id,
+            client_shortname_lookup=client_shortname_lookup,
         )
 
         page_summary = summarize_rows_by_page(params)
@@ -408,8 +443,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 _log(f"  página {page}: {count:,}")
 
         _log(
-            f"\nInsertando en mintsoft_orders_download_validation "
-            f"(chunks de {_INSERT_CHUNK_SIZE})…\n"
+            f"\nGuardando snapshot en mintsoft_orders_download_validation "
+            f"(validation_run_id={validation_run_id})…\n"
         )
         t_db = time.perf_counter()
         try:
@@ -424,6 +459,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 batch_id=batch_id,
             )
             raise
+
+        n_shortname_backfill = backfill_validation_client_short_names(engine)
+        if n_shortname_backfill:
+            _log(f"  Backfill client_short_name en validación: {n_shortname_backfill} fila(s)")
 
         db_elapsed = time.perf_counter() - t_db
         elapsed = time.perf_counter() - t0

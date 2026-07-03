@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import DataTable from "@/components/kpi/DataTable";
+import { fetchAllTablePages } from "@/lib/exportTableCsv";
 import type { KpiDetailPage, KpiFilterState } from "@/types/kpi";
 
 type LazyLateTableProps = {
@@ -65,6 +66,16 @@ export default function LazyLateTable({
     loadPage(next, controller.signal);
   };
 
+  const fetchAllRowsForExport = useCallback(
+    (signal: AbortSignal) =>
+      fetchAllTablePages(
+        totalRows,
+        (page, pageSize, exportSignal) => fetchPage(filters, page, pageSize, exportSignal),
+        signal,
+      ),
+    [fetchPage, filters, totalRows],
+  );
+
   if (totalRows === 0) return null;
 
   return (
@@ -102,6 +113,7 @@ export default function LazyLateTable({
                 rows={rows}
                 totalRows={totalRows}
                 downloadFilename={downloadFilename}
+                fetchAllRowsForExport={fetchAllRowsForExport}
                 maxHeight={360}
               />
               {totalPages > 1 && (

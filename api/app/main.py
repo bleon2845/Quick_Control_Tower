@@ -17,6 +17,7 @@ from api.app.config import get_settings
 from api.app.middleware.timing import TimingMiddleware
 from api.app.routers.auth import router as auth_router
 from api.app.routers.dashboards import router as dashboards_router
+from api.app.routers.commercial import router as commercial_router
 from api.app.routers.finance import router as finance_router
 from api.app.routers.kpi import router as kpi_router
 from api.app.routers.snapshots import router as snapshots_router
@@ -47,6 +48,7 @@ app.add_middleware(TimingMiddleware)
 
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(dashboards_router, prefix=settings.api_prefix)
+app.include_router(commercial_router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
 app.include_router(snapshots_router, prefix=settings.api_prefix)

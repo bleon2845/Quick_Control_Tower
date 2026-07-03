@@ -94,6 +94,7 @@ def ensure_mintsoft_orders_schema(engine: Engine) -> None:
         "017_mintsoft_orders_list_indexes.sql",
         "018_mintsoft_orders_namevalues_list.sql",
         "019_mintsoft_orders_analytics.sql",
+        "051_outbound_monthly_kpi_layers.sql",
     ):
         path = scripts_dir / fname
         if not path.is_file():

@@ -31,6 +31,7 @@ type NavItem = {
 
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
 const FINANCES_PATH = "/platform/finances";
+const COMMERCIAL_PATH = "/platform/commercial";
 
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
@@ -46,7 +47,6 @@ const comingSoonItems: NavItem[] = [
   { href: "/platform/containers", labelKey: "sidebar.containers", icon: Container, disabled: true },
   { href: "/platform/rates", labelKey: "sidebar.rates", icon: Package, disabled: true },
   { href: "/platform/inventory", labelKey: "sidebar.inventory", icon: ScanLine, disabled: true },
-  { href: "/platform/commercial", labelKey: "sidebar.commercial", icon: BarChart3, disabled: true },
 ];
 
 type SidebarProps = {
@@ -63,6 +63,8 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
   const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
+  const commercialActive =
+    pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
   const [financesOpen, setFinancesOpen] = useState(financesActive);
 
@@ -189,6 +191,17 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         financesActive,
         financesItems,
       )}
+
+      <Link
+        href={COMMERCIAL_PATH}
+        prefetch
+        onClick={() => setPendingHref(COMMERCIAL_PATH)}
+        className={linkClass(COMMERCIAL_PATH, commercialActive)}
+        title={collapsed ? t("sidebar.commercial") : undefined}
+      >
+        <BarChart3 className="h-5 w-5 shrink-0 text-quick-yellow" />
+        {!collapsed && <span>{t("sidebar.commercial")}</span>}
+      </Link>
 
       {!collapsed && (
         <div className="my-2 border-t border-white/5 pt-2">

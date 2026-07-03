@@ -265,6 +265,16 @@ def run_sync(*, triggered_by: str = "manual"):
         n_an = refresh_bigin_deal_analytics(engine)
         print(f"Analytics rows written: {n_an}")
 
+        try:
+            from api.app.services.commercial.data_service import invalidate_commercial_data_cache
+            from api.app.services.commercial.response_cache import invalidate_commercial_response_cache
+
+            invalidate_commercial_data_cache()
+            invalidate_commercial_response_cache()
+            print("Commercial API cache invalidated after Bigin analytics refresh")
+        except Exception as cache_exc:
+            print(f"Commercial cache invalidation skipped: {cache_exc}")
+
         register_etl_sync(
             PIPELINE_BIGIN_DEALS,
             status="success",

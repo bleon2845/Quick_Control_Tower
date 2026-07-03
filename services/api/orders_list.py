@@ -42,7 +42,7 @@ MAX_PAGES_PER_CLIENT = DEFAULT_MAX_PAGES_PER_CLIENT
 MAX_PAGES_ETL = DEFAULT_MAX_PAGES_PER_CLIENT
 # Parar paginación si la página trae menos filas (evita páginas vacías repetidas).
 ETL_PAGE_SHORT_LIMIT = 50
-# Ventana por defecto del ETL (``SinceDate`` / ``ToDate`` en Mintsoft).
+# Ventana por defecto del ETL (``SinceDespatchDate`` / ``ToDespatchDate`` en Mintsoft).
 ETL_MONTHS_BACK_DEFAULT = 3
 
 CLIENT_IDS = [42, 52]
@@ -78,6 +78,36 @@ def _api_for_current_thread() -> BaseApiService:
     return api
 
 
+def orders_despatch_date_range_params(
+    *,
+    months_back: int | None = None,
+    since_date: datetime | None = None,
+    to_date: datetime | None = None,
+) -> Dict[str, str]:
+    """
+    Parámetros Mintsoft ``/api/Order/List`` por ``DespatchDate``.
+
+    - ``SinceDespatchDate``: DespatchDate >= since
+    - ``ToDespatchDate``: DespatchDate <= to
+    """
+    months = months_back
+    if months is None:
+        months = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", str(ETL_MONTHS_BACK_DEFAULT)))
+
+    to_dt = to_date or datetime.now(timezone.utc)
+    if since_date is not None:
+        since_dt = since_date
+    else:
+        since_dt = (to_dt - timedelta(days=max(1, months) * 30)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+
+    return {
+        "SinceDespatchDate": since_dt.strftime("%Y-%m-%dT00:00:00"),
+        "ToDespatchDate": to_dt.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+
+
 def orders_date_range_params(
     *,
     months_back: int | None = None,
@@ -110,13 +140,91 @@ def orders_date_range_params(
     }
 
 
+def orders_yesterday_to_today_params() -> Dict[str, str]:
+    """``DespatchDate`` desde inicio de ayer UTC hasta ahora (UTC)."""
+    now = datetime.now(timezone.utc)
+    yesterday = (now - timedelta(days=1)).date()
+    since = datetime(yesterday.year, yesterday.month, yesterday.day, tzinfo=timezone.utc)
+    return orders_despatch_date_range_params(since_date=since, to_date=now)
+
+
+def _api_params_include_date_filter(params: Dict[str, Any]) -> bool:
+    keys = {str(k).strip().lower() for k in params}
+    return bool(
+        keys
+        & {
+            "sincedate",
+            "sincedespatchdate",
+            "todate",
+            "todespatchdate",
+        }
+    )
+
+
+def resolve_etl_orders_date_range(
+    *,
+    date_range_mode: str | None = None,
+    months_back: int | None = None,
+) -> tuple[Dict[str, str] | None, bool, int, str]:
+    """
+    Config de fechas del ETL Orders (misma semántica que ``sync_mintsoft_orders``).
+
+    Returns:
+        ``api_params`` — ``SinceDespatchDate``/``ToDespatchDate`` explícitos, o ``None``.
+        ``use_date_filter`` — ``True`` para ventana en meses vía ``etl_orders_list_params``.
+        ``months_back`` — meses si ``use_date_filter``.
+        ``mode`` — valor normalizado de ``ETL_ORDERS_DATE_RANGE``.
+    """
+    mode = (
+        date_range_mode
+        if date_range_mode is not None
+        else os.environ.get("ETL_ORDERS_DATE_RANGE", "yesterday_today")
+    ).strip().lower()
+    months = months_back
+    if months is None:
+        months = int(os.environ.get("ETL_ORDERS_MONTHS_BACK", str(ETL_MONTHS_BACK_DEFAULT)))
+
+    if mode == "yesterday_today":
+        return orders_yesterday_to_today_params(), False, months, mode
+    if mode == "months":
+        return None, True, months, mode
+    return None, False, months, mode
+
+
+def describe_etl_orders_date_range(
+    api_params: Dict[str, str] | None,
+    *,
+    use_date_filter: bool,
+    months_back: int,
+    mode: str,
+) -> str:
+    """Mensaje legible para logs del ETL / validación."""
+    if mode == "yesterday_today" and api_params:
+        return (
+            "Filtro despacho: ayer → hoy (UTC) — "
+            f"SinceDespatchDate={api_params['SinceDespatchDate']} "
+            f"ToDespatchDate={api_params['ToDespatchDate']}"
+        )
+    if mode == "months" and use_date_filter:
+        return (
+            f"Filtro despacho: últimos {months_back} mes(es) "
+            "(ETL_ORDERS_DATE_RANGE=months)"
+        )
+    if mode == "none":
+        return "Sin filtro SinceDespatchDate/ToDespatchDate (ETL_ORDERS_DATE_RANGE=none)"
+    return (
+        f"ETL_ORDERS_DATE_RANGE={mode!r} desconocido; "
+        "sin filtro SinceDespatchDate/ToDespatchDate"
+    )
+
+
 def etl_orders_list_params(
     *,
     months_back: int | None = None,
     extra_params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Params base del ETL: rango de fechas + opcionales (p. ej. desde env)."""
-    params = orders_date_range_params(months_back=months_back)
+    """Params base del ETL: rango por despacho + opcionales (p. ej. desde env)."""
+    params = orders_despatch_date_range_params(months_back=months_back)
     if extra_params:
         params.update(extra_params)
     return params
@@ -213,8 +321,8 @@ def fetch_orders_list_for_client(
             "yes",
             "y",
         )
-    if use_date_filter and "SinceDate" not in base_params:
-        base_params.update(orders_date_range_params(months_back=months_back))
+    if use_date_filter and not _api_params_include_date_filter(base_params):
+        base_params.update(orders_despatch_date_range_params(months_back=months_back))
 
     page_param_name = _resolve_page_param_name(base_params)
     rows: List[Dict[str, Any]] = []
@@ -363,20 +471,21 @@ def fetch_orders_for_client_ids(
     use_date_filter: bool = False,
     months_back: int | None = None,
     annotate_page: bool = False,
+    params: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Misma carga que ``get_orders_dataframes`` / Outbound, con la lista de clientes indicada.
     ETL: ``client_ids`` = ``mintsoft_client`` con ``active='Y'``.
     """
-    params = (
-        etl_orders_list_params(months_back=months_back) if use_date_filter else None
-    )
+    api_params = params
+    if api_params is None and use_date_filter:
+        api_params = etl_orders_list_params(months_back=months_back)
     return _fetch_orders_by_clients(
         endpoint=endpoint,
-        params=params,
+        params=api_params,
         client_ids=client_ids,
         max_pages_per_client=max_pages_per_client,
-        use_date_filter=use_date_filter,
+        use_date_filter=use_date_filter if api_params is None else False,
         months_back=months_back,
         annotate_page=annotate_page,
     )

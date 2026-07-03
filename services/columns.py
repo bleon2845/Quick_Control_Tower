@@ -727,22 +727,6 @@ def add_observation_missing_datetime_columns(
     out[target_column] = out.apply(_row_observation, axis=1)
     return out
 
-# Funtions for creating CLIENTSHORTNAME from CLIENTID
-def add_clientshortname_from_clientid(
-    df: pd.DataFrame,
-    clientid_column: str,
-    target_column: str,
-    mapping: dict[int, str],
-) -> pd.DataFrame:
-    """Create CLIENTSHORTNAME-like column from CLIENTID dictionary."""
-    if clientid_column not in df.columns:
-        raise ValueError(f"Column {clientid_column} not found")
-
-    out = df.copy()
-    client_ids = pd.to_numeric(out[clientid_column], errors="coerce").astype("Int64")
-    out[target_column] = client_ids.map(mapping)
-    return out
-
 # Funtions for configurable ONTIME rules by client
 def add_ontime_by_client_rules(
     df: pd.DataFrame,

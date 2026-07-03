@@ -2,11 +2,14 @@
 
 import { memo, useMemo } from "react";
 import DataTable from "@/components/kpi/DataTable";
+import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
 
 type FinanceDataTableProps = {
   title: string;
   rows: Record<string, unknown>[];
   totalRows?: number;
+  downloadFilename?: string;
+  fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
 };
 
 function isTotalRow(row: Record<string, unknown>, columns: string[]): boolean {
@@ -35,12 +38,26 @@ function isLabelColumn(column: string, columns: string[]): boolean {
   return column === first || column.toLowerCase() === "bdm" || column.toLowerCase() === "bl";
 }
 
-function FinanceDataTableInner({ title, rows, totalRows }: FinanceDataTableProps) {
+function FinanceDataTableInner({
+  title,
+  rows,
+  totalRows,
+  downloadFilename,
+  fetchAllRowsForExport,
+}: FinanceDataTableProps) {
   const columns = useMemo(() => (rows[0] ? Object.keys(rows[0]) : []), [rows]);
 
   if (!rows.length) {
     return (
-      <DataTable title={title} rows={rows} totalRows={totalRows} virtualize={false} maxHeight={480} />
+      <DataTable
+        title={title}
+        rows={rows}
+        totalRows={totalRows}
+        downloadFilename={downloadFilename}
+        fetchAllRowsForExport={fetchAllRowsForExport}
+        virtualize={false}
+        maxHeight={480}
+      />
     );
   }
 
@@ -53,6 +70,13 @@ function FinanceDataTableInner({ title, rows, totalRows }: FinanceDataTableProps
             <p className="text-xs text-quick-gray-light">{totalRows.toLocaleString()} rows</p>
           )}
         </div>
+        <TableCsvExportButton
+          rows={rows}
+          columns={columns}
+          totalRows={totalRows}
+          downloadFilename={downloadFilename}
+          fetchAllRows={fetchAllRowsForExport}
+        />
       </div>
       <table className="w-full min-w-[640px] border-collapse text-sm">
         <thead>

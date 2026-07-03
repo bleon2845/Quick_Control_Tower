@@ -1,0 +1,189 @@
+"""Commercial tables: priority work, pivots, won/lost, detail (paginated)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import pandas as pd
+
+from api.app.services.commercial.cache_keys import filters_hash
+from api.app.services.commercial.common import BlockFilterParams, CommercialFilterParams
+from api.app.services.commercial.data_service import get_commercial_refresh_token, load_commercial_analytics
+from api.app.services.commercial.response_cache import with_commercial_cache
+from api.app.services.finance.serialize import df_page_payload
+from services.commercial_kpi_matrix import (
+    apply_calendar_filters,
+    build_owner_line_count_pivot,
+    enrich_deals_for_display,
+    prepare_closed_deals_ranked,
+    prepare_closed_won_lost_pool,
+    prepare_open_funnel_pool,
+    prepare_priority_work_open,
+    split_open_closed,
+)
+
+TableKey = Literal[
+    "priority_work",
+    "business_line_open",
+    "business_line_closed",
+    "won_accounts",
+    "lost_accounts",
+    "open_detail",
+    "closed_detail",
+]
+
+TABLE_META_KEYS: dict[TableKey, str] = {
+    "priority_work": "priorityWorkMeta",
+    "business_line_open": "businessLineOpenMeta",
+    "business_line_closed": "businessLineClosedMeta",
+    "won_accounts": "wonAccountsMeta",
+    "lost_accounts": "lostAccountsMeta",
+    "open_detail": "openDetailMeta",
+    "closed_detail": "closedDetailMeta",
+}
+
+_VERIFICATION_COLUMNS = [
+    "account_name",
+    "deal_name",
+    "owner_name",
+    "stage",
+    "amount",
+    "business_line_normalized",
+    "created_time",
+    "stage_modified_time",
+    "days_open",
+    "days_to_close",
+    "probability",
+]
+
+
+def _block_filtered(raw: pd.DataFrame, block: BlockFilterParams) -> pd.DataFrame:
+    return apply_calendar_filters(
+        raw,
+        year=block.year,
+        month=block.month,
+        day=block.day,
+        stages=None,
+    )
+
+
+def _open_closed_parts(raw: pd.DataFrame, params: CommercialFilterParams) -> tuple[pd.DataFrame, pd.DataFrame]:
+    open_filtered = _block_filtered(raw, params.open_block)
+    closed_filtered = _block_filtered(raw, params.closed_block)
+    open_part, _ = split_open_closed(open_filtered)
+    _, closed_part = split_open_closed(closed_filtered)
+    return open_part, closed_part
+
+
+def _priority_work_df(open_part: pd.DataFrame) -> pd.DataFrame:
+    df = prepare_priority_work_open(open_part, limit=5)
+    if df.empty:
+        return df
+    rename = {
+        "account_name": "Account",
+        "deal_name": "Deal",
+        "owner_name": "Comercial",
+        "amount": "Amount",
+        "business_line": "Línea de negocio",
+        "days_open": "Días abiertos",
+        "probability_pct": "Probability %",
+    }
+    return df.rename(columns=rename)
+
+
+def _won_lost_df(closed_part: pd.DataFrame, *, won: bool) -> pd.DataFrame:
+    pool = prepare_closed_won_lost_pool(closed_part)
+    df = prepare_closed_deals_ranked(pool, won=won)
+    if df.empty:
+        return df
+    return df.rename(
+        columns={
+            "account_name": "Account",
+            "business_line": "Línea de negocio",
+            "owner_name": "Comercial",
+            "deal_name": "Deal",
+            "amount": "Amount",
+        }
+    )
+
+
+def _detail_df(part: pd.DataFrame) -> pd.DataFrame:
+    enriched = enrich_deals_for_display(part)
+    if enriched.empty:
+        return enriched
+    cols = [c for c in _VERIFICATION_COLUMNS if c in enriched.columns]
+    return enriched[cols]
+
+
+def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
+    raw = load_commercial_analytics(params.open_block, params.closed_block)
+    if raw.empty:
+        return pd.DataFrame()
+
+    open_part, closed_part = _open_closed_parts(raw, params)
+
+    if table == "priority_work":
+        return _priority_work_df(open_part)
+    if table == "business_line_open":
+        pool = prepare_open_funnel_pool(open_part)
+        return build_owner_line_count_pivot(pool)
+    if table == "business_line_closed":
+        pool = prepare_closed_won_lost_pool(closed_part)
+        return build_owner_line_count_pivot(pool)
+    if table == "won_accounts":
+        return _won_lost_df(closed_part, won=True)
+    if table == "lost_accounts":
+        return _won_lost_df(closed_part, won=False)
+    if table == "open_detail":
+        return _detail_df(open_part)
+    if table == "closed_detail":
+        return _detail_df(closed_part)
+    return pd.DataFrame()
+
+
+def build_commercial_tables_meta(params: CommercialFilterParams) -> dict[str, Any]:
+    refresh_token = get_commercial_refresh_token()
+    params_hash = filters_hash(params.filters_hash())
+
+    def builder() -> dict[str, Any]:
+        meta: dict[str, Any] = {}
+        for key, meta_key in TABLE_META_KEYS.items():
+            try:
+                df = _table_df(params, key)
+                meta[meta_key] = {"totalRows": int(len(df))}
+            except Exception:
+                meta[meta_key] = {"totalRows": 0}
+        return meta
+
+    return with_commercial_cache(
+        section="tables_meta",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+    )
+
+
+def build_commercial_table(
+    params: CommercialFilterParams,
+    *,
+    table: TableKey,
+    page: int,
+    page_size: int,
+) -> dict[str, Any]:
+    refresh_token = get_commercial_refresh_token()
+    params_hash = filters_hash(f"{params.filters_hash()}|{table}|{page}|{page_size}")
+
+    def builder() -> dict[str, Any]:
+        df = _table_df(params, table)
+        payload = df_page_payload(df, page=page, page_size=page_size)
+        if table in ("business_line_open", "business_line_closed"):
+            payload["heatmap"] = True
+        return payload
+
+    return with_commercial_cache(
+        section=f"table_{table}",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+        ttl=120,
+    )

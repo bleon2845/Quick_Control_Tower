@@ -1,28 +1,9 @@
-export type CsvExportMessage = {
-  type: "export";
-  columns: string[];
-  rows: Record<string, unknown>[];
-};
+import { buildCsv, type CsvExportMessage, type CsvExportResult } from "@/lib/csvFormat";
 
-export type CsvExportResult = {
-  type: "result";
-  csv: string;
-};
+export type { CsvExportMessage, CsvExportResult };
 
 self.onmessage = (event: MessageEvent<CsvExportMessage>) => {
   const { columns, rows } = event.data;
-  const header = columns.join(",");
-  const body = rows
-    .map((row) =>
-      columns
-        .map((c) => {
-          const val = row[c];
-          const str = val == null ? "" : String(val);
-          return str.includes(",") || str.includes('"') ? `"${str.replace(/"/g, '""')}"` : str;
-        })
-        .join(","),
-    )
-    .join("\n");
-  const csv = [header, body].join("\n");
+  const csv = buildCsv(columns, rows);
   self.postMessage({ type: "result", csv } satisfies CsvExportResult);
 };
