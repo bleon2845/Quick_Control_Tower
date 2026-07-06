@@ -38,7 +38,7 @@ def main() -> int:
     dest_url = get_database_url()
     if not dest_url:
         print(
-            "DATABASE_URL is not set. Add it to .env or .streamlit/secrets.toml."
+            "DATABASE_URL is not set. Add it to .env"
         )
         return 1
 

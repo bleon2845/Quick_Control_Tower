@@ -1,34 +1,81 @@
 # Quick Control Tower — Documentación técnica
 
-Índice de la documentación para desarrolladores. Leer en el orden sugerido la primera vez; luego usar como referencia.
+Índice maestro. Para onboarding, seguir el orden **Getting started → Architecture → Reference → Modules**.
+
+**Raíz del repositorio:** ejecutar comandos desde `Quick_Control_Tower`.  
+**Despliegue / IT:** [DEPLOY.md](../DEPLOY.md).
+
+---
+
+## Getting started
 
 | Documento | Contenido |
-|-----------|------------|
-| [01-objetivo-y-flujo.md](01-objetivo-y-flujo.md) | Qué hace el sistema, flujo de negocio principal |
-| [02-arquitectura.md](02-arquitectura.md) | Cómo se conectan APIs, PostgreSQL, Streamlit, ETL, servicios |
-| [03-base-de-datos.md](03-base-de-datos.md) | Tablas, PK, columnas, reglas, diccionario |
-| [04-etl-bigin-y-actividades.md](04-etl-bigin-y-actividades.md) | Pipelines Bigin → PostgreSQL, congelación, columnas promovidas |
-| [05-streamlit.md](05-streamlit.md) | Páginas, entrada/salida, dependencias de UI |
-| [06-apis-externas-y-config.md](06-apis-externas-y-config.md) | Bigin, WMS/Orders, ASN, EasyPost, secrets, `.env` |
-| [07-referencia-modulos-python.md](07-referencia-modulos-python.md) | Inventario y ficha por archivo Python |
-| [08-diagramas-mermaid.md](08-diagramas-mermaid.md) | Flujos ETL, sync, Streamlit, OAuth |
-| [09-reglas-criticas-y-tablas-comportamiento.md](09-reglas-criticas-y-tablas-comportamiento.md) | Upsert, congelación, errores, retries |
-| [10-mantenimiento.md](10-mantenimiento.md) | Cambios de API, BD, nuevas páginas, despliegue |
-| [11-relaciones-internas.md](11-relaciones-internas.md) | Llamadas página→servicio, ETL→tablas, cadenas API |
-| [architecture/c4/README.md](../architecture/c4/README.md) | **Arquitectura C4** (Context, Containers, Components, Code) |
+|-----------|-----------|
+| [getting-started/overview.md](getting-started/overview.md) | Qué hace el sistema, flujo de negocio principal |
 
-**Raíz del repositorio:** asumir comandos ejecutados desde el directorio del proyecto (`Quick_Control_Tower`).
+## Architecture
 
-**Despliegue Docker / IT:** [DEPLOY.md](../DEPLOY.md) (variables, compose, ETL inicial, autenticación, **go-live y usuarios finales**).
+| Documento | Contenido |
+|-----------|-----------|
+| [architecture/overview.md](architecture/overview.md) | Capas técnicas: Next.js, FastAPI, `services/`, ETL |
+| [architecture/c4/README.md](architecture/c4/README.md) | **Modelo C4** (Context → Containers → Components → Code) |
 
-## Alcance documentado (referencia rápida)
+## Reference
 
-| Área | Páginas | Tablas principales | Doc clave |
-|------|---------|-------------------|-----------|
-| Inbound KPIs | `Inbound_Client_KPIs.py` | `mintsoft_asn_analytics` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
-| Outbound KPIs | `Outbound_Client_KPIs.py` | `mintsoft_orders_analytics` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
-| Inventory | `Inventory.py` | `inventory_upload_*`, `inventory_scan_validation` | [05](05-streamlit.md), [03](03-base-de-datos.md) |
-| EasyPost | `Rates_EasyPost.py` | `easypost_rates`, `easypost_rate_quotes` | [03](03-base-de-datos.md), [06](06-apis-externas-y-config.md) |
-| Comercial | `Commercial_KPIs.py` | (API live; opcional `bigin_deal`) | [05](05-streamlit.md) |
+| Documento | Contenido |
+|-----------|-----------|
+| [reference/database.md](reference/database.md) | Tablas, PK, columnas, diccionario |
+| [reference/etl-bigin.md](reference/etl-bigin.md) | Pipelines Bigin → PostgreSQL |
+| [reference/platform-web.md](reference/platform-web.md) | Rutas Next.js, módulos, autenticación |
+| [reference/external-apis.md](reference/external-apis.md) | Bigin, Mintsoft, EasyPost, secrets, `.env` |
+| [reference/python-modules.md](reference/python-modules.md) | Ficha por archivo Python en `services/` |
+| [reference/internal-relationships.md](reference/internal-relationships.md) | Trazas UI → API → servicio → tabla |
 
-Para **cada tabla y cada flujo de página**, usar [03-base-de-datos.md](03-base-de-datos.md) + [05-streamlit.md](05-streamlit.md) + [11-relaciones-internas.md](11-relaciones-internas.md) en conjunto.
+## Operations
+
+| Documento | Contenido |
+|-----------|-----------|
+| [operations/critical-rules.md](operations/critical-rules.md) | Upsert, congelación, errores, retries |
+| [operations/maintenance.md](operations/maintenance.md) | Cambios de API, BD, nuevos módulos, despliegue |
+
+## Diagrams
+
+| Documento | Contenido |
+|-----------|-----------|
+| [diagrams/mermaid.md](diagrams/mermaid.md) | Flujos ETL, sync, OAuth |
+
+## Modules (guías detalladas)
+
+| Módulo | Documento | Ruta UI |
+|--------|-----------|---------|
+| Inbound | [modules/inbound.md](modules/inbound.md) | `/platform/customer-kpi/inbound` |
+| Outbound | [modules/outbound.md](modules/outbound.md) | `/platform/customer-kpi/outbound` |
+| Finances | [modules/finance.md](modules/finance.md) · [lógica de negocio](modules/finance-business.md) | `/platform/finances` |
+| Commercial | [modules/commercial.md](modules/commercial.md) | `/platform/commercial` |
+| Rates EasyPost | [modules/rates.md](modules/rates.md) | `/platform/rates` |
+
+Índice de módulos: [modules/README.md](modules/README.md).
+
+## Platform (patrones transversales)
+
+| Documento | Contenido |
+|-----------|-----------|
+| [platform/kpi-performance-phases.md](platform/kpi-performance-phases.md) | Roadmap rendimiento KPI Inbound/Outbound |
+| [platform/kpi-enterprise-phase1.md](platform/kpi-enterprise-phase1.md) | MV, ECharts, tabs, ChartCard |
+| [platform/kpi-enterprise-phase2.md](platform/kpi-enterprise-phase2.md) | Skeletons, SWR, refresh zona, PNG |
+| [platform/dashboard-snapshots.md](platform/dashboard-snapshots.md) | Capa de snapshots JSON en PostgreSQL |
+| [platform/enterprise-module-standards.md](platform/enterprise-module-standards.md) | Estándar para nuevos módulos Next.js + FastAPI |
+
+---
+
+## Alcance rápido por área
+
+| Área | Tablas principales | Docs clave |
+|------|-------------------|------------|
+| Inbound KPIs | `mintsoft_asn_analytics` | [inbound](modules/inbound.md), [database](reference/database.md) |
+| Outbound KPIs | `mintsoft_orders_analytics` | [outbound](modules/outbound.md), [database](reference/database.md) |
+| Finances | `quickbooks`, `primus`, analytics | [finance](modules/finance.md), [finance-business](modules/finance-business.md) |
+| Commercial | `bigin_deal_analytics` | [commercial](modules/commercial.md) |
+| Rates | `easypost_rates`, `easypost_rate_quotes` | [rates](modules/rates.md), [database](reference/database.md) |
+
+Para **tablas y flujos**, usar en conjunto [database](reference/database.md) + [platform-web](reference/platform-web.md) + [internal-relationships](reference/internal-relationships.md).

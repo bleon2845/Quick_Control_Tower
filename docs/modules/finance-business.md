@@ -1,0 +1,198 @@
+# Finances — lógica de archivos y resumen de ingresos
+
+**UI:** plataforma Next.js en `/platform/finances` (dashboard) y `/platform/finances/settings` (cargues y Analysis).  
+**API:** `api/app/routers/finance.py` y `api/app/services/finance/`.
+
+La UI legacy fue retirada; la lógica de negocio permanece en `services/finance_*`.
+
+## HISTORY BUDGET (sección superior)
+
+- Título en pantalla: **HISTORY BUDGET** (carga de presupuesto y tabla histórica).
+- Por cada mes visible: columna de **presupuesto** (`Jan 2026`, …) y columna **`Jan 2026 FACTURADO`**.
+- **FACTURADO (histórico):** tabla **`quickbooks_analytics`** (ETL `refresh_quickbooks_analytics` tras guardar en **quickbooks**): reclasifica Name/Memo con reglas Business Line, mapea a BL y suma Amount por mes/año.
+- Filtros del sidebar (Year / Month / Period) aplican a presupuesto y FACTURADO histórico.
+
+### BUDGET COMPLIANCE (multi-usuario)
+
+- Al abrir la pantalla, los indicadores se cargan **automáticamente desde PostgreSQL** (no hace falta subir archivos si ya hay snapshots).
+- El mes por defecto es el del **último Analysis** disponible (`quickapp_analytics`), no necesariamente el mes calendario actual.
+- Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
+- **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
+- Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
+- Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
+- **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
+- **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
+- **QuickApp:** snapshot **`bi_smart_services_report_all`** del mes elegido (ETL 05:00).
+- Metadatos de última sync: **`finance_snapshot_meta`** (`quickbooks`, `primus`).
+- **Analysis pipeline:** checklist visual en pantalla (expander *Analysis pipeline — table updates*) y un registro por tabla en **`etl_sync_run`** (`pipeline` = `finance_analysis_*`, mismo `batch_id` por ejecución; resumen en `finance_analysis`).
+
+## Carga secuencial de archivos
+
+| Orden | Archivo | Habilitación | Módulo |
+|------|---------|--------------|--------|
+| 1 | File Blue Jay Trucking | Siempre | `services/finance_register_parser.py` |
+| 2 | File Quick Logistics | Tras éxito del paso 1 | `services/finance_register_parser.py` |
+| 3 | File Primus | Tras éxito del paso 2 | `services/finance_primus_parser.py` |
+
+Si se vuelve a cargar un archivo anterior, se invalidan los pasos posteriores (session state).
+
+---
+
+## 1. Registro contable (Blue Jay + Quick Logistics)
+
+### Parser: `finance_register_parser.py`
+
+- Detecta fila de encabezados: Date, Transaction Type, Num, Name, Memo/Description, Account, Split, Amount, Balance.
+- Los encabezados pueden empezar en cualquier columna.
+- Datos: desde ~2 filas bajo el encabezado hasta la última fila con **Date** válida.
+- **Homologación de nombres alternativos (QuickBooks):** `Transaction date` → Date; `Description` → Memo/Description; `Full name` / **`Account Name`** → Account; `Item split account` → Split.
+- Documentación completa del cargue en Next.js: [finance.md](finance.md#carga-blue-jay-trucking-y-quick-logistics).
+
+### Business Line: `finance_business_line.py`
+
+Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Line** según centro de costos en **Name** y texto en **Memo/Description** (reglas 501010, 502010, 505010, 506010, 507010, fallback LTL/FTL en memo, etc.).
+
+### Persistencia PostgreSQL (`quickbooks`)
+
+- Módulo: `services/finance_db.py` — script `scripts/026_quickbooks_primus.sql`.
+- Tras la consolidación y clasificación, al pulsar **Analysis** se sincroniza la tabla **`quickbooks`** y se ejecuta **`refresh_quickbooks_analytics()`**.
+- Sincronización: para cada par **(Date, Entity)** presente en el lote cargado, se **eliminan** las filas existentes de ese par y se **insertan** todas las del archivo (permite **`Num` repetidos**).
+- Clave técnica: **`id`** (serial). **`Num`** ya no es único.
+- Columnas: Date, Transaction Type, Num, Name, Memo/Description, Account, Split, Amount, Balance, Entity, Business Line.
+- **`quickbooks_analytics`:** agregado `(bl, year, month, facturado)` para HISTORY BUDGET (`scripts/027_quickbooks_analytics.sql`).
+
+---
+
+## 2. File Primus
+
+### Parser: `finance_primus_parser.py`
+
+1. **Formato:** si el archivo viene en pocas líneas separadas por comas, se divide por comas; si no, lectura CSV/Excel normal.
+2. **Filas:** se elimina la **primera fila**; la **segunda** son encabezados; desde la tercera, datos.
+3. **BillTo Amount:** valores numéricos con separador decimal `.` se normalizan a `,` y se parsean a float.
+4. **Columnas requeridas:** `BillTo Amount`, `Current Status`, `Mode`.
+5. **Filtro de estado:** se excluyen filas con **Current Status** = `INVOICED` o `CANCELED BY CARRIER`.
+6. **Filtro Mode (matriz Budget Compliance):**
+   - **Mode** = `LTL` → fila **INGRESO INTERSTATE LTL**
+   - **Mode** = `FULL TRUCKLOAD` → fila **INGRESO INTERSTATE FTL**
+
+### Clasificación y totales hacia la matriz (LTL y FULL TRUCKLOAD)
+
+Tras ejecutar **Analysis**, cada fila válida (LTL o FULL TRUCKLOAD) recibe **Columna resumen** con las mismas reglas:
+
+| Condición | Columna resumen (interna) | Etiqueta en UI |
+|-----------|---------------------------|----------------|
+| `Current Status` = `READY TO INVOICE` | **APROBADO NO FACTURADO** | APPROVED – PENDING INVOICING |
+| `Current Status` ≠ `READY TO INVOICE` (y no excluido) | **EN EJECUCIÓN** | IN PROGRESS |
+
+**COMPLETED - PENDING APPROVAL** (`FINALIZADO NO APROBADO`) no se llena desde Primus; solo desde BI Smart.
+
+Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes en la misma celda).
+
+### Persistencia PostgreSQL (`primus`)
+
+- Al **cargar** el archivo Primus solo se parsea y se **reemplaza** la tabla **`primus`** (`sync_primus_snapshot`). No se calculan totales ni matriz en este paso.
+- Clave única: columna **`BOL#`** del archivo (alias `BOL` aceptado en detección).
+- Cada fila se almacena como `row_data` (JSONB) con todas las columnas del export.
+
+### Persistencia PostgreSQL (`primus_analytics`)
+
+- Tras **Analysis** se lee **`primus`** desde BD, se aplican filtros/agregados y se reemplaza **`primus_analytics`** (`refresh_primus_analytics`).
+- **`quickapp_analytics`** y **`quickapp_service_classification`** se actualizan **solo al pulsar Analysis** (mes/año del dropdown, mismas reglas que Budget Compliance para el agregado).
+- Agregado por **mode**, **current_status**, **columna_resumen** con suma de **billto_amount** y conteo de filas.
+- Incluye todos los **Mode** del archivo; Budget Compliance usa LTL y FULL TRUCKLOAD según la tabla anterior.
+
+---
+
+## 3. Resumen de ingresos (matriz)
+
+### Fuente BI Smart
+
+- Tabla local: `bi_smart_services_report_all` (ETL `services/etl/sync_services_report_all.py`, scheduler **05:00** diario).
+- Mes seleccionado en pantalla: filtro por **`fecha_solicitud`** (origen BI Smart: **Fecha de Solicitud**) en ese mes calendario.
+- Detalle fila a fila: **FILES → DETAIL TABLES → Show QuickApp Detail**.
+
+### Filas (BL)
+
+- INGRESO TRANSFER
+- INGRESO DEDICATED
+- INGRESO DRAYAGE
+- INGRESO INTERSTATE LTL
+- INGRESO INTERSTATE FTL
+- INGRESO BODEGA QUICK
+- TOTAL (suma de filas anteriores, solo columnas con reglas)
+
+### Columnas
+
+| Columna | ¿Se llena? | Notas |
+|---------|------------|--------|
+| FACTURADO | No | Sin reglas definidas |
+| APROBADO NO FACTURADO | Sí | BI Smart + Primus (LTL / FULL TRUCKLOAD) |
+| FINALIZADO NO APROBADO | Sí | Solo BI Smart |
+| EN EJECUCIÓN | Sí | BI Smart + Primus (LTL / FULL TRUCKLOAD) |
+| TOTAL ACUMULADO | No | Sin reglas definidas |
+| % CUMPLIMIENTO | No | Sin reglas definidas |
+
+### Reglas BI Smart (1–12) — `finance_services_summary.py`
+
+Línea **FLORIDA LOCAL INLAND FREIGHT**:
+
+| Tipo de Servicio | Estado | Invoicing status | Columna |
+|------------------|--------|------------------|---------|
+| AIRPORT TRANSFER, FTL, LTL | Finalizado | To be invoiced | APROBADO NO FACTURADO → **INGRESO TRANSFER** |
+| DEDICATED, DISTRIBUTION | Finalizado | To be invoiced | APROBADO NO FACTURADO → **INGRESO DEDICATED** |
+| AIRPORT TRANSFER, FTL, LTL | Finalizado | Pending approval | FINALIZADO NO APROBADO → **INGRESO TRANSFER** |
+| DEDICATED, DISTRIBUTION | Finalizado | Pending approval | FINALIZADO NO APROBADO → **INGRESO DEDICATED** |
+| AIRPORT TRANSFER, FTL, LTL | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO TRANSFER** |
+| DEDICATED, DISTRIBUTION | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO DEDICATED** |
+
+Línea **INTERSTATE INLAND FREIGHT**:
+
+| Tipo de Servicio | Estado | Invoicing status | Columna |
+|------------------|--------|------------------|---------|
+| DRAYAGE | Finalizado | To be invoiced | APROBADO NO FACTURADO → **INGRESO DRAYAGE** |
+| FTL | Finalizado | To be invoiced | APROBADO NO FACTURADO → **INGRESO INTERSTATE FTL** |
+| DRAYAGE | Finalizado | Pending approval | FINALIZADO NO APROBADO → **INGRESO DRAYAGE** |
+| FTL | Finalizado | Pending approval | FINALIZADO NO APROBADO → **INGRESO INTERSTATE FTL** |
+| DRAYAGE | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO DRAYAGE** |
+| FTL | Asignado, En Transito, En Espera | Pending approval | EN EJECUCIÓN → **INGRESO INTERSTATE FTL** |
+
+**INGRESO INTERSTATE LTL** y **INGRESO BODEGA QUICK** no reciben filas desde BI Smart con estas reglas; LTL se completa con **File Primus** (Mode = LTL). **INGRESO INTERSTATE FTL** recibe además totales Primus con Mode = FULL TRUCKLOAD (además de BI Smart con Tipo FTL).
+
+### Festivos (días hábiles)
+
+- Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
+- Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD.
+- Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
+
+### ETL de servicios (referencia)
+
+Solo este job (manual o scheduler 05:00), desde la raíz del repo con venv y `.env`:
+
+```bash
+python -m services.etl.sync_services_report_all
+```
+
+Actualiza solo `bi_smart_services_report_all`. Las tablas `quickapp_analytics` y `quickapp_service_classification` se refrescan en **Analysis**.  
+Configuración: `BI_SMART_DATABASE_URL` (base `bi_smart`), destino `DATABASE_URL` (base del proyecto, p. ej. `usa_operation`). Fecha origen: **Fecha de solicitud**.
+
+### Reconstruir analytics de QuickBooks desde cero
+
+Si **`quickbooks`** ya tiene histórico pero **`quickbooks_analytics`**, **`quickbooks_customer_analytics`** o **`quickbooks_customer_bl_analytics`** no se actualizaron (sync interrumpido, carga manual, etc.):
+
+**CLI (recomendado):**
+
+```bash
+python scripts/refresh_quickbooks_analytics.py
+```
+
+**Desde la UI:** sección **UPDATES** → expander **QuickBooks analytics rebuild** → **Refresh analytics from quickbooks**.
+
+Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()` en `services/finance_analytics_refresh.py`: borran y recalculan **`quickbooks_analytics`**, **`quickbooks_customer_analytics`**, **`quickbooks_customer_bl_analytics`** y **`quickbooks_commercial_ytd`** leyendo todo el contenido actual de **`quickbooks`**.
+
+### Commercial Performance YTD
+
+- Tabla PostgreSQL: **`quickbooks_commercial_ytd`** (`scripts/031_quickbooks_commercial_ytd.sql`) — montos mensuales por **BDM** (comercial).
+- Se actualiza en **Analysis** (meses afectados) y con **Refresh analytics from quickbooks**.
+- Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**.
+- Tabla PostgreSQL: **`quickbooks_newcustomer_by_bdm`** (`scripts/032_quickbooks_newcustomer_by_bdm.sql`) — un registro por **`name_customer`**, **BDM**, mes y **`amount`** (cliente sin ingresos en meses anteriores del histórico en `quickbooks_customer_analytics`). El cálculo empieza el mes siguiente al primer período con datos.

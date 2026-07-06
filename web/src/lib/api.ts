@@ -18,6 +18,12 @@ import type {
   FinanceUploadStatus,
 } from "@/types/finance";
 import { financeQuery } from "@/lib/financeStream";
+import type {
+  CarrierFilter,
+  FedExValidationResult,
+  RatesMeta,
+  RatesPreviewResult,
+} from "@/types/rates";
 
 const API_UNREACHABLE =
   `Cannot reach API at ${API_URL}. Ensure the backend is running (scripts/start-api.ps1 from repo root). ` +
@@ -659,3 +665,57 @@ export async function apiGetCommercialTable(
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
+
+export async function apiGetRatesMeta(token: string): Promise<RatesMeta> {
+  const res = await apiFetch(`${API_URL}/api/rates/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDownloadRatesTemplate(token: string): Promise<Blob> {
+  const res = await apiFetch(`${API_URL}/api/rates/template`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
+export async function apiPreviewRatesFile(token: string, file: File): Promise<RatesPreviewResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await apiFetch(`${API_URL}/api/rates/master/preview`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiValidateFedEx(token: string): Promise<FedExValidationResult> {
+  const res = await apiFetch(`${API_URL}/api/rates/validate/fedex`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDownloadRatesRunExport(token: string, runId: number): Promise<Blob> {
+  const res = await apiFetch(`${API_URL}/api/rates/runs/${runId}/export`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
+export type { CarrierFilter };

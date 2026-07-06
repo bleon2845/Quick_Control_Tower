@@ -52,7 +52,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Env vars + ``.streamlit/secrets.toml`` (same resolution as Streamlit app)."""
+    """Env vars + optional ``config/secrets.toml`` fallback."""
     db_url = get_database_url() or ""
     jwt = (
         get_config_value("QCT_JWT_SECRET")

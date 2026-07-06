@@ -1,4 +1,4 @@
-"""KPI measurement help text (no Streamlit dependency)."""
+"""KPI measurement help text for API and documentation."""
 
 from __future__ import annotations
 

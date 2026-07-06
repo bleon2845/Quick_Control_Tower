@@ -27,12 +27,12 @@ def require_mintsoft_config() -> tuple[str, str]:
     if not base:
         raise ValueError(
             "BASE_URL no está configurado. Defínalo en .env, variables de entorno "
-            "o .streamlit/secrets.toml (ver DEPLOY.md)."
+            "o `.env` / `config/secrets.toml` (ver DEPLOY.md)."
         )
     if not key:
         raise ValueError(
             "API_KEY no está configurado. Defínalo en .env, variables de entorno "
-            "o .streamlit/secrets.toml (ver DEPLOY.md)."
+            "o `.env` / `config/secrets.toml` (ver DEPLOY.md)."
         )
     return base, key
 

@@ -1,0 +1,50 @@
+# Plataforma web (Next.js)
+
+La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
+
+## Rutas (`/platform`)
+
+| Módulo | Ruta | API |
+|--------|------|-----|
+| Home | `/platform` | — |
+| Customer KPI — Inbound | `/platform/customer-kpi/inbound` | `/api/kpi/*` |
+| Customer KPI — Outbound | `/platform/customer-kpi/outbound` | `/api/kpi/*` |
+| Finances — Dashboard | `/platform/finances/dashboard` | `/api/finance/*` |
+| Finances — Settings | `/platform/finances/settings` | `/api/finance/*` |
+| Commercial KPIs | `/platform/commercial` | `/api/commercial/*` |
+| Rates EasyPost | `/platform/rates` | `/api/rates/*` |
+
+## Autenticación
+
+- Login y 2FA: `web/src/app/login` → `POST /api/auth/*`
+- Rol **company**: acceso a todos los módulos anteriores
+- Rol **client**: solo Customer KPI (Inbound/Outbound filtrado por cliente)
+
+## Desarrollo local
+
+```bash
+.\scripts\dev-enterprise.ps1
+# web: http://localhost:3000
+# api: http://localhost:8000/api/docs
+```
+
+## Código relevante
+
+| Área | Ubicación |
+|------|-----------|
+| Páginas | `web/src/app/platform/**` |
+| Componentes | `web/src/components/**` |
+| Cliente API | `web/src/lib/api.ts` |
+| Routers | `api/app/routers/` |
+| Servicios API | `api/app/services/` |
+| Lógica compartida | `services/` (Python) |
+
+## Documentación por módulo
+
+Guías detalladas en [modules/](../modules/README.md):
+
+- [inbound.md](../modules/inbound.md)
+- [outbound.md](../modules/outbound.md)
+- [finance.md](../modules/finance.md) · [finance-business.md](../modules/finance-business.md)
+- [commercial.md](../modules/commercial.md)
+- [rates.md](../modules/rates.md)

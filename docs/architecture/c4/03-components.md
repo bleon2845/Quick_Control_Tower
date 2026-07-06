@@ -109,8 +109,8 @@ flowchart TB
 
 Los componentes de negocio (KPIs, finanzas, ETL) permanecen en `services/` y serán consumidos por:
 
-- **api** (nuevo) — endpoints REST
-- **screens/** (Streamlit) — hasta completar migración
+- **api** — endpoints REST
+- **web** — UI Next.js
 - **scheduler** — jobs batch
 
 No duplicar lógica en `api/app/`; solo orquestación y autorización.

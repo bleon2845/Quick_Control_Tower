@@ -29,7 +29,6 @@ Quick_Control_Tower/
 │   ├── auth_email.py
 │   ├── database.py
 │   └── etl/ ...
-├── screens/                # Streamlit (legacy)
 ├── scripts/
 │   ├── 042_app_auth.sql
 │   └── 043_app_auth_login_log.sql

@@ -1,4 +1,4 @@
--- Columna de línea de negocio normalizada + índices para matrices comerciales en Streamlit.
+-- Columna de línea de negocio normalizada + índices para matrices comerciales.
 ALTER TABLE bigin_deal_analytics ADD COLUMN IF NOT EXISTS business_line_normalized text;
 
 CREATE INDEX IF NOT EXISTS idx_bigin_deal_analytics_owner ON bigin_deal_analytics (owner_name);

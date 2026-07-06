@@ -7,14 +7,12 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Container,
   DollarSign,
   Home,
   LayoutDashboard,
   LineChart,
   Package,
   PackageOpen,
-  ScanLine,
   Settings,
   Truck,
 } from "lucide-react";
@@ -32,6 +30,7 @@ type NavItem = {
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
 const FINANCES_PATH = "/platform/finances";
 const COMMERCIAL_PATH = "/platform/commercial";
+const RATES_PATH = "/platform/rates";
 
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
@@ -41,12 +40,6 @@ const customerKpiItems: NavItem[] = [
 const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/dashboard`, labelKey: "sidebar.financesDashboard", icon: LayoutDashboard },
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
-];
-
-const comingSoonItems: NavItem[] = [
-  { href: "/platform/containers", labelKey: "sidebar.containers", icon: Container, disabled: true },
-  { href: "/platform/rates", labelKey: "sidebar.rates", icon: Package, disabled: true },
-  { href: "/platform/inventory", labelKey: "sidebar.inventory", icon: ScanLine, disabled: true },
 ];
 
 type SidebarProps = {
@@ -65,6 +58,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
   const commercialActive =
     pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
+  const ratesActive = pendingHref?.startsWith(RATES_PATH) ?? pathname.startsWith(RATES_PATH);
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
   const [financesOpen, setFinancesOpen] = useState(financesActive);
 
@@ -203,27 +197,16 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         {!collapsed && <span>{t("sidebar.commercial")}</span>}
       </Link>
 
-      {!collapsed && (
-        <div className="my-2 border-t border-white/5 pt-2">
-          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light/60">
-            {t("sidebar.comingSoon")}
-          </p>
-        </div>
-      )}
-
-      {comingSoonItems.map((item) => {
-        const Icon = item.icon;
-        return (
-          <span
-            key={item.href}
-            className={linkClass(item.href, false, true)}
-            title={t("sidebar.comingSoon")}
-          >
-            <Icon className="h-5 w-5 shrink-0" />
-            {!collapsed && <span>{t(item.labelKey)}</span>}
-          </span>
-        );
-      })}
+      <Link
+        href={RATES_PATH}
+        prefetch
+        onClick={() => setPendingHref(RATES_PATH)}
+        className={linkClass(RATES_PATH, ratesActive)}
+        title={collapsed ? t("sidebar.rates") : undefined}
+      >
+        <Package className="h-5 w-5 shrink-0 text-quick-yellow" />
+        {!collapsed && <span>{t("sidebar.rates")}</span>}
+      </Link>
     </nav>
   );
 

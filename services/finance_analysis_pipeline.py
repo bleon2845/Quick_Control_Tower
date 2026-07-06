@@ -156,7 +156,7 @@ class FinanceAnalysisPipelineTracker:
         self,
         *,
         period_label: str,
-        triggered_by: str = "streamlit_analysis",
+        triggered_by: str = "api_analysis",
         batch_id: str | None = None,
         on_line: Callable[[str], None] | None = None,
         log_to_database: bool = True,

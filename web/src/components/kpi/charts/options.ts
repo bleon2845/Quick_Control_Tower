@@ -4,13 +4,18 @@ import { ECHART_BASE, QCT_COLORS, axisStyle, legendStyle, tooltipStyle } from ".
 
 const MAX_BAR_RED = "#EF4444";
 
+function labelValue(params: { value?: unknown }): number {
+  const raw = params.value;
+  return typeof raw === "number" ? raw : 0;
+}
+
 function barBottomLabel(color = "#111111") {
   return {
     show: true,
     position: "insideBottom" as const,
     verticalAlign: "bottom" as const,
     distance: 4,
-    formatter: (p: { value?: number }) => formatNumber(typeof p.value === "number" ? p.value : 0),
+    formatter: (p: { value?: unknown }) => formatNumber(labelValue(p)),
     fontSize: 10,
     color,
   };
@@ -20,7 +25,7 @@ function barInsideEndLabel(color = "#111111") {
   return {
     show: true,
     position: "insideRight" as const,
-    formatter: (p: { value?: number }) => formatNumber(typeof p.value === "number" ? p.value : 0),
+    formatter: (p: { value?: unknown }) => formatNumber(labelValue(p)),
     fontSize: 10,
     color,
   };
@@ -96,8 +101,7 @@ export function ordersOnTimeOption(
           show: true,
           position: "top",
           distance: 6,
-          formatter: (p: { value?: number }) =>
-            formatPct(typeof p.value === "number" ? p.value : 0),
+          formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
           fontSize: 11,
           color: QCT_COLORS.textLight,
         },
@@ -145,8 +149,7 @@ export function monthlyDespatchedOption(
           show: true,
           position: "top",
           distance: 6,
-          formatter: (p: { value?: number }) =>
-            formatPct(typeof p.value === "number" ? p.value : 0),
+          formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
           fontSize: 11,
           color: QCT_COLORS.textLight,
         },

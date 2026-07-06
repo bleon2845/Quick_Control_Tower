@@ -1,4 +1,4 @@
-.streamlit/secrets.toml
+config/secrets.toml
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -23,4 +23,5 @@ reports/mintsoft_orders_validation/*.json
 # Artefactos de desarrollo
 _transcript_extract/
 agent-transcripts/
+.cursor/
 .dockerignonre

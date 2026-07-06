@@ -22,7 +22,7 @@ def main() -> int:
     url = get_database_url()
     if not url:
         print(
-            "DATABASE_URL is not set. Add it to .streamlit/secrets.toml "
+            "DATABASE_URL is not set. Add it to .env "
             "or export the DATABASE_URL environment variable."
         )
         return 1
@@ -45,7 +45,7 @@ def main() -> int:
         if not periods:
             print(
                 "No dated rows in quickbooks. Load historical data first "
-                "(Finances → Analysis with Sync full, or direct import)."
+                "(/platform/finances/settings → Analysis with Sync full, or direct import)."
             )
             return 2
 

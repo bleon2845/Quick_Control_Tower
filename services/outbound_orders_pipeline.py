@@ -1,5 +1,5 @@
 """
-Pipeline Orders Outbound (misma lógica que ``pages/Outbound_Client_KPIs.py``, rama API).
+Pipeline Orders Outbound (misma lógica que la rama API legacy; consumido por `api/app/services/kpi/outbound_service.py`).
 
 Transforma ``orders_detail`` + ``order_namevalues`` antes de filtros de sidebar.
 """

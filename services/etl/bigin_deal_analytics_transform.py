@@ -2,7 +2,7 @@
 Transformaciones y refresco de `bigin_deal_analytics` desde `bigin_deal` +
 `bigin_deal_stage_history`.
 
-Timeline de etapas en JSON; métricas agregadas en columnas fijas para Streamlit.
+Timeline de etapas en JSON; métricas agregadas en columnas fijas para analítica comercial.
 """
 
 from __future__ import annotations

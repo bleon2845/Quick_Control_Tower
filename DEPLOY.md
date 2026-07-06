@@ -1,8 +1,8 @@
 # Despliegue — Quick Control Tower
 
-Guía para **IT / plataforma** y checklist de variables. La aplicación es **Streamlit multipágina** con **ETL en proceso separado** (contenedor `scheduler`).
+Guía para **IT / plataforma** y checklist de variables. La aplicación es **Next.js + FastAPI** con **ETL en proceso separado** (contenedor `scheduler`).
 
-**Acceso web (configuración actual del proyecto):** URL **pública** — quien tenga el enlace puede usar las páginas **sin login de aplicación** (`QCT_AUTH_DISABLED=true`). La protección debe venir de **HTTPS**, red corporativa, VPN o controles del reverse proxy si el negocio lo exige.
+**Acceso web:** URL de la plataforma Next.js (`web`, puerto 3000). Login con **2FA por email** vía API (`QCT_AUTH_DISABLED=false` en producción recomendado).
 
 ---
 
@@ -10,12 +10,14 @@ Guía para **IT / plataforma** y checklist de variables. La aplicación es **Str
 
 | Servicio | Rol | Comando |
 |----------|-----|---------|
-| **app** | UI web (puerto 8501) | `streamlit run Home.py` |
+| **web** | UI Next.js (puerto 3000) | imagen `web/Dockerfile` |
+| **api** | REST API (puerto 8000) | `uvicorn api.app.main:app` |
 | **scheduler** | ETL Mintsoft, Bigin, EasyPost | `python -m services.etl.scheduler.scheduler` |
 | **mailpit** | SMTP + bandeja web para códigos 2FA (puertos 1025 / 8025) | imagen `axllent/mailpit` |
+| **redis** | Cache KPI / sesiones | imagen `redis:7-alpine` |
 | **PostgreSQL** | Persistencia (gestionada por IT o contenedor `db`) | — |
 
-No ejecutar el scheduler dentro del mismo proceso que Streamlit en producción.
+No ejecutar el scheduler dentro del mismo proceso que la API en producción.
 
 ---
 
@@ -48,7 +50,7 @@ Usar las **mismas credenciales** del entorno actual si IT despliega contra la mi
 
 Mismos valores que el entorno actual si aplica.
 
-### EasyPost (página Rates + job domingo)
+### EasyPost (Rates + job domingo)
 
 | Variable | Descripción |
 |----------|-------------|
@@ -63,7 +65,7 @@ Mismos valores que el entorno actual si aplica.
 | `BIGIN_REFRESH_TOKEN` | Refresh token |
 | `BIGIN_BASE_URL` | Opcional; default `https://www.zohoapis.com/bigin/v2` |
 
-Alternativa: sección `[bigin]` en `.streamlit/secrets.toml` (ver `secrets.toml.example`).
+Alternativa: archivo opcional `config/secrets.toml` (mismas claves que `.env`).
 
 ### ETL BI Smart (Finances — job diario 05:00)
 
@@ -77,7 +79,7 @@ El destino del snapshot es **`DATABASE_URL`** (p. ej. `usa_operation`), tabla `b
 
 ### ETL opcionales
 
-Ver `docs/06-apis-externas-y-config.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
+Ver `docs/reference/external-apis.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
 
 ---
 
@@ -108,15 +110,17 @@ docker compose up -d
 
 Servicios:
 
-- **app** → puerto **8501** (sin pantalla de login si `QCT_AUTH_DISABLED=true`)
+- **web** → puerto **3000** (Next.js)
+- **api** → puerto **8000** (FastAPI)
 - **mailpit** → SMTP **1025**, interfaz web **8025** (correos 2FA capturados; ver [Mailpit](https://mailpit.axllent.org/docs/install/))
-- **scheduler** → logs en volumen `logs/` del host si se monta
+- **scheduler** → ETL en background
 - **db** → solo para entornos de prueba; en producción usar RDS/PostgreSQL gestionado
 
 ### Healthcheck
 
 ```bash
-docker compose exec app python scripts/healthcheck.py
+docker compose exec api python -c "from api.app.main import app; print('ok')"
+docker compose exec scheduler python scripts/healthcheck.py
 python scripts/check_database.py
 ```
 
@@ -156,13 +160,13 @@ Luego validar en la UI: Inbound/Outbound en modo **PostgreSQL**.
 
 **Subir al repo:**
 
-- Código fuente, `Dockerfile`, `docker-compose.yml`, `requirements.txt`, `DEPLOY.md`, `.env.example`, `secrets.toml.example`
+- Código fuente, `Dockerfile`, `docker-compose.yml`, `requirements.txt`, `DEPLOY.md`, `.env.example`
 
 **No subir:**
 
-- `.env`, `.streamlit/secrets.toml`, credenciales, dumps de BD
+- `.env`, `config/secrets.toml`, credenciales, dumps de BD
 
-IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyectar **secrets** como variables de entorno → configurar **TLS** (ingress/reverse proxy) delante de Streamlit.
+IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyectar **secrets** como variables de entorno → configurar **TLS** (ingress/reverse proxy) delante de **web** y **api**.
 
 **Credenciales:** PostgreSQL, Mintsoft, Bigin y EasyPost son las del **entorno actual**; IT las configura en el servidor según `.env.example` (recibir por vault/ticket, no por Git).
 
@@ -170,7 +174,7 @@ IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyec
 
 ## Go-live para IT: URL pública sin login
 
-Con la configuración prevista (`QCT_AUTH_DISABLED=true` en `.env` o variables del contenedor), al abrir la URL los usuarios entran **directo** a Home y al menú de páginas (Inbound, Outbound, Commercial, Rates, Inventory). **No** aparece formulario de usuario/contraseña de la aplicación.
+Con la configuración prevista, al abrir la URL los usuarios acceden a **http://host:3000/platform** (login según `QCT_AUTH_DISABLED`).
 
 Antes de comunicar la URL al negocio, IT debe:
 
@@ -281,11 +285,12 @@ SSO corporativo puede añadirse después vía reverse proxy (OAuth2/OIDC).
 
 ```bash
 pip install -r requirements.txt
-cp .streamlit/secrets.toml.example .streamlit/secrets.toml
-# Completar secrets + .env con BASE_URL/API_KEY si se usa modo API
+pip install -r api/requirements.txt
+cp .env.example .env
+# Completar .env con DATABASE_URL, BASE_URL/API_KEY, etc.
+cd web && npm install
+.\scripts\dev-enterprise.ps1
 ```
-
-Por defecto, con `QCT_AUTH_DISABLED=true` en `.env` o `secrets.toml`, no hace falta login local.
 
 Para **probar login 2FA** localmente (con Mailpit, SMTP corporativo o modo dev):
 
@@ -300,24 +305,13 @@ $env:SMTP_PORT="1025"
 $env:SMTP_USE_TLS="false"
 $env:SMTP_USE_SSL="false"
 $env:SMTP_FROM="noreply@quickcontroltower.local"
-streamlit run Home.py
+uvicorn api.app.main:app --reload --port 8000
+# Web: cd web && npm run dev → http://localhost:3000
 # Tras iniciar sesión, abrir http://localhost:8025 para ver el código 2FA
 
 # Opción B: sin SMTP (solo desarrollo)
 # $env:QCT_AUTH_DEV_SHOW_CODE="true"
 ```
-
-Para **probar modo legacy** (sin 2FA):
-
-```powershell
-$env:QCT_AUTH_DISABLED="false"
-$env:QCT_AUTH_MODE="env"
-$env:QCT_AUTH_USERNAME="admin"
-$env:QCT_AUTH_PASSWORD="tu_clave"
-streamlit run Home.py
-```
-
-En **desarrollo local**, `.streamlit/config.toml` usa `headless=false` (abre el navegador). En **Docker**, el `Dockerfile` fuerza `headless=true` y `0.0.0.0`.
 
 ---
 

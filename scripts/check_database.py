@@ -18,7 +18,7 @@ def main() -> int:
     if not url:
         print(
             "DATABASE_URL no está definida. "
-            "Añádela en .streamlit/secrets.toml o exporta la variable de entorno DATABASE_URL."
+            "Añádela en `.env` o exporta la variable de entorno DATABASE_URL."
         )
         return 1
 

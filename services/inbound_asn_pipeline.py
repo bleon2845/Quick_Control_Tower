@@ -1,5 +1,5 @@
 """
-Pipeline ASN Inbound (misma lógica que ``pages/Inbound_Client_KPIs.py``, rama API).
+Pipeline ASN Inbound (misma lógica que la rama API legacy; consumido por `api/app/services/kpi/inbound_service.py`).
 
 Transforma ``asn_detail`` antes de filtros de sidebar (mes/cliente/período).
 """

@@ -361,7 +361,7 @@ def _merge_sql_into_analytics_row(record: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_analytics_refresh_token(engine: Engine | None = None) -> str:
-    """Token para invalidar caché Streamlit tras un sync/refresh ETL."""
+    """Token para invalidar caché KPI tras un sync/refresh ETL."""
     from services.database import engine as default_engine
 
     db = engine or default_engine

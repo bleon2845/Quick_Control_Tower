@@ -120,7 +120,7 @@ export default memo(function KpiCard({
   reserveSublabelSpace = false,
 }: KpiCardProps) {
   const resolvedAccent =
-    deltaDrivesAccent && delta ? sentimentToAccent(delta.sentiment) : accent;
+    (deltaDrivesAccent && delta ? sentimentToAccent(delta.sentiment) : accent) ?? "neutral";
   const style = accentStyles[resolvedAccent];
   const showAccentCard = !plain || deltaDrivesAccent;
 

@@ -43,32 +43,6 @@ services:
       timeout: 3s
       retries: 5
 
-  app:
-    build: .
-    ports:
-      - "${STREAMLIT_PORT:-8501}:8501"
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
-      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-true}
-      QCT_AUTH_MODE: ${QCT_AUTH_MODE:-}
-      # Mailpit (SMTP sin TLS ni auth). Sustituir SMTP_* por servidor corporativo si IT prefiere envío directo.
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
-      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
-      BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
-    depends_on:
-      db:
-        condition: service_healthy
-      mailpit:
-        condition: service_started
-    restart: unless-stopped
-
   scheduler:
     build: .
     command: ["python", "-m", "services.etl.scheduler.scheduler"]

@@ -365,7 +365,7 @@ def build_asn_dataframes_from_asn_list(
 
     """
 
-    Misma transformación que usa ``Inbound_Client_KPIs`` vía ``get_asn_dataframes``:
+    Misma transformación que usa el dashboard Inbound vía ``get_asn_dataframes``:
 
     cabecera aplanada + ``ITEM_*`` por línea, ``normalize_columns`` al final.
 

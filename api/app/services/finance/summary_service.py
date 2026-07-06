@@ -272,7 +272,7 @@ def build_finance_summary(params: FinanceFilterParams) -> dict[str, Any]:
         }
         if empty:
             payload["message"] = (
-                "No finance analytics for this period. Run Analysis in Streamlit or wait for ETL."
+                "No finance analytics for this period. Run Analysis in Finances settings or wait for ETL."
             )
         return payload
 

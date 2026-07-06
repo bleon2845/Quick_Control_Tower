@@ -1,4 +1,4 @@
-"""In-memory TTL cache for KPI analytics DataFrames (mirrors Streamlit @st.cache_data)."""
+"""In-memory TTL cache for KPI analytics DataFrames."""
 
 from __future__ import annotations
 

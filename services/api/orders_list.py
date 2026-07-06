@@ -1,5 +1,5 @@
 """
-Mintsoft Orders API — misma lógica que ``pages/Outbound_Client_KPIs.py`` (``/api/Order/List``).
+Mintsoft Orders API — misma lógica que el dashboard Outbound (`api/app/services/kpi/outbound_service.py`).
 """
 
 from __future__ import annotations

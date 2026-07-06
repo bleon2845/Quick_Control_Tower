@@ -15,9 +15,9 @@ if str(_ROOT) not in sys.path:
 
 
 def _smoke_imports() -> None:
-    import streamlit  # noqa: F401
-    import utils.auth  # noqa: F401
     import services.secrets_env  # noqa: F401
+    import services.easypost_rates_service  # noqa: F401
+    import services.etl.scheduler.scheduler  # noqa: F401
 
 
 def main() -> int:

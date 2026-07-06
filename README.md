@@ -4,8 +4,9 @@ Enterprise web platform for operational, financial, and commercial analytics, da
 
 ## Main stack
 
-- **Enterprise web:** Next.js (`web/`) + FastAPI (`api/`)
-- **Legacy UI:** Streamlit (migración gradual de `screens/`)
+- **Web:** Next.js (`web/`)
+- **API:** FastAPI (`api/`)
+- **ETL:** Python scheduler (`services/etl/scheduler/`)
 - Python 3.11+
 - PostgreSQL
 - Pandas / SQLAlchemy
@@ -37,67 +38,61 @@ For local uvicorn (outside Docker), set `DATABASE_URL` to `localhost` (not `db`)
 - Roles **company** (interno) / **client** (portal KPIs por compañía)
 - Audit log: tabla `app_login_log` + `GET /api/auth/login-log`
 
-Docker: `docker compose up -d api web db mailpit`
+Docker: `docker compose up -d api web db redis mailpit scheduler`
 
 | Servicio | Puerto | URL |
 |----------|--------|-----|
 | web | 3000 | http://localhost:3000 |
 | api | 8000 | http://localhost:8000/api/docs |
-| Streamlit (legacy) | 8501 | http://localhost:8501 |
+| scheduler | — | ETL en background |
 
-## Application pages
+## Application modules (Next.js)
 
-- Home
+- Customer KPI — Inbound / Outbound
+- Finances — Dashboard + Settings
 - Commercial KPIs (Bigin)
-- Inbound / Outbound client KPIs (Mintsoft)
 - Rates EasyPost
-- Inventory (pistoleo)
 
 ## Quick start (development)
 
 ```bash
-pip install -r requirements.txt
-cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 cp .env.example .env
-# Edit secrets.toml and .env
+# Edit .env (DATABASE_URL, API keys, etc.)
 
-# Local only — skip login form:
-streamlit run Home.py
+pip install -r requirements.txt
+pip install -r api/requirements.txt
+cd web && npm install
+.\scripts\dev-enterprise.ps1
 ```
-
-La app queda en **http://localhost:8501** (el navegador debería abrirse solo). Acceso **sin login** por defecto (`QCT_AUTH_DISABLED=true` en `.env.example`).
 
 ## Production deployment
 
 See **[DEPLOY.md](DEPLOY.md)** for:
 
-- Docker / `docker-compose` (app + scheduler + optional Postgres)
+- Docker / `docker-compose` (api + web + scheduler + Postgres)
 - Checklist of environment variables for IT
 - Initial ETL commands
-- Public URL access (`QCT_AUTH_DISABLED=true` by default; optional app login)
 
 ```bash
 docker compose up -d --build
 ```
 
-Healthcheck: `python scripts/healthcheck.py`
+## Documentation
 
-## Configuration
+Índice completo: **[docs/README.md](docs/README.md)**
 
-Secrets are **not** stored in Python modules. Use environment variables (recommended for Docker/IT) or `.streamlit/secrets.toml` locally.
+| Doc | Topic |
+|-----|--------|
+| [docs/getting-started/overview.md](docs/getting-started/overview.md) | Overview & business flow |
+| [docs/architecture/overview.md](docs/architecture/overview.md) | Technical architecture |
+| [docs/architecture/c4/README.md](docs/architecture/c4/README.md) | C4 model |
+| [docs/reference/database.md](docs/reference/database.md) | Database |
+| [docs/reference/platform-web.md](docs/reference/platform-web.md) | Next.js routes & modules |
+| [docs/modules/](docs/modules/README.md) | Module guides (Inbound, Outbound, Finance, …) |
 
-| Name | Purpose |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL (KPIs PG, Rates, Inventory online, ETL) |
-| `BASE_URL` | Mintsoft WMS API base URL |
-| `API_KEY` | Mintsoft `ms-apikey` |
-| `EASYPOST_API_KEY` | EasyPost rates |
-| `BIGIN_CLIENT_ID` / `SECRET` / `REFRESH_TOKEN` | Zoho Bigin OAuth |
-| `BIGIN_BASE_URL` | Optional Bigin API host |
-| `QCT_AUTH_DISABLED` | `true` = acceso abierto con la URL (default producción) |
-| `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` | Solo si `QCT_AUTH_DISABLED=false` |
-| `QCT_AUTH_USERS` | Opcional multi-usuario si login activado |
+## Tests
 
-Full list and networking notes: **DEPLOY.md** and `docs/06-apis-externas-y-config.md`.
-
-Technical documentation: **`docs/README.md`**.
+```bash
+pytest
+cd web && npm run build
+```

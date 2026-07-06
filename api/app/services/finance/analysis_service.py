@@ -1,4 +1,4 @@
-"""Finance analysis pipeline (ported from Streamlit Finances screen)."""
+"""Finance analysis pipeline (Next.js settings / API)."""
 
 from __future__ import annotations
 

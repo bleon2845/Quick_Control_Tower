@@ -11,9 +11,9 @@ flowchart TB
     subgraph docker [Docker Compose / producción]
         Web[web<br/>Next.js 15<br/>Puerto 3000]
         API[api<br/>FastAPI<br/>Puerto 8000]
-        ST[app<br/>Streamlit legado<br/>Puerto 8501]
         SCH[scheduler<br/>APScheduler ETL]
         DB[(db<br/>PostgreSQL 16)]
+        Redis[(redis)]
         MP[mailpit<br/>SMTP dev]
     end
 
@@ -23,12 +23,10 @@ flowchart TB
     end
 
     Browser --> Web
-    Browser --> ST
     Web -->|REST + cookies JWT| API
     API --> DB
+    API --> Redis
     API --> MP
-    ST --> DB
-    ST --> APIs
     SCH --> DB
     SCH --> APIs
     SCH --> BIDB
@@ -38,9 +36,8 @@ flowchart TB
 
 | Contenedor | Tecnología | Responsabilidad |
 |------------|------------|-----------------|
-| **web** | Next.js, React, Tailwind | UI empresarial, i18n EN/ES, login modal, dashboard por rol |
-| **api** | FastAPI, Uvicorn | REST `/api/auth/*`, JWT httpOnly, orquesta `services/` |
-| **app** | Streamlit | Páginas legacy durante migración gradual |
+| **web** | Next.js, React, Tailwind | UI empresarial, i18n EN/ES, login, módulos `/platform/*` |
+| **api** | FastAPI, Uvicorn | REST `/api/*`, JWT httpOnly, orquesta `services/` |
 | **scheduler** | Python APScheduler | ETL programado (Mintsoft, Bigin, EasyPost, BI Smart) |
 | **db** | PostgreSQL | Persistencia única: analytics + `app_users` + `app_login_log` |
 | **mailpit** | Mailpit (dev) | Captura emails 2FA en desarrollo |
@@ -59,17 +56,11 @@ flowchart TB
 
 | Variable | Contenedor | Uso |
 |----------|------------|-----|
-| `DATABASE_URL` | api, app, scheduler | Conexión PostgreSQL |
+| `DATABASE_URL` | api, scheduler | Conexión PostgreSQL |
 | `QCT_JWT_SECRET` | api | Firma tokens JWT |
 | `QCT_CORS_ORIGINS` | api | Orígenes permitidos del frontend |
 | `NEXT_PUBLIC_API_URL` | web (build) | URL pública del API |
 | `SMTP_*` | api | Envío códigos 2FA |
 | `QCT_AUTH_DEV_SHOW_CODE` | api | Dev: mostrar código en respuesta JSON |
-
-## Evolución
-
-1. **Fase actual**: web + api + auth; Streamlit coexiste.
-2. **Siguiente**: endpoints KPI (`/api/inbound`, `/api/outbound`) y páginas React.
-3. **Final**: retirar contenedor `app` (Streamlit).
 
 Ver [03-components.md](03-components.md) para detalle interno de `api` y `web`.

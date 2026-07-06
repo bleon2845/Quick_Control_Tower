@@ -178,20 +178,6 @@ def ensure_easypost_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
-def ensure_inventory_schema(engine: Engine) -> None:
-    """Create Inventory online-mode tables if missing (idempotent)."""
-    ensure_etl_log_schema(engine)
-    scripts_dir = _project_root() / "scripts"
-    for fname in ("023_inventory_validation.sql",):
-        path = scripts_dir / fname
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing DDL file: {path}")
-        body = path.read_text(encoding="utf-8")
-        with engine.begin() as conn:
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
-
-
 def _migrate_bi_smart_fecha_solicitud(conn) -> None:
     """Renombra source_created_at → fecha_solicitud en tablas creadas antes del cambio."""
     rows = conn.execute(
@@ -300,54 +286,6 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     ensure_quickbooks_customer_analytics_schema(engine)
     ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)
-
-
-def ensure_mintsoft_products_schema(engine: Engine) -> None:
-    """Create Mintsoft product cartons + container analysis DDL if missing (idempotent)."""
-    ensure_etl_log_schema(engine)
-    scripts_dir = _project_root() / "scripts"
-    for fname in (
-        "045_mintsoft_products_cartons.sql",
-        "046_mintsoft_analysis_container.sql",
-        "047_mintsoft_products_cartons_pallet_sizes.sql",
-        "048_mintsoft_analysis_container_pallet_sizes.sql",
-        "049_mintsoft_analysis_container_pallet_calc.sql",
-    ):
-        path = scripts_dir / fname
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing DDL file: {path}")
-        body = path.read_text(encoding="utf-8")
-        with engine.begin() as conn:
-            conn.execute(text("SET lock_timeout = '90s'"))
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
-
-
-def ensure_mintsoft_analysis_container_only(engine: Engine) -> None:
-    """Solo crea ``mintsoft_analysis_container`` si no existe."""
-    ensure_etl_log_schema(engine)
-    with engine.connect() as conn:
-        exists = conn.execute(
-            text(
-                """
-                SELECT 1
-                FROM information_schema.tables
-                WHERE table_schema = 'public'
-                  AND table_name = 'mintsoft_analysis_container'
-                """
-            )
-        ).scalar()
-    if exists:
-        return
-    scripts_dir = _project_root() / "scripts"
-    path = scripts_dir / "046_mintsoft_analysis_container.sql"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing DDL file: {path}")
-    body = path.read_text(encoding="utf-8")
-    with engine.begin() as conn:
-        conn.execute(text("SET lock_timeout = '90s'"))
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
 
 
 def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:

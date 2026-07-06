@@ -26,7 +26,7 @@ def _operational_error_suggestion(msg_lower: str) -> str:
     if "password authentication failed" in msg_lower:
         return (
             "Revise usuario y contraseña en **DATABASE_URL** "
-            "(`.streamlit/secrets.toml`) y reinicie Streamlit."
+            "Configure `DATABASE_URL` in `.env` and restart the API."
         )
     if (
         "could not translate host name" in msg_lower

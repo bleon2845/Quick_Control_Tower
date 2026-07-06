@@ -180,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
 
     dest_url = get_database_url()
     if not dest_url:
-        print("DATABASE_URL is not set. Add it to .env or .streamlit/secrets.toml.")
+        print("DATABASE_URL is not set. Add it to .env.")
         return 1
 
     source_url = get_bi_smart_database_url()

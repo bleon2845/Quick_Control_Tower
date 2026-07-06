@@ -1,0 +1,83 @@
+# Commercial KPIs — módulo QCT
+
+Migración a Next.js + FastAPI en `/platform/commercial`.
+
+## Alcance implementado
+
+| Fase | Entregable |
+|------|------------|
+| **A** | Ruta + auth `company` + filtros open/closed + funnel flip cards + rankings |
+| **B** | Charts combo deals created, tablas lazy paginadas, SSE progresivo, caché Redis/memoria |
+| **C** | Zone refresh, PNG export, skeletons combo, warm cache post-ETL Bigin, índices SQL |
+
+## API (`/api/commercial`)
+
+```
+GET  /meta
+GET  /summary?openYear&openMonth&openDay&openFreq&closedYear&closedMonth&closedDay&closedFreq
+GET  /charts
+GET  /tables/meta
+GET  /tables?table=&page=&pageSize=
+GET  /stream          → SSE summary → charts → tables_meta → done
+POST /cache/invalidate
+```
+
+**Auth:** solo usuarios `company` (`require_company_user`).
+
+**Fuente de datos:** PostgreSQL `bigin_deal_analytics` (ETL `sync_bigin_deals`).
+
+## Frontend
+
+| Ruta | Componente |
+|------|------------|
+| `/platform/commercial` | redirect → `/platform/commercial/dashboard` |
+| `/platform/commercial/dashboard` | `CommercialDashboard.tsx` |
+| Hook | `useCommercialProgressiveDashboard.ts` |
+| Charts | `commercial/charts/options.ts` (ECharts combo bar+line) |
+
+Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `consumeKpiStream`.
+
+## Filtros
+
+Dos bloques independientes (paridad con la UI anterior):
+
+- **Open Operation:** year / month / day + freq (D/W/M/Y) para chart
+- **Closed Deals:** mismos filtros, scope distinto
+
+## Tablas lazy
+
+| Key | Sección |
+|-----|-------------------|
+| `priority_work` | Priority Work (top 5) |
+| `business_line_open` | Pivot open funnel (heatmap) |
+| `business_line_closed` | Pivot closed (heatmap) |
+| `won_accounts` | Closed Won accounts |
+| `lost_accounts` | Closed Lost accounts |
+| `open_detail` | Open deals verification |
+| `closed_detail` | Closed deals verification |
+
+## Verificación
+
+```powershell
+uvicorn api.app.main:app --reload --port 8000
+cd web && npm run dev:clean
+# Login company user → /platform/commercial/dashboard
+```
+
+```powershell
+cd web && npm run build
+python -c "from api.app.routers.commercial import router; print(router.prefix)"
+psql $DATABASE_URL -f scripts/046_bigin_commercial_perf.sql
+```
+
+## Gaps / notas
+
+- No confundir con **Commercial Performance YTD** en Finances (`quickbooks_commercial_ytd`).
+- La UI lee `bigin_deal_analytics` (no API Bigin live en runtime).
+- Funciones no migradas: `build_owner_line_matrix`, `style_commercial_matrix`.
+
+## Referencias
+
+- [`finance.md`](finance.md)
+- [enterprise-module-standards.md](../platform/enterprise-module-standards.md)
+- [`kpi-performance-phases.md`](../platform/kpi-performance-phases.md)

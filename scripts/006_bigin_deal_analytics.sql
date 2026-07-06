@@ -1,4 +1,4 @@
--- Tabla de analítica derivada de bigin_deal + historial de etapas (consumo Streamlit).
+-- Tabla de analítica derivada de bigin_deal + historial de etapas (consumo API / dashboards).
 -- Timeline variable en JSON. Métricas agregadas en columnas fijas.
 CREATE TABLE IF NOT EXISTS bigin_deal_analytics (
     zoho_id                         text PRIMARY KEY,

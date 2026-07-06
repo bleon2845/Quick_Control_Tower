@@ -83,7 +83,7 @@ def _send_email(*, to_addr: str, subject: str, body: str) -> None:
     if settings is None:
         raise RuntimeError(
             "SMTP no está configurado. Defina SMTP_HOST (y SMTP_USER/SMTP_PASSWORD si aplica) "
-            "en el entorno o en .streamlit/secrets.toml."
+            "en el entorno o en `.env` / `config/secrets.toml`."
         )
 
     message = EmailMessage()

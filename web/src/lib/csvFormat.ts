@@ -1,4 +1,4 @@
-/** Excel on Windows expects UTF-8 with BOM (same as Streamlit ``utf-8-sig``). */
+/** Excel on Windows expects UTF-8 with BOM (utf-8-sig). */
 export const CSV_UTF8_BOM = "\uFEFF";
 
 export type CsvExportMessage = {

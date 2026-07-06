@@ -1,7 +1,7 @@
 """
 Normalización de línea de negocio a partir de `deal_name` (Bigin).
 
-Valores canónicos en MAYÚSCULAS para tablas de analítica y pivotes en Streamlit.
+Valores canónicos en MAYÚSCULAS para tablas de analítica y pivotes en dashboards.
 """
 
 from __future__ import annotations

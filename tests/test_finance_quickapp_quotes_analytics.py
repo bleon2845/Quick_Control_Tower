@@ -14,7 +14,6 @@ from services.finance_quickapp_quotes_analytics import (
     quotes_analytics_total_invoice_value,
     quotes_analytics_total_quote_count,
 )
-from services.finance_quickapp_quotes_charts import build_quotes_won_history_figure
 from services.finance_quickapp_quotes_display import (
     build_quotes_analysis_month_pivot,
     build_quotes_bl_ytd_growth_table,
@@ -320,9 +319,3 @@ def test_build_quotes_bl_ytd_growth_table_has_avg_growth() -> None:
     assert "Jun 2026" in table.columns
     drayage = table.loc[table["BL"] == BL_DRAYAGE].iloc[0]
     assert float(drayage["Jun 2026"]) == 500.0
-
-
-def test_build_quotes_won_history_figure_returns_plot() -> None:
-    fig = build_quotes_won_history_figure(_sample_analytics_frame())
-    assert fig is not None
-    assert len(fig.data) == 2

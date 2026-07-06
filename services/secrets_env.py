@@ -1,4 +1,4 @@
-"""Resolve secrets from process environment or Streamlit ``secrets.toml``."""
+"""Resolve secrets from process environment or optional ``secrets.toml``."""
 
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ __all__ = [
     "normalize_database_url",
 ]
 
-_SECRETS_TOML_PATH = Path(__file__).resolve().parents[1] / ".streamlit" / "secrets.toml"
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_SECRETS_TOML_PATHS: tuple[Path, ...] = (
+    _PROJECT_ROOT / "config" / "secrets.toml",
+)
 
 
 def _trim(val: str | None) -> str | None:
@@ -25,16 +28,20 @@ def _trim(val: str | None) -> str | None:
     s = str(val).strip()
     return s if s else None
 
-def _streamlit_secrets_root() -> dict[str, Any] | None:
-    try:
-        from streamlit.runtime.secrets import secrets_singleton
 
-        if not secrets_singleton.load_if_toml_exists():
-            return None
-        raw = secrets_singleton.to_dict()
-        return dict(raw) if raw is not None else None
-    except Exception:
-        return None
+def _load_secrets_toml() -> dict[str, Any] | None:
+    for path in _SECRETS_TOML_PATHS:
+        if not path.is_file():
+            continue
+        try:
+            import tomllib
+
+            with path.open("rb") as handle:
+                data = tomllib.load(handle)
+            return dict(data) if isinstance(data, dict) else None
+        except Exception:
+            continue
+    return None
 
 
 def _nested(root: dict[str, Any], section: str, key: str) -> str | None:
@@ -52,11 +59,11 @@ def get_config_value(
     default: str | None = None,
     toml_section_key: tuple[str, str] | None = None,
 ) -> str | None:
-    """Prefer ``os.environ[env_key]``, then the same key in ``secrets.toml``, then ``[section].key``."""
+    """Prefer ``os.environ[env_key]``, then optional ``secrets.toml``, then ``[section].key``."""
     v = _trim(os.environ.get(env_key))
     if v is not None:
         return v
-    secrets_dict = _streamlit_secrets_root()
+    secrets_dict = _load_secrets_toml()
     if secrets_dict is None:
         return default
     v = _trim(secrets_dict.get(env_key))
@@ -79,25 +86,21 @@ def require_config(
     if val is None:
         raise RuntimeError(
             f"Missing required configuration: {env_key}. "
-            "Set it in the environment or in .streamlit/secrets.toml "
-            "(see .streamlit/secrets.toml.example)."
+            "Set it in the environment or in `.env` / `config/secrets.toml`."
         )
     return val
 
 
-def _database_url_from_secrets_file() -> str | None:
-    """Lee ``DATABASE_URL`` directamente de ``.streamlit/secrets.toml``."""
-    if not _SECRETS_TOML_PATH.is_file():
-        return None
-    try:
-        import tomllib
+def get_database_url() -> str | None:
+    """
+    PostgreSQL URL del proyecto.
 
-        with _SECRETS_TOML_PATH.open("rb") as handle:
-            data = tomllib.load(handle)
-    except Exception:
-        return None
-    raw = data.get("DATABASE_URL")
-    return _trim(str(raw)) if raw is not None else None
+    Prioridad: ``DATABASE_URL`` en entorno, luego ``secrets.toml`` opcional.
+    """
+    fallback = get_config_value("DATABASE_URL")
+    if fallback:
+        return normalize_database_url(fallback)
+    return None
 
 
 def normalize_database_url(url: str) -> str:
@@ -112,24 +115,6 @@ def normalize_database_url(url: str) -> str:
         parsed = parsed.update_query_dict({"sslmode": "require"})
         return parsed.render_as_string(hide_password=False)
     return url
-
-
-def get_database_url() -> str | None:
-    """
-    PostgreSQL URL del proyecto.
-
-    Prioridad:
-    1. ``DATABASE_URL`` en ``.streamlit/secrets.toml`` (archivo local)
-    2. Variable de entorno / secrets de Streamlit en runtime
-    """
-    from_file = _database_url_from_secrets_file()
-    if from_file:
-        return normalize_database_url(from_file)
-
-    fallback = get_config_value("DATABASE_URL")
-    if fallback:
-        return normalize_database_url(fallback)
-    return None
 
 
 def describe_database_url(url: str | None = None) -> str:

@@ -5,7 +5,7 @@ Requisitos previos:
   - Mismo entorno que el resto del proyecto (venv) con dependencias instaladas.
   - pip install -r requirements-etl.txt   (APScheduler)
   - Variables de entorno o .env en la raíz del repo: DATABASE_URL, credenciales Bigin
-    (ver .streamlit/secrets.toml.example). Sin Streamlit, priorizar variables de entorno.
+    Variables de entorno o `.env` en la raíz del repo: DATABASE_URL, credenciales Bigin.
 
 Ejecución desde la raíz del repositorio:
   python -m services.etl.scheduler.scheduler
@@ -16,7 +16,7 @@ Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_orders: cada hora en punto (:00)
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
-  - sync_mintsoft_product_cartons: domingos 02:00
+  - sync_easypost_weekly_rates: domingos 00:00
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
 Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 """
@@ -46,7 +46,6 @@ from services.etl.sync_bigin_deals import run_sync as sync_deals
 from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
-from services.etl.sync_mintsoft_product_cartons import run_sync as sync_mintsoft_product_cartons
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
@@ -112,15 +111,6 @@ def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_mintsoft_asn")
     except Exception:
         logger.exception("Job fallido: sync_mintsoft_asn")
-
-
-def _run_mintsoft_product_cartons_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_mintsoft_product_cartons")
-    try:
-        sync_mintsoft_product_cartons(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_mintsoft_product_cartons")
-    except Exception:
-        logger.exception("Job fallido: sync_mintsoft_product_cartons")
 
 
 def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
@@ -222,17 +212,6 @@ def main() -> None:
 
     # Cada 15 minutos (hora local del proceso); actividades 5 min después de cada ventana de deals.
     scheduler.add_job(
-        lambda: _run_mintsoft_product_cartons_job(logger),
-        trigger="cron",
-        day_of_week="sun",
-        hour=2,
-        minute=0,
-        id="mintsoft_sync_product_cartons",
-        max_instances=1,
-        coalesce=True,
-        replace_existing=True,
-    )
-    scheduler.add_job(
         lambda: _run_easypost_weekly_rates_job(logger),
         trigger="cron",
         day_of_week="sun",
@@ -265,7 +244,6 @@ def main() -> None:
     logger.info(
         "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada hora :00; "
         "bi_smart services 05:00; quickapp_quotes 05:05; "
-        "mintsoft product cartons dom 02:00; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

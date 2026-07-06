@@ -1,4 +1,4 @@
--- Dataset analítico Inbound (post-transformación, listo para KPIs Streamlit).
+-- Dataset analítico Inbound (post-transformación, listo para KPIs).
 CREATE TABLE IF NOT EXISTS mintsoft_asn_analytics (
     client_id               integer NOT NULL,
     asn_id                  integer NOT NULL,

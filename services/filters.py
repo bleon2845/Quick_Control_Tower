@@ -1,6 +1,6 @@
 import pandas as pd
 
-# Funtions to apply filters to the dataframe in Inbound_Client_KPIs.py
+# Filters applied to KPI analytics DataFrames (Inbound/Outbound API and shared services).
 def apply_analysis_filters(
     dataframe: pd.DataFrame,
     month_filter: str = "All",

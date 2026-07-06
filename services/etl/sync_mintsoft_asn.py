@@ -98,7 +98,6 @@ _ASN_TIMING_PHASES: tuple[tuple[str, str], ...] = (
     ("transform", "Transform DataFrames"),
     ("list_upsert", "Upsert mintsoft_asn_list"),
     ("analytics", "Refresh mintsoft_asn_analytics"),
-    ("container", "Refresh mintsoft_analysis_container"),
     ("materialized_views", "Refresh MVs / capas mensuales"),
     ("warm_cache", "Warm cache inbound"),
 )
@@ -540,15 +539,6 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         n_analytics = refresh_mintsoft_asn_analytics(engine)
         timings["analytics"] = time.perf_counter() - t_phase
 
-        t_phase = time.perf_counter()
-        _log("\nRefrescando mintsoft_analysis_container…\n")
-        from services.etl.mintsoft_container_analytics_transform import (
-            refresh_mintsoft_analysis_container,
-        )
-
-        n_container = refresh_mintsoft_analysis_container(engine, verbose=True)
-        timings["container"] = time.perf_counter() - t_phase
-
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(text("SELECT count(*) FROM public.mintsoft_asn_list")).scalar()
@@ -575,8 +565,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(
             f"\nSYNC ASN OK — upsert filas: {total_upserted}; omitidas: {total_skipped}; "
             f"total mintsoft_asn_list: {n_table}; "
-            f"mintsoft_asn_analytics: {n_analytics}; "
-            f"mintsoft_analysis_container: {n_container} "
+            f"mintsoft_asn_analytics: {n_analytics} "
             f"(base={db_name!r})"
         )
         print_timing_breakdown("sync_mintsoft_asn", timings, _ASN_TIMING_PHASES)

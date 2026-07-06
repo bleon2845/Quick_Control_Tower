@@ -25,7 +25,7 @@ def main() -> int:
     if not email_configured():
         print(
             "SMTP no configurado. Defina SMTP_HOST, SMTP_PORT y credenciales en "
-            ".streamlit/secrets.toml o variables de entorno.",
+            ".env o variables de entorno.",
             file=sys.stderr,
         )
         return 1

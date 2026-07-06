@@ -1,4 +1,4 @@
--- Dataset analítico Outbound (post-transformación, listo para KPIs Streamlit).
+-- Dataset analítico Outbound (post-transformación, listo para KPIs).
 CREATE TABLE IF NOT EXISTS mintsoft_orders_analytics (
     client_id                   integer NOT NULL,
     order_id                    integer NOT NULL,

@@ -18,7 +18,7 @@ def get_engine() -> Engine:
     if not url:
         raise RuntimeError(
             "DATABASE_URL not configured. Set it in the environment or "
-            ".streamlit/secrets.toml (see DEPLOY.md)."
+            ".env or config/secrets.toml (see DEPLOY.md)."
         )
     normalized = normalize_database_url(url)
     if _engine is None or _engine_url != normalized:
