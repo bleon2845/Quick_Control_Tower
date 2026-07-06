@@ -106,21 +106,29 @@ export function ytdMonthlyTotalOption(
   };
 }
 
-function heatmapValueLabel(val: number): string {
-  if (Math.abs(val) >= 1_000_000) return `${Math.round(val / 1_000_000)}M`;
-  if (Math.abs(val) >= 1_000) return `${Math.round(val / 1_000)}K`;
-  return String(Math.round(val));
+function heatmapAmountLabel(amount: number): string {
+  return Math.round(amount).toLocaleString("en-US");
+}
+
+function heatmapCellLabel(amount: number, pct: number | null | undefined): string {
+  const amountStr = heatmapAmountLabel(amount);
+  if (pct == null || Number.isNaN(pct)) return amountStr;
+  return `${amountStr} (${pct.toFixed(1)}%)`;
 }
 
 export function ytdBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["ytdBlHeatmap"]>,
 ): EChartsOption {
+  const pctMatrix = chart.pctValues ?? chart.values.map((row) => row.map(() => null));
+
   const data: [number, number, number][] = [];
   chart.values.forEach((row, yi) => {
-    row.forEach((val, xi) => {
-      data.push([xi, yi, val]);
+    row.forEach((amount, xi) => {
+      data.push([xi, yi, amount]);
     });
   });
+
+  const maxVal = Math.max(...data.map((d) => d[2]), 1);
 
   return {
     tooltip: {
@@ -129,8 +137,15 @@ export function ytdBlHeatmapOption(
         const params = p as { value?: [number, number, number] };
         const tuple = params.value;
         if (!tuple) return "";
-        const [xi, yi, val] = tuple;
-        return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: $${Math.round(val).toLocaleString()}`;
+        const [xi, yi] = tuple;
+        const amount = chart.values[yi]?.[xi];
+        const pct = pctMatrix[yi]?.[xi];
+        if (amount == null) return "";
+        const pctLine =
+          pct != null && !Number.isNaN(pct)
+            ? `<br/>Budget compliance: ${pct.toFixed(1)}%`
+            : "";
+        return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: $${heatmapAmountLabel(amount)}${pctLine}`;
       },
     },
     grid: { left: 100, right: 24, top: 32, bottom: 88 },
@@ -143,7 +158,7 @@ export function ytdBlHeatmapOption(
     yAxis: { type: "category", data: chart.blLabels, splitArea: { show: true } },
     visualMap: {
       min: 0,
-      max: Math.max(...data.map((d) => d[2]), 1),
+      max: maxVal,
       calculable: false,
       orient: "horizontal",
       left: "center",
@@ -161,9 +176,11 @@ export function ytdBlHeatmapOption(
           show: true,
           formatter: (p: CallbackDataParams) => {
             const tuple = p.value as [number, number, number] | undefined;
-            const val = tuple?.[2];
-            if (val == null) return "";
-            return heatmapValueLabel(val);
+            if (!tuple) return "";
+            const [xi, yi] = tuple;
+            const amount = chart.values[yi]?.[xi];
+            if (amount == null) return "";
+            return heatmapCellLabel(amount, pctMatrix[yi]?.[xi]);
           },
           fontSize: 11,
           fontWeight: "bold",

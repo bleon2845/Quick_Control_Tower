@@ -12,8 +12,10 @@ from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.response_cache import with_finance_cache
 from services.finance_compliance_history import (
     apply_analysis_month_ytd_overlay,
+    build_ytd_executed_analysis_table,
     build_ytd_executed_by_bl,
     build_ytd_pct_execution_by_bl,
+    ytd_executed_growth_table_for_display,
     ytd_heatmap_matrix,
     ytd_monthly_invoiced_totals,
 )
@@ -117,17 +119,38 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
     }
 
 
+def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
+    ytd = build_ytd_executed_by_bl(year, month)
+    if ytd.empty:
+        return {"columns": [], "rows": []}
+
+    analysis_table = build_ytd_executed_analysis_table(ytd)
+    display = ytd_executed_growth_table_for_display(analysis_table)
+    if display.empty:
+        return {"columns": [], "rows": []}
+
+    rows: list[dict[str, str]] = []
+    for _, row in display.iterrows():
+        rows.append({str(k): "" if pd.isna(v) else str(v) for k, v in row.items()})
+
+    return {
+        "columns": [str(c) for c in display.columns],
+        "rows": rows,
+    }
+
+
 def _ytd_heatmap_chart(year: int, month: int) -> dict[str, Any]:
     ytd = build_ytd_executed_by_bl(year, month)
     if ytd.empty:
-        return {"blLabels": [], "months": [], "values": []}
+        return {"blLabels": [], "months": [], "values": [], "pctValues": []}
 
     ytd_pct = build_ytd_pct_execution_by_bl(year, month)
-    bl_labels, months, z_matrix, _ = ytd_heatmap_matrix(ytd, ytd_pct=ytd_pct)
+    bl_labels, months, z_matrix, pct_matrix = ytd_heatmap_matrix(ytd, ytd_pct=ytd_pct)
     return {
         "blLabels": bl_labels,
         "months": months,
         "values": z_matrix,
+        "pctValues": pct_matrix,
     }
 
 
@@ -220,6 +243,7 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
         return {
             "ytdMonthlyTotal": _ytd_monthly_chart(params.year, params.month),
             "ytdBlHeatmap": _ytd_heatmap_chart(params.year, params.month),
+            "ytdExecutedTable": _ytd_executed_table_payload(params.year, params.month),
             "quotesWonHistory": _quotes_won_chart(),
             "commercialYtdGrouped": _commercial_ytd_grouped_chart(params.year, params.month),
             "newCustomerYtdGrouped": _newcustomer_ytd_grouped_chart(params.year, params.month),

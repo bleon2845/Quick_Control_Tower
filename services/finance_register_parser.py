@@ -39,6 +39,7 @@ _HEADER_ALIASES: dict[str, str] = {
     "description": "Memo/Description",
     "account": "Account",
     "full name": "Account",
+    "account name": "Account",
     "split": "Split",
     "item split account": "Split",
     "amount": "Amount",

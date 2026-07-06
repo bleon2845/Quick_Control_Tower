@@ -1301,8 +1301,18 @@ Cada tarjeta de **Orders Compliance** y **Orders Lines & Quantity** muestra deba
 - Porcentaje de variación con icono (↑ / ↓ / —)
 - Texto en inglés del periodo comparativo (`comparisonLabel`)
 
-### Títulos de sección
-- **Orders Compliance** y **Analytics Charts** usan `KpiSectionTitle` (amarillo, mismo estilo que `SectionTitle`) con Updated / Refresh.
+### Títulos de sección (estándar QCT)
+
+Patrón compartido con Inbound y Finances — documentado también en `docs/architecture/inbound-migration.md` § KpiSectionTitle.
+
+| Componente | Cuándo | Estilo |
+|------------|--------|--------|
+| `KpiSectionTitle` | Secciones principales con refresh por zona (Orders Compliance, Analytics Charts, Budget Compliance, Monthly Accumulated YTD) | Amarillo `#FDD402`, uppercase, borde inferior `border-quick-yellow/20`, Updated + Refresh |
+| `SectionTitle` | Subsecciones sin refresh (Orders Lines & Quantity, tablas auxiliares) | Mismo amarillo, sin acciones de refresh |
+
+**Implementación:** `web/src/components/kpi/KpiSectionTitle.tsx`, `web/src/components/kpi/KpiCard.tsx` (`SectionTitle`).
+
+- **Orders Compliance** y **Analytics Charts** usan `KpiSectionTitle` con Updated / Refresh.
 - **Orders Lines & Quantity** mantiene `SectionTitle` (sin refresh de zona).
 
 ### Colores de tarjeta

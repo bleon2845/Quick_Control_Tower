@@ -107,7 +107,10 @@ export type FinanceDashboard = {
     blLabels: string[];
     months: string[];
     values: number[][];
+    /** Budget compliance % per BL/month (pct_execution from QuickBooks analytics). */
+    pctValues?: (number | null)[][];
   };
+  ytdExecutedTable?: { columns: string[]; rows: Record<string, string>[] };
   quotesWonHistory?: {
     periods: string[];
     quoteCount: number[];

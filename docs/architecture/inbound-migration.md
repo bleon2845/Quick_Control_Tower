@@ -1045,6 +1045,43 @@ Agregador monolítico summary + charts. **No usado** por el frontend Next.js act
 
 # 11. Componentes visuales
 
+## KpiSectionTitle y SectionTitle (estándar de títulos de sección)
+
+Patrón reutilizable en **Inbound**, **Outbound**, **Finances** y futuros módulos KPI.
+
+### Cuándo usar cada componente
+
+| Componente | Uso | Refresh por zona |
+|------------|-----|------------------|
+| `KpiSectionTitle` | Secciones principales del dashboard (Budget Compliance, Monthly Accumulated YTD, Orders Compliance, Analytics Charts) | Sí — `updatedAt`, `onRefresh`, `refreshing` |
+| `SectionTitle` | Subsecciones sin refresh propio (ASN Detail, Orders Lines & Quantity, tablas auxiliares) | No |
+
+### Estilo visual (`KpiSectionTitle`)
+
+- Texto: `text-quick-yellow` (`#FDD402`), uppercase, `font-display`, `font-bold`
+- Tamaño: `text-base sm:text-lg` (equivalente Streamlit `qct-section-title` 1.25rem)
+- Separador inferior: `border-b border-quick-yellow/20 pb-2`
+- Márgenes: `mt-6 mb-4`
+- Acciones derecha: "Updated X ago" + botón Refresh (10px, borde sutil)
+
+### Estilo visual (`SectionTitle`)
+
+- Mismo color y tipografía que `KpiSectionTitle`
+- Sin fila de refresh; solo `h2` con borde inferior amarillo tenue
+
+### Anti-patrón
+
+- No usar `KpiSectionHeader` (texto blanco `h3`) para títulos de zona principales — queda fuera de paridad con Streamlit y con Inbound/Outbound.
+- No mezclar títulos blancos (`glass-card h3`) para secciones de primer nivel.
+
+### Referencia de implementación
+
+```
+web/src/components/kpi/KpiSectionTitle.tsx
+web/src/components/kpi/KpiCard.tsx          → SectionTitle
+web/src/components/finance/FinancesDashboard.tsx
+```
+
 ## KpiModuleFrame
 
 ### Descripción visual
@@ -1567,3 +1604,14 @@ Ruta `/platform/customer-kpi/inbound` → stream SSE → tarjetas primero → gr
 | Frontend | `InboundDashboard`, `useKpiProgressiveDashboard`, ECharts |
 
 Este capítulo documenta el módulo Inbound migrado a **Next.js** (no Streamlit). Está diseñado como documento independiente para integrarse en el manual completo del sistema junto con capítulos futuros (Outbound, Inventory, Dashboard, Administration, etc.).
+
+---
+
+## Apéndice — Capítulos de migración relacionados
+
+| Módulo | Documento | Contenido relevante |
+|--------|-----------|---------------------|
+| **Finances** | [`finance-migration.md`](finance-migration.md) | Dashboard `/platform/finances`, cargue secuencial **Blue Jay Trucking** y **Quick Logistics**, homologación de encabezados QuickBooks (`Account Name` → `Account`, etc.), API `/api/finance/uploads/*` |
+| **Outbound** | [`outbound-migration.md`](outbound-migration.md) | KPIs de despacho Mintsoft |
+
+Para parámetros de cargue de archivos financieros (Blue Jay, Quick Logistics, aliases de columnas, formatos y flujo Next.js), ver la sección **Carga Blue Jay Trucking y Quick Logistics** en [`finance-migration.md`](finance-migration.md).

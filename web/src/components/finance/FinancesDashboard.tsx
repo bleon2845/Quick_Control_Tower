@@ -11,10 +11,11 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import FinanceFiltersPanel from "@/components/finance/FinanceFiltersPanel";
 import FinanceMetricCard, { avgGrowthLabel, formatUsd, FinanceMetricCardRow } from "@/components/finance/FinanceMetricCard";
 import FinanceComplianceTable from "@/components/finance/FinanceComplianceTable";
+import FinanceDataTable from "@/components/finance/FinanceDataTable";
 import ComplianceGauges from "@/components/finance/ComplianceGauges";
 import LazyFinanceTable from "@/components/finance/LazyFinanceTable";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
-import KpiSectionHeader from "@/components/kpi/KpiSectionHeader";
+import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
 import { SectionTitle } from "@/components/kpi/KpiCard";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
@@ -143,27 +144,47 @@ export default function FinancesDashboard() {
 
           {data.compliance && (
             <>
-              <KpiSectionHeader
+              <KpiSectionTitle
                 title={t("finance.budgetCompliance")}
                 updatedAt={zoneTimestamps.summary}
                 onRefresh={() => refreshZone("summary")}
                 refreshing={zoneRefreshing === "summary"}
               />
-              <FinanceMetricCardRow>
-                <FinanceMetricCard title="Total Budget" value={formatUsd(data.compliance.totalBudget)} compact accentColor="#FDD402" />
-                <FinanceMetricCard title="Total Invoiced" value={formatUsd(data.compliance.totalInvoiced)} compact accentColor="#4ade80" />
-                <FinanceMetricCard title="In Progress" value={formatUsd(data.compliance.totalInProgress)} compact accentColor="#60a5fa" />
-                <FinanceMetricCard title="Total Executed" value={formatUsd(data.compliance.totalExecuted)} compact accentColor="#a78bfa" />
+              <FinanceMetricCardRow prominent>
+                <FinanceMetricCard
+                  title="Total Budget"
+                  value={formatUsd(data.compliance.totalBudget)}
+                  prominent
+                  accentColor="#FDD402"
+                />
+                <FinanceMetricCard
+                  title="Total Invoiced"
+                  value={formatUsd(data.compliance.totalInvoiced)}
+                  prominent
+                  accentColor="#A5A5A5"
+                />
+                <FinanceMetricCard
+                  title="In Progress"
+                  value={formatUsd(data.compliance.totalInProgress)}
+                  prominent
+                  accentColor="#A5A5A5"
+                />
+                <FinanceMetricCard
+                  title="Total Executed"
+                  value={formatUsd(data.compliance.totalExecuted)}
+                  prominent
+                  accentColor="#A5A5A5"
+                />
                 <FinanceMetricCard
                   title="Closing Forecast"
                   value={formatUsd(data.compliance.closingForecast)}
-                  compact
+                  prominent
                   accentColor="#A5A5A5"
                 />
                 <FinanceMetricCard
                   title="% Compl. Forecast"
                   value={formatPct(data.compliance.complianceForecastPct)}
-                  compact
+                  prominent
                   accentColor="#FDD402"
                 />
               </FinanceMetricCardRow>
@@ -200,42 +221,39 @@ export default function FinancesDashboard() {
           )}
 
           <>
-            <KpiSectionHeader
-              title={t("finance.chartYtd")}
+            <KpiSectionTitle
+              title={t("finance.ytdAccumulated")}
               updatedAt={zoneTimestamps.charts}
               onRefresh={() => refreshZone("charts")}
               refreshing={zoneRefreshing === "charts"}
             />
+            {(data.ytdBlCards?.length ?? 0) > 0 && (
+              <FinanceMetricCardRow>
+                {data.ytdBlCards!.map((card) => (
+                  <FinanceMetricCard
+                    key={card.bl}
+                    compact
+                    title={card.bl}
+                    value={formatUsd(card.amount)}
+                    accentColor={card.accentColor}
+                    lines={[
+                      `${card.sharePct.toFixed(1)}%`,
+                      avgGrowthLabel(card.avgGrowthPct),
+                    ]}
+                  />
+                ))}
+                {data.ytdTotal && (
+                  <FinanceMetricCard
+                    compact
+                    title="TOTAL"
+                    value={formatUsd(data.ytdTotal.amount)}
+                    accentColor="#FFFFFF"
+                    lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
+                  />
+                )}
+              </FinanceMetricCardRow>
+            )}
             <div className="mb-6 grid gap-4">
-              {(data.ytdBlCards?.length ?? 0) > 0 && (
-                <>
-                  <SectionTitle>{t("finance.ytdAccumulated")}</SectionTitle>
-                  <FinanceMetricCardRow>
-                    {data.ytdBlCards!.map((card) => (
-                      <FinanceMetricCard
-                        key={card.bl}
-                        compact
-                        title={card.bl}
-                        value={formatUsd(card.amount)}
-                        accentColor={card.accentColor}
-                        lines={[
-                          `${card.sharePct.toFixed(1)}%`,
-                          avgGrowthLabel(card.avgGrowthPct),
-                        ]}
-                      />
-                    ))}
-                    {data.ytdTotal && (
-                      <FinanceMetricCard
-                        compact
-                        title="TOTAL"
-                        value={formatUsd(data.ytdTotal.amount)}
-                        accentColor="#FFFFFF"
-                        lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
-                      />
-                    )}
-                  </FinanceMetricCardRow>
-                </>
-              )}
               {chartsReady ? (
                 <>
                   <ChartCard
@@ -252,7 +270,7 @@ export default function FinancesDashboard() {
                   </ChartCard>
                   <ChartCard
                     title="Invoiced by Business Line"
-                    subtitle="Heatmap by BL and month"
+                    subtitle="Heatmap by BL and month — amount (budget compliance %)"
                     height={360}
                     exportFilename="finance-ytd-heatmap"
                     empty={!heatmapOption}
@@ -262,6 +280,14 @@ export default function FinancesDashboard() {
                       <LazyEChart option={heatmapOption} height={360} skeletonVariant="bar" />
                     )}
                   </ChartCard>
+                  {data.ytdExecutedTable && data.ytdExecutedTable.rows.length > 0 && (
+                    <FinanceDataTable
+                      title="YTD invoiced by business line"
+                      rows={data.ytdExecutedTable.rows}
+                      totalRows={data.ytdExecutedTable.rows.length}
+                      downloadFilename="finance-ytd-executed.csv"
+                    />
+                  )}
                 </>
               ) : (
                 <div className="flex h-48 items-center justify-center rounded-xl border border-white/10">
@@ -274,11 +300,11 @@ export default function FinancesDashboard() {
           {(data.commercialBdmCards?.length ?? 0) > 0 && (
             <>
               <SectionTitle>{t("finance.commercialYtd")}</SectionTitle>
-              <FinanceMetricCardRow>
+              <FinanceMetricCardRow splitDetails>
                 {data.commercialBdmCards!.map((card) => (
                   <FinanceMetricCard
                     key={card.label}
-                    compact
+                    splitDetails
                     title={card.label}
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}
@@ -310,6 +336,7 @@ export default function FinancesDashboard() {
                   filters={appliedFilters}
                   table="commercial_ytd"
                   fetchPage={fetchTablePage}
+                  fixed
                 />
               )}
             </>
@@ -318,11 +345,11 @@ export default function FinancesDashboard() {
           {(data.newCustomerBdmCards?.length ?? 0) > 0 && (
             <>
               <SectionTitle>{t("finance.newCustomers")}</SectionTitle>
-              <FinanceMetricCardRow>
+              <FinanceMetricCardRow splitDetails>
                 {data.newCustomerBdmCards!.map((card) => (
                   <FinanceMetricCard
                     key={card.label}
-                    compact
+                    splitDetails
                     title={card.label}
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}

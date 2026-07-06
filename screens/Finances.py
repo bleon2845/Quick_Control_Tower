@@ -214,7 +214,7 @@ BUDGET_FILE_HELP = (
 
 FINANCE_FILE_HELP = (
     "CSV or Excel (.xlsx, .xls). Standard or alternate headers: "
-    "Date (Transaction date), Account (Full name), Split (Item split account), "
+    "Date (Transaction date), Account (Full name / Account Name), Split (Item split account), "
     "Memo/Description (Description), plus Transaction Type, Num, Name, Amount, Balance."
 )
 PRIMUS_FILE_HELP = (

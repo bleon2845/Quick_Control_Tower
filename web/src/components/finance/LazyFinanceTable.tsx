@@ -13,6 +13,8 @@ type LazyFinanceTableProps = {
   filters: FinanceFilterState;
   table: FinanceTableKey;
   downloadFilename?: string;
+  /** When true, table is always visible (no collapse toggle). */
+  fixed?: boolean;
   fetchPage: (
     filters: FinanceFilterState,
     table: FinanceTableKey,
@@ -36,9 +38,10 @@ export default function LazyFinanceTable({
   filters,
   table,
   downloadFilename,
+  fixed = false,
   fetchPage,
 }: LazyFinanceTableProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(fixed);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,6 +88,67 @@ export default function LazyFinanceTable({
 
   if (totalRows === 0) return null;
 
+  const tableContent = (
+    <div className={fixed ? "mb-6" : "border-t border-white/5 p-4"}>
+      {loading && rows.length === 0 && (
+        <div className="flex h-24 items-center justify-center">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+        </div>
+      )}
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      {rows.length > 0 && (
+        <>
+          {FINANCE_STYLED_TABLES.includes(table) ? (
+            <FinanceDataTable
+              title={title}
+              rows={rows}
+              totalRows={totalRows}
+              downloadFilename={resolvedDownloadFilename}
+              fetchAllRowsForExport={fetchAllRowsForExport}
+            />
+          ) : (
+            <DataTable
+              title={title}
+              rows={rows}
+              totalRows={totalRows}
+              downloadFilename={resolvedDownloadFilename}
+              fetchAllRowsForExport={fetchAllRowsForExport}
+            />
+          )}
+          {totalPages > 1 && (
+            <div className="mt-3 flex items-center justify-between text-xs text-quick-gray-light">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => loadPage(page - 1, new AbortController().signal)}
+                  className="rounded border border-white/10 px-2 py-1 disabled:opacity-40"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => loadPage(page + 1, new AbortController().signal)}
+                  className="rounded border border-white/10 px-2 py-1 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  if (fixed) {
+    return tableContent;
+  }
+
   return (
     <div className="glass-card mb-3 overflow-hidden">
       <button
@@ -103,62 +167,7 @@ export default function LazyFinanceTable({
         )}
       </button>
 
-      {open && (
-        <div className="border-t border-white/5 p-4">
-          {loading && rows.length === 0 && (
-            <div className="flex h-24 items-center justify-center">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
-            </div>
-          )}
-          {error && <p className="text-sm text-red-300">{error}</p>}
-          {rows.length > 0 && (
-            <>
-              {FINANCE_STYLED_TABLES.includes(table) ? (
-                <FinanceDataTable
-                  title={title}
-                  rows={rows}
-                  totalRows={totalRows}
-                  downloadFilename={resolvedDownloadFilename}
-                  fetchAllRowsForExport={fetchAllRowsForExport}
-                />
-              ) : (
-                <DataTable
-                  title={title}
-                  rows={rows}
-                  totalRows={totalRows}
-                  downloadFilename={resolvedDownloadFilename}
-                  fetchAllRowsForExport={fetchAllRowsForExport}
-                />
-              )}
-              {totalPages > 1 && (
-                <div className="mt-3 flex items-center justify-between text-xs text-quick-gray-light">
-                  <span>
-                    Page {page} of {totalPages}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={page <= 1 || loading}
-                      onClick={() => loadPage(page - 1, new AbortController().signal)}
-                      className="rounded border border-white/10 px-2 py-1 disabled:opacity-40"
-                    >
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      disabled={page >= totalPages || loading}
-                      onClick={() => loadPage(page + 1, new AbortController().signal)}
-                      className="rounded border border-white/10 px-2 py-1 disabled:opacity-40"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {open && tableContent}
     </div>
   );
 }

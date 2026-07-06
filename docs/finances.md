@@ -42,6 +42,8 @@ Si se vuelve a cargar un archivo anterior, se invalidan los pasos posteriores (s
 - Detecta fila de encabezados: Date, Transaction Type, Num, Name, Memo/Description, Account, Split, Amount, Balance.
 - Los encabezados pueden empezar en cualquier columna.
 - Datos: desde ~2 filas bajo el encabezado hasta la última fila con **Date** válida.
+- **Homologación de nombres alternativos (QuickBooks):** `Transaction date` → Date; `Description` → Memo/Description; `Full name` / **`Account Name`** → Account; `Item split account` → Split.
+- Documentación completa del cargue en Next.js: [`docs/architecture/finance-migration.md`](architecture/finance-migration.md#carga-blue-jay-trucking-y-quick-logistics).
 
 ### Business Line: `finance_business_line.py`
 
