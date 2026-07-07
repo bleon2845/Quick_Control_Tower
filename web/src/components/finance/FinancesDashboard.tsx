@@ -386,6 +386,7 @@ export default function FinancesDashboard() {
                       filters={appliedFilters}
                       table="newcustomer_ytd"
                       fetchPage={fetchTablePage}
+                      fixed
                     />
                   )}
                   {(data.newCustomerDetailMeta?.totalRows ?? 0) > 0 && (

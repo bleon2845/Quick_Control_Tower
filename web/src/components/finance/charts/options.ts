@@ -75,7 +75,7 @@ export function ytdMonthlyTotalOption(
           position: "insideBottom",
           verticalAlign: "bottom",
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 10,
+          fontSize: 13,
           color: "#111111",
         },
       },
@@ -297,7 +297,7 @@ export function quotesWonHistoryOption(
           verticalAlign: "bottom",
           formatter: (p) =>
             p.value != null ? Math.round(Number(p.value)).toLocaleString() : "",
-          fontSize: 10,
+          fontSize: 13,
           color: "#111111",
         },
       },
