@@ -244,6 +244,16 @@ def finance_run_analysis(
         from fastapi import HTTPException
 
         raise HTTPException(status_code=400, detail=str(error)) from error
+    except Exception as error:
+        import logging
+
+        logging.getLogger(__name__).exception("finance analysis/run failed")
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Finance analysis failed: {error}",
+        ) from error
 
 
 @router.get("/stream")

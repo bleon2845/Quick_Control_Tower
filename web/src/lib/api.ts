@@ -1,5 +1,4 @@
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-
+import { getDirectApiBaseUrl, getApiBaseUrl, resolveApiBaseUrl, resolveLongRunningApiBaseUrl } from "@/lib/apiBase";
 import type {
   CommercialDashboard,
   CommercialFilterState,
@@ -19,23 +18,29 @@ import type {
 } from "@/types/finance";
 import { financeQuery } from "@/lib/financeStream";
 import type {
+  ActiveClientOption,
+  AdminUser,
+  AssignableProfile,
+  CreateAdminUserPayload,
+  CreateAdminUserResult,
+  UpdateAdminUserPayload,
+} from "@/types/admin-users";
+import type {
   CarrierFilter,
   FedExValidationResult,
   RatesMeta,
   RatesPreviewResult,
 } from "@/types/rates";
 
-const API_UNREACHABLE =
-  `Cannot reach API at ${API_URL}. Ensure the backend is running (scripts/start-api.ps1 from repo root). ` +
-  `Open the web app at http://localhost:3000 (not the Network IP) unless NEXT_PUBLIC_API_URL matches your LAN host.`;
+export { getApiBaseUrl, getDirectApiBaseUrl, resolveApiBaseUrl, resolveLongRunningApiBaseUrl };
 
-export function getApiBaseUrl(): string {
-  return API_URL;
-}
+const API_UNREACHABLE =
+  `Cannot reach API at ${getDirectApiBaseUrl()}. Ensure the backend is running (scripts/start-api.ps1 from repo root). ` +
+  `In development, requests are proxied via /qct-api on the Next.js server. Restart npm run dev after changing env.`;
 
 export async function apiCheckHealth(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_URL}/health`, { method: "GET", cache: "no-store" });
+    const res = await fetch(`${resolveApiBaseUrl()}/health`, { method: "GET", cache: "no-store" });
     return res.ok;
   } catch {
     return false;
@@ -64,6 +69,8 @@ export interface Dashboard {
 export interface AuthUser {
   id: number;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   userType: "company" | "client";
   clientShortname: string | null;
   profile: {
@@ -92,7 +99,15 @@ async function parseError(res: Response): Promise<string> {
         return data.detail.map((d) => d.msg).filter(Boolean).join(", ") || `Request failed (${res.status})`;
       }
     } catch {
-      if (text.length <= 300) return text;
+      if (text.length <= 300) {
+        if (text.toLowerCase().includes("internal server error")) {
+          return (
+            "El servidor no respondió correctamente. Si estaba ejecutando Analysis, " +
+            "puede tardar varios minutos: reinicie la API (uvicorn) y espere sin cerrar la página."
+          );
+        }
+        return text;
+      }
     }
     return `Request failed (${res.status})`;
   } catch {
@@ -113,7 +128,7 @@ export async function apiLogin(
 ): Promise<{ requires2FA: boolean; sessionToken: string; message: string; dev_code?: string | null }> {
   let res: Response;
   try {
-    res = await apiFetch(`${API_URL}/api/auth/login`, {
+    res = await apiFetch(`${resolveApiBaseUrl()}/api/auth/login`, {
       method: "POST",
       headers: authHeaders(),
       credentials: "include",
@@ -138,7 +153,7 @@ export async function apiVerify2FA(
   code: string,
   _lang: string,
 ): Promise<{ token: string; user: AuthUser }> {
-  const res = await apiFetch(`${API_URL}/api/auth/verify-2fa`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/auth/verify-2fa`, {
     method: "POST",
     headers: authHeaders(),
     credentials: "include",
@@ -149,7 +164,7 @@ export async function apiVerify2FA(
 }
 
 export async function apiGetMe(token?: string | null): Promise<{ user: AuthUser }> {
-  const res = await apiFetch(`${API_URL}/api/auth/me`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/auth/me`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -158,7 +173,7 @@ export async function apiGetMe(token?: string | null): Promise<{ user: AuthUser 
 }
 
 export async function apiLogout(token?: string | null): Promise<void> {
-  await apiFetch(`${API_URL}/api/auth/logout`, {
+  await apiFetch(`${resolveApiBaseUrl()}/api/auth/logout`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -168,7 +183,7 @@ export async function apiLogout(token?: string | null): Promise<void> {
 export async function apiGetDashboards(
   token: string,
 ): Promise<{ dashboards: Dashboard[]; userType: string; clientShortname: string | null }> {
-  const res = await apiFetch(`${API_URL}/api/dashboards`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/dashboards`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -195,7 +210,7 @@ export async function apiInvalidateKpiCache(
   dataset?: "inbound" | "outbound",
 ): Promise<void> {
   const qs = dataset ? `?dataset=${dataset}` : "";
-  await apiFetch(`${API_URL}/api/kpi/cache/invalidate${qs}`, {
+  await apiFetch(`${resolveApiBaseUrl()}/api/kpi/cache/invalidate${qs}`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -203,7 +218,7 @@ export async function apiInvalidateKpiCache(
 }
 
 export async function apiGetKpiMetrics(token: string): Promise<Record<string, unknown>> {
-  const res = await apiFetch(`${API_URL}/api/kpi/metrics`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/metrics`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -216,7 +231,7 @@ export async function apiGetInboundSummary(
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").InboundDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/kpi/inbound/summary?${kpiQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/inbound/summary?${kpiQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -232,7 +247,7 @@ export async function apiGetInboundCharts(
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").InboundDashboard>> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/inbound/charts?${kpiQuery(filters, { tab })}`,
+    `${resolveApiBaseUrl()}/api/kpi/inbound/charts?${kpiQuery(filters, { tab })}`,
     { headers: authHeaders(token), credentials: "include", signal },
   );
   if (!res.ok) throw new Error(await parseError(res));
@@ -246,7 +261,7 @@ export async function apiGetInboundTablesMeta(
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").InboundDashboard>> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/inbound/tables/meta?${kpiQuery(filters, { tab })}`,
+    `${resolveApiBaseUrl()}/api/kpi/inbound/tables/meta?${kpiQuery(filters, { tab })}`,
     { headers: authHeaders(token), credentials: "include", signal },
   );
   if (!res.ok) throw new Error(await parseError(res));
@@ -258,7 +273,7 @@ export async function apiGetOutboundSummary(
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/kpi/outbound/summary?${kpiQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/outbound/summary?${kpiQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -272,7 +287,7 @@ export async function apiGetOutboundCharts(
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/kpi/outbound/charts?${kpiQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/outbound/charts?${kpiQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -286,7 +301,7 @@ export async function apiGetOutboundTablesMeta(
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/kpi/outbound/tables/meta?${kpiQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/outbound/tables/meta?${kpiQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -305,7 +320,7 @@ export async function apiGetInboundTable(
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").KpiDetailPage & { table?: string; tabKey?: string }> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/inbound/tables?${kpiQuery(filters, {
+    `${resolveApiBaseUrl()}/api/kpi/inbound/tables?${kpiQuery(filters, {
       tab,
       table,
       page: String(page),
@@ -326,7 +341,7 @@ export async function apiGetOutboundTable(
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").KpiDetailPage & { table?: string }> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/outbound/tables?${kpiQuery(filters, {
+    `${resolveApiBaseUrl()}/api/kpi/outbound/tables?${kpiQuery(filters, {
       table,
       page: String(page),
       pageSize: String(pageSize),
@@ -349,7 +364,7 @@ export async function apiGetInboundDashboard(
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").InboundDashboard> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/inbound/dashboard?${kpiQuery(filters, { tab })}`,
+    `${resolveApiBaseUrl()}/api/kpi/inbound/dashboard?${kpiQuery(filters, { tab })}`,
     {
       headers: authHeaders(token),
       credentials: "include",
@@ -370,7 +385,7 @@ export async function apiGetOutboundDashboard(
   },
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").OutboundDashboard> {
-  const res = await apiFetch(`${API_URL}/api/kpi/outbound/dashboard?${kpiQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/outbound/dashboard?${kpiQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -387,7 +402,7 @@ export async function apiGetInboundDetail(
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").KpiDetailPage> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/inbound/detail?${kpiQuery(filters, {
+    `${resolveApiBaseUrl()}/api/kpi/inbound/detail?${kpiQuery(filters, {
       page: String(page),
       pageSize: String(pageSize),
     })}`,
@@ -405,7 +420,7 @@ export async function apiGetOutboundDetail(
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi").KpiDetailPage> {
   const res = await apiFetch(
-    `${API_URL}/api/kpi/outbound/detail?${kpiQuery(filters, {
+    `${resolveApiBaseUrl()}/api/kpi/outbound/detail?${kpiQuery(filters, {
       page: String(page),
       pageSize: String(pageSize),
     })}`,
@@ -416,7 +431,7 @@ export async function apiGetOutboundDetail(
 }
 
 export async function apiInvalidateFinanceCache(token: string): Promise<void> {
-  await apiFetch(`${API_URL}/api/finance/cache/invalidate`, {
+  await apiFetch(`${resolveApiBaseUrl()}/api/finance/cache/invalidate`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -424,7 +439,7 @@ export async function apiInvalidateFinanceCache(token: string): Promise<void> {
 }
 
 export async function apiGetFinanceMeta(token: string): Promise<FinanceMeta> {
-  const res = await apiFetch(`${API_URL}/api/finance/meta`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/meta`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -437,7 +452,7 @@ export async function apiGetFinanceSummary(
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/finance/summary?${financeQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/summary?${financeQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -451,7 +466,7 @@ export async function apiGetFinanceCharts(
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/finance/charts?${financeQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/charts?${financeQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -465,7 +480,7 @@ export async function apiGetFinanceTablesMeta(
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/finance/tables/meta?${financeQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/tables/meta?${financeQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -483,7 +498,7 @@ export async function apiGetFinanceTable(
   signal?: AbortSignal,
 ): Promise<FinanceTablePage> {
   const res = await apiFetch(
-    `${API_URL}/api/finance/tables?${financeQuery(filters, {
+    `${resolveApiBaseUrl()}/api/finance/tables?${financeQuery(filters, {
       table,
       page: String(page),
       pageSize: String(pageSize),
@@ -495,7 +510,7 @@ export async function apiGetFinanceTable(
 }
 
 export async function apiGetFinanceUploadStatus(token: string): Promise<FinanceUploadStatus> {
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/status`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/status`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -512,7 +527,7 @@ export async function apiUploadFinanceFile(
   form.append("file", file);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/${kind}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/${kind}`, {
     method: "POST",
     headers,
     credentials: "include",
@@ -523,7 +538,7 @@ export async function apiUploadFinanceFile(
 }
 
 export async function apiCommitFinanceBudget(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/budget/commit`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/budget/commit`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -533,7 +548,7 @@ export async function apiCommitFinanceBudget(token: string): Promise<FinanceUplo
 }
 
 export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/customer/commit`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/customer/commit`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -543,7 +558,7 @@ export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUp
 }
 
 export async function apiCommitFinanceNewCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/newcustomer/commit`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/newcustomer/commit`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -553,7 +568,7 @@ export async function apiCommitFinanceNewCustomer(token: string): Promise<Financ
 }
 
 export async function apiRefreshFinanceQbAnalytics(token: string): Promise<{ ok: boolean; counts: Record<string, number> }> {
-  const res = await apiFetch(`${API_URL}/api/finance/uploads/analytics/refresh`, {
+  const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/uploads/analytics/refresh`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -563,7 +578,7 @@ export async function apiRefreshFinanceQbAnalytics(token: string): Promise<{ ok:
 }
 
 export async function apiDownloadFinanceTemplate(token: string, kind: string): Promise<Blob> {
-  const res = await apiFetch(`${API_URL}/api/finance/templates/${kind}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/templates/${kind}`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -575,7 +590,7 @@ export async function apiRunFinanceAnalysis(
   token: string,
   body: { year: number; month: number; periodLabel: string; syncFullFile: boolean },
 ): Promise<FinanceAnalysisResult> {
-  const res = await apiFetch(`${API_URL}/api/finance/analysis/run`, {
+  const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/analysis/run`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     credentials: "include",
@@ -588,7 +603,7 @@ export async function apiRunFinanceAnalysis(
 // --- Commercial KPIs ---
 
 export async function apiInvalidateCommercialCache(token: string): Promise<void> {
-  await apiFetch(`${API_URL}/api/commercial/cache/invalidate`, {
+  await apiFetch(`${resolveApiBaseUrl()}/api/commercial/cache/invalidate`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -596,7 +611,7 @@ export async function apiInvalidateCommercialCache(token: string): Promise<void>
 }
 
 export async function apiGetCommercialMeta(token: string): Promise<CommercialMeta> {
-  const res = await apiFetch(`${API_URL}/api/commercial/meta`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/commercial/meta`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -609,7 +624,7 @@ export async function apiGetCommercialSummary(
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/commercial/summary?${commercialQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/commercial/summary?${commercialQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -623,7 +638,7 @@ export async function apiGetCommercialCharts(
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/commercial/charts?${commercialQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/commercial/charts?${commercialQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -637,7 +652,7 @@ export async function apiGetCommercialTablesMeta(
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
-  const res = await apiFetch(`${API_URL}/api/commercial/tables/meta?${commercialQuery(filters)}`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/commercial/tables/meta?${commercialQuery(filters)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
@@ -655,7 +670,7 @@ export async function apiGetCommercialTable(
   signal?: AbortSignal,
 ): Promise<CommercialTablePage> {
   const res = await apiFetch(
-    `${API_URL}/api/commercial/tables?${commercialQuery(filters, {
+    `${resolveApiBaseUrl()}/api/commercial/tables?${commercialQuery(filters, {
       table,
       page: String(page),
       pageSize: String(pageSize),
@@ -667,7 +682,7 @@ export async function apiGetCommercialTable(
 }
 
 export async function apiGetRatesMeta(token: string): Promise<RatesMeta> {
-  const res = await apiFetch(`${API_URL}/api/rates/meta`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/meta`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -676,7 +691,7 @@ export async function apiGetRatesMeta(token: string): Promise<RatesMeta> {
 }
 
 export async function apiDownloadRatesTemplate(token: string): Promise<Blob> {
-  const res = await apiFetch(`${API_URL}/api/rates/template`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/template`, {
     headers: authHeaders(token),
     credentials: "include",
   });
@@ -689,7 +704,7 @@ export async function apiPreviewRatesFile(token: string, file: File): Promise<Ra
   form.append("file", file);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await apiFetch(`${API_URL}/api/rates/master/preview`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/master/preview`, {
     method: "POST",
     headers,
     credentials: "include",
@@ -700,7 +715,7 @@ export async function apiPreviewRatesFile(token: string, file: File): Promise<Ra
 }
 
 export async function apiValidateFedEx(token: string): Promise<FedExValidationResult> {
-  const res = await apiFetch(`${API_URL}/api/rates/validate/fedex`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/validate/fedex`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -710,12 +725,68 @@ export async function apiValidateFedEx(token: string): Promise<FedExValidationRe
 }
 
 export async function apiDownloadRatesRunExport(token: string, runId: number): Promise<Blob> {
-  const res = await apiFetch(`${API_URL}/api/rates/runs/${runId}/export`, {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/runs/${runId}/export`, {
     headers: authHeaders(token),
     credentials: "include",
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.blob();
+}
+
+export async function apiListAdminUsers(token: string): Promise<AdminUser[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiListAdminProfiles(token: string): Promise<AssignableProfile[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/profiles`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiListActiveClients(token: string): Promise<ActiveClientOption[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/clients/active`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCreateAdminUser(
+  token: string,
+  payload: CreateAdminUserPayload,
+): Promise<CreateAdminUserResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiUpdateAdminUser(
+  token: string,
+  userId: number,
+  payload: UpdateAdminUserPayload,
+): Promise<AdminUser> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users/${userId}`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
 }
 
 export type { CarrierFilter };

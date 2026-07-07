@@ -1,4 +1,5 @@
 import type { KpiFilterState } from "@/types/kpi";
+import { resolveApiBaseUrl } from "@/lib/apiBase";
 
 export function kpiApiMode(): "default" | "snapshot" {
   const mode = process.env.NEXT_PUBLIC_KPI_API_MODE?.toLowerCase();
@@ -75,7 +76,7 @@ export function kpiStreamUrl(
     client: filters.client,
     ...extra,
   });
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+  const base = resolveApiBaseUrl();
   const streamPath =
     kpiApiMode() === "snapshot"
       ? `/api/kpi/${dataset}/snapshot/stream`

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
-import { apiCheckHealth, getApiBaseUrl } from "@/lib/api";
+import { apiCheckHealth, getApiBaseUrl, getDirectApiBaseUrl } from "@/lib/api";
 
 export default function ApiOfflineBanner() {
   const apiUrl = getApiBaseUrl();
@@ -26,7 +26,14 @@ export default function ApiOfflineBanner() {
       <div className="space-y-2">
         <p className="font-semibold text-amber-200">Backend API unavailable</p>
         <p className="text-amber-100/90">
-          Cannot reach API at <span className="font-mono text-xs">{apiUrl}</span>.
+          Cannot reach API (backend:{" "}
+          <span className="font-mono text-xs">{getDirectApiBaseUrl()}</span>
+          {apiUrl.startsWith("/") ? (
+            <>
+              ; dev proxy: <span className="font-mono text-xs">{apiUrl}</span>
+            </>
+          ) : null}
+          ).
         </p>
         <ol className="list-decimal space-y-1 pl-4 text-amber-100/90">
           <li>

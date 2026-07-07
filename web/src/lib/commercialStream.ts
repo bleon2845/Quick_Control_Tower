@@ -1,8 +1,9 @@
 import type { CommercialFilterState } from "@/types/commercial";
+import { resolveApiBaseUrl } from "@/lib/apiBase";
 
 export function commercialStreamUrl(filters: CommercialFilterState): string {
   const params = new URLSearchParams(commercialQueryParams(filters));
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+  const base = resolveApiBaseUrl();
   return `${base}/api/commercial/stream?${params.toString()}`;
 }
 

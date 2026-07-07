@@ -15,6 +15,7 @@ __all__ = [
     "email_configured",
     "send_auth_code_email",
     "send_password_reset_code_email",
+    "send_user_invite_email",
     "smtp_settings_summary",
 ]
 
@@ -159,5 +160,30 @@ def send_password_reset_code_email(*, to_addr: str, code: str) -> None:
     _send_email(
         to_addr=to_addr,
         subject="Quick Control Tower — recuperación de contraseña",
+        body=body,
+    )
+
+
+def send_user_invite_email(
+    *,
+    to_addr: str,
+    first_name: str,
+    code: str,
+    profile_label: str,
+) -> None:
+    body = (
+        "Quick Control Tower — invitación de acceso\n\n"
+        f"Hola {first_name},\n\n"
+        f"Se ha creado su cuenta como {profile_label} en Quick Control Tower.\n\n"
+        "Para activar su acceso:\n"
+        "1. Abra la plataforma e inicie el proceso de recuperación de contraseña con su correo.\n"
+        f"2. Use este código de activación: {code}\n"
+        "3. Defina una contraseña segura (mínimo 8 caracteres).\n\n"
+        "Este código expira en 15 minutos. Luego podrá iniciar sesión con su correo, "
+        "contraseña y el código de verificación que recibirá por email.\n"
+    )
+    _send_email(
+        to_addr=to_addr,
+        subject="Quick Control Tower — invitación de acceso",
         body=body,
     )

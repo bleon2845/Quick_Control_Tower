@@ -94,6 +94,26 @@ def backfill_validation_client_short_names(eng: Engine | None = None) -> int:
         return int(result.rowcount or 0)
 
 
+_BACKFILL_ORDERS_NEW_SQL = text(
+    """
+    UPDATE mintsoft_orders_new AS v
+    SET client_short_name = c.short_name
+    FROM mintsoft_client AS c
+    WHERE c.mintsoft_id = v.client_id
+      AND c.short_name IS NOT NULL
+      AND TRIM(c.short_name) <> ''
+      AND (v.client_short_name IS NULL OR TRIM(v.client_short_name) = '')
+    """
+)
+
+
+def backfill_orders_new_client_short_names(eng: Engine | None = None) -> int:
+    db = eng or default_engine
+    with db.begin() as conn:
+        result = conn.execute(_BACKFILL_ORDERS_NEW_SQL)
+        return int(result.rowcount or 0)
+
+
 _BACKFILL_ASN_VALIDATION_SQL = text(
     """
     UPDATE mintsoft_asn_download_validation AS v

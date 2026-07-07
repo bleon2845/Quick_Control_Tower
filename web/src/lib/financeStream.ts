@@ -1,4 +1,5 @@
 import type { FinanceFilterState } from "@/types/finance";
+import { resolveApiBaseUrl } from "@/lib/apiBase";
 
 export function financeApiMode(): "default" | "snapshot" {
   const mode = process.env.NEXT_PUBLIC_FINANCE_API_MODE?.toLowerCase();
@@ -13,7 +14,7 @@ export function financeStreamUrl(filters: FinanceFilterState): string {
     bdm: filters.bdm,
     customer: filters.customer,
   });
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+  const base = resolveApiBaseUrl();
   const path = financeApiMode() === "snapshot" ? "/api/finance/snapshot/stream" : "/api/finance/stream";
   return `${base}${path}?${params.toString()}`;
 }

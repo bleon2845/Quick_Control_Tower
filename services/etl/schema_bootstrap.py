@@ -107,6 +107,19 @@ def ensure_mintsoft_orders_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
+def ensure_mintsoft_orders_new_schema(engine: Engine) -> None:
+    """Crea tabla ``mintsoft_orders_new`` (Operational Overview snapshot)."""
+    ensure_etl_log_schema(engine)
+    path = _project_root() / "scripts" / "055_mintsoft_orders_new.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        conn.execute(text("SET lock_timeout = '90s'"))
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
+
+
 def ensure_mintsoft_orders_download_validation_schema(engine: Engine) -> None:
     """Crea tabla plana de validación de descarga Orders (columnas filtrables + api_page)."""
     ensure_etl_log_schema(engine)

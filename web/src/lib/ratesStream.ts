@@ -1,6 +1,5 @@
 import type { RatesSseHandler } from "@/types/rates";
-
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+import { resolveApiBaseUrl } from "@/lib/apiBase";
 
 function authHeaders(token?: string | null): HeadersInit {
   const headers: Record<string, string> = {};
@@ -67,7 +66,7 @@ export async function ratesPostSse(
   const auth = authHeaders(token);
   Object.entries(auth).forEach(([key, value]) => headers.set(key, value as string));
 
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await fetch(`${resolveApiBaseUrl()}${path}`, {
     ...init,
     headers,
     credentials: "include",

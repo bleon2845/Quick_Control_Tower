@@ -15,6 +15,7 @@ import {
   PackageOpen,
   Settings,
   Truck,
+  Users,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -31,6 +32,7 @@ const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
 const FINANCES_PATH = "/platform/finances";
 const COMMERCIAL_PATH = "/platform/commercial";
 const RATES_PATH = "/platform/rates";
+const SETTINGS_USERS_PATH = "/platform/settings/users";
 
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
@@ -42,6 +44,10 @@ const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
 ];
 
+const settingsItems: NavItem[] = [
+  { href: SETTINGS_USERS_PATH, labelKey: "sidebar.settingsUsers", icon: Users },
+];
+
 type SidebarProps = {
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -50,8 +56,9 @@ type SidebarProps = {
 export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const isClient = user?.userType === "client";
+  const canManageUsers = hasPermission("users");
 
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
@@ -59,8 +66,11 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const commercialActive =
     pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
   const ratesActive = pendingHref?.startsWith(RATES_PATH) ?? pathname.startsWith(RATES_PATH);
+  const settingsActive =
+    pendingHref?.startsWith("/platform/settings") ?? pathname.startsWith("/platform/settings");
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
   const [financesOpen, setFinancesOpen] = useState(financesActive);
+  const [settingsOpen, setSettingsOpen] = useState(settingsActive);
 
   useEffect(() => {
     setPendingHref(null);
@@ -72,6 +82,10 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
 
   useEffect(() => {
     if (pathname.startsWith(FINANCES_PATH)) setFinancesOpen(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith("/platform/settings")) setSettingsOpen(true);
   }, [pathname]);
 
   const isActive = useCallback(
@@ -207,6 +221,17 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         <Package className="h-5 w-5 shrink-0 text-quick-yellow" />
         {!collapsed && <span>{t("sidebar.rates")}</span>}
       </Link>
+
+      {canManageUsers &&
+        renderExpandableSection(
+          "/platform/settings",
+          "sidebar.settings",
+          Settings,
+          settingsOpen,
+          setSettingsOpen,
+          settingsActive,
+          settingsItems,
+        )}
     </nav>
   );
 

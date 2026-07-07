@@ -131,6 +131,32 @@ def _profile_to_dict(p: Profile) -> dict[str, Any]:
     }
 
 
+def user_has_permission(user_id: int, permission: str, *, eng: Engine | None = None) -> bool:
+    """Return True if the user's profile includes the given permission."""
+    db = eng or engine
+    with db.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT u.user_type, u.profile_id
+                FROM app_users u
+                WHERE u.id = :id AND u.is_active = TRUE
+                """
+            ),
+            {"id": user_id},
+        ).first()
+    if row is None:
+        return False
+    user_type = str(row.user_type)  # type: ignore[assignment]
+    profile = ensure_user_profile(
+        user_id,
+        user_type,  # type: ignore[arg-type]
+        int(row.profile_id) if row.profile_id else None,
+        eng=eng,
+    )
+    return permission in profile.permissions
+
+
 def _fetch_profile_by_id(profile_id: int, *, eng: Engine | None = None) -> Profile | None:
     db = eng or engine
     with db.connect() as conn:
@@ -255,7 +281,8 @@ def build_auth_user_payload(user_id: int, *, eng: Engine | None = None) -> dict[
         row = conn.execute(
             text(
                 """
-                SELECT u.id, u.email, u.user_type, u.client_shortname, u.profile_id, u.is_active
+                SELECT u.id, u.email, u.user_type, u.client_shortname, u.profile_id, u.is_active,
+                       u.first_name, u.last_name
                 FROM app_users u
                 WHERE u.id = :id
                 """
@@ -283,6 +310,8 @@ def build_auth_user_payload(user_id: int, *, eng: Engine | None = None) -> dict[
     return {
         "id": int(row.id),
         "email": str(row.email),
+        "firstName": str(row.first_name).strip() if row.first_name else None,
+        "lastName": str(row.last_name).strip() if row.last_name else None,
         "userType": user_type,
         "clientShortname": str(row.client_shortname).strip().upper() if row.client_shortname else None,
         "profile": _profile_to_dict(profile),

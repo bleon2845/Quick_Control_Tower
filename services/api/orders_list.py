@@ -44,6 +44,8 @@ MAX_PAGES_ETL = DEFAULT_MAX_PAGES_PER_CLIENT
 ETL_PAGE_SHORT_LIMIT = 50
 # Ventana por defecto del ETL (``SinceDespatchDate`` / ``ToDespatchDate`` en Mintsoft).
 ETL_MONTHS_BACK_DEFAULT = 3
+# Operational Overview: ``SinceDate`` / ``ToDate`` por ``OrderDate``.
+OPERATIONAL_OVERVIEW_DAYS_BACK_DEFAULT = 15
 
 CLIENT_IDS = [42, 52]
 
@@ -146,6 +148,49 @@ def orders_yesterday_to_today_params() -> Dict[str, str]:
     yesterday = (now - timedelta(days=1)).date()
     since = datetime(yesterday.year, yesterday.month, yesterday.day, tzinfo=timezone.utc)
     return orders_despatch_date_range_params(since_date=since, to_date=now)
+
+
+def orders_operational_overview_date_params(
+    *,
+    days_back: int | None = None,
+    since_date: datetime | None = None,
+    to_date: datetime | None = None,
+) -> Dict[str, str]:
+    """
+    Parámetros Mintsoft ``/api/Order/List`` para Operational Overview.
+
+    - ``SinceDate``: OrderDate >= since (últimos N días por defecto)
+    - ``ToDate``: OrderDate <= to
+    """
+    days = days_back
+    if days is None:
+        days = int(
+            os.environ.get(
+                "ETL_ORDERS_NEW_DAYS_BACK",
+                str(OPERATIONAL_OVERVIEW_DAYS_BACK_DEFAULT),
+            )
+        )
+
+    to_dt = to_date or datetime.now(timezone.utc)
+    if since_date is not None:
+        since_dt = since_date
+    else:
+        since_dt = (to_dt - timedelta(days=max(1, days))).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+
+    return {
+        "SinceDate": since_dt.strftime("%Y-%m-%dT00:00:00"),
+        "ToDate": to_dt.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+
+
+def describe_operational_overview_date_range(api_params: Dict[str, str]) -> str:
+    """Mensaje legible para logs del ETL Operational Overview."""
+    return (
+        "Filtro OrderDate (Operational Overview) — "
+        f"SinceDate={api_params['SinceDate']} ToDate={api_params['ToDate']}"
+    )
 
 
 def _api_params_include_date_filter(params: Dict[str, Any]) -> bool:

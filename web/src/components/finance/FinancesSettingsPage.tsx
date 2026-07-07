@@ -356,6 +356,8 @@ export default function FinancesSettingsPage() {
           </p>
         )}
 
+        <p className="mb-3 text-xs text-quick-gray-light">{t("finance.analysisDurationHint")}</p>
+
         <button
           type="button"
           disabled={!status?.analysisInputsReady || running}

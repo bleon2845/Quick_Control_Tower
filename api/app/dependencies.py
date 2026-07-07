@@ -87,3 +87,16 @@ def require_company_user(
             detail="Company users only",
         )
     return auth
+
+
+def require_users_admin(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+) -> AuthContext:
+    from services.profile_dashboard import user_has_permission
+
+    if not user_has_permission(auth.user.id, "users"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User administration permission required",
+        )
+    return auth

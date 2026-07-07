@@ -104,6 +104,7 @@ def ensure_app_auth_schema(eng: Engine | None = None) -> None:
         "042_app_auth.sql",
         "043_app_auth_login_log.sql",
         "044_app_profiles_dashboards.sql",
+        "054_app_users_names.sql",
     ):
         body = (scripts_dir / script_name).read_text(encoding="utf-8")
         with db.begin() as conn:
