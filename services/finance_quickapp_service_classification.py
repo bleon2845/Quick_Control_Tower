@@ -12,8 +12,11 @@ from datetime import date, datetime
 
 from services.database import engine
 from services.finance_analytics_persist import bulk_execute_records
-from services.finance_services_summary import filter_quickapp_for_analysis_period
-from services.finance_services_summary import BUDGET_COMPLIANCE_DISPLAY_NAMES
+from services.finance_services_summary import (
+    BUDGET_COMPLIANCE_DISPLAY_NAMES,
+    _coerce_precio_total,
+    filter_quickapp_for_analysis_period,
+)
 
 COL_SERVICE_ID = "service_id"
 COL_SERVICES_LINES_NAME = "services_lines_name"
@@ -89,8 +92,8 @@ def build_service_classification_records(
         service_id = str(row.get("service_id") or "").strip()
         if not service_id:
             continue
-        precio = row.get("Precio Total")
-        if precio is None or (isinstance(precio, float) and pd.isna(precio)):
+        precio = _coerce_precio_total(row.get("Precio Total"))
+        if precio is None:
             continue
 
         bl = row.get("Fila resumen (BL)")
@@ -114,7 +117,7 @@ def build_service_classification_records(
                 "tipo_servicio": str(row.get("Tipo de Servicio") or "").strip(),
                 "estado": str(row.get("Estado") or "").strip(),
                 "invoicing_status": str(row.get("Invoicing status") or "").strip(),
-                "precio_total": float(precio),
+                "precio_total": precio,
                 "budget_compliance_bl": str(bl) if included else None,
                 "budget_compliance_column": str(col) if included else None,
                 "included_in_budget_compliance": bool(included),

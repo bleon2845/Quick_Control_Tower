@@ -107,7 +107,7 @@ if ($LASTEXITCODE -ne 0) {
 $uvicornArgs = @("-m", "uvicorn", "api.app.main:app", "--host", "127.0.0.1", "--port", "$ApiPort")
 if ($Watch) {
     Write-Host "Auto-reload enabled (api/ only) - may be slow on OneDrive." -ForegroundColor DarkYellow
-    $uvicornArgs += @("--reload", "--reload-dir", "api")
+    $uvicornArgs += @("--reload", "--reload-dir", "api", "--reload-dir", "services")
 } else {
     Write-Host "Auto-reload OFF (fast start). Use -Watch to enable." -ForegroundColor DarkGray
 }

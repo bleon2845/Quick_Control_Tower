@@ -21,6 +21,12 @@ type FinanceAnalysisProgressProps = {
 
 type StepStatus = "pending" | "running" | "completed" | "error";
 
+type PipelineStepView = {
+  label: string;
+  status: StepStatus;
+  errorMessage?: string | null;
+};
+
 function mapPipelineStatus(raw: string | undefined): StepStatus {
   if (raw === "completed") return "completed";
   if (raw === "running") return "running";
@@ -47,12 +53,18 @@ export default function FinanceAnalysisProgress({
     return () => clearInterval(timer);
   }, [running]);
 
-  const steps = useMemo(() => {
-    const pipelineSteps = (result?.pipeline?.steps as Array<{ label?: string; status?: string }>) ?? [];
+  const steps = useMemo((): PipelineStepView[] => {
+    const pipelineSteps =
+      (result?.pipeline?.steps as Array<{
+        label?: string;
+        status?: string;
+        error_message?: string | null;
+      }>) ?? [];
     if (pipelineSteps.length > 0) {
       return pipelineSteps.map((s) => ({
         label: s.label ?? "Step",
         status: mapPipelineStatus(s.status),
+        errorMessage: s.error_message,
       }));
     }
     return PIPELINE_STEPS.map((label, idx) => ({
@@ -97,27 +109,36 @@ export default function FinanceAnalysisProgress({
 
       <ul className="max-h-72 space-y-1 overflow-y-auto px-4 py-3">
         {steps.map((step) => (
-          <li key={step.label} className="flex items-start gap-2.5 py-1.5 text-sm">
-            <StepIcon status={step.status} />
-            <span
-              className={
-                step.status === "running"
-                  ? "font-medium text-quick-yellow"
-                  : step.status === "completed"
-                    ? "text-quick-gray-light"
-                    : step.status === "error"
-                      ? "text-red-300"
-                      : "text-quick-gray-light/60"
-              }
-            >
-              {step.label}
-            </span>
+          <li key={step.label} className="py-1.5 text-sm">
+            <div className="flex items-start gap-2.5">
+              <StepIcon status={step.status} />
+              <div className="min-w-0">
+                <span
+                  className={
+                    step.status === "running"
+                      ? "font-medium text-quick-yellow"
+                      : step.status === "completed"
+                        ? "text-quick-gray-light"
+                        : step.status === "error"
+                          ? "font-medium text-red-300"
+                          : "text-quick-gray-light/60"
+                  }
+                >
+                  {step.label}
+                </span>
+                {step.status === "error" && step.errorMessage && (
+                  <p className="mt-0.5 text-xs text-red-300/90">{step.errorMessage}</p>
+                )}
+              </div>
+            </div>
           </li>
         ))}
       </ul>
 
       {error && (
-        <div className="border-t border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300">{error}</div>
+        <div className="border-t border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300 whitespace-pre-line">
+          {error}
+        </div>
       )}
       {result && !running && (
         <div className="border-t border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-200">

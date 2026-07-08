@@ -408,3 +408,55 @@ def test_refresh_quickapp_analytics_excludes_today(
         eng=FakeEngine(),
     )
     assert count == 1
+
+
+def test_build_income_matrix_summary_skips_empty_precio_total() -> None:
+    from services.finance_services_summary import (
+        annotate_bi_smart_classification,
+        build_income_matrix_summary,
+    )
+
+    df = pd.DataFrame(
+        [
+            {
+                "services_lines_name": "INTERSTATE INLAND FREIGHT",
+                "Tipo de Servicio": "LTL",
+                "Estado": "FINALIZADO",
+                "Invoicing status": "To be invoiced",
+                "Precio Total": "",
+            },
+            {
+                "services_lines_name": "INTERSTATE INLAND FREIGHT",
+                "Tipo de Servicio": "LTL",
+                "Estado": "FINALIZADO",
+                "Invoicing status": "To be invoiced",
+                "Precio Total": 150.0,
+            },
+        ]
+    )
+    annotated = annotate_bi_smart_classification(df)
+    used = annotated[
+        annotated["Fila resumen (BL)"].notna() & annotated["Columna resumen"].notna()
+    ]
+    matrix = build_income_matrix_summary(used)
+    assert matrix.loc["LTL", "APROBADO NO FACTURADO"] == 150.0
+
+
+def test_build_service_classification_records_skips_empty_precio_total() -> None:
+    annotated = pd.DataFrame(
+        [
+            {
+                "service_id": "svc-empty",
+                "fecha_solicitud": "2026-06-01",
+                "services_lines_name": "INTERSTATE INLAND FREIGHT",
+                "Tipo de Servicio": "LTL",
+                "Estado": "FINALIZADO",
+                "Invoicing status": "To be invoiced",
+                "Precio Total": "",
+                "Fila resumen (BL)": "LTL",
+                "Columna resumen": "APROBADO NO FACTURADO",
+            }
+        ]
+    )
+    records = build_service_classification_records(annotated, year=2026, month=6)
+    assert records == []

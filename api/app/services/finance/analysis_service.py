@@ -7,10 +7,15 @@ from typing import Any
 import pandas as pd
 from sqlalchemy.exc import OperationalError
 
+from api.app.services.finance.analysis_errors import (
+    FinanceAnalysisPipelineError,
+    humanize_analysis_error,
+)
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
 from api.app.services.finance.snapshot_service import build_finance_snapshots_for_period
 from api.app.services.finance.session_store import get_session, session_files_ready
 from services.finance_analysis_pipeline import (
+    STATUS_RUNNING,
     FinanceAnalysisPipelineTracker,
     refresh_quickbooks_derived_with_tracker,
 )
@@ -46,6 +51,7 @@ from services.finance_register_db import (
 from services.finance_register_income import filter_register_for_period
 from services.finance_services_summary import (
     analysis_fecha_solicitud_through_date,
+    diagnose_budget_compliance_numeric_issues,
     run_services_summary,
 )
 from services.finance_analytics_persist import finance_db_operational_hint
@@ -55,6 +61,57 @@ def _finance_db_error_message(error: Exception) -> str:
     if isinstance(error, OperationalError):
         return finance_db_operational_hint(error)
     return str(error)
+
+
+def _step_label(tracker: FinanceAnalysisPipelineTracker, step_key: str) -> str:
+    for step in tracker.steps:
+        if step.key == step_key:
+            return step.label
+    return step_key
+
+
+def _persist_pipeline_failure(
+    session,
+    tracker: FinanceAnalysisPipelineTracker,
+    *,
+    step_key: str,
+    error: Exception,
+    year: int,
+    month: int,
+) -> FinanceAnalysisPipelineError:
+    step = tracker._get_step(step_key)  # noqa: SLF001
+    if step.status == STATUS_RUNNING:
+        tracker.fail(step_key, error)
+
+    tracker.finalize()
+    payload = tracker.to_session_payload()
+    session.last_pipeline = payload
+
+    message, hint = humanize_analysis_error(error)
+    diagnostics: dict[str, object] = {}
+    if step_key == "budget_compliance" or "could not convert string to float" in str(error):
+        try:
+            diagnostics = diagnose_budget_compliance_numeric_issues(
+                year=year,
+                month=month,
+            )
+        except Exception:
+            diagnostics = {}
+
+    detail_parts = [message]
+    if diagnostics.get("issues"):
+        detail_parts.append("Datos detectados: " + "; ".join(diagnostics["issues"]))  # type: ignore[arg-type]
+    if hint:
+        detail_parts.append(f"Ubicación: {hint}")
+
+    return FinanceAnalysisPipelineError(
+        "\n".join(detail_parts),
+        step_key=step_key,
+        step_label=_step_label(tracker, step_key),
+        pipeline=payload,
+        hint=hint,
+        diagnostics=diagnostics,
+    )
 
 
 def _consolidated_from_session_or_db(user_id: int) -> pd.DataFrame:
@@ -112,31 +169,55 @@ def run_finance_analysis_pipeline(
     enriched = pd.DataFrame()
     customer_missing: list[str] = []
 
-    pipeline_tracker.start("consolidate")
-    consolidated = _consolidated_from_session_or_db(user_id)
-    if consolidated.empty:
-        pipeline_tracker.fail(
-            "consolidate",
-            "No QuickBooks register in session or database.",
-        )
-        pipeline_tracker.finalize()
-        payload = pipeline_tracker.to_session_payload()
-        session.last_pipeline = payload
-        raise ValueError(
-            "No QuickBooks register in session or database. "
-            "Upload Blue Jay and Quick Logistics files, or sync quickbooks first."
-        )
-    pipeline_tracker.complete("consolidate", rows=len(consolidated))
-
-    pipeline_tracker.start("enrich_customers")
-    enriched, customer_missing, customer_summary, _customer_bl_summary = (
-        enrich_consolidated_with_customers(
-            consolidated,
+    try:
+        pipeline_tracker.start("consolidate")
+        consolidated = _consolidated_from_session_or_db(user_id)
+        if consolidated.empty:
+            pipeline_tracker.fail(
+                "consolidate",
+                "No QuickBooks register in session or database.",
+            )
+            pipeline_tracker.finalize()
+            payload = pipeline_tracker.to_session_payload()
+            session.last_pipeline = payload
+            raise ValueError(
+                "No QuickBooks register in session or database. "
+                "Upload Blue Jay and Quick Logistics files, or sync quickbooks first."
+            )
+        pipeline_tracker.complete("consolidate", rows=len(consolidated))
+    except ValueError:
+        raise
+    except FinanceAnalysisPipelineError:
+        raise
+    except Exception as error:
+        raise _persist_pipeline_failure(
+            session,
+            pipeline_tracker,
+            step_key="consolidate",
+            error=error,
             year=year,
             month=month,
+        ) from error
+
+    try:
+        pipeline_tracker.start("enrich_customers")
+        enriched, customer_missing, customer_summary, _customer_bl_summary = (
+            enrich_consolidated_with_customers(
+                consolidated,
+                year=year,
+                month=month,
+            )
         )
-    )
-    pipeline_tracker.complete("enrich_customers", rows=len(enriched))
+        pipeline_tracker.complete("enrich_customers", rows=len(enriched))
+    except Exception as error:
+        raise _persist_pipeline_failure(
+            session,
+            pipeline_tracker,
+            step_key="enrich_customers",
+            error=error,
+            year=year,
+            month=month,
+        ) from error
 
     pipeline_tracker.start("quickbooks")
     using_session_registers = session_files_ready(session)
@@ -227,64 +308,84 @@ def run_finance_analysis_pipeline(
                     "primus_analytics",
                     _finance_db_error_message(db_error),
                 )
-            primus_aprobado, primus_en_ejecucion = summarize_primus_for_income_matrix(
-                primus_raw
-            )
-            primus_ftl_aprobado, primus_ftl_en_ejecucion = (
-                summarize_primus_ftl_for_income_matrix(primus_raw)
-            )
-            primus_detail = build_primus_validation_detail(primus_raw)
+            try:
+                primus_aprobado, primus_en_ejecucion = summarize_primus_for_income_matrix(
+                    primus_raw
+                )
+                primus_ftl_aprobado, primus_ftl_en_ejecucion = (
+                    summarize_primus_ftl_for_income_matrix(primus_raw)
+                )
+                primus_detail = build_primus_validation_detail(primus_raw)
+            except Exception as error:
+                raise _persist_pipeline_failure(
+                    session,
+                    pipeline_tracker,
+                    step_key="primus",
+                    error=error,
+                    year=year,
+                    month=month,
+                ) from error
 
-    pipeline_tracker.start("budget_compliance")
-    result = run_services_summary(
-        year=year,
-        month=month,
-        primus_aprobado=primus_aprobado,
-        primus_en_ejecucion=primus_en_ejecucion,
-        primus_ftl_aprobado=primus_ftl_aprobado,
-        primus_ftl_en_ejecucion=primus_ftl_en_ejecucion,
-        primus_detail=primus_detail,
-        consolidated_register=enriched,
-    )
-    result.customer_missing = customer_missing
-    result.customer_month_summary = customer_summary
     try:
-        result.primus_analytics = load_primus_analytics_dataframe()
-    except Exception:
-        result.primus_analytics = None
-    try:
-        refresh_quickapp_analytics_for_period(
-            result.bi_smart_used_in_matrix,
+        pipeline_tracker.start("budget_compliance")
+        result = run_services_summary(
             year=year,
             month=month,
+            primus_aprobado=primus_aprobado,
+            primus_en_ejecucion=primus_en_ejecucion,
+            primus_ftl_aprobado=primus_ftl_aprobado,
+            primus_ftl_en_ejecucion=primus_ftl_en_ejecucion,
+            primus_detail=primus_detail,
+            consolidated_register=enriched,
         )
-        refresh_quickapp_service_classification_for_period(
-            result.bi_smart_month_raw,
-            year=year,
-            month=month,
-        )
-        result.quickapp_analytics = load_quickapp_analytics_dataframe(
-            year=year,
-            month=month,
-        )
-        result.quickapp_service_classification = (
-            load_quickapp_service_classification_dataframe(
+        result.customer_missing = customer_missing
+        result.customer_month_summary = customer_summary
+        try:
+            result.primus_analytics = load_primus_analytics_dataframe()
+        except Exception:
+            result.primus_analytics = None
+        try:
+            refresh_quickapp_analytics_for_period(
+                result.bi_smart_used_in_matrix,
                 year=year,
                 month=month,
             )
+            refresh_quickapp_service_classification_for_period(
+                result.bi_smart_month_raw,
+                year=year,
+                month=month,
+            )
+            result.quickapp_analytics = load_quickapp_analytics_dataframe(
+                year=year,
+                month=month,
+            )
+            result.quickapp_service_classification = (
+                load_quickapp_service_classification_dataframe(
+                    year=year,
+                    month=month,
+                )
+            )
+            result.quickapp_fecha_solicitud_through = analysis_fecha_solicitud_through_date()
+        except Exception as db_error:
+            log_lines.append(
+                "Budget Compliance ready; could not refresh QuickApp tables: "
+                f"{_finance_db_error_message(db_error)}"
+            )
+            result.quickapp_analytics = None
+            result.quickapp_service_classification = None
+        pipeline_tracker.complete(
+            "budget_compliance",
+            rows=len(result.matrix) if result.matrix is not None else 0,
         )
-        result.quickapp_fecha_solicitud_through = analysis_fecha_solicitud_through_date()
-    except Exception as db_error:
-        log_lines.append(
-            "Budget Compliance ready; could not refresh QuickApp tables: "
-            f"{_finance_db_error_message(db_error)}"
-        )
-        result.quickapp_analytics = None
-        result.quickapp_service_classification = None
-    pipeline_tracker.complete(
-        "budget_compliance",
-        rows=len(result.matrix) if result.matrix is not None else 0,
-    )
+    except Exception as error:
+        raise _persist_pipeline_failure(
+            session,
+            pipeline_tracker,
+            step_key="budget_compliance",
+            error=error,
+            year=year,
+            month=month,
+        ) from error
 
     pipeline_tracker.finalize()
     payload = pipeline_tracker.to_session_payload()

@@ -8,6 +8,7 @@ import type {
 } from "@/types/commercial";
 import { commercialQuery } from "@/lib/commercialStream";
 import type {
+  FinanceAnalysisErrorDetail,
   FinanceAnalysisResult,
   FinanceDashboard,
   FinanceFilterState,
@@ -82,6 +83,43 @@ export interface AuthUser {
     userTypeScope: string;
   };
   dashboards: Dashboard[];
+}
+
+export class FinanceAnalysisRunError extends Error {
+  detail: FinanceAnalysisErrorDetail;
+
+  constructor(detail: FinanceAnalysisErrorDetail) {
+    super(detail.message);
+    this.name = "FinanceAnalysisRunError";
+    this.detail = detail;
+  }
+}
+
+async function parseFinanceAnalysisError(res: Response): Promise<FinanceAnalysisRunError> {
+  try {
+    const text = await res.text();
+    if (!text) {
+      return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
+    }
+    try {
+      const data = JSON.parse(text) as {
+        detail?: string | FinanceAnalysisErrorDetail;
+      };
+      if (data.detail && typeof data.detail === "object" && "message" in data.detail) {
+        return new FinanceAnalysisRunError(data.detail);
+      }
+      if (typeof data.detail === "string") {
+        return new FinanceAnalysisRunError({ message: data.detail });
+      }
+    } catch {
+      if (text.length <= 500) {
+        return new FinanceAnalysisRunError({ message: text });
+      }
+    }
+    return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
+  } catch {
+    return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
+  }
 }
 
 async function parseError(res: Response): Promise<string> {
@@ -596,7 +634,7 @@ export async function apiRunFinanceAnalysis(
     credentials: "include",
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(await parseError(res));
+  if (!res.ok) throw await parseFinanceAnalysisError(res);
   return res.json();
 }
 

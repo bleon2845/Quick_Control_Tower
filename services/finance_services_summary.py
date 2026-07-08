@@ -307,6 +307,83 @@ def load_services_snapshot(
     return _snapshot_rows_to_dataframe(list(rows))
 
 
+def diagnose_budget_compliance_numeric_issues(
+    *,
+    year: int,
+    month: int,
+    eng: Engine | None = None,
+) -> dict[str, object]:
+    """Detect rows that may break Budget Compliance numeric parsing."""
+    db = eng or engine
+    start, end = month_bounds(year, month)
+    empty_precio = 0
+    empty_budget = 0
+    issues: list[str] = []
+
+    try:
+        sql_precio = text(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM bi_smart_services_report_all
+            WHERE services_lines_name IN (
+                'FLORIDA LOCAL INLAND FREIGHT',
+                'INTERSTATE INLAND FREIGHT'
+            )
+              AND fecha_solicitud >= :start_at
+              AND fecha_solicitud < :end_at
+              AND COALESCE(TRIM(row_payload->>'Precio Total'), '') = ''
+            """
+        )
+        with db.connect() as conn:
+            empty_precio = int(
+                conn.execute(
+                    sql_precio,
+                    {"start_at": start.to_pydatetime(), "end_at": end.to_pydatetime()},
+                ).scalar()
+                or 0
+            )
+    except Exception:
+        pass
+
+    try:
+        sql_budget = text(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM budget
+            WHERE year = :year
+              AND month = :month
+              AND (
+                budget IS NULL
+                OR TRIM(CAST(budget AS text)) = ''
+              )
+            """
+        )
+        with db.connect() as conn:
+            empty_budget = int(
+                conn.execute(sql_budget, {"year": year, "month": month}).scalar() or 0
+            )
+    except Exception:
+        pass
+
+    if empty_precio:
+        issues.append(
+            f"{empty_precio} servicio(s) en bi_smart_services_report_all con "
+            f"Precio Total vacío (mes {month}/{year})"
+        )
+    if empty_budget:
+        issues.append(
+            f"{empty_budget} fila(s) en budget sin monto válido (mes {month}/{year})"
+        )
+
+    return {
+        "year": year,
+        "month": month,
+        "emptyPrecioTotal": empty_precio,
+        "emptyBudgetRows": empty_budget,
+        "issues": issues,
+    }
+
+
 def load_all_services_snapshot(*, eng: Engine | None = None) -> pd.DataFrame:
     """Carga todas las filas del snapshot local BI Smart (sin filtro de mes)."""
     db = eng or engine
@@ -481,8 +558,8 @@ def build_income_matrix_summary(df: pd.DataFrame) -> pd.DataFrame:
         return _append_total_row(matrix)
 
     for record in df.to_dict(orient="records"):
-        precio = record.get("Precio Total")
-        if precio is None or (isinstance(precio, float) and pd.isna(precio)):
+        precio = _coerce_precio_total(record.get("Precio Total"))
+        if precio is None:
             continue
 
         classified = classify_income_cell(
@@ -497,7 +574,7 @@ def build_income_matrix_summary(df: pd.DataFrame) -> pd.DataFrame:
         row_key, col_key = classified
         current = matrix.at[row_key, col_key]
         base = 0.0 if pd.isna(current) else float(current)
-        matrix.at[row_key, col_key] = base + float(precio)
+        matrix.at[row_key, col_key] = base + precio
 
     return _append_total_row(matrix)
 

@@ -108,9 +108,92 @@ def ensure_mintsoft_orders_schema(engine: Engine) -> None:
 
 
 def ensure_mintsoft_orders_new_schema(engine: Engine) -> None:
-    """Crea tabla ``mintsoft_orders_new`` (Operational Overview snapshot)."""
+    """Crea o migra ``mintsoft_orders_new`` (columnas Operational Overview)."""
     ensure_etl_log_schema(engine)
-    path = _project_root() / "scripts" / "055_mintsoft_orders_new.sql"
+    scripts_dir = _project_root() / "scripts"
+    with engine.connect() as conn:
+        columns = {
+            str(row[0])
+            for row in conn.execute(
+                text(
+                    """
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'mintsoft_orders_new'
+                    """
+                )
+            ).fetchall()
+        }
+    expected = {
+        "CLIENT_ID",
+        "ORDER_ID",
+        "ORDER_ITEM_ID",
+        "CLIENTSHORTNAME",
+        "ORDERNUMBER",
+        "ORDER_STATUS_NAME",
+        "ITEM_SKU",
+        "ITEM_QUANTITY",
+        "ATNEWDATE",
+        "ORDERDATE",
+        "PICKINGSTARTTIME",
+        "PICKINGFINISHTIME",
+        "PICKINGUSER",
+        "REQUIREDDELIVERYDATE",
+        "REQUIREDDESPATCHDATE",
+        "DESPATCHDATE",
+        "DESPATCHEDBYUSER",
+        "LASTUPDATED",
+    }
+    if columns and "LASTUPDATED" not in columns:
+        path_add = scripts_dir / "057_mintsoft_orders_new_add_lastupdated.sql"
+        if path_add.is_file():
+            body_add = path_add.read_text(encoding="utf-8")
+            with engine.begin() as conn:
+                conn.execute(text("SET lock_timeout = '90s'"))
+                for stmt in _sql_statements(body_add):
+                    conn.execute(text(stmt))
+            with engine.connect() as conn:
+                columns = {
+                    str(row[0])
+                    for row in conn.execute(
+                        text(
+                            """
+                            SELECT column_name
+                            FROM information_schema.columns
+                            WHERE table_schema = 'public'
+                              AND table_name = 'mintsoft_orders_new'
+                            """
+                        )
+                    ).fetchall()
+                }
+    if columns and columns != expected:
+        fname = "056_mintsoft_orders_new_rebuild.sql"
+    elif not columns:
+        fname = "055_mintsoft_orders_new.sql"
+    else:
+        with engine.connect() as conn:
+            item_sku_type = conn.execute(
+                text(
+                    """
+                    SELECT data_type
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'mintsoft_orders_new'
+                      AND column_name = 'ITEM_SKU'
+                    """
+                )
+            ).scalar()
+        if item_sku_type and str(item_sku_type).lower() in {"text", "character varying"}:
+            path_sku = scripts_dir / "058_mintsoft_orders_new_item_sku_numeric.sql"
+            if path_sku.is_file():
+                body_sku = path_sku.read_text(encoding="utf-8")
+                with engine.begin() as conn:
+                    conn.execute(text("SET lock_timeout = '90s'"))
+                    for stmt in _sql_statements(body_sku):
+                        conn.execute(text(stmt))
+        return
+    path = scripts_dir / fname
     if not path.is_file():
         raise FileNotFoundError(f"Missing DDL file: {path}")
     body = path.read_text(encoding="utf-8")

@@ -107,7 +107,7 @@ FINANCE_ANALYSIS_STEP_DEFS: tuple[FinanceAnalysisStepDef, ...] = (
         "budget_compliance",
         "Budget Compliance view",
         f"{PIPELINE_FINANCE_ANALYSIS}_budget_compliance",
-        log_to_etl=False,
+        log_to_etl=True,
     ),
 )
 

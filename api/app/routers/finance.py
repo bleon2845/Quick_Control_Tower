@@ -13,7 +13,9 @@ from pydantic import BaseModel, Field
 
 from api.app.dependencies import AuthContext, require_company_user
 from api.app.services.finance.analysis_service import (
+    FinanceAnalysisPipelineError,
     analysis_inputs_ready,
+    diagnose_budget_compliance_numeric_issues,
     run_finance_analysis_pipeline,
 )
 from api.app.services.finance.charts_service import build_finance_charts
@@ -226,6 +228,16 @@ def finance_analysis_status(
     }
 
 
+@router.get("/analysis/diagnostics")
+def finance_analysis_diagnostics(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+) -> dict:
+    del auth
+    return diagnose_budget_compliance_numeric_issues(year=year, month=month)
+
+
 @router.post("/analysis/run")
 def finance_run_analysis(
     body: FinanceAnalysisRequest,
@@ -240,6 +252,10 @@ def finance_run_analysis(
             period_label=period_label,
             sync_full_file=body.syncFullFile,
         )
+    except FinanceAnalysisPipelineError as error:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=500, detail=error.to_dict()) from error
     except ValueError as error:
         from fastapi import HTTPException
 

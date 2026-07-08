@@ -95,3 +95,18 @@ def test_summarize_primus_requires_mode_column() -> None:
     )
     with pytest.raises(ValueError, match="Mode"):
         summarize_primus_for_income_matrix(df)
+
+
+def test_summarize_primus_ftl_empty_amounts_returns_zero() -> None:
+    """FTL sin montos válidos no debe lanzar float('') al sumar series vacías."""
+    df = pd.DataFrame(
+        {
+            "BOL#": ["B-1"],
+            "Mode": ["FULL TRUCKLOAD"],
+            "BillTo Amount": [""],
+            "Current Status": ["READY TO INVOICE"],
+        }
+    )
+    aprobado, en_ejecucion = summarize_primus_ftl_for_income_matrix(df)
+    assert aprobado == 0.0
+    assert en_ejecucion == 0.0

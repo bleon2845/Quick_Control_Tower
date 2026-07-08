@@ -166,4 +166,17 @@ export type FinanceAnalysisResult = {
   customerMissingCount: number;
 };
 
+export type FinanceAnalysisErrorDetail = {
+  message: string;
+  stepKey?: string;
+  stepLabel?: string;
+  hint?: string;
+  diagnostics?: {
+    issues?: string[];
+    emptyPrecioTotal?: number;
+    emptyBudgetRows?: number;
+  };
+  pipeline?: Record<string, unknown>;
+};
+
 export type FinanceZone = "summary" | "charts" | "tables_meta";

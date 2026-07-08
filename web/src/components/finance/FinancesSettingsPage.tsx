@@ -16,6 +16,7 @@ import {
   apiRefreshFinanceQbAnalytics,
   apiRunFinanceAnalysis,
   apiUploadFinanceFile,
+  FinanceAnalysisRunError,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -225,7 +226,21 @@ export default function FinancesSettingsPage() {
       await queryClient.invalidateQueries({ queryKey: ["finance"] });
       await refreshStatus();
     } catch (e) {
-      setAnalysisError(e instanceof Error ? e.message : "Analysis failed");
+      if (e instanceof FinanceAnalysisRunError) {
+        setAnalysisError(e.detail.message);
+        if (e.detail.pipeline) {
+          setAnalysisResult({
+            ok: false,
+            insertedQuickbooks: 0,
+            pipeline: e.detail.pipeline,
+            log: [],
+            customerMissingCount: 0,
+          });
+        }
+        await refreshStatus();
+      } else {
+        setAnalysisError(e instanceof Error ? e.message : "Analysis failed");
+      }
     } finally {
       setRunning(false);
     }

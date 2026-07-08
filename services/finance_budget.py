@@ -260,8 +260,9 @@ def load_budget_for_period(
     result: dict[str, float] = {}
     for row in rows:
         bl = normalize_bl_name(str(row["bl"] or "").strip())
-        if bl:
-            result[bl] = float(row["budget"])
+        budget = _coerce_budget(row.get("budget"))
+        if bl and budget is not None:
+            result[bl] = budget
     return result
 
 
@@ -415,11 +416,12 @@ def load_budget_history_pivot(
         [
             {
                 "BL": normalize_bl_name(str(r["bl"]).strip()),
-                "BUDGET": float(r["budget"]),
+                "BUDGET": budget,
                 "MONTH": int(r["month"]),
                 "YEAR": int(r["year"]),
             }
             for r in rows
+            if (budget := _coerce_budget(r.get("budget"))) is not None
         ]
     )
 

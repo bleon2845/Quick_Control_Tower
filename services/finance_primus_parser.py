@@ -262,6 +262,16 @@ def build_primus_analytics_summary(df: pd.DataFrame) -> pd.DataFrame:
     return grouped[columns]
 
 
+def _sum_parsed_amounts(series: pd.Series) -> float:
+    """Suma montos parseados; vacío o inválido → 0.0 (evita float('') en sumas vacías)."""
+    if series is None or series.empty:
+        return 0.0
+    total = pd.to_numeric(series, errors="coerce").sum(min_count=1)
+    if total is None or (isinstance(total, float) and pd.isna(total)):
+        return 0.0
+    return float(total)
+
+
 def _summarize_primus_mode_for_income_matrix(df: pd.DataFrame, mode: str) -> tuple[float, float]:
     """
     Totales Primus por modo hacia la matriz de ingresos.
@@ -271,12 +281,15 @@ def _summarize_primus_mode_for_income_matrix(df: pd.DataFrame, mode: str) -> tup
   - Cualquier otro estado válido → EN EJECUCIÓN (IN PROGRESS).
     """
     filtered = _filter_primus_rows_by_mode(df, mode).copy()
-    filtered["_amount"] = filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount)
-    filtered = filtered[filtered["_amount"].notna()]
+    filtered["_amount"] = pd.to_numeric(
+        filtered[COL_BILLTO_AMOUNT].map(parse_billto_amount),
+        errors="coerce",
+    )
+    filtered = filtered[filtered["_amount"].notna()].copy()
 
     ready_mask = filtered[COL_CURRENT_STATUS] == STATUS_READY_TO_INVOICE
-    aprobado = float(filtered.loc[ready_mask, "_amount"].sum())
-    en_ejecucion = float(filtered.loc[~ready_mask, "_amount"].sum())
+    aprobado = _sum_parsed_amounts(filtered.loc[ready_mask, "_amount"])
+    en_ejecucion = _sum_parsed_amounts(filtered.loc[~ready_mask, "_amount"])
     return aprobado, en_ejecucion
 
 

@@ -1,4 +1,4 @@
-"""CLI: ETL Operational Overview → mintsoft_orders_new (OrderDate últimos 15 días)."""
+"""CLI: ETL Operational Overview → mintsoft_orders_new (columnas planas)."""
 
 from __future__ import annotations
 
@@ -31,55 +31,22 @@ def main() -> int:
     try:
         row_count = run_sync(triggered_by="manual")
         with engine.connect() as conn:
-            run_id = conn.execute(
-                text(
-                    """
-                    SELECT sync_run_id::text
-                    FROM mintsoft_orders_new
-                    LIMIT 1
-                    """
-                )
-            ).scalar()
             by_client = conn.execute(
                 text(
                     """
-                    SELECT client_id, COUNT(*) AS row_count
+                    SELECT "CLIENTSHORTNAME", COUNT(*) AS row_count
                     FROM mintsoft_orders_new
-                    GROUP BY client_id
-                    ORDER BY client_id
-                    """
-                )
-            ).mappings().all()
-            by_status = conn.execute(
-                text(
-                    """
-                    SELECT COALESCE(order_status_name, 'UNKNOWN') AS status,
-                           COUNT(*) AS row_count
-                    FROM mintsoft_orders_new
-                    GROUP BY 1
+                    GROUP BY "CLIENTSHORTNAME"
                     ORDER BY row_count DESC
                     """
                 )
             ).mappings().all()
-            sample_keys = conn.execute(
-                text(
-                    """
-                    SELECT jsonb_object_keys(row_payload) AS key
-                    FROM mintsoft_orders_new
-                    LIMIT 1
-                    """
-                )
-            ).scalars().all()
 
-        print(f"\nSaved {row_count:,} row(s). sync_run_id={run_id or '?'}")
-        print("\nPor cliente:")
+        print(f"\nSaved {row_count:,} row(s).")
+        print("\nPor CLIENTSHORTNAME:")
         for row in by_client:
-            print(f"  client_id {int(row['client_id'])}: {int(row['row_count']):,}")
-        print("\nPor estado:")
-        for row in by_status:
-            print(f"  {row['status']}: {int(row['row_count']):,}")
-        if sample_keys:
-            print(f"\nEjemplo de campos en row_payload (1 fila): {len(sample_keys)} claves")
+            name = row["CLIENTSHORTNAME"] or "UNKNOWN"
+            print(f"  {name}: {int(row['row_count']):,}")
         return 0
     except Exception as exc:
         print(f"Error: {exc}")
