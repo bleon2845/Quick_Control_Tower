@@ -28,9 +28,6 @@ services:
       BI_SMART_DB_USER: ${BI_SMART_DB_USER:-}
       BI_SMART_DB_PASSWORD: ${BI_SMART_DB_PASSWORD:-}
       BI_SMART_DB_NAME: ${BI_SMART_DB_NAME:-bi_smart}
-    depends_on:
-      db:
-        condition: service_healthy
     restart: always
 
   api:
@@ -56,10 +53,6 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
     depends_on:
-      db:
-        condition: service_healthy
-      mailpit:
-        condition: service_started
       redis:
         condition: service_healthy
     restart: always
