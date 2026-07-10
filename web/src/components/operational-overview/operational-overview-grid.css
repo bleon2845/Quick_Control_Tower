@@ -1,0 +1,105 @@
+.ops-overview-grid.ag-theme-alpine-dark {
+  --ag-background-color: #111111;
+  --ag-header-background-color: #fdd402;
+  --ag-header-foreground-color: #111111;
+  --ag-odd-row-background-color: #161616;
+  --ag-row-background-color: #1a1a1a;
+  --ag-row-hover-color: rgba(253, 212, 2, 0.1);
+  --ag-selected-row-background-color: rgba(253, 212, 2, 0.14);
+  --ag-border-color: rgba(255, 255, 255, 0.08);
+  --ag-secondary-border-color: rgba(255, 255, 255, 0.06);
+  --ag-foreground-color: #f5f5f5;
+  --ag-secondary-foreground-color: #d1d5db;
+  --ag-input-focus-border-color: #fdd402;
+  --ag-range-selection-border-color: #fdd402;
+  --ag-font-size: 12px;
+  --ag-grid-size: 6px;
+  --ag-cell-horizontal-padding: 12px;
+  border: 1px solid rgba(253, 212, 2, 0.22);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.ops-overview-grid--scroll {
+  height: 480px;
+}
+
+.ops-overview-grid .ag-root-wrapper {
+  border: none;
+  border-radius: 0.75rem;
+  background: #111111;
+}
+
+.ops-overview-grid .ag-header {
+  border-bottom: 1px solid #111111;
+}
+
+.ops-overview-grid .ag-header-cell,
+.ops-overview-grid .ag-header-group-cell {
+  background-color: #fdd402 !important;
+  color: #111111 !important;
+  font-weight: 700;
+}
+
+.ops-overview-grid .ag-header-cell-label {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #111111;
+}
+
+.ops-overview-grid .ag-header-cell-menu-button,
+.ops-overview-grid .ag-header-icon,
+.ops-overview-grid .ag-icon,
+.ops-overview-grid .ag-sort-indicator-icon {
+  color: #111111 !important;
+  opacity: 0.85;
+}
+
+.ops-overview-grid .ag-pinned-left-header,
+.ops-overview-grid .ag-pinned-left-cols-container {
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.35);
+}
+
+.ops-overview-grid .ag-row {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.ops-overview-grid .ag-cell {
+  color: #f5f5f5;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+}
+
+.ops-overview-grid .ag-cell-wrapper {
+  width: 100%;
+}
+
+.ops-overview-grid .ag-row-hover .ag-cell {
+  background-color: transparent;
+}
+
+.ops-overview-grid .ag-body-viewport,
+.ops-overview-grid .ag-center-cols-viewport {
+  background: #111111;
+}
+
+.ops-overview-grid .ag-paging-panel,
+.ops-overview-grid .ag-status-bar {
+  background: #141414;
+  border-top: 1px solid rgba(253, 212, 2, 0.15);
+  color: #9ca3af;
+}
+
+.ops-grid-cell-danger {
+  background-color: rgba(255, 92, 92, 0.22) !important;
+  color: #fecaca !important;
+  font-weight: 700 !important;
+}
+
+.ops-grid-empty {
+  color: #9ca3af;
+  font-size: 0.875rem;
+}
