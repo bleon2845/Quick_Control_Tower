@@ -10,6 +10,7 @@ type DataTableProps = {
   totalRows?: number;
   downloadFilename?: string;
   fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
+  normalizeFinance?: boolean;
   maxHeight?: number;
   virtualize?: boolean;
 };
@@ -23,6 +24,7 @@ function DataTableInner({
   totalRows,
   downloadFilename,
   fetchAllRowsForExport,
+  normalizeFinance = false,
   maxHeight = 400,
   virtualize = true,
 }: DataTableProps) {
@@ -88,6 +90,7 @@ function DataTableInner({
             totalRows={totalRows}
             downloadFilename={downloadFilename}
             fetchAllRows={fetchAllRowsForExport}
+            normalizeFinance={normalizeFinance}
           />
         </div>
       </div>

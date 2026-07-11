@@ -270,7 +270,7 @@ export default function FinancesDashboard() {
                   </ChartCard>
                   <ChartCard
                     title="Invoiced by Business Line"
-                    subtitle="Heatmap by BL and month — amount (budget compliance %)"
+                    subtitle="Heatmap by BL and month — amount (budget compliance %); current month uses closing forecast"
                     height={360}
                     exportFilename="finance-ytd-heatmap"
                     empty={!heatmapOption}
@@ -286,6 +286,7 @@ export default function FinancesDashboard() {
                       rows={data.ytdExecutedTable.rows}
                       totalRows={data.ytdExecutedTable.rows.length}
                       downloadFilename="finance-ytd-executed.csv"
+                      normalizeFinance
                     />
                   )}
                 </>

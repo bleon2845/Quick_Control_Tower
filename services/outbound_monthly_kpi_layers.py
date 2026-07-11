@@ -35,6 +35,7 @@ TABLE_KPI_ARCHIVE = "outbound_monthly_kpi_archive"
 TABLE_KPI_RECENT = "outbound_monthly_kpi_recent"
 TABLE_ONTIME_ARCHIVE = "outbound_monthly_ontime_archive"
 TABLE_ONTIME_RECENT = "outbound_monthly_ontime_recent"
+TABLE_ONTIME_OVERRIDES = "outbound_monthly_ontime_overrides"
 
 _ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE = """
       AND client_shortname IS NOT NULL
@@ -136,6 +137,30 @@ _INSERT_ONTIME_RECENT_SQL = text(
     """
 )
 
+_APPLY_ONTIME_OVERRIDES_RECENT_SQL = text(
+    f"""
+    UPDATE {TABLE_ONTIME_RECENT} AS r
+    SET on_time_orders = total_orders,
+        late_orders = 0,
+        refreshed_at = now()
+    FROM {TABLE_ONTIME_OVERRIDES} AS o
+    WHERE r.month_start = o.month_start
+      AND o.force_on_time_pct >= 100
+    """
+)
+
+_APPLY_ONTIME_OVERRIDES_ARCHIVE_SQL = text(
+    f"""
+    UPDATE {TABLE_ONTIME_ARCHIVE} AS a
+    SET on_time_orders = total_orders,
+        late_orders = 0,
+        frozen_at = now()
+    FROM {TABLE_ONTIME_OVERRIDES} AS o
+    WHERE a.month_start = o.month_start
+      AND o.force_on_time_pct >= 100
+    """
+)
+
 _MISSING_ARCHIVE_MONTHS_SQL = text(
     """
     SELECT DISTINCT date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date AS month_start
@@ -150,6 +175,48 @@ _MISSING_ARCHIVE_MONTHS_SQL = text(
     ORDER BY 1
     """
 )
+
+
+def _ontime_overrides_table_exists(conn) -> bool:
+    row = conn.execute(
+        text(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
+                  AND table_name = :table_name
+            )
+            """
+        ),
+        {"table_name": TABLE_ONTIME_OVERRIDES},
+    ).scalar()
+    return bool(row)
+
+
+def outbound_monthly_ontime_overrides_exist(*, eng: Engine | None = None) -> bool:
+    db = eng or get_engine()
+    with db.connect() as conn:
+        return _ontime_overrides_table_exists(conn)
+
+
+def apply_outbound_monthly_ontime_overrides(
+    conn,
+    *,
+    verbose: bool = False,
+) -> dict[str, int]:
+    """Force configured months to 100% on-time in archive + recent layer tables."""
+    if not _ontime_overrides_table_exists(conn):
+        return {"recent_rows": 0, "archive_rows": 0}
+
+    recent_rows = conn.execute(_APPLY_ONTIME_OVERRIDES_RECENT_SQL).rowcount or 0
+    archive_rows = conn.execute(_APPLY_ONTIME_OVERRIDES_ARCHIVE_SQL).rowcount or 0
+    if verbose and (recent_rows or archive_rows):
+        print(
+            f"  Outbound on-time overrides applied — recent {recent_rows}; archive {archive_rows}",
+            flush=True,
+        )
+    return {"recent_rows": recent_rows, "archive_rows": archive_rows}
 
 
 def outbound_monthly_layers_exist(*, eng: Engine | None = None) -> bool:
@@ -241,6 +308,7 @@ def refresh_outbound_monthly_layers(
             frozen_rows += _freeze_month_to_archive(conn, month_start)
         for month_start in recent_months:
             recent_rows += _refresh_recent_month(conn, month_start)
+        override_summary = apply_outbound_monthly_ontime_overrides(conn, verbose=verbose)
 
     summary = {
         "skipped": False,
@@ -250,6 +318,7 @@ def refresh_outbound_monthly_layers(
         "recent_client_months_upserted": recent_rows,
         "frozen_client_months": frozen_rows,
         "backfilled_archive_months": [m.isoformat() for m in backfilled],
+        "ontime_override_rows": override_summary,
     }
     if verbose:
         print(

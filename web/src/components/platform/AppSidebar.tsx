@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   DollarSign,
   Home,
   LayoutDashboard,
@@ -29,6 +30,7 @@ type NavItem = {
 };
 
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
+const OPERATIONAL_OVERVIEW_PATH = "/platform/operational-overview";
 const FINANCES_PATH = "/platform/finances";
 const COMMERCIAL_PATH = "/platform/commercial";
 const RATES_PATH = "/platform/rates";
@@ -62,6 +64,9 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
 
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
+  const operationalOverviewActive =
+    pendingHref?.startsWith(OPERATIONAL_OVERVIEW_PATH) ??
+    pathname.startsWith(OPERATIONAL_OVERVIEW_PATH);
   const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
   const commercialActive =
     pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
@@ -189,6 +194,17 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         kpiActive,
         customerKpiItems,
       )}
+
+      <Link
+        href={OPERATIONAL_OVERVIEW_PATH}
+        prefetch
+        onClick={() => setPendingHref(OPERATIONAL_OVERVIEW_PATH)}
+        className={linkClass(OPERATIONAL_OVERVIEW_PATH, operationalOverviewActive)}
+        title={collapsed ? t("sidebar.operationalOverview") : undefined}
+      >
+        <ClipboardList className="h-5 w-5 shrink-0 text-quick-yellow" />
+        {!collapsed && <span>{t("sidebar.operationalOverview")}</span>}
+      </Link>
 
       {renderExpandableSection(
         FINANCES_PATH,

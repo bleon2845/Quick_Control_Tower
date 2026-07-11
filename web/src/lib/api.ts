@@ -32,6 +32,10 @@ import type {
   RatesMeta,
   RatesPreviewResult,
 } from "@/types/rates";
+import type {
+  OperationalOverviewDashboard,
+  OperationalOverviewSummary,
+} from "@/types/operational-overview";
 
 export { getApiBaseUrl, getDirectApiBaseUrl, resolveApiBaseUrl, resolveLongRunningApiBaseUrl };
 
@@ -714,6 +718,42 @@ export async function apiGetCommercialTable(
       pageSize: String(pageSize),
     })}`,
     { headers: authHeaders(token), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+// --- Operational Overview ---
+
+export async function apiGetOperationalOverviewSummary(
+  token: string,
+  signal?: AbortSignal,
+): Promise<OperationalOverviewSummary> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/operational-overview/summary`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetOperationalOverviewDashboard(
+  token: string,
+  options?: { client?: string; signal?: AbortSignal },
+): Promise<OperationalOverviewDashboard> {
+  const params = new URLSearchParams();
+  if (options?.client && options.client !== "All") {
+    params.set("client", options.client);
+  }
+  const query = params.toString();
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/operational-overview/dashboard${query ? `?${query}` : ""}`,
+    {
+      headers: authHeaders(token),
+      credentials: "include",
+      signal: options?.signal,
+    },
   );
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();

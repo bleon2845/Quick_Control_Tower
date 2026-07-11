@@ -105,6 +105,7 @@ export default function LazyFinanceTable({
               totalRows={totalRows}
               downloadFilename={resolvedDownloadFilename}
               fetchAllRowsForExport={fetchAllRowsForExport}
+              normalizeFinance
             />
           ) : (
             <DataTable
@@ -113,6 +114,7 @@ export default function LazyFinanceTable({
               totalRows={totalRows}
               downloadFilename={resolvedDownloadFilename}
               fetchAllRowsForExport={fetchAllRowsForExport}
+              normalizeFinance
             />
           )}
           {totalPages > 1 && (

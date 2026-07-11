@@ -44,31 +44,18 @@ _COMMERCIAL_PALETTE = (
 )
 
 
-def _linear_trend(values: list[float]) -> list[float]:
-    if not values:
-        return []
-    if len(values) == 1:
-        return [float(values[0])]
-    xs = list(range(len(values)))
-    mean_x = sum(xs) / len(xs)
-    mean_y = sum(values) / len(values)
-    denom = sum((x - mean_x) ** 2 for x in xs)
-    if denom == 0:
-        return [mean_y] * len(values)
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=True)) / denom
-    intercept = mean_y - slope * mean_x
-    return [slope * x + intercept for x in xs]
-
-
-def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
+def _ytd_forecast_overlay(
+    year: int,
+    month: int,
+) -> tuple[pd.DataFrame, pd.DataFrame | None, float | None, float | None]:
+    """YTD matrices with CLOSING FORECAST / % COMPL. FORECAST on the analysis month."""
     ytd = build_ytd_executed_by_bl(year, month)
     if ytd.empty:
-        return {"months": [], "invoiced": [], "compliancePct": [], "trend": [], "forecast": []}
+        return ytd, None, None, None
 
     ytd_pct = build_ytd_pct_execution_by_bl(year, month)
-    pivot = None
-    forecast_closing = None
-    forecast_pct = None
+    forecast_closing: float | None = None
+    forecast_pct: float | None = None
     try:
         validation = build_services_summary_from_database(year=year, month=month)
         if validation and validation.matrix is not None and not validation.matrix.empty:
@@ -95,6 +82,30 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
     except Exception:
         pass
 
+    return ytd, ytd_pct, forecast_closing, forecast_pct
+
+
+def _linear_trend(values: list[float]) -> list[float]:
+    if not values:
+        return []
+    if len(values) == 1:
+        return [float(values[0])]
+    xs = list(range(len(values)))
+    mean_x = sum(xs) / len(xs)
+    mean_y = sum(values) / len(values)
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom == 0:
+        return [mean_y] * len(values)
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=True)) / denom
+    intercept = mean_y - slope * mean_x
+    return [slope * x + intercept for x in xs]
+
+
+def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
+    ytd, _, forecast_closing, forecast_pct = _ytd_forecast_overlay(year, month)
+    if ytd.empty:
+        return {"months": [], "invoiced": [], "compliancePct": [], "trend": [], "forecast": []}
+
     totals = ytd_monthly_invoiced_totals(ytd, year=year)
     months = totals["Month"].tolist()
     invoiced = [float(v or 0) for v in totals["Total Invoiced"].tolist()]
@@ -107,8 +118,8 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
     forecast_vals: list[float | None] = [None] * len(months)
     if forecast_closing is not None and months:
         forecast_vals[-1] = float(forecast_closing)
-        if forecast_pct is not None and compliance:
-            compliance[-1] = float(forecast_pct)
+    if forecast_pct is not None and months:
+        compliance[-1] = float(forecast_pct)
 
     return {
         "months": months,
@@ -140,11 +151,10 @@ def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
 
 
 def _ytd_heatmap_chart(year: int, month: int) -> dict[str, Any]:
-    ytd = build_ytd_executed_by_bl(year, month)
+    ytd, ytd_pct, _, _ = _ytd_forecast_overlay(year, month)
     if ytd.empty:
         return {"blLabels": [], "months": [], "values": [], "pctValues": []}
 
-    ytd_pct = build_ytd_pct_execution_by_bl(year, month)
     bl_labels, months, z_matrix, pct_matrix = ytd_heatmap_matrix(ytd, ytd_pct=ytd_pct)
     return {
         "blLabels": bl_labels,

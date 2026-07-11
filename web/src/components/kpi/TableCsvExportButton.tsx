@@ -14,6 +14,7 @@ type TableCsvExportButtonProps = {
   totalRows?: number;
   downloadFilename?: string;
   fetchAllRows?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
+  normalizeFinance?: boolean;
   className?: string;
 };
 
@@ -23,6 +24,7 @@ export default function TableCsvExportButton({
   totalRows,
   downloadFilename = "export.csv",
   fetchAllRows,
+  normalizeFinance = false,
   className = "btn-secondary px-3 py-1.5 text-xs",
 }: TableCsvExportButtonProps) {
   const [exporting, setExporting] = useState(false);
@@ -45,6 +47,7 @@ export default function TableCsvExportButton({
         columns: resolveExportColumns(exportRows, columns),
         rows: exportRows,
         filename: downloadFilename,
+        normalizeFinance,
       });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
@@ -52,7 +55,7 @@ export default function TableCsvExportButton({
     } finally {
       setExporting(false);
     }
-  }, [columns, downloadFilename, fetchAllRows, rows, totalRows]);
+  }, [columns, downloadFilename, fetchAllRows, normalizeFinance, rows, totalRows]);
 
   const disabled = exporting || (rows.length === 0 && (totalRows ?? 0) === 0);
 

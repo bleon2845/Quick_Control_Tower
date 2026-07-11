@@ -55,6 +55,10 @@ from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS_NEW,
     register_etl_sync,
 )
+from services.operational_overview_metrics import (
+    enrich_orders_new_records,
+    _mintsoft_wall_clock,
+)
 
 _INSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_NEW_INSERT_CHUNK", "250"))
 _INSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_NEW_INSERT_RETRIES", "5"))
@@ -80,6 +84,10 @@ _ORDERS_NEW_COLUMNS: tuple[str, ...] = (
     "DESPATCHDATE",
     "DESPATCHEDBYUSER",
     "LASTUPDATED",
+    "WAITINGTIME",
+    "PICKINGTIME",
+    "PACKINGTIME",
+    "PRIORITY",
 )
 
 _ORDERS_NEW_TIMING_PHASES: tuple[tuple[str, str], ...] = (
@@ -151,7 +159,7 @@ def _log(msg: str) -> None:
 
 def operational_overview_timezone() -> ZoneInfo:
     """Zona para ``DESPATCHDATE`` del día. Override: ``ETL_ORDERS_NEW_TIMEZONE``."""
-    tz_name = os.environ.get("ETL_ORDERS_NEW_TIMEZONE", "America/Bogota").strip()
+    tz_name = os.environ.get("ETL_ORDERS_NEW_TIMEZONE", "America/New_York").strip()
     return ZoneInfo(tz_name)
 
 
@@ -249,16 +257,18 @@ def _coerce_timestamp(value: Any) -> datetime | None:
     except TypeError:
         pass
     if isinstance(value, datetime):
-        return value.replace(microsecond=0)
+        return _mintsoft_wall_clock(value.replace(microsecond=0))
     if isinstance(value, pd.Timestamp):
-        return None if pd.isna(value) else value.floor("s").to_pydatetime()
+        if pd.isna(value):
+            return None
+        return _mintsoft_wall_clock(value.floor("s").to_pydatetime())
     text_val = str(value).strip()
     if not text_val:
         return None
-    parsed = pd.to_datetime(text_val, errors="coerce", utc=True)
+    parsed = pd.to_datetime(text_val, errors="coerce")
     if pd.isna(parsed):
         return None
-    return parsed.floor("s").to_pydatetime()
+    return _mintsoft_wall_clock(parsed.floor("s").to_pydatetime())
 
 
 def _resolve_order_status_name(norm: dict[str, Any]) -> str | None:
@@ -724,6 +734,8 @@ def insert_orders_new_rows(
         _log("  Sin filas nuevas para insertar")
         return 0
 
+    params_list = enrich_orders_new_records(params_list)
+
     total = len(params_list)
     n_chunks = (total + size - 1) // size
     inserted = 0
@@ -923,6 +935,9 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             triggered_by=triggered_by,
             batch_id=batch_id,
         )
+        from services.operational_overview_snapshot import capture_operational_overview_snapshot
+
+        capture_operational_overview_snapshot(eng=engine)
         _log(
             f"\nOK mintsoft_orders_new: {rows_inserted:,} órdenes resumidas"
         )

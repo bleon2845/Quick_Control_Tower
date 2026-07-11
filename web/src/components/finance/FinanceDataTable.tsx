@@ -16,6 +16,7 @@ type FinanceDataTableProps = {
   totalRows?: number;
   downloadFilename?: string;
   fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
+  normalizeFinance?: boolean;
 };
 
 function isTotalRow(row: Record<string, unknown>, columns: string[]): boolean {
@@ -30,6 +31,7 @@ function FinanceDataTableInner({
   totalRows,
   downloadFilename,
   fetchAllRowsForExport,
+  normalizeFinance = false,
 }: FinanceDataTableProps) {
   const columns = useMemo(() => (rows[0] ? Object.keys(rows[0]) : []), [rows]);
 
@@ -41,6 +43,7 @@ function FinanceDataTableInner({
         totalRows={totalRows}
         downloadFilename={downloadFilename}
         fetchAllRowsForExport={fetchAllRowsForExport}
+        normalizeFinance={normalizeFinance}
         virtualize={false}
         maxHeight={480}
       />
@@ -62,6 +65,7 @@ function FinanceDataTableInner({
           totalRows={totalRows}
           downloadFilename={downloadFilename}
           fetchAllRows={fetchAllRowsForExport}
+          normalizeFinance={normalizeFinance}
         />
       </div>
       <table className="fin-table min-w-[640px]">

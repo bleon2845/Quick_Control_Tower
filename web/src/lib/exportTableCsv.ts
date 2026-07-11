@@ -3,6 +3,7 @@ const WORKER_THRESHOLD = 50;
 import {
   buildCsv,
   CSV_UTF8_BOM,
+  normalizeFinanceCsvRows,
   resolveExportColumns,
 } from "@/lib/csvFormat";
 
@@ -24,16 +25,19 @@ export async function exportTableToCsv({
   columns,
   rows,
   filename,
+  normalizeFinance = false,
 }: {
   columns: string[];
   rows: Record<string, unknown>[];
   filename: string;
+  normalizeFinance?: boolean;
 }): Promise<void> {
   if (!rows.length) return;
 
-  const exportColumns = resolveExportColumns(rows, columns);
+  const exportRows = normalizeFinance ? normalizeFinanceCsvRows(rows) : rows;
+  const exportColumns = resolveExportColumns(exportRows, columns);
 
-  if (typeof Worker !== "undefined" && rows.length >= WORKER_THRESHOLD) {
+  if (typeof Worker !== "undefined" && exportRows.length >= WORKER_THRESHOLD) {
     await new Promise<void>((resolve, reject) => {
       const worker = new Worker(new URL("@/workers/csvExport.worker.ts", import.meta.url));
       worker.onmessage = (event: MessageEvent<{ type: string; csv: string }>) => {
@@ -47,12 +51,12 @@ export async function exportTableToCsv({
         worker.terminate();
         reject(error);
       };
-      worker.postMessage({ type: "export", columns: exportColumns, rows });
+      worker.postMessage({ type: "export", columns: exportColumns, rows: exportRows });
     });
     return;
   }
 
-  downloadCsvFile(buildCsv(exportColumns, rows), filename);
+  downloadCsvFile(buildCsv(exportColumns, exportRows), filename);
 }
 
 export async function fetchAllTablePages<TRow extends Record<string, unknown>>(

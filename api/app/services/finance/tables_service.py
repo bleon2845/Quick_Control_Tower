@@ -38,12 +38,16 @@ from services.finance_quickbooks_newcustomer_by_bdm import (
     newcustomer_by_bdm_for_display,
 )
 from services.finance_quickbooks_newcustomer_summary import (
-    build_newcustomer_amount_ytd_by_bdm,
-    build_newcustomer_ytd_table_with_growth,
-    newcustomer_ytd_table_for_display,
+    build_newcustomer_summary_ytd_table,
+    newcustomer_summary_table_for_display,
 )
 from services.finance_register_income import pending_review_for_period
-from services.finance_table_totals import append_row_and_column_totals, commercial_ytd_summable_columns
+from services.finance_table_totals import (
+    append_row_and_column_totals,
+    commercial_ytd_summable_columns,
+    newcustomer_monthly_columns,
+    newcustomer_summable_columns,
+)
 from services.finance_view_context import get_finance_refresh_token
 
 TableKey = Literal[
@@ -134,21 +138,23 @@ def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
 
 
 def _newcustomer_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
-    amount_ytd = build_newcustomer_amount_ytd_by_bdm(params.year, params.month)
-    if amount_ytd.empty:
+    summary_table = build_newcustomer_summary_ytd_table(params.year, params.month)
+    if summary_table.empty:
         return pd.DataFrame()
-    growth_table = build_newcustomer_ytd_table_with_growth(amount_ytd)
-    if growth_table.empty:
-        return pd.DataFrame()
-    growth_with_totals = append_row_and_column_totals(
-        growth_table,
+
+    columns = list(summary_table.columns)
+    count_cols = newcustomer_monthly_columns(columns, kind="Count")
+    amount_cols = newcustomer_monthly_columns(columns, kind="Amount")
+    summary_with_totals = append_row_and_column_totals(
+        summary_table,
         label_column="BDM",
-        sum_columns=commercial_ytd_summable_columns(
-            list(growth_table.columns),
-            label_column="BDM",
-        ),
+        sum_columns=newcustomer_summable_columns(columns, label_column="BDM"),
+        row_total_columns={
+            "Total Count": count_cols + ["Accum Count"],
+            "Total Amount": amount_cols + ["Accum Amount"],
+        },
     )
-    return newcustomer_ytd_table_for_display(growth_with_totals)
+    return newcustomer_summary_table_for_display(summary_with_totals)
 
 
 def _newcustomer_detail_table_df(params: FinanceFilterParams) -> pd.DataFrame:

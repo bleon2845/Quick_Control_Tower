@@ -22,6 +22,56 @@ export function formatCsvCell(value: unknown): string {
   return text;
 }
 
+/** Parse European finance display amounts like "$ 1.733" → 1733. */
+export function parseFinanceDisplayAmount(text: string): number | null {
+  let cleaned = text.trim();
+  if (!cleaned || cleaned === "—" || cleaned === "-") return null;
+  if (cleaned.startsWith("$")) cleaned = cleaned.slice(1).trim();
+  if (!cleaned) return null;
+
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, ""));
+  }
+  if (cleaned.includes(",")) {
+    const normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    const parsed = Number(normalized);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  const parsed = Number(cleaned);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/** Normalize finance table display strings for CSV (locale amounts and growth %). */
+export function normalizeFinanceCsvValue(value: unknown): string | number {
+  if (value == null) return "";
+  if (typeof value === "number") return value;
+
+  const text = String(value).trim();
+  if (!text || text === "—" || text === "-") return "";
+
+  if (text.endsWith("%")) {
+    const pctText = text.slice(0, -1).trim().replace(",", ".");
+    const parsed = Number(pctText);
+    return Number.isNaN(parsed) ? text : parsed;
+  }
+
+  const amount = parseFinanceDisplayAmount(text);
+  if (amount != null) return amount;
+  return text;
+}
+
+export function normalizeFinanceCsvRows(
+  rows: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  return rows.map((row) => {
+    const normalized: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(row)) {
+      normalized[key] = normalizeFinanceCsvValue(value);
+    }
+    return normalized;
+  });
+}
+
 export function buildCsv(columns: string[], rows: Record<string, unknown>[]): string {
   const header = columns.map((column) => formatCsvCell(column)).join(",");
   const body = rows

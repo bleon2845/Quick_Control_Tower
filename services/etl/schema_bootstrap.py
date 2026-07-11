@@ -144,7 +144,34 @@ def ensure_mintsoft_orders_new_schema(engine: Engine) -> None:
         "DESPATCHDATE",
         "DESPATCHEDBYUSER",
         "LASTUPDATED",
+        "WAITINGTIME",
+        "PICKINGTIME",
+        "PACKINGTIME",
+        "PRIORITY",
     }
+    operational_metric_cols = {"WAITINGTIME", "PICKINGTIME", "PACKINGTIME", "PRIORITY"}
+    if columns and not operational_metric_cols.issubset(columns):
+        path_metrics = scripts_dir / "060_mintsoft_orders_new_operational_metrics.sql"
+        if path_metrics.is_file():
+            body_metrics = path_metrics.read_text(encoding="utf-8")
+            with engine.begin() as conn:
+                conn.execute(text("SET lock_timeout = '90s'"))
+                for stmt in _sql_statements(body_metrics):
+                    conn.execute(text(stmt))
+            with engine.connect() as conn:
+                columns = {
+                    str(row[0])
+                    for row in conn.execute(
+                        text(
+                            """
+                            SELECT column_name
+                            FROM information_schema.columns
+                            WHERE table_schema = 'public'
+                              AND table_name = 'mintsoft_orders_new'
+                            """
+                        )
+                    ).fetchall()
+                }
     if columns and "LASTUPDATED" not in columns:
         path_add = scripts_dir / "057_mintsoft_orders_new_add_lastupdated.sql"
         if path_add.is_file():
