@@ -12,3 +12,16 @@ logs/
 *.md
 _transcript_extract/
 agent-transcripts/
+
+# Frontend build artifacts (rebuilt inside Docker; avoid ~500MB+ context)
+web/node_modules
+web/.next
+web/out
+web/.turbo
+node_modules
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

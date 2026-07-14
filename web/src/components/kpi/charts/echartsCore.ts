@@ -10,6 +10,7 @@ import {
   TitleComponent,
   DatasetComponent,
   VisualMapComponent,
+  GraphicComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { QCT_COLORS } from "./theme";
@@ -26,6 +27,7 @@ echarts.use([
   TitleComponent,
   DatasetComponent,
   VisualMapComponent,
+  GraphicComponent,
   CanvasRenderer,
 ]);
 

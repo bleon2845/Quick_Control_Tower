@@ -1,0 +1,45 @@
+/* Finance AG Grid — extends operational-overview grid tokens */
+
+.finance-cell-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.ops-overview-grid .ag-row.finance-total-row {
+  background-color: #f3f4f6 !important;
+  font-weight: 700;
+}
+
+.ops-overview-grid .ag-row.finance-total-row .ag-cell {
+  color: #111111;
+  font-weight: 700;
+}
+
+.finance-grid-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.75rem;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.finance-grid-pagination button {
+  border-radius: 0.375rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: #ffffff;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.finance-grid-pagination button:hover:not(:disabled) {
+  border-color: rgba(253, 212, 2, 0.3);
+  background-color: rgba(253, 212, 2, 0.1);
+  color: #fdd402;
+}
+
+.finance-grid-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

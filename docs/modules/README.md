@@ -6,6 +6,7 @@ Guías paso a paso de cada módulo de la plataforma: propósito, arquitectura, E
 |--------|-----------|---------|
 | Inbound (ASN / recepciones) | [inbound.md](inbound.md) | `/platform/customer-kpi/inbound` |
 | Outbound (pedidos / despachos) | [outbound.md](outbound.md) | `/platform/customer-kpi/outbound` |
+| Operational Overview (resumen operativo) | [operational-overview.md](operational-overview.md) | `/platform/operational-overview` |
 | Finances | [finance.md](finance.md) · [finance-business.md](finance-business.md) | `/platform/finances` |
 | Commercial | [commercial.md](commercial.md) | `/platform/commercial` |
 | Rates EasyPost | [rates.md](rates.md) | `/platform/rates` |

@@ -15,11 +15,10 @@ type OperationalOverviewSectionCardProps = {
 
 function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) {
   const { t } = useTranslation();
-  const isFinished = section.key === "finished";
 
   if (section.deltaOrders === null || section.deltaDirection === null) {
     return (
-      <p className={`mt-3 text-xs ${isFinished ? "text-white" : "text-quick-gray-light"}`}>
+      <p className="mt-3 text-xs text-quick-gray-light">
         {t("operationalOverview.noPreviousSnapshot")}
       </p>
     );
@@ -28,13 +27,11 @@ function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) 
   const isUp = section.deltaDirection === "up";
   const isDown = section.deltaDirection === "down";
   const Icon = isUp ? TrendingUp : isDown ? TrendingDown : Minus;
-  const toneClass = isFinished
-    ? "text-white"
-    : isUp
-      ? "text-emerald-400"
-      : isDown
-        ? "text-red-400"
-        : "text-quick-gray-light";
+  const toneClass = isUp
+    ? "text-emerald-400"
+    : isDown
+      ? "text-red-400"
+      : "text-quick-gray-light";
 
   return (
     <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${toneClass}`}>
@@ -46,11 +43,11 @@ function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) 
       {section.deltaSharePct !== null ? (
         <span>
           {section.deltaSharePct > 0 ? "+" : ""}
-          {section.deltaSharePct.toFixed(1)} {t("operationalOverview.sharePoints")}
+          {section.deltaSharePct.toFixed(1)}%
         </span>
       ) : null}
       {section.newOrdersSinceLastSync !== null && section.newOrdersSinceLastSync > 0 ? (
-        <span className={isFinished ? "text-white/80" : "text-quick-gray-light"}>
+        <span className="text-quick-gray-light">
           {t("operationalOverview.newOrders")}: {formatNumber(section.newOrdersSinceLastSync)}
         </span>
       ) : null}
@@ -67,11 +64,11 @@ function OperationalOverviewSectionCardInner({ section }: OperationalOverviewSec
       <p className={`text-xs font-medium uppercase tracking-wider ${isFinished ? "text-white" : "text-quick-gray-light"}`}>
         {t(`operationalOverview.sections.${section.key as OperationalOverviewSectionKey}`)}
       </p>
-      <div className="mt-2 flex items-end justify-between gap-3">
+      <div className="mt-2">
         <p className="font-display text-4xl font-bold leading-none text-white sm:text-5xl">
           {formatNumber(section.orderCount)}
         </p>
-        <p className={`text-sm font-semibold ${isFinished ? "text-white" : "text-quick-yellow"}`}>
+        <p className="mt-1 text-sm font-semibold text-quick-yellow">
           {section.sharePct.toFixed(1)}%
         </p>
       </div>

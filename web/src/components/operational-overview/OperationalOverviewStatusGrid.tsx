@@ -74,6 +74,7 @@ function OperationalOverviewStatusGridInner({
     <div className="ops-overview-grid-scroll">
       <div className="ag-theme-alpine ops-overview-grid w-full">
         <AgGridReact<OperationalOverviewOrderRow>
+        theme="legacy"
         rowData={rows}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}

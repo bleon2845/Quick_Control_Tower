@@ -91,10 +91,11 @@ export function buildBubbleOption(
   return {
     tooltip: {
       trigger: "item",
-      formatter: (params: { seriesName?: string; value?: [string, number, number] }) => {
-        const value = params.value;
+      formatter: (params: unknown) => {
+        const p = params as { seriesName?: string; value?: [string, number, number] | null };
+        const value = p.value;
         if (!value) return "";
-        return `${params.seriesName ?? ""}<br/>${value[0]}: ${value[1]} ${axisName.toLowerCase()}`;
+        return `${p.seriesName ?? ""}<br/>${value[0]}: ${value[1]} ${axisName.toLowerCase()}`;
       },
     },
     legend: {

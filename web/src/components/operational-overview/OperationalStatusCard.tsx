@@ -83,11 +83,11 @@ function OperationalStatusCardInner({
       <span className={`absolute right-3 top-3 h-2 w-2 rounded-full ${style.dot} opacity-80`} />
 
       <div
-        className={`ops-status-flip-inner relative min-h-[7.5rem] transition-transform duration-500 [transform-style:preserve-3d] ${
+        className={`ops-status-flip-inner relative grid transition-transform duration-500 [transform-style:preserve-3d] ${
           flipped ? "[transform:rotateY(180deg)]" : ""
         }`}
       >
-        <div className="ops-status-flip-face [backface-visibility:hidden]">
+        <div className="[grid-area:1/1] [backface-visibility:hidden]">
           <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">
             {label}
           </p>
@@ -116,15 +116,17 @@ function OperationalStatusCardInner({
           </div>
         </div>
 
-        <div className="ops-status-flip-face absolute inset-0 [transform:rotateY(180deg)] [backface-visibility:hidden]">
+        <div className="[grid-area:1/1] [transform:rotateY(180deg)] [backface-visibility:hidden]">
           <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">
             {t("operationalOverview.priorityBreakdownTitle")}
           </p>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
             {priorityRows.map((row) => (
-              <div key={row.key} className="flex items-center justify-between gap-3 text-sm">
-                <span className={`font-semibold ${priorityToneClass[row.key]}`}>{row.label}</span>
-                <span className={`font-display text-xl font-bold ${priorityToneClass[row.key]}`}>
+              <div key={row.key} className="flex items-center justify-between gap-2">
+                <span className={`text-xs font-semibold ${priorityToneClass[row.key]}`}>
+                  {row.label}
+                </span>
+                <span className={`font-display text-lg font-bold ${priorityToneClass[row.key]}`}>
                   {formatNumber(row.count)}
                 </span>
               </div>

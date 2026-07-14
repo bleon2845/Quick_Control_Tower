@@ -14,6 +14,7 @@ Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_clients: 00:00 (diario)
   - sync_mintsoft_asn: minutos 0, 30 (cada 30 min)
   - sync_mintsoft_orders: cada hora en punto (:00)
+    → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
   - sync_bigin_deals: minutos 0, 15, 30, 45
   - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
   - sync_easypost_weekly_rates: domingos 00:00
@@ -46,6 +47,7 @@ from services.etl.sync_bigin_deals import run_sync as sync_deals
 from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
+from services.etl.sync_mintsoft_orders_new import run_sync as sync_mintsoft_orders_new
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
@@ -122,6 +124,15 @@ def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_easypost_weekly_rates")
 
 
+def _run_mintsoft_orders_new_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job dependiente: sync_mintsoft_orders_new")
+    try:
+        sync_mintsoft_orders_new(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_mintsoft_orders_new")
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_orders_new")
+
+
 def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_mintsoft_orders")
     try:
@@ -129,6 +140,12 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_mintsoft_orders")
     except Exception:
         logger.exception("Job fallido: sync_mintsoft_orders")
+        logger.warning(
+            "sync_mintsoft_orders_new NO se ejecuta: depende de sync_mintsoft_orders (falló)."
+        )
+        return
+
+    _run_mintsoft_orders_new_job(logger)
 
 
 def _run_services_report_all_job(logger: logging.Logger) -> None:
@@ -242,7 +259,8 @@ def main() -> None:
     )
 
     logger.info(
-        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada hora :00; "
+        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada hora :00 "
+        "(→ orders_new dependiente si OK); "
         "bi_smart services 05:00; quickapp_quotes 05:05; "
         "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
         "(Ctrl+C). Logs en %s",

@@ -11,6 +11,9 @@ psycopg2-binary==2.9.10
 openpyxl==3.1.5
 bcrypt==4.2.1
 
+# Visualizacion / analytics (finance new-customer BL distribution)
+plotly==6.8.0
+
 # Integraciones HTTP / config
 requests==2.32.3
 python-dotenv==1.0.1
