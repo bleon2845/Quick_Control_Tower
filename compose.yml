@@ -1,0 +1,84 @@
+# Desarrollo / referencia para IT. No commitear `.env` con secretos reales.
+# Uso: cp .env.example .env  →  editar valores  →  docker compose up -d
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./redis-data:/data
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - quickus
+
+  scheduler:
+    build: .
+    command: ["python", "-m", "services.etl.scheduler.scheduler"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
+      BI_SMART_DB_HOST: ${BI_SMART_DB_HOST:-}
+      BI_SMART_DB_PORT: ${BI_SMART_DB_PORT:-}
+      BI_SMART_DB_USER: ${BI_SMART_DB_USER:-}
+      BI_SMART_DB_PASSWORD: ${BI_SMART_DB_PASSWORD:-}
+      BI_SMART_DB_NAME: ${BI_SMART_DB_NAME:-bi_smart}
+    restart: always
+    networks:
+      - quickus
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    ports:
+      - "${QCT_API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-false}
+      QCT_AUTH_DEV_SHOW_CODE: ${QCT_AUTH_DEV_SHOW_CODE:-true}
+      QCT_JWT_SECRET: ${QCT_JWT_SECRET:-change-me-in-production}
+      QCT_CORS_ORIGINS: ${QCT_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: always
+    networks:
+      - quickus
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "${QCT_WEB_PORT:-3000}:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      - api
+    restart: always
+    networks:
+      - quickus
+
+networks:
+  quickus:
+    external: true
