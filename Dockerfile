@@ -1,5 +1,5 @@
 # Quick Control Tower — imagen Python / ETL (scheduler y jobs)
-FROM python:3.14.4-slim
+FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
