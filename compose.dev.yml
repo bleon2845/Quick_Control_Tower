@@ -1,5 +1,7 @@
 # Desarrollo / referencia para IT. No commitear `.env` con secretos reales.
-# Uso: cp .env.example .env  →  editar valores  →  docker compose up -d
+# Uso: cp .env.example .env  →  editar valores
+#      docker network create quickus   # una vez
+#      docker compose -f compose.yml -f compose.dev.yml up -d --build
 
 services:
   db:
@@ -9,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qct_change_me}
       POSTGRES_DB: ${POSTGRES_DB:-qct}
     volumes:
-      - ./pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:
@@ -17,6 +19,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - quickus
 
   mailpit:
     image: axllent/mailpit
@@ -29,5 +33,12 @@ services:
       MP_DATABASE: /data/mailpit.db
     volumes:
       - ./mailpit-data:/data
+    networks:
+      - quickus
 
+networks:
+  quickus:
+    external: true
 
+volumes:
+  pgdata:

@@ -20,6 +20,12 @@ reports/mintsoft_orders_validation/*.json
 # Datos locales / exportaciones (no versionar)
 *.xlsx
 *.xls
+
+# Volúmenes Docker locales (runtime; no versionar)
+mailpit-data/
+redis-data/
+pgdata/
+
 # Artefactos de desarrollo
 _transcript_extract/
 agent-transcripts/
