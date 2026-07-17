@@ -60,7 +60,7 @@ Archivo: [`services/etl/scheduler/scheduler.py`](../services/etl/scheduler/sched
 1. `pip install -r requirements-etl.txt` (añade `APScheduler`).
 2. Definir `DATABASE_URL` y credenciales Bigin en el entorno o en `.env` en la raíz del repo (el scheduler carga `.env` **antes** de importar los módulos que leen la BD).
 3. Desde la raíz: `python -m services.etl.scheduler.scheduler`
-4. Horario por defecto: **deals** cada 15 min en `:00`, `:15`, `:30`, `:45`; **activities** en `:05`, `:20`, `:35`, `:50` (hora local del proceso). Cada `run_sync` aplica `ensure_bigin_schema` (incluye tablas nuevas de deals/analytics si faltan).
+4. Horario por defecto (hora local del servidor): **clients** 00:00; **ASN** 07:30/12:30/15:30/19:30; **orders** (+ orders_new) cada hora `:00` entre 05:00–21:00; **services_report_all** 22:00 → **quickapp_quotes**; **easypost** domingo 00:00; **Bigin deals/activities** pausados.
 5. Logs rotativos en `logs/scheduler.log` (la carpeta se crea sola; `logs/` está en `.gitignore`).
 
 En Windows se puede registrar la misma línea en el **Programador de tareas** para arranque al inicio de sesión o como servicio con NSSM, etc.

@@ -7,6 +7,7 @@ import pandas as pd
 from services.finance_quickbooks_newcustomer_by_bdm import (
     build_newcustomer_by_bdm_records,
     compute_new_customer_metrics_for_period,
+    missing_newcustomer_records,
 )
 
 
@@ -32,11 +33,36 @@ def test_new_customer_only_without_prior_revenue() -> None:
     feb = compute_new_customer_metrics_for_period(df, year=2026, month=2)
     assert len(feb) == 1
     assert feb[0]["name_customer"] == "B"
-    assert feb[0]["bdm"] == "Alice"
+    assert feb[0]["bdm"] == "ALICE"
     assert feb[0]["amount"] == 50.0
 
     mar = compute_new_customer_metrics_for_period(df, year=2026, month=3)
     assert len(mar) == 1
     assert mar[0]["name_customer"] == "C"
-    assert mar[0]["bdm"] == "Bob"
+    assert mar[0]["bdm"] == "BOB"
     assert mar[0]["amount"] == 80.0
+
+
+def test_missing_newcustomer_records_adds_only_absent_keys() -> None:
+    computed = build_newcustomer_by_bdm_records(_customer_df())
+    existing = pd.DataFrame(
+        [
+            {
+                "name_customer": "B",
+                "bdm": "ALICE",
+                "year": 2026,
+                "month": 2,
+                "amount": 50.0,
+            }
+        ]
+    )
+    missing = missing_newcustomer_records(computed, existing)
+    assert len(missing) == 1
+    assert missing[0]["name_customer"] == "C"
+    assert missing[0]["bdm"] == "BOB"
+
+
+def test_missing_newcustomer_records_returns_all_when_empty_existing() -> None:
+    computed = build_newcustomer_by_bdm_records(_customer_df())
+    missing = missing_newcustomer_records(computed, pd.DataFrame())
+    assert len(missing) == len(computed)

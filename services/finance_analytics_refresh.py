@@ -193,6 +193,11 @@ def refresh_bdm_dependent_analytics_from_scratch(
     Reconstruye tablas que dependen del catálogo ``customer_quickbooks`` (BDM).
 
     Usar tras actualizar clientes/BDM sin volver a cargar QuickBooks.
+
+    No ejecuta el reemplazo completo de nuevos clientes (ese flujo es solo
+    ``Update New Customer Database`` / rebuild desde QuickBooks). Si la fuente
+    de nuevos clientes es manual, no toca esas tablas. Si es QuickBooks, solo
+    agrega filas faltantes detectadas en analytics.
     """
     if on_progress is not None:
         on_progress("Rebuilding quickbooks_customer_analytics…")
@@ -212,24 +217,47 @@ def refresh_bdm_dependent_analytics_from_scratch(
     commercial_df = build_commercial_ytd_long_from_quickbooks(eng=eng)
     commercial_count = save_commercial_ytd_long(commercial_df, eng=eng)
 
-    if on_progress is not None:
-        on_progress("Rebuilding quickbooks_newcustomer_by_bdm…")
-
-    newcustomer_count = refresh_newcustomer_by_bdm_from_scratch(eng=eng)
-
-    if on_progress is not None:
-        on_progress("Rebuilding quickbooks_newcustomer_summary_by_bdm…")
-
-    summary_count = refresh_newcustomer_summary_from_scratch(eng=eng)
-
-    if on_progress is not None:
-        on_progress("Rebuilding quickbooks_newcustomer_bl_distribution…")
-
+    from services.finance_newcustomer_source import is_newcustomer_manual_source
+    from services.finance_quickbooks_newcustomer_by_bdm import (
+        sync_missing_newcustomers_from_analytics,
+    )
+    from services.finance_quickbooks_newcustomer_summary import (
+        refresh_newcustomer_summary_for_periods,
+    )
     from services.finance_newcustomer_bl_distribution import (
-        refresh_newcustomer_bl_distribution_from_scratch,
+        refresh_newcustomer_bl_distribution_for_periods,
     )
 
-    bl_distribution_count = refresh_newcustomer_bl_distribution_from_scratch(eng=eng)
+    newcustomer_count = 0
+    summary_count = 0
+    bl_distribution_count = 0
+
+    if is_newcustomer_manual_source(eng=eng):
+        if on_progress is not None:
+            on_progress(
+                "Skipping new-customer tables (manual source; use Update New Customer Database)."
+            )
+    else:
+        if on_progress is not None:
+            on_progress("Syncing missing new customers from analytics…")
+
+        newcustomer_count, affected_periods = sync_missing_newcustomers_from_analytics(
+            eng=eng
+        )
+
+        if affected_periods:
+            if on_progress is not None:
+                on_progress("Refreshing new-customer summary for affected months…")
+            summary_count = refresh_newcustomer_summary_for_periods(
+                affected_periods,
+                eng=eng,
+            )
+            if on_progress is not None:
+                on_progress("Refreshing new-customer BL distribution for affected months…")
+            bl_distribution_count = refresh_newcustomer_bl_distribution_for_periods(
+                affected_periods,
+                eng=eng,
+            )
 
     return {
         "quickbooks_customer_analytics": customer_count,

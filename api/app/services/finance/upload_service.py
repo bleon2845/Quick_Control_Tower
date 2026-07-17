@@ -192,15 +192,22 @@ def commit_customer_update(user_id: int) -> dict[str, Any]:
     bdm_counts = refresh_bdm_dependent_analytics_from_scratch()
     session.customer_pending = None
     clear_analysis_outputs(session)
+    new_added = int(bdm_counts.get("quickbooks_newcustomer_by_bdm") or 0)
     append_session_message(
         session,
         f"Customer database updated: {updated:,} record(s). "
-        f"Commercial YTD rebuilt: {bdm_counts['quickbooks_commercial_ytd']:,} rows.",
+        f"Commercial YTD rebuilt: {bdm_counts['quickbooks_commercial_ytd']:,} rows."
+        + (
+            f" New customers added: {new_added:,}."
+            if new_added
+            else ""
+        ),
     )
     return {
         "ok": True,
         "updated": updated,
         "commercialYtdRows": bdm_counts["quickbooks_commercial_ytd"],
+        "newCustomersAdded": new_added,
         **_upload_status(session),
     }
 

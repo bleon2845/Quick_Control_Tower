@@ -295,6 +295,80 @@ def refresh_newcustomer_by_bdm_from_scratch(*, eng: Engine | None = None) -> int
     return count
 
 
+def _newcustomer_record_key(record: dict[str, object]) -> tuple[str, str, int, int]:
+    return (
+        str(record.get("name_customer") or "").strip(),
+        str(record.get("bdm") or "").strip(),
+        int(record["year"]),
+        int(record["month"]),
+    )
+
+
+def missing_newcustomer_records(
+    computed: list[dict[str, object]],
+    existing_df: pd.DataFrame,
+) -> list[dict[str, object]]:
+    """Filtra registros calculados que aún no existen en la tabla (alta aditiva)."""
+    if not computed:
+        return []
+    if existing_df is None or existing_df.empty:
+        return list(computed)
+
+    existing_keys: set[tuple[str, str, int, int]] = set()
+    for _, row in existing_df.iterrows():
+        name = str(row.get("name_customer") or "").strip()
+        bdm = str(row.get("bdm") or "").strip()
+        if not name:
+            continue
+        existing_keys.add((name, bdm, int(row["year"]), int(row["month"])))
+
+    return [
+        record
+        for record in computed
+        if _newcustomer_record_key(record) not in existing_keys
+    ]
+
+
+def upsert_newcustomer_by_bdm_records(
+    records: list[dict[str, object]],
+    *,
+    eng: Engine | None = None,
+) -> int:
+    """Inserta/actualiza filas sin borrar el resto de la tabla ni cambiar la fuente."""
+    if not records:
+        return 0
+    db = eng or engine
+    ensure_quickbooks_newcustomer_by_bdm_schema(db)
+    try:
+        with db.begin() as conn:
+            bulk_upsert_records(conn, _UPSERT_SQL, records)
+    except OperationalError as error:
+        raise RuntimeError(finance_db_operational_hint(error)) from error
+    return len(records)
+
+
+def sync_missing_newcustomers_from_analytics(
+    *,
+    eng: Engine | None = None,
+) -> tuple[int, frozenset[tuple[int, int]]]:
+    """
+    Detecta clientes nuevos desde analytics y solo agrega los que faltan.
+
+    No reemplaza la tabla, no borra filas existentes y no cambia
+    ``quickbooks_newcustomer_source``.
+    """
+    customer_df = load_customer_analytics_long(eng=eng)
+    computed = build_newcustomer_by_bdm_records(customer_df)
+    existing = load_newcustomer_by_bdm_long(eng=eng)
+    to_add = missing_newcustomer_records(computed, existing)
+    if not to_add:
+        return 0, frozenset()
+
+    added = upsert_newcustomer_by_bdm_records(to_add, eng=eng)
+    periods = frozenset((int(r["year"]), int(r["month"])) for r in to_add)
+    return added, periods
+
+
 def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
     db = eng or engine
     ensure_quickbooks_newcustomer_by_bdm_schema(db)

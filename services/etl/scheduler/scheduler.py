@@ -1,23 +1,24 @@
 """
-Planificador en proceso para ejecutar los ETL de Bigin de forma periódica.
+Planificador en proceso para ejecutar los ETL de forma periódica.
 
 Requisitos previos:
   - Mismo entorno que el resto del proyecto (venv) con dependencias instaladas.
   - pip install -r requirements-etl.txt   (APScheduler)
-  - Variables de entorno o .env en la raíz del repo: DATABASE_URL, credenciales Bigin
-    Variables de entorno o `.env` en la raíz del repo: DATABASE_URL, credenciales Bigin.
+  - Variables de entorno o `.env` en la raíz del repo: DATABASE_URL, credenciales Bigin.
 
 Ejecución desde la raíz del repositorio:
   python -m services.etl.scheduler.scheduler
 
 Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_clients: 00:00 (diario)
-  - sync_mintsoft_asn: minutos 0, 30 (cada 30 min)
-  - sync_mintsoft_orders: cada hora en punto (:00)
+  - sync_mintsoft_asn: 07:30, 12:30, 15:30, 19:30
+  - sync_mintsoft_orders: cada hora en punto (:00) entre 05:00 y 21:00
     → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
-  - sync_bigin_deals: minutos 0, 15, 30, 45
-  - sync_bigin_activities: minutos 5, 20, 35, 50 (misma cadencia, desfasado)
+  - sync_services_report_all: 22:00 (diario)
+    → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
   - sync_easypost_weekly_rates: domingos 00:00
+  - sync_bigin_deals / sync_bigin_activities: PAUSADOS (pendiente definir cambios)
+
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
 Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 """
@@ -148,15 +149,6 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
     _run_mintsoft_orders_new_job(logger)
 
 
-def _run_services_report_all_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_services_report_all")
-    try:
-        sync_services_report_all(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_services_report_all")
-    except Exception:
-        logger.exception("Job fallido: sync_services_report_all")
-
-
 def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_quickapp_quotes")
     try:
@@ -171,6 +163,21 @@ def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_quickapp_quotes")
     except Exception:
         logger.exception("Job fallido: sync_quickapp_quotes")
+
+
+def _run_services_report_all_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_services_report_all")
+    try:
+        sync_services_report_all(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_services_report_all")
+    except Exception:
+        logger.exception("Job fallido: sync_services_report_all")
+        logger.warning(
+            "sync_quickapp_quotes NO se ejecuta: depende de sync_services_report_all (falló)."
+        )
+        return
+
+    _run_quickapp_quotes_job(logger)
 
 
 def main() -> None:
@@ -191,43 +198,35 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_mintsoft_asn_job(logger),
         trigger="cron",
-        minute="0,30",
+        hour="7,12,15,19",
+        minute=30,
         id="mintsoft_sync_asn",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
+    # Cada hora en punto entre 05:00 y 21:00 (hora local del servidor).
     scheduler.add_job(
         lambda: _run_mintsoft_orders_job(logger),
         trigger="cron",
+        hour="5-21",
         minute=0,
         id="mintsoft_sync_orders",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
+    # 22:00 → services_report_all; al terminar OK → quickapp_quotes.
     scheduler.add_job(
         lambda: _run_services_report_all_job(logger),
         trigger="cron",
-        hour=5,
+        hour=22,
         minute=0,
         id="bi_smart_services_report_all",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
-    scheduler.add_job(
-        lambda: _run_quickapp_quotes_job(logger),
-        trigger="cron",
-        hour=5,
-        minute=5,
-        id="quickapp_quotes",
-        max_instances=1,
-        coalesce=True,
-        replace_existing=True,
-    )
-
-    # Cada 15 minutos (hora local del proceso); actividades 5 min después de cada ventana de deals.
     scheduler.add_job(
         lambda: _run_easypost_weekly_rates_job(logger),
         trigger="cron",
@@ -239,30 +238,34 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
-    scheduler.add_job(
-        lambda: _run_deals_job(logger),
-        trigger="cron",
-        minute="0,15,30,45",
-        id="bigin_sync_deals",
-        max_instances=1,
-        coalesce=True,
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        lambda: _run_activities_job(logger),
-        trigger="cron",
-        minute="5,20,35,50",
-        id="bigin_sync_activities",
-        max_instances=1,
-        coalesce=True,
-        replace_existing=True,
-    )
+
+    # Bigin deals/activities: pausados mientras se definen cambios.
+    # scheduler.add_job(
+    #     lambda: _run_deals_job(logger),
+    #     trigger="cron",
+    #     minute="0,15,30,45",
+    #     id="bigin_sync_deals",
+    #     max_instances=1,
+    #     coalesce=True,
+    #     replace_existing=True,
+    # )
+    # scheduler.add_job(
+    #     lambda: _run_activities_job(logger),
+    #     trigger="cron",
+    #     minute="5,20,35,50",
+    #     id="bigin_sync_activities",
+    #     max_instances=1,
+    #     coalesce=True,
+    #     replace_existing=True,
+    # )
 
     logger.info(
-        "Scheduler iniciado: mintsoft clients 00:00; ASN :00,:30; orders cada hora :00 "
-        "(→ orders_new dependiente si OK); "
-        "bi_smart services 05:00; quickapp_quotes 05:05; "
-        "easypost rates dom 00:00; deals :00,:15,:30,:45; activities :05,:20,:35,:50 "
+        "Scheduler iniciado: mintsoft clients 00:00; "
+        "ASN 07:30,12:30,15:30,19:30; "
+        "orders cada hora :00 entre 05:00–21:00 (→ orders_new si OK); "
+        "bi_smart services 22:00 (→ quickapp_quotes si OK); "
+        "easypost rates dom 00:00; "
+        "bigin deals/activities PAUSADOS "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",
     )
