@@ -33,6 +33,12 @@ services:
     restart: always
     networks:
       - quickus
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
+      
 
   api:
     build:
@@ -62,7 +68,11 @@ services:
     restart: always
     networks:
       - quickus
-
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 2G
   web:
     build:
       context: .
