@@ -13,6 +13,14 @@ web/node_modules/
 web/.next/
 web/out/
 
+# Informes de seguridad / SAST / ethical hacking (no versionar)
+reports/eh-*
+reports/*.sarif
+reports/**/*sast*
+reports/**/*security*
+reports/**/*bandit*
+reports/**/*semgrep*
+
 # Reportes locales opcionales de validación Mintsoft Orders
 reports/mintsoft_orders_validation/*.json
 *.log
