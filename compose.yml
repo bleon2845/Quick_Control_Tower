@@ -34,6 +34,8 @@ services:
     restart: always
     networks:
       - quickus
+    volumes:
+      - ./scheduler-logs:/app/logs
     deploy:
       resources:
         limits:
