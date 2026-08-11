@@ -54,7 +54,7 @@ function mergeFinancePayload(
   return acc;
 }
 
-export function useFinanceProgressiveDashboard(token: string | null, authReady = true) {
+export function useFinanceProgressiveDashboard(authenticated: boolean, authReady = true) {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<FinanceFilterState | null>(null);
   const [appliedFilters, setAppliedFilters] = useState<FinanceFilterState | null>(null);
@@ -64,8 +64,8 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
 
   const metaQuery = useQuery({
     queryKey: ["finance", "meta"],
-    enabled: authReady && Boolean(token),
-    queryFn: () => apiGetFinanceMeta(token!),
+    enabled: authReady && authenticated,
+    queryFn: () => apiGetFinanceMeta(),
     staleTime: 120_000,
   });
 
@@ -90,7 +90,7 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
     [appliedFilters],
   );
 
-  const enabled = authReady && Boolean(token) && appliedFilters !== null;
+  const enabled = authReady && authenticated && appliedFilters !== null;
 
   const dashboardQuery = useQuery({
     queryKey,
@@ -98,11 +98,10 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
     staleTime: STALE_TIME_MS,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      if (!token || !appliedFilters) throw new Error("Not authenticated");
+      if (!authenticated || !appliedFilters) throw new Error("Not authenticated");
       setPhase("summary");
 
       return fetchFinanceStream<FinanceDashboard>({
-        token,
         filters: appliedFilters,
         mergePayload: mergeFinancePayload,
         signal,
@@ -132,13 +131,13 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
   }, []);
 
   const refresh = useCallback(async () => {
-    if (token) await apiInvalidateFinanceCache(token);
+    if (authenticated) await apiInvalidateFinanceCache();
     await queryClient.invalidateQueries({ queryKey: ["finance"] });
-  }, [token, queryClient]);
+  }, [authenticated, queryClient]);
 
   const refreshZone = useCallback(
     async (zone: FinanceZone | "all") => {
-      if (!token || !appliedFilters) return;
+      if (!authenticated || !appliedFilters) return;
       if (zone === "all") {
         await refresh();
         return;
@@ -146,9 +145,9 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
       setZoneRefreshing(zone);
       try {
         let payload: Partial<FinanceDashboard>;
-        if (zone === "summary") payload = await apiGetFinanceSummary(token, appliedFilters);
-        else if (zone === "charts") payload = await apiGetFinanceCharts(token, appliedFilters);
-        else payload = await apiGetFinanceTablesMeta(token, appliedFilters);
+        if (zone === "summary") payload = await apiGetFinanceSummary(null, appliedFilters);
+        else if (zone === "charts") payload = await apiGetFinanceCharts(null, appliedFilters);
+        else payload = await apiGetFinanceTablesMeta(null, appliedFilters);
 
         const event = zone === "tables_meta" ? "tables_meta" : zone;
         queryClient.setQueryData(queryKey, (old: FinanceDashboard | undefined) => {
@@ -160,7 +159,7 @@ export function useFinanceProgressiveDashboard(token: string | null, authReady =
         setZoneRefreshing(null);
       }
     },
-    [token, appliedFilters, refresh, queryClient, queryKey],
+    [authenticated, appliedFilters, refresh, queryClient, queryKey],
   );
 
   return {

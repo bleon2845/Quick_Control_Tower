@@ -13,7 +13,7 @@ from api.app.services.finance.analysis_errors import (
 )
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
 from api.app.services.finance.snapshot_service import build_finance_snapshots_for_period
-from api.app.services.finance.session_store import get_session, session_files_ready
+from api.app.services.finance.session_store import get_session, save_session, session_files_ready
 from services.finance_analysis_pipeline import (
     STATUS_RUNNING,
     FinanceAnalysisPipelineTracker,
@@ -27,6 +27,7 @@ from services.finance_db import (
     sync_primus_snapshot,
     sync_quickbooks_register,
 )
+from services.finance_multisuser import quickapp_analytics_source_frame
 from services.finance_primus_analytics import (
     load_primus_analytics_dataframe,
     refresh_primus_analytics,
@@ -74,6 +75,7 @@ def _persist_pipeline_failure(
     session,
     tracker: FinanceAnalysisPipelineTracker,
     *,
+    user_id: int,
     step_key: str,
     error: Exception,
     year: int,
@@ -86,6 +88,7 @@ def _persist_pipeline_failure(
     tracker.finalize()
     payload = tracker.to_session_payload()
     session.last_pipeline = payload
+    save_session(user_id)
 
     message, hint = humanize_analysis_error(error)
     diagnostics: dict[str, object] = {}
@@ -180,6 +183,7 @@ def run_finance_analysis_pipeline(
             pipeline_tracker.finalize()
             payload = pipeline_tracker.to_session_payload()
             session.last_pipeline = payload
+            save_session(user_id)
             raise ValueError(
                 "No QuickBooks register in session or database. "
                 "Upload Blue Jay and Quick Logistics files, or sync quickbooks first."
@@ -193,6 +197,7 @@ def run_finance_analysis_pipeline(
         raise _persist_pipeline_failure(
             session,
             pipeline_tracker,
+            user_id=user_id,
             step_key="consolidate",
             error=error,
             year=year,
@@ -213,6 +218,7 @@ def run_finance_analysis_pipeline(
         raise _persist_pipeline_failure(
             session,
             pipeline_tracker,
+            user_id=user_id,
             step_key="enrich_customers",
             error=error,
             year=year,
@@ -320,6 +326,7 @@ def run_finance_analysis_pipeline(
                 raise _persist_pipeline_failure(
                     session,
                     pipeline_tracker,
+                    user_id=user_id,
                     step_key="primus",
                     error=error,
                     year=year,
@@ -345,8 +352,9 @@ def run_finance_analysis_pipeline(
         except Exception:
             result.primus_analytics = None
         try:
+            analytics_source = quickapp_analytics_source_frame(result)
             refresh_quickapp_analytics_for_period(
-                result.bi_smart_used_in_matrix,
+                analytics_source,
                 year=year,
                 month=month,
             )
@@ -354,6 +362,7 @@ def run_finance_analysis_pipeline(
                 result.bi_smart_month_raw,
                 year=year,
                 month=month,
+                batch_size=1000,
             )
             result.quickapp_analytics = load_quickapp_analytics_dataframe(
                 year=year,
@@ -381,6 +390,7 @@ def run_finance_analysis_pipeline(
         raise _persist_pipeline_failure(
             session,
             pipeline_tracker,
+            user_id=user_id,
             step_key="budget_compliance",
             error=error,
             year=year,
@@ -390,6 +400,7 @@ def run_finance_analysis_pipeline(
     pipeline_tracker.finalize()
     payload = pipeline_tracker.to_session_payload()
     session.last_pipeline = payload
+    save_session(user_id)
     invalidate_finance_response_cache()
 
     try:

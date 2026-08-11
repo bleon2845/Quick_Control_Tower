@@ -1,10 +1,8 @@
 import type { RatesSseHandler } from "@/types/rates";
 import { resolveApiBaseUrl } from "@/lib/apiBase";
 
-function authHeaders(token?: string | null): HeadersInit {
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
+function authHeaders(_token?: string | null): HeadersInit {
+  return {};
 }
 
 async function parseSseChunk(

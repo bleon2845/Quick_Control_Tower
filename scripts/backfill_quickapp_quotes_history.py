@@ -112,6 +112,9 @@ def _detect_source_range() -> tuple[tuple[int, int], tuple[int, int]]:
     try:
         with source_engine.connect() as conn:
             schema_name, table_name = _resolve_source_table(conn)
+            from services.secrets_env import sanitize_bi_smart_source_relation
+
+            schema_name, table_name = sanitize_bi_smart_source_relation(schema_name, table_name)
             query = text(
                 bounds_sql.text.format(schema_name=schema_name, table_name=table_name)
             ).bindparams(

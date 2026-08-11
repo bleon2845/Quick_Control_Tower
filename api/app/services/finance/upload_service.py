@@ -14,6 +14,7 @@ from api.app.services.finance.session_store import (
     clear_downstream_from_quick,
     dedupe_session_messages,
     get_session,
+    save_session,
     session_files_ready,
 )
 from services.finance_analytics_refresh import (
@@ -83,6 +84,11 @@ def _upload_status(session: FinanceUploadSession) -> dict[str, Any]:
     }
 
 
+def _persist_upload_status(user_id: int, session: FinanceUploadSession) -> dict[str, Any]:
+    save_session(user_id)
+    return _upload_status(session)
+
+
 def build_uploads_status(user_id: int) -> dict[str, Any]:
     session = get_session(user_id)
     dedupe_session_messages(session)
@@ -93,7 +99,7 @@ def build_uploads_status(user_id: int) -> dict[str, Any]:
         db_ready = False
 
     return {
-        **_upload_status(session),
+        **_persist_upload_status(user_id, session),
         "analysisInputsReady": session_files_ready(session) or db_ready,
         "dbSnapshotsReady": db_ready,
         "dbHasViewData": finance_db_has_view_data(),
@@ -120,7 +126,7 @@ def upload_finance_file(
             raise ValueError(str(error)) from error
         session.blue_jay = result.dataframe
         clear_downstream_from_blue_jay(session)
-        return {"ok": True, "rows": len(result.dataframe), **_upload_status(session)}
+        return {"ok": True, "rows": len(result.dataframe), **_persist_upload_status(user_id, session)}
 
     if kind == "quick_logistics":
         if session.blue_jay is None:
@@ -132,7 +138,7 @@ def upload_finance_file(
             raise ValueError(str(error)) from error
         session.quick_logistics = result.dataframe
         clear_downstream_from_quick(session)
-        return {"ok": True, "rows": len(result.dataframe), **_upload_status(session)}
+        return {"ok": True, "rows": len(result.dataframe), **_persist_upload_status(user_id, session)}
 
     if kind == "primus":
         if session.quick_logistics is None:
@@ -144,7 +150,7 @@ def upload_finance_file(
             raise ValueError(str(error)) from error
         session.primus = primus_df
         clear_analysis_outputs(session)
-        return {"ok": True, "rows": len(primus_df), **_upload_status(session)}
+        return {"ok": True, "rows": len(primus_df), **_persist_upload_status(user_id, session)}
 
     if kind == "budget":
         raw = parse_budget_file(file_bytes, filename=filename)
@@ -153,7 +159,7 @@ def upload_finance_file(
             session.budget_pending = None
             raise ValueError("; ".join(errors))
         session.budget_pending = raw
-        return {"ok": True, "rows": len(raw), **_upload_status(session)}
+        return {"ok": True, "rows": len(raw), **_persist_upload_status(user_id, session)}
 
     if kind == "customer":
         raw = parse_customer_file(file_bytes, filename=filename)
@@ -162,7 +168,7 @@ def upload_finance_file(
             session.customer_pending = None
             raise ValueError("; ".join(errors))
         session.customer_pending = raw
-        return {"ok": True, "rows": len(raw), **_upload_status(session)}
+        return {"ok": True, "rows": len(raw), **_persist_upload_status(user_id, session)}
 
     raw = parse_newcustomer_by_bdm_file(file_bytes, filename=filename)
     ok, errors = validate_newcustomer_by_bdm_upload_df(raw)
@@ -170,7 +176,7 @@ def upload_finance_file(
         session.newcustomer_pending = None
         raise ValueError("; ".join(errors))
     session.newcustomer_pending = raw
-    return {"ok": True, "rows": len(raw), **_upload_status(session)}
+    return {"ok": True, "rows": len(raw), **_persist_upload_status(user_id, session)}
 
 
 def commit_budget_update(user_id: int) -> dict[str, Any]:
@@ -181,7 +187,7 @@ def commit_budget_update(user_id: int) -> dict[str, Any]:
     session.budget_pending = None
     clear_analysis_outputs(session)
     append_session_message(session, f"Budget database updated: {updated:,} record(s).")
-    return {"ok": True, "updated": updated, **_upload_status(session)}
+    return {"ok": True, "updated": updated, **_persist_upload_status(user_id, session)}
 
 
 def commit_customer_update(user_id: int) -> dict[str, Any]:
@@ -208,7 +214,7 @@ def commit_customer_update(user_id: int) -> dict[str, Any]:
         "updated": updated,
         "commercialYtdRows": bdm_counts["quickbooks_commercial_ytd"],
         "newCustomersAdded": new_added,
-        **_upload_status(session),
+        **_persist_upload_status(user_id, session),
     }
 
 
@@ -220,7 +226,7 @@ def commit_newcustomer_update(user_id: int) -> dict[str, Any]:
     session.newcustomer_pending = None
     clear_analysis_outputs(session)
     append_session_message(session, f"New customer database updated: {updated:,} record(s).")
-    return {"ok": True, "updated": updated, **_upload_status(session)}
+    return {"ok": True, "updated": updated, **_persist_upload_status(user_id, session)}
 
 
 def refresh_qb_analytics_from_scratch() -> dict[str, Any]:

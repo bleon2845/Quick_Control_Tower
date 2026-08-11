@@ -8,10 +8,12 @@ import json
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
+from api.app.config import get_settings
 from api.app.dependencies import AuthContext, require_company_user
+from api.app.uploads import read_upload_limited
 from api.app.services.rates.meta_service import build_rates_meta
 from api.app.services.rates.quote_service import (
     export_run_quotes,
@@ -90,11 +92,16 @@ def rates_template(
 
 @router.post("/master/preview")
 async def rates_master_preview(
+    request: Request,
     auth: Annotated[AuthContext, Depends(require_company_user)],
     file: UploadFile = File(...),
 ) -> dict:
     del auth
-    content = await file.read()
+    content = await read_upload_limited(
+        file,
+        max_bytes=get_settings().max_upload_bytes,
+        request=request,
+    )
     try:
         return preview_rates_file(content, filename=file.filename or "")
     except ValueError as error:
@@ -103,11 +110,16 @@ async def rates_master_preview(
 
 @router.post("/master")
 async def rates_replace_master(
+    request: Request,
     auth: Annotated[AuthContext, Depends(require_company_user)],
     file: UploadFile = File(...),
 ) -> StreamingResponse:
     del auth
-    content = await file.read()
+    content = await read_upload_limited(
+        file,
+        max_bytes=get_settings().max_upload_bytes,
+        request=request,
+    )
     filename = file.filename or ""
 
     def worker(progress):
@@ -129,12 +141,17 @@ async def rates_replace_master(
 
 @router.post("/quote/immediate")
 async def rates_quote_immediate(
+    request: Request,
     auth: Annotated[AuthContext, Depends(require_company_user)],
     file: UploadFile = File(...),
     carrierFilter: str = Form("Todos"),
 ) -> StreamingResponse:
     del auth
-    content = await file.read()
+    content = await read_upload_limited(
+        file,
+        max_bytes=get_settings().max_upload_bytes,
+        request=request,
+    )
     filename = file.filename or ""
 
     try:

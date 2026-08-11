@@ -126,9 +126,32 @@ def _strip_timezones_for_excel(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+_EXCEL_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def escape_excel_formula_value(value: Any) -> Any:
+    """Neutralize CSV/Excel formula injection (QCT-2026-06 / CWE-1236)."""
+    if not isinstance(value, str) or not value:
+        return value
+    if value.startswith(_EXCEL_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _escape_excel_formulas(df: pd.DataFrame) -> pd.DataFrame:
+    """Prefix dangerous string cells so Excel treats them as text, not formulas."""
+    out = df.copy()
+    for col in out.columns:
+        series = out[col]
+        if series.dtype != object and not pd.api.types.is_string_dtype(series):
+            continue
+        out[col] = series.map(escape_excel_formula_value)
+    return out
+
+
 def dataframe_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Rates") -> bytes:
     output = io.BytesIO()
-    excel_df = _strip_timezones_for_excel(df)
+    excel_df = _escape_excel_formulas(_strip_timezones_for_excel(df))
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         excel_df.to_excel(writer, index=False, sheet_name=sheet_name)
     output.seek(0)

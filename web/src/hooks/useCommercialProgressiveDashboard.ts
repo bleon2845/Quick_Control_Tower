@@ -57,7 +57,7 @@ function mergeCommercialPayload(
   return acc;
 }
 
-export function useCommercialProgressiveDashboard(token: string | null, authReady = true) {
+export function useCommercialProgressiveDashboard(authenticated: boolean, authReady = true) {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<CommercialFilterState | null>(null);
   const [appliedFilters, setAppliedFilters] = useState<CommercialFilterState | null>(null);
@@ -67,8 +67,8 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
 
   const metaQuery = useQuery({
     queryKey: ["commercial", "meta"],
-    enabled: authReady && Boolean(token),
-    queryFn: () => apiGetCommercialMeta(token!),
+    enabled: authReady && authenticated,
+    queryFn: () => apiGetCommercialMeta(),
     staleTime: 120_000,
   });
 
@@ -93,7 +93,7 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
     [appliedFilters],
   );
 
-  const enabled = authReady && Boolean(token) && appliedFilters !== null;
+  const enabled = authReady && authenticated && appliedFilters !== null;
 
   const dashboardQuery = useQuery({
     queryKey,
@@ -101,11 +101,10 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
     staleTime: STALE_TIME_MS,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      if (!token || !appliedFilters) throw new Error("Not authenticated");
+      if (!authenticated || !appliedFilters) throw new Error("Not authenticated");
       setPhase("summary");
 
       return fetchCommercialStream<CommercialDashboard>({
-        token,
         filters: appliedFilters,
         mergePayload: mergeCommercialPayload,
         signal,
@@ -141,13 +140,13 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
   }, []);
 
   const refresh = useCallback(async () => {
-    if (token) await apiInvalidateCommercialCache(token);
+    if (authenticated) await apiInvalidateCommercialCache();
     await queryClient.invalidateQueries({ queryKey: ["commercial"] });
-  }, [token, queryClient]);
+  }, [authenticated, queryClient]);
 
   const refreshZone = useCallback(
     async (zone: CommercialZone | "all") => {
-      if (!token || !appliedFilters) return;
+      if (!authenticated || !appliedFilters) return;
       if (zone === "all") {
         await refresh();
         return;
@@ -155,9 +154,9 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
       setZoneRefreshing(zone);
       try {
         let payload: Partial<CommercialDashboard>;
-        if (zone === "summary") payload = await apiGetCommercialSummary(token, appliedFilters);
-        else if (zone === "charts") payload = await apiGetCommercialCharts(token, appliedFilters);
-        else payload = await apiGetCommercialTablesMeta(token, appliedFilters);
+        if (zone === "summary") payload = await apiGetCommercialSummary(null, appliedFilters);
+        else if (zone === "charts") payload = await apiGetCommercialCharts(null, appliedFilters);
+        else payload = await apiGetCommercialTablesMeta(null, appliedFilters);
 
         const event = zone === "tables_meta" ? "tables_meta" : zone;
         queryClient.setQueryData(queryKey, (old: CommercialDashboard | undefined) => {
@@ -169,7 +168,7 @@ export function useCommercialProgressiveDashboard(token: string | null, authRead
         setZoneRefreshing(null);
       }
     },
-    [token, appliedFilters, refresh, queryClient, queryKey],
+    [authenticated, appliedFilters, refresh, queryClient, queryKey],
   );
 
   return {

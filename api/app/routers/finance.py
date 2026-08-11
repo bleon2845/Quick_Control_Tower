@@ -7,11 +7,13 @@ import time
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from api.app.config import get_settings
 from api.app.dependencies import AuthContext, require_company_user
+from api.app.uploads import read_upload_limited
 from api.app.services.finance.analysis_service import (
     FinanceAnalysisPipelineError,
     analysis_inputs_ready,
@@ -134,12 +136,17 @@ def finance_uploads_status(
 @router.post("/uploads/{kind}")
 async def finance_upload_file(
     kind: UploadKind,
+    request: Request,
     auth: Annotated[AuthContext, Depends(require_company_user)],
     file: UploadFile = File(...),
 ) -> dict:
     from fastapi import HTTPException
 
-    content = await file.read()
+    content = await read_upload_limited(
+        file,
+        max_bytes=get_settings().max_upload_bytes,
+        request=request,
+    )
     try:
         return upload_finance_file(
             auth.user.id,

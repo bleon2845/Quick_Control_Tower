@@ -19,27 +19,53 @@ services:
 
   scheduler:
     build: .
+    user: "10001:10001"
     command: ["python", "-m", "services.etl.scheduler.scheduler"]
     env_file:
       - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      BI_SMART_DATABASE_URL: ${BI_SMART_DATABASE_URL:-}
+      BI_SMART_DB_HOST: ${BI_SMART_DB_HOST:-}
+      BI_SMART_DB_PORT: ${BI_SMART_DB_PORT:-}
+      BI_SMART_DB_USER: ${BI_SMART_DB_USER:-}
+      BI_SMART_DB_PASSWORD: ${BI_SMART_DB_PASSWORD:-}
+      BI_SMART_DB_NAME: ${BI_SMART_DB_NAME:-bi_smart}
     restart: always
     networks:
       - quickus
     deploy:
       resources:
         limits:
-          cpus: '1'
+          cpus: "1"
           memory: 2G
-      
 
   api:
     build:
       context: .
       dockerfile: api/Dockerfile
+    user: "10001:10001"
     ports:
       - "${QCT_API_PORT:-8000}:8000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://qct:qct_change_me@db:5432/qct}
+      QCT_AUTH_DISABLED: ${QCT_AUTH_DISABLED:-false}
+      QCT_AUTH_DEV_SHOW_CODE: ${QCT_AUTH_DEV_SHOW_CODE:-true}
+      # Required: set a strong random value in .env (no insecure default).
+      QCT_JWT_SECRET: ${QCT_JWT_SECRET:?QCT_JWT_SECRET must be set in .env}
+      QCT_CORS_ORIGINS: ${QCT_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      # Dev-only LAN CORS regex; keep false in production (QCT-2026-04).
+      QCT_CORS_LAN_DEV: ${QCT_CORS_LAN_DEV:-false}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
     depends_on:
       redis:
         condition: service_healthy
@@ -49,18 +75,19 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '1'
+          cpus: "1"
           memory: 2G
+
   web:
     build:
       context: .
       dockerfile: web/Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
       - "${QCT_WEB_PORT:-3000}:3000"
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     depends_on:
       - api
     restart: always

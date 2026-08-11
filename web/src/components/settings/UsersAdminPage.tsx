@@ -64,7 +64,7 @@ function isClientProfile(profiles: AssignableProfile[], profileId: string): bool
 }
 
 export default function UsersAdminPage() {
-  const { token, user, hasPermission } = useAuth();
+  const { isAuthenticated, user, hasPermission } = useAuth();
   const { t, locale } = useTranslation();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -87,20 +87,20 @@ export default function UsersAdminPage() {
 
   const usersQuery = useQuery({
     queryKey: ["admin-users"],
-    queryFn: () => apiListAdminUsers(token!),
-    enabled: Boolean(token && canManage),
+    queryFn: () => apiListAdminUsers(),
+    enabled: Boolean(isAuthenticated && canManage),
   });
 
   const profilesQuery = useQuery({
     queryKey: ["admin-profiles"],
-    queryFn: () => apiListAdminProfiles(token!),
-    enabled: Boolean(token && canManage),
+    queryFn: () => apiListAdminProfiles(),
+    enabled: Boolean(isAuthenticated && canManage),
   });
 
   const clientsQuery = useQuery({
     queryKey: ["admin-clients"],
-    queryFn: () => apiListActiveClients(token!),
-    enabled: Boolean(token && canManage),
+    queryFn: () => apiListActiveClients(),
+    enabled: Boolean(isAuthenticated && canManage),
   });
 
   const profiles = profilesQuery.data ?? [];
@@ -140,7 +140,7 @@ export default function UsersAdminPage() {
 
   const createMutation = useMutation({
     mutationFn: () =>
-      apiCreateAdminUser(token!, {
+      apiCreateAdminUser(null, {
         email: form.email.trim(),
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
@@ -167,7 +167,7 @@ export default function UsersAdminPage() {
   const updateMutation = useMutation({
     mutationFn: () => {
       if (!editingUser) throw new Error("No user selected");
-      return apiUpdateAdminUser(token!, editingUser.id, {
+      return apiUpdateAdminUser(null, editingUser.id, {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         profileId: Number(form.profileId),
@@ -186,7 +186,7 @@ export default function UsersAdminPage() {
 
   const toggleActiveMutation = useMutation({
     mutationFn: ({ record, nextActive }: { record: AdminUser; nextActive: boolean }) =>
-      apiUpdateAdminUser(token!, record.id, { isActive: nextActive }),
+      apiUpdateAdminUser(null, record.id, { isActive: nextActive }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
     },

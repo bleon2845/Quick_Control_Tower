@@ -1,11 +1,11 @@
-"""FastAPI dependencies: current user from cookie or Bearer token."""
+"""FastAPI dependencies: current user from cookie (no Bearer for SPA; QCT-2026-02)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from api.app.config import Settings, get_settings
@@ -14,6 +14,9 @@ from services.app_auth_store import AppUser, find_user_by_id
 
 _bearer = HTTPBearer(auto_error=False)
 
+# Accepted during cookie rename rollout (__Host- vs legacy).
+_LEGACY_COOKIE_NAMES = ("__Host-qct_access_token", "qct_access_token")
+
 
 @dataclass(frozen=True)
 class AuthContext:
@@ -21,16 +24,30 @@ class AuthContext:
     token: str
 
 
+def _cookie_token(request: Request, settings: Settings) -> str | None:
+    value = request.cookies.get(settings.cookie_name)
+    if value:
+        return value
+    for name in _LEGACY_COOKIE_NAMES:
+        if name == settings.cookie_name:
+            continue
+        value = request.cookies.get(name)
+        if value:
+            return value
+    return None
+
+
 def _extract_token(
     request: Request,
     settings: Settings,
-    cookie_token: str | None,
     credentials: HTTPAuthorizationCredentials | None,
 ) -> str | None:
-    if credentials and credentials.credentials:
-        return credentials.credentials
+    # Prefer HttpOnly cookie; Bearer kept for non-browser clients / tests only.
+    cookie_token = _cookie_token(request, settings)
     if cookie_token:
         return cookie_token
+    if credentials and credentials.credentials:
+        return credentials.credentials
     auth_header = request.headers.get("Authorization", "")
     if auth_header.lower().startswith("bearer "):
         return auth_header[7:].strip()
@@ -40,13 +57,12 @@ def _extract_token(
 def get_optional_auth_context(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
-    qct_access_token: Annotated[str | None, Cookie(alias="qct_access_token")] = None,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)] = None,
 ) -> AuthContext | None:
     if settings.auth_disabled:
         return None
 
-    token = _extract_token(request, settings, qct_access_token, credentials)
+    token = _extract_token(request, settings, credentials)
     if not token:
         return None
 

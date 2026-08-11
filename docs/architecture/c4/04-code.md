@@ -137,7 +137,7 @@ Ejecutar el SQL generado contra PostgreSQL después de `ensure_app_auth_schema`.
 # Terminal 1 — API
 pip install -r api/requirements.txt
 set DATABASE_URL=postgresql+psycopg2://...
-set QCT_JWT_SECRET=dev-secret
+set QCT_JWT_SECRET=<openssl rand -hex 32>
 set QCT_AUTH_DEV_SHOW_CODE=true
 uvicorn api.app.main:app --reload --port 8000
 

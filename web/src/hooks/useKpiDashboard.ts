@@ -18,15 +18,15 @@ export function defaultKpiFilters(clientShortname?: string | null): KpiFilterSta
 }
 
 type UseKpiDashboardOptions<T> = {
-  token: string | null;
+  authenticated: boolean;
   authReady?: boolean;
   initialFilters: KpiFilterState;
-  fetchDashboard: (token: string, filters: KpiFilterState, signal: AbortSignal) => Promise<T>;
+  fetchDashboard: (filters: KpiFilterState, signal: AbortSignal) => Promise<T>;
   onInvalidateCache?: () => Promise<void>;
 };
 
 export function useKpiDashboard<T>({
-  token,
+  authenticated,
   authReady = true,
   initialFilters,
   fetchDashboard,
@@ -48,7 +48,7 @@ export function useKpiDashboard<T>({
   useEffect(() => {
     if (!authReady) return;
 
-    if (!token) {
+    if (!authenticated) {
       setLoading(false);
       setRefreshing(false);
       setError("Not authenticated. Sign in to load this dashboard.");
@@ -63,7 +63,7 @@ export function useKpiDashboard<T>({
     else setLoading(true);
     setError(null);
 
-    fetchDashboard(token, appliedFilters, controller.signal)
+    fetchDashboard(appliedFilters, controller.signal)
       .then((res) => {
         if (id !== requestId.current) return;
         setData(res);
@@ -81,7 +81,7 @@ export function useKpiDashboard<T>({
 
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- data intentionally excluded to avoid refetch loops
-  }, [token, authReady, appliedFilters, fetchDashboard]);
+  }, [authenticated, authReady, appliedFilters, fetchDashboard]);
 
   const handleFilterChange = useCallback((next: Partial<KpiFilterState>) => {
     setFilters((prev) => ({ ...prev, ...next }));

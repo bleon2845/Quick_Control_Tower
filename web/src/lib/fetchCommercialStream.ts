@@ -6,7 +6,8 @@ export type CommercialStreamPhase = "idle" | "summary" | "charts" | "tables_meta
 
 export async function fetchCommercialStream<T>(
   opts: {
-    token: string;
+    /** @deprecated Cookie session only; kept for call-site compatibility. */
+    token?: string | null;
     filters: CommercialFilterState;
     mergePayload: (acc: Partial<T>, event: string, payload: unknown) => Partial<T>;
     signal?: AbortSignal;
@@ -19,7 +20,6 @@ export async function fetchCommercialStream<T>(
   await consumeKpiStream(
     url,
     {
-      headers: { Authorization: `Bearer ${opts.token}` },
       credentials: "include",
     },
     {

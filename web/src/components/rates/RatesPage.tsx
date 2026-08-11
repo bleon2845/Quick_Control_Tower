@@ -86,7 +86,7 @@ function DataPreviewTable({ rows, columns }: { rows: Record<string, unknown>[]; 
 
 export default function RatesPage() {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
   const [carrierFilter, setCarrierFilter] = useState<CarrierFilter>("Todos");
@@ -114,8 +114,8 @@ export default function RatesPage() {
 
   const metaQuery = useQuery({
     queryKey: ["rates-meta"],
-    queryFn: () => apiGetRatesMeta(token!),
-    enabled: Boolean(token),
+    queryFn: () => apiGetRatesMeta(),
+    enabled: isAuthenticated,
   });
 
   const runs = metaQuery.data?.runs ?? [];
@@ -135,10 +135,10 @@ export default function RatesPage() {
   }, [queryClient]);
 
   const handleTemplateDownload = useCallback(async () => {
-    if (!token) return;
-    const blob = await apiDownloadRatesTemplate(token);
+    if (!isAuthenticated) return;
+    const blob = await apiDownloadRatesTemplate();
     downloadBlob(blob, "easypost_rates_plantilla.xlsx");
-  }, [token]);
+  }, [isAuthenticated]);
 
   const handleFileChange = useCallback(
     async (file: File | null) => {
@@ -147,11 +147,11 @@ export default function RatesPage() {
       setPreviewError(null);
       setImmediateResult(null);
       setActionError(null);
-      if (!file || !token) return;
+      if (!file || !isAuthenticated) return;
 
       setPreviewLoading(true);
       try {
-        const result = await apiPreviewRatesFile(token, file);
+        const result = await apiPreviewRatesFile(null, file);
         setPreview(result);
       } catch (err) {
         setPreviewError(err instanceof Error ? err.message : t("rates.previewFailed"));
@@ -159,7 +159,7 @@ export default function RatesPage() {
         setPreviewLoading(false);
       }
     },
-    [token, t],
+    [isAuthenticated, t],
   );
 
   const runSseAction = useCallback(
@@ -169,7 +169,7 @@ export default function RatesPage() {
       ) => Promise<void>,
       onComplete?: (data: unknown) => void,
     ) => {
-      if (!token) return;
+      if (!isAuthenticated) return;
       setActionLoading(true);
       setActionError(null);
       setProgress(null);
@@ -196,7 +196,7 @@ export default function RatesPage() {
         setProgress(null);
       }
     },
-    [token, t, invalidateMeta],
+    [isAuthenticated, t, invalidateMeta],
   );
 
   const handlePrimaryAction = useCallback(async () => {
@@ -204,7 +204,7 @@ export default function RatesPage() {
 
     if (operationMode === "master") {
       await runSseAction(
-        (onEvent) => ratesReplaceMasterStream(token!, selectedFile, onEvent),
+        (onEvent) => ratesReplaceMasterStream(null, selectedFile, onEvent),
         () => {
           setWeeklyMessage(t("rates.masterUpdated"));
         },
@@ -213,19 +213,19 @@ export default function RatesPage() {
     }
 
     await runSseAction(
-      (onEvent) => ratesQuoteImmediateStream(token!, selectedFile, carrierFilter, onEvent),
+      (onEvent) => ratesQuoteImmediateStream(null, selectedFile, carrierFilter, onEvent),
       (data) => setImmediateResult(data as RatesImmediateComplete),
     );
-  }, [selectedFile, operationMode, carrierFilter, token, runSseAction, t]);
+  }, [selectedFile, operationMode, carrierFilter, isAuthenticated, runSseAction, t]);
 
   const handleWeeklyQuote = useCallback(async () => {
-    if (!token) return;
+    if (!isAuthenticated) return;
     setWeeklyLoading(true);
     setWeeklyMessage(null);
     setProgress(null);
 
     try {
-      await ratesWeeklyQuoteStream(token, carrierFilter, (event, data) => {
+      await ratesWeeklyQuoteStream(null, carrierFilter, (event, data) => {
         if (event === "progress") setProgress(data as RatesProgressEvent);
         if (event === "error") {
           setWeeklyMessage((data as { message?: string }).message ?? t("rates.actionFailed"));
@@ -244,14 +244,14 @@ export default function RatesPage() {
       setWeeklyLoading(false);
       setProgress(null);
     }
-  }, [token, carrierFilter, t, invalidateMeta]);
+  }, [isAuthenticated, carrierFilter, t, invalidateMeta]);
 
   const handleFedexValidate = useCallback(async () => {
-    if (!token) return;
+    if (!isAuthenticated) return;
     setFedexLoading(true);
     setFedexMessage(null);
     try {
-      const result = await apiValidateFedEx(token);
+      const result = await apiValidateFedEx();
       setFedexMessage(
         result.status === "FOUND" ? t("rates.fedexFound") : t("rates.fedexNotFound"),
       );
@@ -260,33 +260,33 @@ export default function RatesPage() {
     } finally {
       setFedexLoading(false);
     }
-  }, [token, t]);
+  }, [isAuthenticated, t]);
 
   const handleExportRun = useCallback(async () => {
-    if (!token || !selectedRun) return;
+    if (!isAuthenticated || !selectedRun) return;
     setExportLoading(true);
     try {
-      const blob = await apiDownloadRatesRunExport(token, selectedRun.id);
+      const blob = await apiDownloadRatesRunExport(null, selectedRun.id);
       downloadBlob(blob, `easypost_cotizacion_run_${selectedRun.id}.xlsx`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t("rates.exportFailed"));
     } finally {
       setExportLoading(false);
     }
-  }, [token, selectedRun, t]);
+  }, [isAuthenticated, selectedRun, t]);
 
   const handleExportImmediate = useCallback(async () => {
-    if (!token || !immediateResult) return;
+    if (!isAuthenticated || !immediateResult) return;
     setExportLoading(true);
     try {
-      const blob = await apiDownloadRatesRunExport(token, immediateResult.runId);
+      const blob = await apiDownloadRatesRunExport(null, immediateResult.runId);
       downloadBlob(blob, immediateResult.exportFilename);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t("rates.exportFailed"));
     } finally {
       setExportLoading(false);
     }
-  }, [token, immediateResult, t]);
+  }, [isAuthenticated, immediateResult, t]);
 
   if (metaQuery.isError) {
     return (

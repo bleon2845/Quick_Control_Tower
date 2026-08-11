@@ -12,7 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 export default function OperationalOverviewDashboard() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
   const [client, setClient] = useState("All");
@@ -20,10 +20,10 @@ export default function OperationalOverviewDashboard() {
   const dashboardQuery = useQuery({
     queryKey: ["operational-overview", "dashboard", client],
     queryFn: ({ signal }) => {
-      if (!token) throw new Error("Not authenticated");
-      return apiGetOperationalOverviewDashboard(token, { client, signal });
+      if (!isAuthenticated) throw new Error("Not authenticated");
+      return apiGetOperationalOverviewDashboard(null, { client, signal });
     },
-    enabled: Boolean(token) && !authLoading,
+    enabled: isAuthenticated && !authLoading,
     staleTime: 60_000,
   });
 

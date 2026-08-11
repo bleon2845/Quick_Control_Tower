@@ -68,7 +68,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     setError("");
     try {
       const result = await apiVerify2FA(sessionToken, otp, locale);
-      login(result.token, result.user);
+      login(result.user);
       onClose();
       const target =
         result.user.userType === "client"

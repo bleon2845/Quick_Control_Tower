@@ -6,12 +6,18 @@ __pycache__
 *.py[cod]
 .pytest_cache
 .idea
+.vscode
 .env
+.env.*
+!.env.example
 config/secrets.toml
 logs/
 *.md
+!DEPLOY.md
 _transcript_extract/
 agent-transcripts/
+reports/
+*.log
 
 # Frontend build artifacts (rebuilt inside Docker; avoid ~500MB+ context)
 web/node_modules
@@ -19,6 +25,13 @@ web/.next
 web/out
 web/.turbo
 node_modules
+
+# Tests / local tooling (not needed in runtime images)
+tests/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
 
 # OS / editor noise
 .DS_Store

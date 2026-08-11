@@ -142,7 +142,7 @@ function RulesExpander() {
 }
 
 export default function FinancesSettingsPage() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -163,14 +163,14 @@ export default function FinancesSettingsPage() {
 
   const metaQuery = useQuery({
     queryKey: ["finance", "meta"],
-    enabled: Boolean(token) && !authLoading,
-    queryFn: () => apiGetFinanceMeta(token!),
+    enabled: isAuthenticated && !authLoading,
+    queryFn: () => apiGetFinanceMeta(),
   });
 
   const statusQuery = useQuery({
     queryKey: ["finance", "uploads"],
-    enabled: Boolean(token) && !authLoading,
-    queryFn: () => apiGetFinanceUploadStatus(token!),
+    enabled: isAuthenticated && !authLoading,
+    queryFn: () => apiGetFinanceUploadStatus(),
     refetchInterval: 30_000,
   });
 
@@ -190,11 +190,11 @@ export default function FinancesSettingsPage() {
 
   const handleUpload = useCallback(
     async (kind: string, file: File) => {
-      if (!token) return;
+      if (!isAuthenticated) return;
       setUploading(kind);
       setActionError(null);
       try {
-        const res = await apiUploadFinanceFile(token, kind, file);
+        const res = await apiUploadFinanceFile(null, kind, file);
         setUploadedRows((prev) => ({ ...prev, [kind]: res.rows ?? 0 }));
         await refreshStatus();
       } catch (e) {
@@ -203,11 +203,11 @@ export default function FinancesSettingsPage() {
         setUploading(null);
       }
     },
-    [token, refreshStatus],
+    [isAuthenticated, refreshStatus],
   );
 
   const handleAnalysis = useCallback(async () => {
-    if (!token || !meta) return;
+    if (!isAuthenticated || !meta) return;
     const period = meta.periods.find((p) => p.year === year && p.month === month);
     setRunning(true);
     setAnalysisError(null);
@@ -215,14 +215,14 @@ export default function FinancesSettingsPage() {
     setActionError(null);
     setActionSuccess(null);
     try {
-      const res = await apiRunFinanceAnalysis(token, {
+      const res = await apiRunFinanceAnalysis(null, {
         year,
         month,
         periodLabel: period?.label ?? `${month}/${year}`,
         syncFullFile,
       });
       setAnalysisResult(res);
-      await apiInvalidateFinanceCache(token);
+      await apiInvalidateFinanceCache();
       await queryClient.invalidateQueries({ queryKey: ["finance"] });
       await refreshStatus();
     } catch (e) {
@@ -244,12 +244,12 @@ export default function FinancesSettingsPage() {
     } finally {
       setRunning(false);
     }
-  }, [token, meta, year, month, syncFullFile, queryClient, refreshStatus]);
+  }, [isAuthenticated, meta, year, month, syncFullFile, queryClient, refreshStatus]);
 
   const downloadTemplate = useCallback(
     async (kind: string, filename: string) => {
-      if (!token) return;
-      const blob = await apiDownloadFinanceTemplate(token, kind);
+      if (!isAuthenticated) return;
+      const blob = await apiDownloadFinanceTemplate(null, kind);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -257,7 +257,7 @@ export default function FinancesSettingsPage() {
       a.click();
       URL.revokeObjectURL(url);
     },
-    [token],
+    [isAuthenticated],
   );
 
   if (!authLoading && user?.userType === "client") {
@@ -425,11 +425,11 @@ export default function FinancesSettingsPage() {
               type="button"
               disabled={!status?.budgetPending.loaded || committing === "budget"}
               onClick={async () => {
-                if (!token || committing) return;
+                if (!isAuthenticated || committing) return;
                 setCommitting("budget");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceBudget(token);
+                  const res = await apiCommitFinanceBudget();
                   await refreshStatus();
                   setActionSuccess(
                     `Budget database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
@@ -468,12 +468,12 @@ export default function FinancesSettingsPage() {
               type="button"
               disabled={!status?.customerPending.loaded || committing === "customer"}
               onClick={async () => {
-                if (!token || committing) return;
+                if (!isAuthenticated || committing) return;
                 setCommitting("customer");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceCustomer(token);
-                  await apiInvalidateFinanceCache(token);
+                  const res = await apiCommitFinanceCustomer();
+                  await apiInvalidateFinanceCache();
                   await queryClient.invalidateQueries({ queryKey: ["finance"] });
                   await refreshStatus();
                   setActionSuccess(
@@ -513,12 +513,12 @@ export default function FinancesSettingsPage() {
               type="button"
               disabled={!status?.newcustomerPending.loaded || committing === "newcustomer"}
               onClick={async () => {
-                if (!token || committing) return;
+                if (!isAuthenticated || committing) return;
                 setCommitting("newcustomer");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceNewCustomer(token);
-                  await apiInvalidateFinanceCache(token);
+                  const res = await apiCommitFinanceNewCustomer();
+                  await apiInvalidateFinanceCache();
                   await queryClient.invalidateQueries({ queryKey: ["finance"] });
                   await refreshStatus();
                   setActionSuccess(
@@ -547,12 +547,12 @@ export default function FinancesSettingsPage() {
           type="button"
           disabled={committing === "qb-analytics"}
           onClick={async () => {
-            if (!token || committing) return;
+            if (!isAuthenticated || committing) return;
             setCommitting("qb-analytics");
             setActionError(null);
             try {
-              const res = await apiRefreshFinanceQbAnalytics(token);
-              await apiInvalidateFinanceCache(token);
+              const res = await apiRefreshFinanceQbAnalytics();
+              await apiInvalidateFinanceCache();
               await queryClient.invalidateQueries({ queryKey: ["finance"] });
               setActionSuccess(
                 `Analytics rebuilt: ${res.counts.quickbooks_analytics?.toLocaleString() ?? 0} BL rows.`,

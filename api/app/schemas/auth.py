@@ -13,12 +13,13 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     message: str
     pending_token: str
-    sessionToken: str | None = None
+    # sessionToken removed from response (QCT-2026-18); clients use pending_token.
     dev_code: str | None = None
 
 
 class VerifyCodeRequest(BaseModel):
     pending_token: str | None = None
+    # Accepted for backward compatibility with older clients.
     sessionToken: str | None = None
     code: str = Field(min_length=4, max_length=8)
 

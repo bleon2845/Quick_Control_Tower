@@ -157,10 +157,9 @@ async function parseError(res: Response): Promise<string> {
   }
 }
 
-function authHeaders(token?: string | null): HeadersInit {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
+/** Cookie session only (QCT-2026-02) — never put JWTs in Authorization / localStorage. */
+function authHeaders(_token?: string | null): HeadersInit {
+  return { "Content-Type": "application/json" };
 }
 
 export async function apiLogin(
@@ -184,7 +183,7 @@ export async function apiLogin(
   const data = await res.json();
   return {
     requires2FA: true,
-    sessionToken: data.sessionToken || data.pending_token,
+    sessionToken: data.pending_token,
     message: data.message,
     dev_code: data.dev_code ?? null,
   };
@@ -194,12 +193,12 @@ export async function apiVerify2FA(
   sessionToken: string,
   code: string,
   _lang: string,
-): Promise<{ token: string; user: AuthUser }> {
+): Promise<{ user: AuthUser }> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/auth/verify-2fa`, {
     method: "POST",
     headers: authHeaders(),
     credentials: "include",
-    body: JSON.stringify({ sessionToken, code }),
+    body: JSON.stringify({ pending_token: sessionToken, code }),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
@@ -223,7 +222,7 @@ export async function apiLogout(token?: string | null): Promise<void> {
 }
 
 export async function apiGetDashboards(
-  token: string,
+  token: string | null,
 ): Promise<{ dashboards: Dashboard[]; userType: string; clientShortname: string | null }> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/dashboards`, {
     headers: authHeaders(token),
@@ -248,7 +247,7 @@ function kpiQuery(
 }
 
 export async function apiInvalidateKpiCache(
-  token: string,
+  token: string | null,
   dataset?: "inbound" | "outbound",
 ): Promise<void> {
   const qs = dataset ? `?dataset=${dataset}` : "";
@@ -259,7 +258,7 @@ export async function apiInvalidateKpiCache(
   });
 }
 
-export async function apiGetKpiMetrics(token: string): Promise<Record<string, unknown>> {
+export async function apiGetKpiMetrics(token?: string | null): Promise<Record<string, unknown>> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/metrics`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -269,7 +268,7 @@ export async function apiGetKpiMetrics(token: string): Promise<Record<string, un
 }
 
 export async function apiGetInboundSummary(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").InboundDashboard>> {
@@ -283,7 +282,7 @@ export async function apiGetInboundSummary(
 }
 
 export async function apiGetInboundCharts(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   tab: "total" | "normal" | "return" = "total",
   signal?: AbortSignal,
@@ -297,7 +296,7 @@ export async function apiGetInboundCharts(
 }
 
 export async function apiGetInboundTablesMeta(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   tab: "total" | "normal" | "return" = "total",
   signal?: AbortSignal,
@@ -311,7 +310,7 @@ export async function apiGetInboundTablesMeta(
 }
 
 export async function apiGetOutboundSummary(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
@@ -325,7 +324,7 @@ export async function apiGetOutboundSummary(
 }
 
 export async function apiGetOutboundCharts(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
@@ -339,7 +338,7 @@ export async function apiGetOutboundCharts(
 }
 
 export async function apiGetOutboundTablesMeta(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   signal?: AbortSignal,
 ): Promise<Partial<import("@/types/kpi").OutboundDashboard>> {
@@ -353,7 +352,7 @@ export async function apiGetOutboundTablesMeta(
 }
 
 export async function apiGetInboundTable(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   tab: "total" | "normal" | "return",
   table: "late_asns" | "top_products",
@@ -375,7 +374,7 @@ export async function apiGetInboundTable(
 }
 
 export async function apiGetOutboundTable(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   table: "late_ontime" | "late_cutoff",
   page: number,
@@ -395,7 +394,7 @@ export async function apiGetOutboundTable(
 }
 
 export async function apiGetInboundDashboard(
-  token: string,
+  token: string | null,
   filters: {
     year: string;
     month: string;
@@ -418,7 +417,7 @@ export async function apiGetInboundDashboard(
 }
 
 export async function apiGetOutboundDashboard(
-  token: string,
+  token: string | null,
   filters: {
     year: string;
     month: string;
@@ -437,7 +436,7 @@ export async function apiGetOutboundDashboard(
 }
 
 export async function apiGetInboundDetail(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   page: number,
   pageSize: number,
@@ -455,7 +454,7 @@ export async function apiGetInboundDetail(
 }
 
 export async function apiGetOutboundDetail(
-  token: string,
+  token: string | null,
   filters: { year: string; month: string; period: string; client: string },
   page: number,
   pageSize: number,
@@ -472,7 +471,7 @@ export async function apiGetOutboundDetail(
   return res.json();
 }
 
-export async function apiInvalidateFinanceCache(token: string): Promise<void> {
+export async function apiInvalidateFinanceCache(token?: string | null): Promise<void> {
   await apiFetch(`${resolveApiBaseUrl()}/api/finance/cache/invalidate`, {
     method: "POST",
     headers: authHeaders(token),
@@ -480,7 +479,7 @@ export async function apiInvalidateFinanceCache(token: string): Promise<void> {
   });
 }
 
-export async function apiGetFinanceMeta(token: string): Promise<FinanceMeta> {
+export async function apiGetFinanceMeta(token?: string | null): Promise<FinanceMeta> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/meta`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -490,7 +489,7 @@ export async function apiGetFinanceMeta(token: string): Promise<FinanceMeta> {
 }
 
 export async function apiGetFinanceSummary(
-  token: string,
+  token: string | null,
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
@@ -504,7 +503,7 @@ export async function apiGetFinanceSummary(
 }
 
 export async function apiGetFinanceCharts(
-  token: string,
+  token: string | null,
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
@@ -518,7 +517,7 @@ export async function apiGetFinanceCharts(
 }
 
 export async function apiGetFinanceTablesMeta(
-  token: string,
+  token: string | null,
   filters: FinanceFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<FinanceDashboard>> {
@@ -532,7 +531,7 @@ export async function apiGetFinanceTablesMeta(
 }
 
 export async function apiGetFinanceTable(
-  token: string,
+  token: string | null,
   filters: FinanceFilterState,
   table: FinanceTableKey,
   page: number,
@@ -551,7 +550,7 @@ export async function apiGetFinanceTable(
   return res.json();
 }
 
-export async function apiGetFinanceUploadStatus(token: string): Promise<FinanceUploadStatus> {
+export async function apiGetFinanceUploadStatus(token?: string | null): Promise<FinanceUploadStatus> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/status`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -561,17 +560,14 @@ export async function apiGetFinanceUploadStatus(token: string): Promise<FinanceU
 }
 
 export async function apiUploadFinanceFile(
-  token: string,
+  token: string | null,
   kind: string,
   file: File,
 ): Promise<FinanceUploadStatus & { ok: boolean; rows?: number }> {
   const form = new FormData();
   form.append("file", file);
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/${kind}`, {
     method: "POST",
-    headers,
     credentials: "include",
     body: form,
   });
@@ -579,7 +575,7 @@ export async function apiUploadFinanceFile(
   return res.json();
 }
 
-export async function apiCommitFinanceBudget(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceBudget(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/budget/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -589,7 +585,7 @@ export async function apiCommitFinanceBudget(token: string): Promise<FinanceUplo
   return res.json();
 }
 
-export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceCustomer(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/customer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -599,7 +595,7 @@ export async function apiCommitFinanceCustomer(token: string): Promise<FinanceUp
   return res.json();
 }
 
-export async function apiCommitFinanceNewCustomer(token: string): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceNewCustomer(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/newcustomer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -609,7 +605,7 @@ export async function apiCommitFinanceNewCustomer(token: string): Promise<Financ
   return res.json();
 }
 
-export async function apiRefreshFinanceQbAnalytics(token: string): Promise<{ ok: boolean; counts: Record<string, number> }> {
+export async function apiRefreshFinanceQbAnalytics(token?: string | null): Promise<{ ok: boolean; counts: Record<string, number> }> {
   const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/uploads/analytics/refresh`, {
     method: "POST",
     headers: authHeaders(token),
@@ -619,7 +615,7 @@ export async function apiRefreshFinanceQbAnalytics(token: string): Promise<{ ok:
   return res.json();
 }
 
-export async function apiDownloadFinanceTemplate(token: string, kind: string): Promise<Blob> {
+export async function apiDownloadFinanceTemplate(token: string | null, kind: string): Promise<Blob> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/templates/${kind}`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -629,7 +625,7 @@ export async function apiDownloadFinanceTemplate(token: string, kind: string): P
 }
 
 export async function apiRunFinanceAnalysis(
-  token: string,
+  token: string | null,
   body: { year: number; month: number; periodLabel: string; syncFullFile: boolean },
 ): Promise<FinanceAnalysisResult> {
   const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/analysis/run`, {
@@ -644,7 +640,7 @@ export async function apiRunFinanceAnalysis(
 
 // --- Commercial KPIs ---
 
-export async function apiInvalidateCommercialCache(token: string): Promise<void> {
+export async function apiInvalidateCommercialCache(token?: string | null): Promise<void> {
   await apiFetch(`${resolveApiBaseUrl()}/api/commercial/cache/invalidate`, {
     method: "POST",
     headers: authHeaders(token),
@@ -652,7 +648,7 @@ export async function apiInvalidateCommercialCache(token: string): Promise<void>
   });
 }
 
-export async function apiGetCommercialMeta(token: string): Promise<CommercialMeta> {
+export async function apiGetCommercialMeta(token?: string | null): Promise<CommercialMeta> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/commercial/meta`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -662,7 +658,7 @@ export async function apiGetCommercialMeta(token: string): Promise<CommercialMet
 }
 
 export async function apiGetCommercialSummary(
-  token: string,
+  token: string | null,
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
@@ -676,7 +672,7 @@ export async function apiGetCommercialSummary(
 }
 
 export async function apiGetCommercialCharts(
-  token: string,
+  token: string | null,
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
@@ -690,7 +686,7 @@ export async function apiGetCommercialCharts(
 }
 
 export async function apiGetCommercialTablesMeta(
-  token: string,
+  token: string | null,
   filters: CommercialFilterState,
   signal?: AbortSignal,
 ): Promise<Partial<CommercialDashboard>> {
@@ -704,7 +700,7 @@ export async function apiGetCommercialTablesMeta(
 }
 
 export async function apiGetCommercialTable(
-  token: string,
+  token: string | null,
   filters: CommercialFilterState,
   table: CommercialTableKey,
   page: number,
@@ -726,7 +722,7 @@ export async function apiGetCommercialTable(
 // --- Operational Overview ---
 
 export async function apiGetOperationalOverviewSummary(
-  token: string,
+  token: string | null,
   signal?: AbortSignal,
 ): Promise<OperationalOverviewSummary> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/operational-overview/summary`, {
@@ -739,7 +735,7 @@ export async function apiGetOperationalOverviewSummary(
 }
 
 export async function apiGetOperationalOverviewDashboard(
-  token: string,
+  token: string | null,
   options?: { client?: string; signal?: AbortSignal },
 ): Promise<OperationalOverviewDashboard> {
   const params = new URLSearchParams();
@@ -759,7 +755,7 @@ export async function apiGetOperationalOverviewDashboard(
   return res.json();
 }
 
-export async function apiGetRatesMeta(token: string): Promise<RatesMeta> {
+export async function apiGetRatesMeta(token?: string | null): Promise<RatesMeta> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/meta`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -768,7 +764,7 @@ export async function apiGetRatesMeta(token: string): Promise<RatesMeta> {
   return res.json();
 }
 
-export async function apiDownloadRatesTemplate(token: string): Promise<Blob> {
+export async function apiDownloadRatesTemplate(token?: string | null): Promise<Blob> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/template`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -777,14 +773,11 @@ export async function apiDownloadRatesTemplate(token: string): Promise<Blob> {
   return res.blob();
 }
 
-export async function apiPreviewRatesFile(token: string, file: File): Promise<RatesPreviewResult> {
+export async function apiPreviewRatesFile(token: string | null, file: File): Promise<RatesPreviewResult> {
   const form = new FormData();
   form.append("file", file);
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/master/preview`, {
     method: "POST",
-    headers,
     credentials: "include",
     body: form,
   });
@@ -792,7 +785,7 @@ export async function apiPreviewRatesFile(token: string, file: File): Promise<Ra
   return res.json();
 }
 
-export async function apiValidateFedEx(token: string): Promise<FedExValidationResult> {
+export async function apiValidateFedEx(token?: string | null): Promise<FedExValidationResult> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/validate/fedex`, {
     method: "POST",
     headers: authHeaders(token),
@@ -802,7 +795,7 @@ export async function apiValidateFedEx(token: string): Promise<FedExValidationRe
   return res.json();
 }
 
-export async function apiDownloadRatesRunExport(token: string, runId: number): Promise<Blob> {
+export async function apiDownloadRatesRunExport(token: string | null, runId: number): Promise<Blob> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/rates/runs/${runId}/export`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -811,7 +804,7 @@ export async function apiDownloadRatesRunExport(token: string, runId: number): P
   return res.blob();
 }
 
-export async function apiListAdminUsers(token: string): Promise<AdminUser[]> {
+export async function apiListAdminUsers(token?: string | null): Promise<AdminUser[]> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -820,7 +813,7 @@ export async function apiListAdminUsers(token: string): Promise<AdminUser[]> {
   return res.json();
 }
 
-export async function apiListAdminProfiles(token: string): Promise<AssignableProfile[]> {
+export async function apiListAdminProfiles(token?: string | null): Promise<AssignableProfile[]> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/profiles`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -829,7 +822,7 @@ export async function apiListAdminProfiles(token: string): Promise<AssignablePro
   return res.json();
 }
 
-export async function apiListActiveClients(token: string): Promise<ActiveClientOption[]> {
+export async function apiListActiveClients(token?: string | null): Promise<ActiveClientOption[]> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/clients/active`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -839,7 +832,7 @@ export async function apiListActiveClients(token: string): Promise<ActiveClientO
 }
 
 export async function apiCreateAdminUser(
-  token: string,
+  token: string | null,
   payload: CreateAdminUserPayload,
 ): Promise<CreateAdminUserResult> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users`, {
@@ -853,7 +846,7 @@ export async function apiCreateAdminUser(
 }
 
 export async function apiUpdateAdminUser(
-  token: string,
+  token: string | null,
   userId: number,
   payload: UpdateAdminUserPayload,
 ): Promise<AdminUser> {

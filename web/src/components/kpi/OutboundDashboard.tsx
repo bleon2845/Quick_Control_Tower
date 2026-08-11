@@ -68,7 +68,7 @@ function mergeOutboundPayload(
 }
 
 export default function OutboundDashboardView() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const [chartSection, setChartSection] = useState<ChartSection>("monthly");
   const [volumeMetric, setVolumeMetric] = useState<VolumeMetric>("units");
 
@@ -84,8 +84,8 @@ export default function OutboundDashboardView() {
   );
 
   const invalidateCache = useCallback(async () => {
-    if (token) await apiInvalidateKpiCache(token, "outbound");
-  }, [token]);
+    if (isAuthenticated) await apiInvalidateKpiCache(null, "outbound");
+  }, [isAuthenticated]);
 
   const {
     filters,
@@ -102,7 +102,7 @@ export default function OutboundDashboardView() {
     zoneRefreshing,
     dataUpdatedAt,
   } = useKpiProgressiveDashboard<OutboundDashboard>({
-      token,
+      authenticated: isAuthenticated,
       authReady: !authLoading,
       initialFilters,
       dataset: "outbound",
@@ -116,26 +116,26 @@ export default function OutboundDashboardView() {
 
   const fetchDetailPage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetOutboundDetail(token, f, page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetOutboundDetail(null, f, page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const fetchLateOnTimePage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetOutboundTable(token, f, "late_ontime", page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetOutboundTable(null, f, "late_ontime", page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const fetchLateCutoffPage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetOutboundTable(token, f, "late_cutoff", page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetOutboundTable(null, f, "late_cutoff", page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const isLanders = appliedFilters.client.toUpperCase() === "LANDERS";

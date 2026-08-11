@@ -19,7 +19,7 @@ import { dealsCreatedComboOption } from "@/components/commercial/charts/options"
 import type { CommercialFilterState, CommercialTableKey } from "@/types/commercial";
 
 export default function CommercialDashboard() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -38,7 +38,7 @@ export default function CommercialDashboard() {
     zoneTimestamps,
     zoneRefreshing,
     dataUpdatedAt,
-  } = useCommercialProgressiveDashboard(token, !authLoading);
+  } = useCommercialProgressiveDashboard(isAuthenticated, !authLoading);
 
   const fetchTablePage = useCallback(
     (
@@ -48,10 +48,10 @@ export default function CommercialDashboard() {
       pageSize: number,
       signal: AbortSignal,
     ) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetCommercialTable(token, f, table, page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetCommercialTable(null, f, table, page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const openChartOption = useMemo(

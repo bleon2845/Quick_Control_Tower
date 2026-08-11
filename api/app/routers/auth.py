@@ -14,6 +14,13 @@ from api.app.dependencies import (
     require_auth_context,
     require_company_user,
 )
+from api.app.rate_limit import (
+    AUTH_FORGOT_PASSWORD_LIMIT,
+    AUTH_LOGIN_LIMIT,
+    AUTH_RESET_PASSWORD_LIMIT,
+    AUTH_VERIFY_LIMIT,
+    limit_auth,
+)
 from api.app.schemas.auth import (
     AuthStatusResponse,
     ForgotPasswordRequest,
@@ -77,7 +84,17 @@ def _set_access_cookie(response: Response, settings: Settings, token: str) -> No
 
 
 def _clear_access_cookie(response: Response, settings: Settings) -> None:
-    response.delete_cookie(key=settings.cookie_name, path="/")
+    names = {settings.cookie_name, "qct_access_token", "__Host-qct_access_token"}
+    for name in names:
+        # __Host- cookies can only be cleared with Secure=True.
+        secure = True if name.startswith("__Host-") else settings.cookie_secure
+        response.delete_cookie(
+            key=name,
+            path="/",
+            secure=secure,
+            httponly=True,
+            samesite=settings.cookie_samesite,
+        )
 
 
 def _user_profile(user) -> UserProfile:
@@ -132,6 +149,7 @@ def me(auth: Annotated[AuthContext, Depends(require_auth_context)]) -> dict:
 
 
 @router.post("/login", response_model=LoginResponse)
+@limit_auth(AUTH_LOGIN_LIMIT)
 def login(
     body: LoginRequest,
     request: Request,
@@ -182,7 +200,6 @@ def login(
     return LoginResponse(
         message=f"Verification code sent to {user.email}",
         pending_token=pending_token,
-        sessionToken=pending_token,
         dev_code=dev_code,
     )
 
@@ -249,10 +266,11 @@ def _complete_verify(
     if auth_user is None:
         raise HTTPException(status_code=401, detail="User not found or inactive")
 
-    return {"token": token, "user": auth_user}
+    return {"user": auth_user}
 
 
 @router.post("/verify")
+@limit_auth(AUTH_VERIFY_LIMIT)
 def verify_2fa(
     body: VerifyCodeRequest,
     request: Request,
@@ -263,6 +281,7 @@ def verify_2fa(
 
 
 @router.post("/verify-2fa")
+@limit_auth(AUTH_VERIFY_LIMIT)
 def verify_2fa_alias(
     body: VerifyCodeRequest,
     request: Request,
@@ -292,8 +311,10 @@ def logout(
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
+@limit_auth(AUTH_FORGOT_PASSWORD_LIMIT)
 def forgot_password(
     body: ForgotPasswordRequest,
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ForgotPasswordResponse:
     user = find_user_by_email(body.email)
@@ -328,6 +349,7 @@ def forgot_password(
 
 
 @router.post("/reset-password", response_model=MessageResponse)
+@limit_auth(AUTH_RESET_PASSWORD_LIMIT)
 def reset_password(
     body: ResetPasswordRequest,
     request: Request,

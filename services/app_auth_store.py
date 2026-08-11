@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import secrets
 from dataclasses import dataclass
@@ -370,7 +371,13 @@ def verify_auth_code(
             )
             return False, "Too many incorrect code attempts. Request a new code."
 
-        if submitted_hash != str(row.code_hash):
+        # Constant-time compare (QCT-2026-16); hashes are hex digests of equal length.
+        stored_hash = str(row.code_hash)
+        try:
+            code_ok = hmac.compare_digest(submitted_hash, stored_hash)
+        except (TypeError, ValueError):
+            code_ok = False
+        if not code_ok:
             conn.execute(
                 text(
                     """

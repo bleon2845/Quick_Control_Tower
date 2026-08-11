@@ -32,7 +32,7 @@ export function defaultKpiFilters(clientShortname?: string | null): KpiFilterSta
 export type KpiZoneTimestamps = Partial<Record<KpiZone, number>>;
 
 type UseKpiProgressiveOptions<T> = {
-  token: string | null;
+  authenticated: boolean;
   authReady?: boolean;
   initialFilters: KpiFilterState;
   dataset: KpiDataset;
@@ -42,7 +42,7 @@ type UseKpiProgressiveOptions<T> = {
 };
 
 export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: string }>({
-  token,
+  authenticated,
   authReady = true,
   initialFilters,
   dataset,
@@ -69,7 +69,7 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
     [dataset, appliedFilters, streamExtra],
   );
 
-  const enabled = authReady && Boolean(token);
+  const enabled = authReady && authenticated;
 
   const query = useQuery({
     queryKey,
@@ -77,13 +77,12 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
     staleTime: STALE_TIME_MS,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      if (!token) throw new Error("Not authenticated");
+      if (!authenticated) throw new Error("Not authenticated");
       setStreamError(null);
       progressRef.current = {};
       setPhase("summary");
 
       const result = await fetchKpiStream<T>({
-        token,
         dataset,
         filters: appliedFilters,
         streamExtra,
@@ -113,10 +112,10 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
 
   useEffect(() => {
     if (!enabled && !authReady) return;
-    if (!token) {
+    if (!authenticated) {
       setStreamError("Not authenticated. Sign in to load this dashboard.");
     }
-  }, [enabled, authReady, token]);
+  }, [enabled, authReady, authenticated]);
 
   const handleFilterChange = useCallback((next: Partial<KpiFilterState>) => {
     setFilters((prev) => ({ ...prev, ...next }));
@@ -129,7 +128,7 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
 
   const refreshZone = useCallback(
     async (zone: KpiZone | "all") => {
-      if (!token) return;
+      if (!authenticated) return;
       if (zone === "all") {
         await refresh();
         return;
@@ -141,14 +140,14 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
         let payload: unknown;
 
         if (dataset === "inbound") {
-          if (zone === "summary") payload = await apiGetInboundSummary(token, appliedFilters);
+          if (zone === "summary") payload = await apiGetInboundSummary(null, appliedFilters);
           else if (zone === "charts")
-            payload = await apiGetInboundCharts(token, appliedFilters, tab ?? "total");
-          else payload = await apiGetInboundTablesMeta(token, appliedFilters, tab ?? "total");
+            payload = await apiGetInboundCharts(null, appliedFilters, tab ?? "total");
+          else payload = await apiGetInboundTablesMeta(null, appliedFilters, tab ?? "total");
         } else {
-          if (zone === "summary") payload = await apiGetOutboundSummary(token, appliedFilters);
-          else if (zone === "charts") payload = await apiGetOutboundCharts(token, appliedFilters);
-          else payload = await apiGetOutboundTablesMeta(token, appliedFilters);
+          if (zone === "summary") payload = await apiGetOutboundSummary(null, appliedFilters);
+          else if (zone === "charts") payload = await apiGetOutboundCharts(null, appliedFilters);
+          else payload = await apiGetOutboundTablesMeta(null, appliedFilters);
         }
 
         const event = zone === "tables_meta" ? "tables_meta" : zone;
@@ -161,7 +160,7 @@ export function useKpiProgressiveDashboard<T extends { empty?: boolean; error?: 
         setZoneRefreshing(null);
       }
     },
-    [token, refresh, dataset, appliedFilters, streamExtra, queryClient, queryKey, mergePayload],
+    [authenticated, refresh, dataset, appliedFilters, streamExtra, queryClient, queryKey, mergePayload],
   );
 
   return {

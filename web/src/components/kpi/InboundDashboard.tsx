@@ -75,7 +75,7 @@ function mergeInboundPayload(
 }
 
 export default function InboundDashboardView() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>("total");
 
   const initialFilters = useMemo(
@@ -92,8 +92,8 @@ export default function InboundDashboardView() {
   );
 
   const invalidateCache = useCallback(async () => {
-    if (token) await apiInvalidateKpiCache(token, "inbound");
-  }, [token]);
+    if (isAuthenticated) await apiInvalidateKpiCache(null, "inbound");
+  }, [isAuthenticated]);
 
   const {
     filters,
@@ -110,7 +110,7 @@ export default function InboundDashboardView() {
     zoneRefreshing,
     dataUpdatedAt,
   } = useKpiProgressiveDashboard<InboundDashboard>({
-    token,
+    authenticated: isAuthenticated,
     authReady: !authLoading,
     initialFilters,
     dataset: "inbound",
@@ -125,26 +125,26 @@ export default function InboundDashboardView() {
 
   const fetchDetailPage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetInboundDetail(token, f, page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetInboundDetail(null, f, page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const fetchLateAsnsPage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetInboundTable(token, f, activeTab, "late_asns", page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetInboundTable(null, f, activeTab, "late_asns", page, pageSize, signal);
     },
-    [token, activeTab],
+    [isAuthenticated, activeTab],
   );
 
   const fetchTopProductsPage = useCallback(
     (f: KpiFilterState, page: number, pageSize: number, signal: AbortSignal) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetInboundTable(token, f, activeTab, "top_products", page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetInboundTable(null, f, activeTab, "top_products", page, pageSize, signal);
     },
-    [token, activeTab],
+    [isAuthenticated, activeTab],
   );
 
   const tabData = data?.tab;

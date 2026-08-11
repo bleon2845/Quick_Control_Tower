@@ -10,12 +10,14 @@ Guía para **IT / plataforma** y checklist de variables. La aplicación es **Nex
 
 | Servicio | Rol | Comando |
 |----------|-----|---------|
-| **web** | UI Next.js (puerto 3000) | imagen `web/Dockerfile` |
-| **api** | REST API (puerto 8000) | `uvicorn api.app.main:app` |
-| **scheduler** | ETL Mintsoft, Bigin, EasyPost | `python -m services.etl.scheduler.scheduler` |
+| **web** | UI Next.js (puerto 3000) | imagen `web/Dockerfile` (user `nextjs`) |
+| **api** | REST API (puerto 8000) | `uvicorn api.app.main:app` (user `qct` UID **10001**) |
+| **scheduler** | ETL Mintsoft, Bigin, EasyPost | `python -m services.etl.scheduler.scheduler` (user `qct` UID **10001**) |
 | **mailpit** | SMTP + bandeja web para códigos 2FA (puertos 1025 / 8025) | imagen `axllent/mailpit` |
 | **redis** | Cache KPI / sesiones | imagen `redis:7-alpine` |
 | **PostgreSQL** | Persistencia (gestionada por IT o contenedor `db`) | — |
+
+API y scheduler **no** corren como root (QCT-2026-09). En `compose.yml` llevan `user: "10001:10001"`.
 
 No ejecutar el scheduler dentro del mismo proceso que la API en producción.
 
@@ -80,6 +82,22 @@ El destino del snapshot es **`DATABASE_URL`** (p. ej. `usa_operation`), tabla `b
 ### ETL opcionales
 
 Ver `docs/reference/external-apis.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
+
+### Límites de subida (API)
+
+| Variable | Default | Uso |
+|----------|---------|-----|
+| `QCT_MAX_UPLOAD_MB` | `25` | Tope para Finance `/uploads/*` y Rates master/quote (1–100). Middleware + lectura por chunks; HTTP 413 si se excede. |
+
+### Cookies de sesión (API)
+
+| Variable | Default | Uso |
+|----------|---------|-----|
+| *(ninguna)* | Secure **on** | Cookie `__Host-qct_access_token` (Secure, Path=/, sin Domain). En HTTP local (`QCT_COOKIE_INSECURE_DEV`) se usa `qct_access_token`. |
+| `QCT_COOKIE_INSECURE_DEV` | unset | `true` solo en HTTP local (dev). Nunca en producción. |
+| `QCT_COOKIE_SECURE` | *(opcional)* | Override explícito si hace falta; el default ya es seguro. |
+| `QCT_COOKIE_NAME` | *(auto)* | Override del nombre; por defecto `__Host-…` si Secure. |
+| `QCT_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | TTL del JWT de acceso (5–1440). |
 
 ---
 
@@ -167,6 +185,8 @@ Luego validar en la UI: Inbound/Outbound en modo **PostgreSQL**.
 - `.env`, `config/secrets.toml`, credenciales, dumps de BD
 
 IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyectar **secrets** como variables de entorno → configurar **TLS** (ingress/reverse proxy) delante de **web** y **api**.
+
+**Cabeceras de seguridad (QCT-2026-10):** Next.js (`web/next.config.js`) envía HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy` y `Permissions-Policy`. Conviene **replicar el mismo conjunto** en el ingress/reverse proxy. Ajuste `connect-src` de la CSP si la API pública no coincide con `NEXT_PUBLIC_API_URL`.
 
 **Credenciales:** PostgreSQL, Mintsoft, Bigin y EasyPost son las del **entorno actual**; IT las configura en el servidor según `.env.example` (recibir por vault/ticket, no por Git).
 
@@ -286,6 +306,9 @@ SSO corporativo puede añadirse después vía reverse proxy (OAuth2/OIDC).
 ```bash
 pip install -r requirements.txt
 pip install -r api/requirements.txt
+# Producción / Docker: hashes en *.lock (QCT-2026-15). Regenerar:
+#   docker run --rm -v "${PWD}:/app" -w /app python:3.11-slim-bookworm \
+#     bash -c "pip install -q pip-tools && python scripts/generate_pip_hashes.py"
 cp .env.example .env
 # Completar .env con DATABASE_URL, BASE_URL/API_KEY, etc.
 cd web && npm install

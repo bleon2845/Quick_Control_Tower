@@ -8,13 +8,31 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY api/requirements.txt /app/api/requirements.txt
+COPY api/requirements.lock /app/api/requirements.lock
 COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/api/requirements.txt -r /app/requirements.txt
+COPY requirements.lock /app/requirements.lock
+# Prefer hashed locks when present (QCT-2026-15). Regenerate via:
+#   python scripts/generate_pip_hashes.py
+RUN if [ -s /app/api/requirements.lock ] && [ -s /app/requirements.lock ]; then \
+      pip install --no-cache-dir --require-hashes \
+        -r /app/api/requirements.lock -r /app/requirements.lock ; \
+    else \
+      echo "WARNING: hashed locks missing; installing unpinned hashes from requirements.txt" >&2 ; \
+      pip install --no-cache-dir -r /app/api/requirements.txt -r /app/requirements.txt ; \
+    fi
 
 COPY . /app
 
+# Non-root runtime user (QCT-2026-09)
+RUN useradd --system --uid 10001 --create-home --home-dir /home/qct qct \
+    && mkdir -p /app/logs \
+    && chown -R qct:qct /app /home/qct
+
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    HOME=/home/qct
+
+USER qct
 
 EXPOSE 8000
 

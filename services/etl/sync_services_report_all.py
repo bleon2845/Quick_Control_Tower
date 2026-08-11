@@ -15,7 +15,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.engine import make_url
 
 from services.bi_smart_config import require_bi_smart_database_url
-from services.secrets_env import get_config_value
+from services.secrets_env import get_config_value, sanitize_bi_smart_source_relation
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
 from services.etl.schema_bootstrap import ensure_bi_smart_services_report_schema
@@ -141,12 +141,12 @@ def _resolve_source_table(conn) -> tuple[str, str]:
                 f"No existe la tabla fuente {schema_name}.{table_name}. "
                 "Ajuste BI_SMART_SOURCE_SCHEMA / BI_SMART_SOURCE_TABLE."
             )
-        return schema_name, table_name
+        return sanitize_bi_smart_source_relation(schema_name, table_name)
 
     rows = conn.execute(_TABLE_LOCATIONS_SQL, {"table_name": table_name}).mappings().all()
     if rows:
         resolved_schema = rows[0]["table_schema"]
-        return resolved_schema, table_name
+        return sanitize_bi_smart_source_relation(resolved_schema, table_name)
 
     rows_flex = conn.execute(
         _TABLE_LOCATIONS_FLEX_SQL, {"table_name": table_name}
@@ -154,7 +154,7 @@ def _resolve_source_table(conn) -> tuple[str, str]:
     if rows_flex:
         resolved_schema = rows_flex[0]["table_schema"]
         resolved_table = rows_flex[0]["table_name"]
-        return resolved_schema, resolved_table
+        return sanitize_bi_smart_source_relation(resolved_schema, resolved_table)
 
     candidates = conn.execute(_TABLE_CANDIDATES_SQL).mappings().all()
     if not candidates:
@@ -178,6 +178,7 @@ def fecha_solicitud_etl_upper_bound_sql(date_col: str = BI_SMART_SOURCE_DATE_COL
 
 
 def _build_source_query(schema_name: str, table_name: str):
+    schema_name, table_name = sanitize_bi_smart_source_relation(schema_name, table_name)
     date_col = BI_SMART_SOURCE_DATE_COLUMN
     upper_bound = fecha_solicitud_etl_upper_bound_sql(date_col)
     return text(

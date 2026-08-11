@@ -1,10 +1,20 @@
-"""In-memory finance upload session per authenticated user."""
+"""Finance upload session store — memory + optional Redis TTL (QCT-2026-17)."""
 
 from __future__ import annotations
 
+import logging
+import pickle
+import time
 from dataclasses import dataclass, field
+from typing import Any
 
 import pandas as pd
+
+logger = logging.getLogger("qct.finance.session")
+
+SESSION_TTL_SECONDS = 24 * 60 * 60
+MAX_MEMORY_SESSIONS = 64
+_REDIS_KEY_PREFIX = "qct:finance:session:"
 
 
 @dataclass
@@ -19,13 +29,109 @@ class FinanceUploadSession:
     messages: list[str] = field(default_factory=list)
 
 
-_sessions: dict[int, FinanceUploadSession] = {}
+@dataclass
+class _Entry:
+    session: FinanceUploadSession
+    expires_at: float
+    last_access: float
+
+
+_sessions: dict[int, _Entry] = {}
+_redis_client: Any | None = None
+_redis_checked = False
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _get_redis() -> Any | None:
+    """Binary Redis client for pickled DataFrame sessions."""
+    global _redis_client, _redis_checked
+    if _redis_checked:
+        return _redis_client
+    _redis_checked = True
+    try:
+        from api.app.config import get_settings
+
+        url = get_settings().redis_url
+        if not url:
+            return None
+        import redis
+
+        client = redis.from_url(url, decode_responses=False)
+        client.ping()
+        _redis_client = client
+        logger.info("Finance upload sessions using Redis (TTL %ss)", SESSION_TTL_SECONDS)
+    except Exception as exc:
+        logger.info("Finance upload sessions using in-memory only (%s)", exc)
+        _redis_client = None
+    return _redis_client
+
+
+def _redis_key(user_id: int) -> str:
+    return f"{_REDIS_KEY_PREFIX}{user_id}"
+
+
+def _purge_expired() -> None:
+    now = _now()
+    expired = [uid for uid, entry in _sessions.items() if entry.expires_at <= now]
+    for uid in expired:
+        del _sessions[uid]
+    while len(_sessions) > MAX_MEMORY_SESSIONS:
+        oldest = min(_sessions.items(), key=lambda item: item[1].last_access)
+        del _sessions[oldest[0]]
+
+
+def _redis_load(user_id: int) -> FinanceUploadSession | None:
+    client = _get_redis()
+    if client is None:
+        return None
+    try:
+        raw = client.get(_redis_key(user_id))
+        if not raw:
+            return None
+        session = pickle.loads(raw)
+        if isinstance(session, FinanceUploadSession):
+            return session
+    except Exception:
+        logger.exception("Failed to load finance session from Redis for user %s", user_id)
+    return None
+
+
+def save_session(user_id: int) -> None:
+    """Persist the in-memory session to Redis when configured."""
+    entry = _sessions.get(user_id)
+    if entry is None:
+        return
+    entry.expires_at = _now() + SESSION_TTL_SECONDS
+    entry.last_access = _now()
+    client = _get_redis()
+    if client is None:
+        return
+    try:
+        client.setex(_redis_key(user_id), SESSION_TTL_SECONDS, pickle.dumps(entry.session))
+    except Exception:
+        logger.exception("Failed to save finance session to Redis for user %s", user_id)
 
 
 def get_session(user_id: int) -> FinanceUploadSession:
-    if user_id not in _sessions:
-        _sessions[user_id] = FinanceUploadSession()
-    return _sessions[user_id]
+    _purge_expired()
+    now = _now()
+    entry = _sessions.get(user_id)
+    if entry is not None and entry.expires_at > now:
+        entry.last_access = now
+        entry.expires_at = now + SESSION_TTL_SECONDS
+        return entry.session
+
+    loaded = _redis_load(user_id)
+    session = loaded if loaded is not None else FinanceUploadSession()
+    _sessions[user_id] = _Entry(
+        session=session,
+        expires_at=now + SESSION_TTL_SECONDS,
+        last_access=now,
+    )
+    return session
 
 
 def clear_downstream_from_blue_jay(session: FinanceUploadSession) -> None:

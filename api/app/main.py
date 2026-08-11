@@ -14,9 +14,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from starlette.middleware.gzip import GZipMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
-from api.app.config import get_settings
+from api.app.config import get_settings, warn_insecure_cookie_if_needed
+from api.app.cors import cors_middleware_kwargs
+from api.app.middleware.max_body_size import MaxBodySizeMiddleware
 from api.app.middleware.timing import TimingMiddleware
+from api.app.rate_limit import limiter
 from api.app.routers.admin_users import router as admin_users_router
 from api.app.routers.auth import router as auth_router
 from api.app.routers.dashboards import router as dashboards_router
@@ -35,21 +40,14 @@ app = FastAPI(
     docs_url=f"{settings.api_prefix}/docs",
     openapi_url=f"{settings.api_prefix}/openapi.json",
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    # Dev: Next.js may use alternate ports or LAN IP (Network URL in next dev)
-    allow_origin_regex=(
-        r"http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}):\d+"
-    ),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, **cors_middleware_kwargs(settings))
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(TimingMiddleware)
+app.add_middleware(MaxBodySizeMiddleware, max_body_bytes=settings.max_upload_bytes)
 
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(admin_users_router, prefix=settings.api_prefix)
@@ -60,6 +58,11 @@ app.include_router(kpi_router, prefix=settings.api_prefix)
 app.include_router(operational_overview_router, prefix=settings.api_prefix)
 app.include_router(rates_router, prefix=settings.api_prefix)
 app.include_router(snapshots_router, prefix=settings.api_prefix)
+
+
+@app.on_event("startup")
+def _security_startup_checks() -> None:
+    warn_insecure_cookie_if_needed(settings)
 
 
 def _database_config_detail(exc: Exception) -> str | None:
@@ -100,9 +103,9 @@ async def database_operational_error_handler(
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "qct-api"}
+    return {"status": "ok"}
 
 
 @app.get(f"{settings.api_prefix}/health")
 def api_health() -> dict[str, str]:
-    return {"status": "ok", "service": "qct-api"}
+    return {"status": "ok"}

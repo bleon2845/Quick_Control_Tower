@@ -6,7 +6,8 @@ export type FinanceStreamPhase = "idle" | "summary" | "charts" | "tables_meta" |
 
 export async function fetchFinanceStream<T>(
   opts: {
-    token: string;
+    /** @deprecated Cookie session only; kept for call-site compatibility. */
+    token?: string | null;
     filters: FinanceFilterState;
     mergePayload: (acc: Partial<T>, event: string, payload: unknown) => Partial<T>;
     signal?: AbortSignal;
@@ -19,7 +20,6 @@ export async function fetchFinanceStream<T>(
   await consumeKpiStream(
     url,
     {
-      headers: { Authorization: `Bearer ${opts.token}` },
       credentials: "include",
     },
     {

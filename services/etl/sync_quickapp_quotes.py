@@ -30,7 +30,7 @@ from services.finance_quickapp_quotes import (
     ensure_quickapp_quotes_schema,
     resolve_quickapp_quote_bl,
 )
-from services.secrets_env import get_config_value
+from services.secrets_env import get_config_value, sanitize_bi_smart_source_relation
 
 _DEFAULT_SOURCE_TABLE = "quotations_report_all"
 
@@ -164,17 +164,20 @@ def _resolve_source_table(conn) -> tuple[str, str]:
                 f"No existe la tabla fuente {schema_name}.{table_name}. "
                 "Ajuste BI_SMART_QUOTATIONS_SOURCE_SCHEMA / BI_SMART_QUOTATIONS_SOURCE_TABLE."
             )
-        return schema_name, table_name
+        return sanitize_bi_smart_source_relation(schema_name, table_name)
 
     rows = conn.execute(_TABLE_LOCATIONS_SQL, {"table_name": table_name}).mappings().all()
     if rows:
-        return rows[0]["table_schema"], table_name
+        return sanitize_bi_smart_source_relation(rows[0]["table_schema"], table_name)
 
     rows_flex = conn.execute(
         _TABLE_LOCATIONS_FLEX_SQL, {"table_name": table_name}
     ).mappings().all()
     if rows_flex:
-        return rows_flex[0]["table_schema"], rows_flex[0]["table_name"]
+        return sanitize_bi_smart_source_relation(
+            rows_flex[0]["table_schema"],
+            rows_flex[0]["table_name"],
+        )
 
     candidates = conn.execute(_TABLE_CANDIDATES_SQL).mappings().all()
     if not candidates:
@@ -193,6 +196,7 @@ def _resolve_source_table(conn) -> tuple[str, str]:
 
 
 def _build_source_query(schema_name: str, table_name: str, *, year: int, month: int):
+    schema_name, table_name = sanitize_bi_smart_source_relation(schema_name, table_name)
     return text(
         f"""
         SELECT

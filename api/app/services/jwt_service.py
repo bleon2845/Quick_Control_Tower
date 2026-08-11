@@ -1,11 +1,11 @@
-"""JWT helpers for access and pending-2FA tokens."""
+"""JWT helpers for access and pending-2FA tokens (PyJWT; QCT-2026-11)."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
 
 from api.app.config import Settings
 
@@ -54,6 +54,10 @@ def create_pending_token(
 
 def decode_token(settings: Settings, token: str) -> dict[str, Any] | None:
     try:
-        return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
-    except JWTError:
+        return jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+        )
+    except jwt.PyJWTError:
         return None

@@ -59,6 +59,8 @@ flowchart TB
 | `DATABASE_URL` | api, scheduler | Conexión PostgreSQL |
 | `QCT_JWT_SECRET` | api | Firma tokens JWT |
 | `QCT_CORS_ORIGINS` | api | Orígenes permitidos del frontend |
+| `QCT_CORS_LAN_DEV` | api | Dev: regex CORS para LAN (`192.168`/`10.x`); nunca en prod |
+| `QCT_MAX_UPLOAD_MB` | api | Tope de subidas Finance/Rates (default 25) |
 | `NEXT_PUBLIC_API_URL` | web (build) | URL pública del API |
 | `SMTP_*` | api | Envío códigos 2FA |
 | `QCT_AUTH_DEV_SHOW_CODE` | api | Dev: mostrar código en respuesta JSON |

@@ -30,12 +30,10 @@ export function getApiBaseUrl(): string {
 }
 
 /**
- * Finance Analysis can run several minutes against RDS. Next.js dev rewrites proxy
- * defaults to 30s — bypass proxy for long POST jobs (direct API + CORS).
+ * Long-running jobs (Finance Analysis, QB refresh). Prefer same-origin so the
+ * httponly session cookie is sent (QCT-2026-02). Next.js proxyTimeout is raised
+ * in next.config.js for these requests.
  */
 export function resolveLongRunningApiBaseUrl(): string {
-  if (typeof window !== "undefined" && useDevApiProxy()) {
-    return getDirectApiBaseUrl();
-  }
   return resolveApiBaseUrl();
 }

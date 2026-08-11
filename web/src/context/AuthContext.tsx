@@ -13,47 +13,57 @@ import { apiGetMe, apiLogout, AuthUser } from "@/lib/api";
 
 interface AuthContextValue {
   user: AuthUser | null;
-  token: string | null;
   isLoading: boolean;
-  login: (token: string, user: AuthUser) => void;
+  /** True when the session cookie was validated via /api/auth/me. */
+  isAuthenticated: boolean;
+  login: (user: AuthUser) => void;
   logout: () => void;
   hasPermission: (permission: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const TOKEN_KEY = "qct-token";
+
+/** Legacy key from QCT-2026-02 (JWT must not live in JS-accessible storage). */
+const LEGACY_TOKEN_KEY = "qct-token";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
+    try {
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+    } catch {
+      // ignore storage access errors (private mode, etc.)
+    }
 
-    apiGetMe(stored)
+    apiGetMe()
       .then(({ user: me }) => {
-        if (stored) setToken(stored);
         setUser(me);
       })
       .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
+        setUser(null);
       })
       .finally(() => setIsLoading(false));
   }, []);
 
-  const login = useCallback((newToken: string, newUser: AuthUser) => {
-    localStorage.setItem(TOKEN_KEY, newToken);
-    setToken(newToken);
+  const login = useCallback((newUser: AuthUser) => {
+    try {
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+    } catch {
+      // ignore
+    }
     setUser(newUser);
   }, []);
 
   const logout = useCallback(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    apiLogout(stored).finally(() => {
-      localStorage.removeItem(TOKEN_KEY);
-      setToken(null);
+    apiLogout().finally(() => {
+      try {
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
+      } catch {
+        // ignore
+      }
       setUser(null);
       router.push("/");
     });
@@ -65,8 +75,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, token, isLoading, login, logout, hasPermission }),
-    [user, token, isLoading, login, logout, hasPermission],
+    () => ({
+      user,
+      isLoading,
+      isAuthenticated: Boolean(user),
+      login,
+      logout,
+      hasPermission,
+    }),
+    [user, isLoading, login, logout, hasPermission],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

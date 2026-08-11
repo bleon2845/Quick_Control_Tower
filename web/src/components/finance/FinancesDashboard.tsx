@@ -29,7 +29,7 @@ import { formatPct } from "@/lib/kpiFormat";
 import type { FinanceDashboard, FinanceFilterState, FinanceTableKey } from "@/types/finance";
 
 export default function FinancesDashboard() {
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -48,7 +48,7 @@ export default function FinancesDashboard() {
     zoneTimestamps,
     zoneRefreshing,
     dataUpdatedAt,
-  } = useFinanceProgressiveDashboard(token, !authLoading);
+  } = useFinanceProgressiveDashboard(isAuthenticated, !authLoading);
 
   const fetchTablePage = useCallback(
     (
@@ -58,10 +58,10 @@ export default function FinancesDashboard() {
       pageSize: number,
       signal: AbortSignal,
     ) => {
-      if (!token) return Promise.reject(new Error("Not authenticated"));
-      return apiGetFinanceTable(token, f, table, page, pageSize, signal);
+      if (!isAuthenticated) return Promise.reject(new Error("Not authenticated"));
+      return apiGetFinanceTable(null, f, table, page, pageSize, signal);
     },
-    [token],
+    [isAuthenticated],
   );
 
   const monthlyOption = useMemo(

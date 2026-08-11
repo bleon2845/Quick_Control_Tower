@@ -46,7 +46,7 @@ def _refresh_finance_analytics(
         "durationMs": round((time.perf_counter() - t0) * 1000, 2),
     }
     if verbose:
-        print(f"  quickbooks_analytics: {steps['quickbooks_analytics']['rows']:,} rows")
+        logger.info(f"  quickbooks_analytics: {steps['quickbooks_analytics']['rows']:,} rows")
 
     t0 = time.perf_counter()
     primus_df = load_primus_dataframe(eng=eng)
@@ -56,7 +56,7 @@ def _refresh_finance_analytics(
         "durationMs": round((time.perf_counter() - t0) * 1000, 2),
     }
     if verbose:
-        print(f"  primus_analytics: {primus_rows:,} rows")
+        logger.info(f"  primus_analytics: {primus_rows:,} rows")
 
     target = period or load_last_analysis_period(eng=eng)
     if target is not None:
@@ -87,13 +87,13 @@ def _refresh_finance_analytics(
                 "durationMs": round((time.perf_counter() - t0) * 1000, 2),
             }
             if verbose:
-                print(
+                logger.info(
                     f"  quickapp {month}/{year}: analytics={qa_rows}, classification={qc_rows}"
                 )
         except Exception as exc:
             steps["quickapp"] = {"year": year, "month": month, "error": str(exc)}
             if verbose:
-                print(f"  quickapp refresh skipped: {exc}")
+                logger.info(f"  quickapp refresh skipped: {exc}")
 
     return steps
 
@@ -103,12 +103,12 @@ def _refresh_inbound_analytics(*, eng: Engine, verbose: bool) -> dict[str, Any]:
     rows = refresh_mintsoft_asn_analytics(eng, verbose=verbose)
     duration = round((time.perf_counter() - t0) * 1000, 2)
     if verbose:
-        print(f"  mintsoft_asn_analytics: {rows:,} rows ({duration}ms)")
+        logger.info(f"  mintsoft_asn_analytics: {rows:,} rows ({duration}ms)")
     t0 = time.perf_counter()
     refresh_kpi_materialized_views(eng=eng)
     mv_duration = round((time.perf_counter() - t0) * 1000, 2)
     if verbose:
-        print(f"  materialized views refreshed ({mv_duration}ms)")
+        logger.info(f"  materialized views refreshed ({mv_duration}ms)")
     return {"asn_analytics_rows": rows, "durationMs": duration, "mvDurationMs": mv_duration}
 
 
@@ -117,12 +117,12 @@ def _refresh_outbound_analytics(*, eng: Engine, verbose: bool) -> dict[str, Any]
     rows = refresh_mintsoft_orders_analytics(eng, refresh_all=True, verbose=verbose)
     duration = round((time.perf_counter() - t0) * 1000, 2)
     if verbose:
-        print(f"  mintsoft_orders_analytics: {rows:,} rows ({duration}ms)")
+        logger.info(f"  mintsoft_orders_analytics: {rows:,} rows ({duration}ms)")
     t0 = time.perf_counter()
     refresh_kpi_materialized_views(eng=eng)
     mv_duration = round((time.perf_counter() - t0) * 1000, 2)
     if verbose:
-        print(f"  materialized views refreshed ({mv_duration}ms)")
+        logger.info(f"  materialized views refreshed ({mv_duration}ms)")
     return {"orders_analytics_rows": rows, "durationMs": duration, "mvDurationMs": mv_duration}
 
 
@@ -142,7 +142,7 @@ def refresh_module_snapshots(
     try:
         if module in ("finance", "all"):
             if verbose or dry_run:
-                print("[finance] analytics refresh…")
+                logger.info("[finance] analytics refresh…")
             if dry_run:
                 steps["finance"] = {"skipped": True, "reason": "dry-run"}
             else:
@@ -150,7 +150,7 @@ def refresh_module_snapshots(
                     eng=db, period=period, verbose=verbose
                 )
                 if verbose:
-                    print("[finance] building snapshots…")
+                    logger.info("[finance] building snapshots…")
                 snapshot_results = build_all_finance_snapshots(
                     periods=[period] if period else None,
                     eng=db,
@@ -160,41 +160,41 @@ def refresh_module_snapshots(
                     "snapshots": snapshot_results,
                 }
                 if verbose:
-                    print(f"[finance] snapshots written: {len(snapshot_results)}")
+                    logger.info(f"[finance] snapshots written: {len(snapshot_results)}")
 
         if module in ("inbound", "all"):
             if verbose or dry_run:
-                print("[inbound] analytics refresh…")
+                logger.info("[inbound] analytics refresh…")
             if dry_run:
                 steps["inbound"] = {"skipped": True, "reason": "dry-run"}
             else:
                 analytics_steps = _refresh_inbound_analytics(eng=db, verbose=verbose)
                 if verbose:
-                    print("[inbound] building snapshots…")
+                    logger.info("[inbound] building snapshots…")
                 snapshot_results = build_all_inbound_snapshots(eng=db)
                 steps["inbound"] = {
                     "analytics": analytics_steps,
                     "snapshots": snapshot_results,
                 }
                 if verbose:
-                    print(f"[inbound] snapshot sets: {len(snapshot_results)}")
+                    logger.info(f"[inbound] snapshot sets: {len(snapshot_results)}")
 
         if module in ("outbound", "all"):
             if verbose or dry_run:
-                print("[outbound] analytics refresh…")
+                logger.info("[outbound] analytics refresh…")
             if dry_run:
                 steps["outbound"] = {"skipped": True, "reason": "dry-run"}
             else:
                 analytics_steps = _refresh_outbound_analytics(eng=db, verbose=verbose)
                 if verbose:
-                    print("[outbound] building snapshots…")
+                    logger.info("[outbound] building snapshots…")
                 snapshot_results = build_all_outbound_snapshots(eng=db)
                 steps["outbound"] = {
                     "analytics": analytics_steps,
                     "snapshots": snapshot_results,
                 }
                 if verbose:
-                    print(f"[outbound] snapshot sets: {len(snapshot_results)}")
+                    logger.info(f"[outbound] snapshot sets: {len(snapshot_results)}")
 
         steps["totalDurationMs"] = round((time.perf_counter() - started) * 1000, 2)
         if not dry_run:

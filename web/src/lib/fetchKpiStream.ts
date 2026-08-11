@@ -11,7 +11,8 @@ export type KpiStreamProgress = {
 
 export async function fetchKpiStream<T>(
   opts: {
-    token: string;
+    /** @deprecated Cookie session only; kept for call-site compatibility. */
+    token?: string | null;
     dataset: KpiDataset;
     filters: KpiFilterState;
     streamExtra?: Record<string, string>;
@@ -26,7 +27,6 @@ export async function fetchKpiStream<T>(
   await consumeKpiStream(
     url,
     {
-      headers: { Authorization: `Bearer ${opts.token}` },
       credentials: "include",
     },
     {

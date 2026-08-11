@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,24 @@ __all__ = [
     "get_database_url",
     "describe_database_url",
     "normalize_database_url",
+    "ALLOWED_BI_SMART_SOURCE_TABLES",
+    "sanitize_bi_smart_source_relation",
+    "require_safe_sql_identifier",
 ]
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _SECRETS_TOML_PATHS: tuple[Path, ...] = (
     _PROJECT_ROOT / "config" / "secrets.toml",
 )
+
+# QCT-2026-07: only known BI Smart source tables may be interpolated into SQL.
+ALLOWED_BI_SMART_SOURCE_TABLES = frozenset(
+    {
+        "services_report_all",
+        "quotations_report_all",
+    }
+)
+_SQL_IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 def _trim(val: str | None) -> str | None:
@@ -131,3 +144,37 @@ def describe_database_url(url: str | None = None) -> str:
     port = parsed.port or "?"
     db = parsed.database or "?"
     return f"base={db!r} · {user}@{host}:{port}"
+
+
+def require_safe_sql_identifier(value: str, *, label: str = "identifier") -> str:
+    """
+    Accept only simple lowercase SQL identifiers (same rule as Bigin column checks).
+
+    Prevents quote-breaking / injection when identifiers must be interpolated.
+    """
+    cleaned = (value or "").strip().lower()
+    if not cleaned or not _SQL_IDENTIFIER_RE.fullmatch(cleaned):
+        raise RuntimeError(
+            f"Invalid SQL {label}: {value!r}. "
+            "Use lowercase letters, digits and underscore "
+            "(must start with a letter), e.g. public / services_report_all."
+        )
+    return cleaned
+
+
+def sanitize_bi_smart_source_relation(schema_name: str, table_name: str) -> tuple[str, str]:
+    """
+    Validate BI Smart source schema/table before SQL interpolation (QCT-2026-07).
+
+    Table must be in ``ALLOWED_BI_SMART_SOURCE_TABLES`` and both names must be
+    safe identifiers.
+    """
+    schema = require_safe_sql_identifier(schema_name, label="schema")
+    table = require_safe_sql_identifier(table_name, label="table")
+    if table not in ALLOWED_BI_SMART_SOURCE_TABLES:
+        allowed = ", ".join(sorted(ALLOWED_BI_SMART_SOURCE_TABLES))
+        raise RuntimeError(
+            f"BI Smart source table not allowed: {table_name!r}. "
+            f"Allowed tables: {allowed}."
+        )
+    return schema, table
