@@ -47,6 +47,14 @@ def _quickapp_frame_empty(df: pd.DataFrame | None) -> bool:
     return df is None or df.empty
 
 
+def quickapp_analytics_source_frame(result: ServicesSummaryResult) -> pd.DataFrame:
+    """BI Smart frame used to persist QuickApp analytics during Analysis."""
+    frame = result.bi_smart_used_in_matrix
+    if frame is None:
+        return pd.DataFrame()
+    return frame
+
+
 def attach_quickapp_details(
     result: ServicesSummaryResult,
     *,
