@@ -25,14 +25,25 @@ export async function consumeKpiStream(
   handlers: Record<string, SseHandler>,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(url, { ...init, signal });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new Error(`Cannot reach API at ${url}`);
+  }
   if (!res.ok) {
-    let message = "Request failed";
+    let message = `Request failed (${res.status})`;
     try {
-      const body = await res.json();
-      message = typeof body.detail === "string" ? body.detail : message;
+      const body = (await res.json()) as {
+        detail?: string | { message?: string };
+      };
+      if (typeof body.detail === "string") message = body.detail;
+      else if (body.detail && typeof body.detail.message === "string") {
+        message = body.detail.message;
+      }
     } catch {
-      /* ignore */
+      /* keep status in the message */
     }
     throw new Error(message);
   }

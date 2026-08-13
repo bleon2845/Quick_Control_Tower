@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import AsyncIterator
-from typing import Annotated, Literal
+from collections.abc import AsyncIterator, Callable
+from functools import partial
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from api.app.dependencies import AuthContext, require_auth_context
 from api.app.services.kpi.observability import record_latency_ms, snapshot_metrics
@@ -57,6 +59,14 @@ def _filter_params(
 
 def _sse_event(event: str, payload: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+async def _kpi_section(section: str, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Run CPU/DB-bound KPI builders off the event loop so /health stays responsive."""
+    t0 = time.perf_counter()
+    result = await run_in_threadpool(partial(fn, *args, **kwargs))
+    record_latency_ms((time.perf_counter() - t0) * 1000, section=section)
+    return result
 
 
 @router.post("/cache/invalidate")
@@ -164,23 +174,19 @@ async def inbound_stream(
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
 
-        t0 = time.perf_counter()
-        summary = build_inbound_summary(user, params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        summary = await _kpi_section("summary", build_inbound_summary, user, params)
         yield _sse_event("summary", summary)
         if summary.get("empty") or summary.get("error"):
             yield _sse_event("done", {"ok": True})
             record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
             return
 
-        t0 = time.perf_counter()
-        charts = build_inbound_charts(user, params, tab=tab)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        charts = await _kpi_section("charts", build_inbound_charts, user, params, tab=tab)
         yield _sse_event("charts", charts)
 
-        t0 = time.perf_counter()
-        tables_meta = build_inbound_tables_meta(user, params, tab=tab)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        tables_meta = await _kpi_section(
+            "tables_meta", build_inbound_tables_meta, user, params, tab=tab
+        )
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
@@ -202,13 +208,17 @@ async def inbound_snapshot_stream(
 
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
-        cached = read_inbound_snapshot_stream(params, tab=tab)
+        cached = await run_in_threadpool(
+            partial(read_inbound_snapshot_stream, params, tab=tab)
+        )
 
         t0 = time.perf_counter()
-        summary = cached.get("summary") or build_inbound_summary(user, params)
+        summary = cached.get("summary") or await _kpi_section(
+            "summary", build_inbound_summary, user, params
+        )
         if cached.get("summary"):
             summary = {**summary, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
         yield _sse_event("summary", summary)
         if summary.get("empty") or summary.get("error"):
             yield _sse_event("done", {"ok": True})
@@ -216,19 +226,21 @@ async def inbound_snapshot_stream(
             return
 
         t0 = time.perf_counter()
-        charts = cached.get("charts") or build_inbound_charts(user, params, tab=tab)
+        charts = cached.get("charts") or await _kpi_section(
+            "charts", build_inbound_charts, user, params, tab=tab
+        )
         if cached.get("charts"):
             charts = {**charts, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
         yield _sse_event("charts", charts)
 
         t0 = time.perf_counter()
-        tables_meta = cached.get("tables_meta") or build_inbound_tables_meta(
-            user, params, tab=tab
+        tables_meta = cached.get("tables_meta") or await _kpi_section(
+            "tables_meta", build_inbound_tables_meta, user, params, tab=tab
         )
         if cached.get("tables_meta"):
             tables_meta = {**tables_meta, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
@@ -317,23 +329,17 @@ async def outbound_stream(
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
 
-        t0 = time.perf_counter()
-        summary = build_outbound_summary(user, params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        summary = await _kpi_section("summary", build_outbound_summary, user, params)
         yield _sse_event("summary", summary)
         if summary.get("empty") or summary.get("error"):
             yield _sse_event("done", {"ok": True})
             record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
             return
 
-        t0 = time.perf_counter()
-        charts = build_outbound_charts(user, params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        charts = await _kpi_section("charts", build_outbound_charts, user, params)
         yield _sse_event("charts", charts)
 
-        t0 = time.perf_counter()
-        tables_meta = build_outbound_tables_meta(user, params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        tables_meta = await _kpi_section("tables_meta", build_outbound_tables_meta, user, params)
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
@@ -354,13 +360,15 @@ async def outbound_snapshot_stream(
 
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
-        cached = read_outbound_snapshot_stream(params)
+        cached = await run_in_threadpool(partial(read_outbound_snapshot_stream, params))
 
         t0 = time.perf_counter()
-        summary = cached.get("summary") or build_outbound_summary(user, params)
+        summary = cached.get("summary") or await _kpi_section(
+            "summary", build_outbound_summary, user, params
+        )
         if cached.get("summary"):
             summary = {**summary, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
         yield _sse_event("summary", summary)
         if summary.get("empty") or summary.get("error"):
             yield _sse_event("done", {"ok": True})
@@ -368,17 +376,21 @@ async def outbound_snapshot_stream(
             return
 
         t0 = time.perf_counter()
-        charts = cached.get("charts") or build_outbound_charts(user, params)
+        charts = cached.get("charts") or await _kpi_section(
+            "charts", build_outbound_charts, user, params
+        )
         if cached.get("charts"):
             charts = {**charts, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
         yield _sse_event("charts", charts)
 
         t0 = time.perf_counter()
-        tables_meta = cached.get("tables_meta") or build_outbound_tables_meta(user, params)
+        tables_meta = cached.get("tables_meta") or await _kpi_section(
+            "tables_meta", build_outbound_tables_meta, user, params
+        )
         if cached.get("tables_meta"):
             tables_meta = {**tables_meta, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")

@@ -29,6 +29,18 @@ export function getApiBaseUrl(): string {
   return resolveApiBaseUrl();
 }
 
+/** FastAPI health path. Works when NEXT_PUBLIC_API_URL is origin or origin+/api. */
+export function getApiHealthUrl(): string {
+  return `${resolveApiBaseUrl().replace(/\/$/, "")}/health`;
+}
+
+/** True when the UI is opened from a local Next.js dev host (not a deployed domain). */
+export function isLocalDevHost(): boolean {
+  if (typeof window === "undefined") return process.env.NODE_ENV !== "production";
+  const { hostname } = window.location;
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
 /**
  * Long-running jobs (Finance Analysis, QB refresh). Prefer same-origin so the
  * httponly session cookie is sent (QCT-2026-02). Next.js proxyTimeout is raised

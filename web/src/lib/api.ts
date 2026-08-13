@@ -1,4 +1,11 @@
-import { getDirectApiBaseUrl, getApiBaseUrl, resolveApiBaseUrl, resolveLongRunningApiBaseUrl } from "@/lib/apiBase";
+import {
+  getDirectApiBaseUrl,
+  getApiBaseUrl,
+  getApiHealthUrl,
+  isLocalDevHost,
+  resolveApiBaseUrl,
+  resolveLongRunningApiBaseUrl,
+} from "@/lib/apiBase";
 import type {
   CommercialDashboard,
   CommercialFilterState,
@@ -37,18 +44,38 @@ import type {
   OperationalOverviewSummary,
 } from "@/types/operational-overview";
 
-export { getApiBaseUrl, getDirectApiBaseUrl, resolveApiBaseUrl, resolveLongRunningApiBaseUrl };
+export {
+  getApiBaseUrl,
+  getApiHealthUrl,
+  getDirectApiBaseUrl,
+  isLocalDevHost,
+  resolveApiBaseUrl,
+  resolveLongRunningApiBaseUrl,
+};
+
+const HEALTH_TIMEOUT_MS = 8_000;
 
 const API_UNREACHABLE =
   `Cannot reach API at ${getDirectApiBaseUrl()}. Ensure the backend is running (scripts/start-api.ps1 from repo root). ` +
   `In development, requests are proxied via /qct-api on the Next.js server. Restart npm run dev after changing env.`;
 
 export async function apiCheckHealth(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
   try {
-    const res = await fetch(`${resolveApiBaseUrl()}/health`, { method: "GET", cache: "no-store" });
-    return res.ok;
+    const res = await fetch(getApiHealthUrl(), {
+      method: "GET",
+      cache: "no-store",
+      credentials: "include",
+      signal: controller.signal,
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { status?: string };
+    return data.status === "ok";
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

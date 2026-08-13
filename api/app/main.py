@@ -13,12 +13,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
-from starlette.middleware.gzip import GZipMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from api.app.config import get_settings, warn_insecure_cookie_if_needed
 from api.app.cors import cors_middleware_kwargs
+from api.app.middleware.gzip import SelectiveGZipMiddleware
 from api.app.middleware.max_body_size import MaxBodySizeMiddleware
 from api.app.middleware.timing import TimingMiddleware
 from api.app.rate_limit import limiter
@@ -45,7 +45,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(CORSMiddleware, **cors_middleware_kwargs(settings))
 
-app.add_middleware(GZipMiddleware, minimum_size=500)
+app.add_middleware(SelectiveGZipMiddleware, minimum_size=500)
 app.add_middleware(TimingMiddleware)
 app.add_middleware(MaxBodySizeMiddleware, max_body_bytes=settings.max_upload_bytes)
 
@@ -103,9 +103,9 @@ async def database_operational_error_handler(
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "service": "qct-api"}
 
 
 @app.get(f"{settings.api_prefix}/health")
 def api_health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "service": "qct-api"}
