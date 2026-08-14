@@ -73,11 +73,14 @@ def _format_detail_view(df: pd.DataFrame) -> pd.DataFrame:
     return view
 
 
-def _load_raw_df() -> pd.DataFrame:
+def _load_raw_df(params: KpiFilterParams) -> pd.DataFrame:
+    """Load outbound analytics for year+client in SQL (month/period applied later in pandas)."""
+    variant = f"y={params.year}|c={params.client}"
     return get_cached_analytics(
         "outbound",
-        loader=load_analytics_dataframe,
+        loader=lambda: load_analytics_dataframe(year=params.year, client=params.client),
         refresh_token_fn=get_analytics_refresh_token,
+        variant=variant,
     )
 
 
@@ -138,7 +141,7 @@ def _load_frames(
     params.data_source = "postgresql"
 
     try:
-        df_raw = _load_raw_df()
+        df_raw = _load_raw_df(params)
     except Exception as exc:
         return None, {"error": str(exc), "empty": True}
 
@@ -170,7 +173,7 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
     def _build() -> dict[str, Any]:
         params.client = enforce_client_for_user(params.client, user)
         try:
-            df_raw = _load_raw_df()
+            df_raw = _load_raw_df(params)
         except Exception as exc:
             return {"error": str(exc), "empty": True}
 
@@ -409,7 +412,7 @@ def build_outbound_detail_table(
     page_size = min(max(1, page_size), 200)
 
     try:
-        df_raw = _load_raw_df()
+        df_raw = _load_raw_df(params)
     except Exception as exc:
         return {"error": str(exc), "rows": [], "totalRows": 0, "page": page, "pageSize": page_size}
 

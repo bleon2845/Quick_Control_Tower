@@ -645,8 +645,7 @@ _SQL_OVERLAY_TO_DF: tuple[tuple[str, str], ...] = (
     ("timestage_days", "TIMESTAGE_DAYS"),
 )
 
-_LOAD_ANALYTICS_SQL = text(
-    """
+_LOAD_ANALYTICS_SELECT = """
     SELECT
         client_id,
         order_id,
@@ -669,9 +668,93 @@ _LOAD_ANALYTICS_SQL = text(
         timestage_days,
         analytics_row
     FROM mintsoft_orders_analytics
-    ORDER BY client_id, order_id, order_item_id
+"""
+
+_MONTH_NAME_TO_NUM = {
+    "January": 1,
+    "February": 2,
+    "March": 3,
+    "April": 4,
+    "May": 5,
+    "June": 6,
+    "July": 7,
+    "August": 8,
+    "September": 9,
+    "October": 10,
+    "November": 11,
+    "December": 12,
+}
+
+_PERIOD_TO_MONTHS = {
+    "Q1": (1, 2, 3),
+    "Q2": (4, 5, 6),
+    "Q3": (7, 8, 9),
+    "Q4": (10, 11, 12),
+}
+
+
+def _year_all_lookback_years() -> int:
+    """When UI year=All, bound despatch_date to recent years (0 = no bound)."""
+    raw = os.getenv("QCT_KPI_YEAR_ALL_LOOKBACK_YEARS", "2")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return 2
+    return max(0, value)
+
+
+def orders_analytics_sql_filters(
+    *,
+    year: str = "All",
+    client: str = "All",
+    month: str = "All",
+    period: str = "All",
+    apply_month_period: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    """Build WHERE clause + bind params for mintsoft_orders_analytics.
+
+    Year+client are always applied when set so pandas never loads the full table.
+    Month/period stay off by default: monthly charts need every month of the year.
     """
-)
+    clauses: list[str] = ["despatch_date IS NOT NULL"]
+    params: dict[str, Any] = {}
+
+    year_value: int | None = None
+    if year not in ("", "All"):
+        try:
+            year_value = int(year)
+        except (TypeError, ValueError):
+            year_value = None
+
+    if year_value is not None:
+        clauses.append(
+            "despatch_date >= make_date(:filter_year, 1, 1)"
+            " AND despatch_date < make_date(:filter_year_next, 1, 1)"
+        )
+        params["filter_year"] = year_value
+        params["filter_year_next"] = year_value + 1
+    else:
+        lookback = _year_all_lookback_years()
+        if lookback > 0:
+            from_year = datetime.now(timezone.utc).year - lookback + 1
+            clauses.append("despatch_date >= make_date(:despatch_from_year, 1, 1)")
+            params["despatch_from_year"] = from_year
+
+    if client not in ("", "All"):
+        clauses.append("UPPER(TRIM(client_shortname)) = :filter_client")
+        params["filter_client"] = client.strip().upper()
+
+    if apply_month_period:
+        month_num = _MONTH_NAME_TO_NUM.get(month)
+        if month_num:
+            clauses.append("EXTRACT(MONTH FROM despatch_date) = :filter_month")
+            params["filter_month"] = month_num
+        period_months = _PERIOD_TO_MONTHS.get(period)
+        if period_months:
+            clauses.append("EXTRACT(MONTH FROM despatch_date) = ANY(:filter_period_months)")
+            params["filter_period_months"] = list(period_months)
+
+    return " AND ".join(clauses), params
 
 
 def _merge_sql_into_analytics_row(record: dict[str, Any]) -> dict[str, Any]:
@@ -725,12 +808,31 @@ def get_analytics_client_options(engine: Engine | None = None) -> list[str]:
     return ["All"] + names
 
 
-def load_analytics_dataframe(engine: Engine | None = None) -> pd.DataFrame:
+def load_analytics_dataframe(
+    engine: Engine | None = None,
+    *,
+    year: str = "All",
+    month: str = "All",
+    period: str = "All",
+    client: str = "All",
+    apply_month_period: bool = False,
+) -> pd.DataFrame:
     from services.database import engine as default_engine
 
     db = engine or default_engine
+    where_sql, params = orders_analytics_sql_filters(
+        year=year,
+        month=month,
+        period=period,
+        client=client,
+        apply_month_period=apply_month_period,
+    )
+    sql = text(
+        _LOAD_ANALYTICS_SELECT
+        + f" WHERE {where_sql} ORDER BY client_id, order_id, order_item_id"
+    )
     with db.connect() as conn:
-        rows = conn.execute(_LOAD_ANALYTICS_SQL).mappings().all()
+        rows = conn.execute(sql, params).mappings().all()
 
     if not rows:
         return pd.DataFrame()

@@ -22,7 +22,11 @@ class _CacheEntry:
     loaded_at: float
 
 
-_cache: dict[DatasetKey, _CacheEntry] = {}
+_cache: dict[str, _CacheEntry] = {}
+
+
+def _cache_key(dataset: DatasetKey, variant: str) -> str:
+    return f"{dataset}::{variant}" if variant else dataset
 
 
 def invalidate_analytics_cache(dataset: DatasetKey | None = None) -> None:
@@ -30,7 +34,10 @@ def invalidate_analytics_cache(dataset: DatasetKey | None = None) -> None:
     if dataset is None:
         _cache.clear()
         return
-    _cache.pop(dataset, None)
+    prefix = f"{dataset}::"
+    for key in list(_cache):
+        if key == dataset or key.startswith(prefix):
+            _cache.pop(key, None)
 
 
 def get_cached_analytics(
@@ -38,11 +45,13 @@ def get_cached_analytics(
     *,
     loader: Callable[[], pd.DataFrame],
     refresh_token_fn: Callable[[], str],
+    variant: str = "",
 ) -> pd.DataFrame:
     """Return analytics DataFrame, loading from PostgreSQL at most once per TTL/token."""
     token = refresh_token_fn()
     now = time.monotonic()
-    entry = _cache.get(dataset)
+    key = _cache_key(dataset, variant)
+    entry = _cache.get(key)
 
     if (
         entry is not None
@@ -54,5 +63,5 @@ def get_cached_analytics(
 
     record_cache_access(layer="dataframe", hit=False)
     df = loader()
-    _cache[dataset] = _CacheEntry(dataframe=df, refresh_token=token, loaded_at=now)
+    _cache[key] = _CacheEntry(dataframe=df, refresh_token=token, loaded_at=now)
     return df

@@ -35,7 +35,17 @@ def warm_kpi_caches(datasets: list[DatasetKey] | None = None) -> None:
         try:
             invalidate_analytics_cache(dataset)
             invalidate_response_cache(dataset)
-            df = get_cached_analytics(dataset, loader=loader, refresh_token_fn=token_fn)
+            if dataset == "outbound":
+                df = get_cached_analytics(
+                    dataset,
+                    loader=lambda: load_outbound_df(year="All", client="All"),
+                    refresh_token_fn=token_fn,
+                    variant="y=All|c=All",
+                )
+            else:
+                df = get_cached_analytics(
+                    dataset, loader=loader, refresh_token_fn=token_fn
+                )
             logger.info("Warmed KPI dataframe cache for %s (%s rows)", dataset, len(df))
         except Exception:
             logger.exception("Failed to warm KPI cache for %s", dataset)
