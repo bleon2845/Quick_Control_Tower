@@ -105,7 +105,6 @@ export type OutboundDashboard = {
     created: Array<{ day: string; orders: number }>;
     despatched: Array<{ day: string; orders: number }>;
   };
-  top10Pos?: Array<{ name: string; orders: number; items: number }>;
   top10Clients?: Array<{ name: string; orders: number; items: number }>;
   lateOnTimeOrders?: Record<string, unknown>[];
   lateCutoffOrders?: Record<string, unknown>[];

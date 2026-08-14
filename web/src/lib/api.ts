@@ -266,7 +266,7 @@ function kpiQuery(
   const params = new URLSearchParams({
     year: filters.year,
     month: filters.month,
-    period: filters.period,
+    period: "All",
     client: filters.client,
     ...extra,
   });

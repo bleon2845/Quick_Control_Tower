@@ -27,7 +27,6 @@ from services.kpi_chart_data import (
     outbound_channel_pie,
     outbound_monthly_despatched_series,
     outbound_top10_clients_landers,
-    outbound_top10_pos,
     outbound_volume_series,
     outbound_weekday_series,
 )
@@ -93,7 +92,7 @@ def _finalize_views(
         df,
         month_filter=params.month,
         client_filter=params.client,
-        period_filter=params.period,
+        period_filter="All",
         date_column=HISTORICAL_DATE_COLUMN,
         client_column="CLIENTSHORTNAME",
         year_filter=params.year,
@@ -113,7 +112,7 @@ def _finalize_views(
         df_before,
         month_filter="All",
         client_filter=params.client,
-        period_filter=params.period,
+        period_filter="All",
         date_column=HISTORICAL_DATE_COLUMN,
         client_column="CLIENTSHORTNAME",
         year_filter=params.year,
@@ -286,7 +285,6 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
             "volumeTrends": outbound_volume_series(df_volume),
             "channelPie": outbound_channel_pie(df_complete),
             "weekday": outbound_weekday_series(df_complete),
-            "top10Pos": outbound_top10_pos(df_complete),
             "top10Clients": outbound_top10_clients_landers(df_complete) if is_landers else [],
         }
 

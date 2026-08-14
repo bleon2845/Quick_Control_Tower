@@ -275,26 +275,6 @@ def outbound_weekday_series(df: pd.DataFrame) -> dict[str, list[dict[str, Any]]]
     }
 
 
-def outbound_top10_pos(df: pd.DataFrame) -> list[dict[str, Any]]:
-    if df is None or df.empty:
-        return []
-    working = out_analysis._despatched_orders_subset(  # noqa: SLF001
-        df, status_column="ORDER_STATUS_NAME", despatched_value="DESPATCHED"
-    )
-    if working.empty or "COMPANYNAME" not in working.columns:
-        return []
-    agg = (
-        working.groupby("COMPANYNAME", as_index=False)
-        .agg(orders=("ORDERNUMBER", "nunique"), items=("ITEM_QUANTITY", "sum"))
-        .sort_values("orders", ascending=False)
-        .head(10)
-    )
-    return [
-        {"name": str(r["COMPANYNAME"]), "orders": int(r["orders"]), "items": int(r["items"])}
-        for _, r in agg.iterrows()
-    ]
-
-
 def outbound_top10_clients_landers(df: pd.DataFrame) -> list[dict[str, Any]]:
     if df is None or df.empty or "FIRSTNAME" not in df.columns:
         return []

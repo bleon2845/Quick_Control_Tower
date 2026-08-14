@@ -74,7 +74,7 @@ def _apply_filters(df: pd.DataFrame, params: KpiFilterParams, *, for_historical:
         df,
         month_filter="All" if for_historical else params.month,
         client_filter=params.client,
-        period_filter="All" if for_historical else params.period,
+        period_filter="All",
         date_column=HISTORICAL_DATE_COLUMN,
         client_column="CLIENTSHORTNAME",
         year_filter=params.year,

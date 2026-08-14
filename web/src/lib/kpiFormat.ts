@@ -32,8 +32,6 @@ export const MONTHS = [
   "December",
 ] as const;
 
-export const PERIODS = ["All", "Q1", "Q2", "Q3", "Q4"] as const;
-
 export function yearOptions(): string[] {
   const current = new Date().getFullYear();
   return ["All", ...Array.from({ length: current + 2 - 2020 }, (_, i) => String(2020 + i))];

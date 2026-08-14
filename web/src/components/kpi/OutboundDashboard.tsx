@@ -174,14 +174,17 @@ export default function OutboundDashboardView() {
     () => (data?.top10Clients ? top10BarOption(data.top10Clients) : null),
     [data?.top10Clients],
   );
-  const topPosOption = useMemo(
-    () => (data?.top10Pos ? top10BarOption(data.top10Pos) : null),
-    [data?.top10Pos],
+
+  const visibleChartSections = useMemo(
+    () => (isLanders ? CHART_SECTIONS : CHART_SECTIONS.filter((s) => s.key !== "rankings")),
+    [isLanders],
   );
+  const activeChartSection =
+    chartSection === "rankings" && !isLanders ? "monthly" : chartSection;
 
   const emptyHint =
     appliedFilters.client !== "All"
-      ? `Try widening month or period filters for ${appliedFilters.client}.`
+      ? `Try widening month or year for ${appliedFilters.client}.`
       : "Try selecting a different year or month.";
 
   return (
@@ -320,13 +323,13 @@ export default function OutboundDashboardView() {
                 refreshing={zoneRefreshing === "charts"}
               />
               <div className="mb-4 flex flex-wrap gap-2">
-                {CHART_SECTIONS.map(({ key, label }) => (
+                {visibleChartSections.map(({ key, label }) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setChartSection(key)}
                     className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                      chartSection === key
+                      activeChartSection === key
                         ? "bg-quick-yellow text-quick-black"
                         : "border border-white/10 text-quick-gray-light hover:bg-white/5"
                     }`}
@@ -336,7 +339,7 @@ export default function OutboundDashboardView() {
                 ))}
               </div>
 
-              {chartSection === "monthly" && (
+              {activeChartSection === "monthly" && (
                 <ChartCard
                   title="Monthly Despatched Orders & On-Time %"
                   height={360}
@@ -442,41 +445,21 @@ export default function OutboundDashboardView() {
                 </div>
               )}
 
-              {chartSection === "rankings" && (
+              {activeChartSection === "rankings" && (
                 <div className="grid gap-4">
-                  {isLanders && (
-                    <ChartCard
-                      title="Top 10 Clients"
-                      height={360}
-                      exportFilename="outbound-top-clients"
-                      empty={!topClientsOption}
-                      emptyMessage="No client ranking for selected filters."
-                      emptyHint={emptyHint}
-                      onResetFilters={resetFilters}
-                    >
-                      {topClientsOption && (
-                        <LazyEChart option={topClientsOption} height={360} skeletonVariant="bar" />
-                      )}
-                    </ChartCard>
-                  )}
                   <ChartCard
-                    title="Top 10 Points of Sale"
+                    title="Top 10 Clients"
                     height={360}
-                    exportFilename="outbound-top-pos"
-                    empty={!topPosOption}
-                    emptyMessage="No points of sale ranking for selected filters."
+                    exportFilename="outbound-top-clients"
+                    empty={!topClientsOption}
+                    emptyMessage="No client ranking for selected filters."
                     emptyHint={emptyHint}
                     onResetFilters={resetFilters}
                   >
-                    {topPosOption && (
-                      <LazyEChart option={topPosOption} height={360} skeletonVariant="bar" />
+                    {topClientsOption && (
+                      <LazyEChart option={topClientsOption} height={360} skeletonVariant="bar" />
                     )}
                   </ChartCard>
-                  {!isLanders && (
-                    <p className="text-xs text-quick-gray-light">
-                      Top 10 Clients appears when the client filter is LANDERS.
-                    </p>
-                  )}
                 </div>
               )}
             </>

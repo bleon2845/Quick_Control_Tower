@@ -48,10 +48,11 @@ def _filter_params(
     period: str = Query("All"),
     client: str = Query("All"),
 ) -> KpiFilterParams:
+    del period
     return KpiFilterParams(
         year=year,
         month=month,
-        period=period,
+        period="All",
         client=client,
         data_source="postgresql",
     )

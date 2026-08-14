@@ -1,7 +1,7 @@
 "use client";
 
 import { Database, RefreshCw } from "lucide-react";
-import { MONTHS, PERIODS, yearOptions } from "@/lib/kpiFormat";
+import { MONTHS, yearOptions } from "@/lib/kpiFormat";
 import { formatRelativeTime } from "@/lib/formatRelativeTime";
 import type { KpiFilterState, KpiMeta } from "@/types/kpi";
 
@@ -58,10 +58,9 @@ export default function KpiFiltersBar({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <FilterSelect label="Year" value={filters.year} options={yearOptions()} onChange={(v) => onChange({ year: v })} />
         <FilterSelect label="Month" value={filters.month} options={[...MONTHS]} onChange={(v) => onChange({ month: v })} />
-        <FilterSelect label="Period" value={filters.period} options={[...PERIODS]} onChange={(v) => onChange({ period: v })} />
 
         <div>
           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
