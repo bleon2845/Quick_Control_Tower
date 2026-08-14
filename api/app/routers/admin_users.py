@@ -14,15 +14,18 @@ from api.app.schemas.admin_users import (
     AssignableProfileResponse,
     CreateAdminUserRequest,
     CreateAdminUserResponse,
+    ResendInviteResponse,
     UpdateAdminUserRequest,
 )
 from services.admin_users import (
+    AdminUserRecord,
     admin_user_to_dict,
     create_user_with_invite,
     ensure_admin_users_schema,
     list_active_clients,
     list_assignable_profiles,
     list_users,
+    resend_user_invite,
     update_user,
 )
 from services.auth_email import email_configured, send_user_invite_email
@@ -42,6 +45,46 @@ def _bootstrap_admin_schema() -> None:
 
 def _to_user_response(data: dict) -> AdminUserResponse:
     return AdminUserResponse(**data)
+
+
+def _profile_label_for_user(record: AdminUserRecord) -> str:
+    if record.profile_id:
+        profile = _fetch_profile_by_id(record.profile_id)
+        if profile:
+            return profile.display_name_es
+    return record.profile_display_es or "usuario"
+
+
+def _deliver_invite_code(
+    *,
+    record: AdminUserRecord,
+    invite_code: str,
+    profile_label: str,
+    require_delivery: bool,
+) -> tuple[bool, str | None]:
+    """Send invite email or return a dev code. Raises HTTPException on delivery failure."""
+    if email_configured():
+        try:
+            send_user_invite_email(
+                to_addr=record.email,
+                first_name=record.first_name or "",
+                code=invite_code,
+                profile_label=profile_label,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return True, None
+    if auth_dev_show_code_enabled():
+        return False, invite_code
+    if require_delivery:
+        raise HTTPException(
+            status_code=503,
+            detail="SMTP not configured. User was created but invite email could not be sent.",
+        )
+    raise HTTPException(
+        status_code=503,
+        detail="SMTP not configured. Set SMTP_HOST or QCT_AUTH_DEV_SHOW_CODE=true for local dev.",
+    )
 
 
 @router.get("/profiles", response_model=list[AssignableProfileResponse])
@@ -102,30 +145,15 @@ def admin_create_user(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    profile = _fetch_profile_by_id(body.profileId)
-    profile_label = profile.display_name_es if profile else "usuario"
     invite_sent = False
     dev_code: str | None = None
-
     if invite_code:
-        if email_configured():
-            try:
-                send_user_invite_email(
-                    to_addr=record.email,
-                    first_name=record.first_name or body.firstName,
-                    code=invite_code,
-                    profile_label=profile_label,
-                )
-                invite_sent = True
-            except Exception as exc:
-                raise HTTPException(status_code=503, detail=str(exc)) from exc
-        elif auth_dev_show_code_enabled():
-            dev_code = invite_code
-        else:
-            raise HTTPException(
-                status_code=503,
-                detail="SMTP not configured. User was created but invite email could not be sent.",
-            )
+        invite_sent, dev_code = _deliver_invite_code(
+            record=record,
+            invite_code=invite_code,
+            profile_label=_profile_label_for_user(record),
+            require_delivery=True,
+        )
 
     message = (
         "User created and invitation email sent."
@@ -139,6 +167,34 @@ def admin_create_user(
         inviteSent=invite_sent,
         devInviteCode=dev_code,
         warning=warning,
+    )
+
+
+@router.post("/users/{user_id}/resend-invite", response_model=ResendInviteResponse)
+def admin_resend_invite(
+    user_id: int,
+    _auth: Annotated[AuthContext, Depends(require_users_admin)],
+) -> ResendInviteResponse:
+    try:
+        record, invite_code = resend_user_invite(user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    invite_sent, dev_code = _deliver_invite_code(
+        record=record,
+        invite_code=invite_code,
+        profile_label=_profile_label_for_user(record),
+        require_delivery=False,
+    )
+    message = (
+        "Invitation email sent."
+        if invite_sent
+        else "Invitation code generated. Configure SMTP or enable dev codes to deliver it."
+    )
+    return ResendInviteResponse(
+        message=message,
+        inviteSent=invite_sent,
+        devInviteCode=dev_code,
     )
 
 

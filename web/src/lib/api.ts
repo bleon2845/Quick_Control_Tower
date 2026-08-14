@@ -31,6 +31,7 @@ import type {
   AssignableProfile,
   CreateAdminUserPayload,
   CreateAdminUserResult,
+  ResendInviteResult,
   UpdateAdminUserPayload,
 } from "@/types/admin-users";
 import type {
@@ -246,6 +247,27 @@ export async function apiLogout(token?: string | null): Promise<void> {
     headers: authHeaders(token),
     credentials: "include",
   });
+}
+
+export async function apiSetupPassword(payload: {
+  email: string;
+  code: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ message: string }> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/auth/setup-password`, {
+    method: "POST",
+    headers: authHeaders(),
+    credentials: "include",
+    body: JSON.stringify({
+      email: payload.email,
+      code: payload.code,
+      new_password: payload.newPassword,
+      confirm_password: payload.confirmPassword,
+    }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
 }
 
 export async function apiGetDashboards(
@@ -882,6 +904,19 @@ export async function apiUpdateAdminUser(
     headers: authHeaders(token),
     credentials: "include",
     body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiResendAdminInvite(
+  token: string | null,
+  userId: number,
+): Promise<ResendInviteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users/${userId}/resend-invite`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();

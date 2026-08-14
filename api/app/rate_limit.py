@@ -49,6 +49,7 @@ AUTH_LOGIN_LIMIT = "10/15minutes"
 AUTH_VERIFY_LIMIT = "20/15minutes"
 AUTH_FORGOT_PASSWORD_LIMIT = "5/hour"
 AUTH_RESET_PASSWORD_LIMIT = "10/15minutes"
+AUTH_SETUP_PASSWORD_LIMIT = "10/15minutes"
 
 
 def limit_auth(rate: str) -> Callable[[F], F]:

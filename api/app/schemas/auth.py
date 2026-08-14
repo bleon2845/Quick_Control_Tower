@@ -50,6 +50,13 @@ class ResetPasswordRequest(BaseModel):
     confirm_password: str = Field(min_length=8)
 
 
+class SetupPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=4, max_length=8)
+    new_password: str = Field(min_length=8)
+    confirm_password: str = Field(min_length=8)
+
+
 class UserProfile(BaseModel):
     id: int
     email: str

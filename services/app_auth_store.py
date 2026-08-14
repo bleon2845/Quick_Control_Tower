@@ -19,20 +19,24 @@ from services.database import engine
 logger = logging.getLogger(__name__)
 
 UserType = Literal["company", "client"]
-AuthCodePurpose = Literal["login_2fa", "password_reset"]
+AuthCodePurpose = Literal["login_2fa", "password_reset", "invite"]
 
 MAX_PASSWORD_ATTEMPTS = 3
 LOCKOUT_MINUTES = 15
 LOGIN_CODE_TTL_MINUTES = 10
 RESET_CODE_TTL_MINUTES = 15
+INVITE_CODE_TTL_MINUTES = 24 * 60
 MAX_CODE_ATTEMPTS = 5
 
 __all__ = [
     "AppUser",
     "AuthCodePurpose",
+    "INVITE_CODE_TTL_MINUTES",
     "LOCKOUT_MINUTES",
+    "LOGIN_CODE_TTL_MINUTES",
     "MAX_CODE_ATTEMPTS",
     "MAX_PASSWORD_ATTEMPTS",
+    "RESET_CODE_TTL_MINUTES",
     "UserType",
     "ensure_app_auth_schema",
     "find_user_by_email",
@@ -43,6 +47,7 @@ __all__ = [
     "record_failed_password_attempt",
     "record_successful_login",
     "reset_failed_login_attempts",
+    "ttl_minutes_for_purpose",
     "update_password",
     "verify_auth_code",
     "verify_password",
@@ -106,6 +111,7 @@ def ensure_app_auth_schema(eng: Engine | None = None) -> None:
         "043_app_auth_login_log.sql",
         "044_app_profiles_dashboards.sql",
         "054_app_users_names.sql",
+        "066_app_auth_invite.sql",
     ):
         body = (scripts_dir / script_name).read_text(encoding="utf-8")
         with db.begin() as conn:
@@ -281,6 +287,14 @@ def update_password(
         )
 
 
+def ttl_minutes_for_purpose(purpose: AuthCodePurpose) -> int:
+    if purpose == "login_2fa":
+        return LOGIN_CODE_TTL_MINUTES
+    if purpose == "invite":
+        return INVITE_CODE_TTL_MINUTES
+    return RESET_CODE_TTL_MINUTES
+
+
 def issue_auth_code(
     user_id: int,
     *,
@@ -288,9 +302,7 @@ def issue_auth_code(
     eng: Engine | None = None,
 ) -> str:
     db = eng or engine
-    ttl_minutes = (
-        LOGIN_CODE_TTL_MINUTES if purpose == "login_2fa" else RESET_CODE_TTL_MINUTES
-    )
+    ttl_minutes = ttl_minutes_for_purpose(purpose)
     code = _generate_numeric_code()
     code_hash = _hash_code(code)
     expires_at = _utcnow() + timedelta(minutes=ttl_minutes)

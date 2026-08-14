@@ -53,7 +53,7 @@ Quick_Control_Tower/
 
 ### `app_auth_codes`
 
-Códigos one-time hasheados (SHA-256) para `login_2fa` y `password_reset`.
+Códigos one-time hasheados (SHA-256) para `login_2fa` (10 min), `password_reset` (15 min) e `invite` (24 h). El propósito `invite` se usa al crear usuarios desde administración.
 
 ### `app_login_log` (`scripts/043_app_auth_login_log.sql`)
 
@@ -61,7 +61,7 @@ Códigos one-time hasheados (SHA-256) para `login_2fa` y `password_reset`.
 |---------|------|-------------|
 | `user_id` | FK → app_users | Nullable si usuario eliminado |
 | `email` | text | Denormalizado para auditoría |
-| `event_type` | text | `login_success`, `login_failed_password`, `login_failed_2fa`, `logout`, `password_reset` |
+| `event_type` | text | `login_success`, `login_failed_password`, `login_failed_2fa`, `logout`, `password_reset`, `password_setup` |
 | `ip_address` | inet | IP del cliente |
 | `user_agent` | text | Navegador |
 | `metadata` | jsonb | Detalle (ej. razón error) |
@@ -94,7 +94,7 @@ Servicio Python: `services/profile_dashboard.py` — `build_auth_user_payload()`
 
 | Función | Uso |
 |---------|-----|
-| `ensure_app_auth_schema()` | Aplica 042 + 043 |
+| `ensure_app_auth_schema()` | Aplica 042 + 043 + 044 + 054 + 066 |
 | `authenticate_password()` | Valida credenciales + lockout |
 | `issue_auth_code()` | Genera código 6 dígitos |
 | `verify_auth_code()` | Valida código con TTL e intentos |
@@ -115,6 +115,17 @@ Servicio Python: `services/profile_dashboard.py` — `build_auth_user_payload()`
 | Access session | `access` | 480 min (configurable) |
 
 ## Crear usuarios
+
+El flujo productivo es desde `/platform/settings/users`:
+
+1. El administrador crea el usuario (nombre, correo, perfil, cliente si aplica).
+2. El sistema genera un código de acceso (`invite`, 24 h) y lo envía por correo.
+3. El usuario abre `/auth/setup-password` (enlace del correo o desde el login), ingresa correo + código y define su contraseña.
+4. Luego inicia sesión con esa contraseña y el código 2FA enviado por email.
+
+`QCT_PUBLIC_APP_URL` debe apuntar a la URL pública de la web para incluir el enlace en el correo.
+
+Alternativa de bootstrap (SQL, con contraseña conocida):
 
 ```bash
 python scripts/create_app_user.py \
@@ -147,7 +158,9 @@ cd web && npm install && npm run dev
 
 ## Tests relacionados
 
-- `tests/test_auth_email.py` — SMTP helpers
+- `tests/test_auth_email.py` — SMTP helpers e invitación
+- `tests/test_app_auth_store.py` — hash y TTL de códigos
+- `tests/test_admin_users.py` — validación de perfiles y reenvío de invitación
 - `tests/test_login_log.py` — audit log (si BD de prueba disponible)
 
 ## Convenciones

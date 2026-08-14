@@ -19,6 +19,7 @@ LoginEventType = Literal[
     "login_failed_2fa",
     "logout",
     "password_reset",
+    "password_setup",
     "session_refresh",
 ]
 

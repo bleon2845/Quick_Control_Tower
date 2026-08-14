@@ -41,8 +41,11 @@ flowchart TB
 | POST | `/api/auth/verify` | Código 2FA → JWT cookie |
 | POST | `/api/auth/logout` | Cierra sesión + log |
 | POST | `/api/auth/forgot-password` | Envía código reset |
-| POST | `/api/auth/reset-password` | Actualiza contraseña |
+| POST | `/api/auth/reset-password` | Actualiza contraseña (sesión de recovery) |
+| POST | `/api/auth/setup-password` | Crea contraseña con código de invitación (email + código, sin JWT) |
 | GET | `/api/auth/login-log` | Últimos logins (solo `company`) |
+| POST | `/api/admin/users` | Crea usuario e envía código de acceso |
+| POST | `/api/admin/users/{id}/resend-invite` | Reenvía código si el usuario aún no activó la cuenta |
 
 ### Flujo login 2FA
 
@@ -70,6 +73,27 @@ sequenceDiagram
     A-->>W: Set-Cookie JWT + user profile
 ```
 
+### Flujo de invitación (creación de usuario)
+
+```mermaid
+sequenceDiagram
+    participant A as Admin
+    participant UI as UsersAdmin
+    participant API as api/admin + api/auth
+    participant S as app_auth_store
+    participant M as SMTP
+    participant U as Usuario
+
+    A->>UI: crear usuario
+    UI->>API: POST /admin/users
+    API->>S: create user + issue invite code (24h)
+    API->>M: send_user_invite_email
+    M->>U: código + enlace /auth/setup-password
+    U->>API: POST /auth/setup-password (email, código, contraseña)
+    API->>S: verify invite code + update_password
+    U->>UI: login con la contraseña establecida + 2FA
+```
+
 ## Frontend (`web/src/`)
 
 ```mermaid
@@ -80,6 +104,7 @@ flowchart TB
         Dash[app/dashboard/page.tsx]
         Header[components/Header.tsx]
         Login[components/LoginModal.tsx]
+        Setup[app/auth/setup-password]
         Lang[components/LanguageToggle.tsx]
         I18n[lib/i18n/]
         AuthCtx[lib/auth-context.tsx]
@@ -92,6 +117,7 @@ flowchart TB
     Header --> Login
     Header --> Lang
     Login --> ApiClient
+    Setup --> ApiClient
     AuthCtx --> ApiClient
     I18n --> Home
     I18n --> Header

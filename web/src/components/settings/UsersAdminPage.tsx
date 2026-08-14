@@ -7,6 +7,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Mail,
   Pencil,
   Plus,
   UserCog,
@@ -18,6 +19,7 @@ import {
   apiListActiveClients,
   apiListAdminProfiles,
   apiListAdminUsers,
+  apiResendAdminInvite,
   apiUpdateAdminUser,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -189,6 +191,17 @@ export default function UsersAdminPage() {
       apiUpdateAdminUser(null, record.id, { isActive: nextActive }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: (err: Error) => {
+      setFeedback({ type: "error", text: err.message });
+    },
+  });
+
+  const resendMutation = useMutation({
+    mutationFn: (record: AdminUser) => apiResendAdminInvite(null, record.id),
+    onSuccess: (result) => {
+      setFeedback({ type: "success", text: t("adminUsers.inviteResent") });
+      if (result.devInviteCode) setDevCode(result.devInviteCode);
     },
     onError: (err: Error) => {
       setFeedback({ type: "error", text: err.message });
@@ -438,7 +451,7 @@ export default function UsersAdminPage() {
                       <td className="px-5 py-3 text-quick-gray-light">
                         {record.lastLoginAt
                           ? formatDate(record.lastLoginAt, locale)
-                          : t("adminUsers.neverLoggedIn")}
+                          : t("adminUsers.pendingActivation")}
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex flex-wrap gap-2">
@@ -450,6 +463,17 @@ export default function UsersAdminPage() {
                             <Pencil className="h-3.5 w-3.5" />
                             {t("adminUsers.edit")}
                           </button>
+                          {!record.lastLoginAt && record.isActive && (
+                            <button
+                              type="button"
+                              disabled={resendMutation.isPending}
+                              onClick={() => resendMutation.mutate(record)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-medium text-quick-yellow transition hover:border-quick-yellow/30 hover:bg-white/5"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              {t("adminUsers.resendInvite")}
+                            </button>
+                          )}
                           {!isSelf && (
                             <button
                               type="button"

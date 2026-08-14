@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, X } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -11,17 +12,18 @@ import { apiLogin, apiVerify2FA } from "@/lib/api";
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialEmail?: string;
 }
 
 type Step = "credentials" | "otp";
 
-export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose, initialEmail = "" }: LoginModalProps) {
   const { t, locale } = useTranslation();
   const { login } = useAuth();
   const router = useRouter();
 
   const [step, setStep] = useState<Step>("credentials");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [sessionToken, setSessionToken] = useState("");
@@ -33,6 +35,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
+      if (initialEmail) setEmail(initialEmail);
     } else {
       document.body.style.overflow = "";
       setStep("credentials");
@@ -44,7 +47,7 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
     return () => {
       document.body.style.overflow = "";
     };
-  }, [isOpen]);
+  }, [initialEmail, isOpen]);
 
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,6 +175,19 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 >
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
+              </div>
+              <div className="mt-2 text-right">
+                <Link
+                  href={
+                    email.trim()
+                      ? `/auth/setup-password?email=${encodeURIComponent(email.trim())}`
+                      : "/auth/setup-password"
+                  }
+                  onClick={onClose}
+                  className="text-xs font-medium text-quick-yellow transition-colors hover:text-white"
+                >
+                  {t("login.setupPassword")}
+                </Link>
               </div>
             </div>
 

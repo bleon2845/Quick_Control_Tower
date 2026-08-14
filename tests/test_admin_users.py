@@ -28,6 +28,41 @@ class AdminUsersValidationTests(unittest.TestCase):
         self.assertTrue(validate_client_shortname("landers"))
         self.assertFalse(validate_client_shortname("UNKNOWN"))
 
+    @patch("services.admin_users.issue_auth_code", return_value="123456")
+    @patch("services.admin_users.list_users")
+    def test_resend_user_invite_rejects_activated_user(self, mock_list, mock_issue) -> None:
+        from datetime import datetime, timezone
+
+        from services.admin_users import resend_user_invite
+
+        mock_list.return_value = [
+            type(
+                "U",
+                (),
+                {
+                    "id": 7,
+                    "is_active": True,
+                    "last_login_at": datetime.now(timezone.utc),
+                },
+            )()
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            resend_user_invite(7)
+        self.assertIn("already activated", str(ctx.exception))
+        mock_issue.assert_not_called()
+
+    @patch("services.admin_users.issue_auth_code", return_value="123456")
+    @patch("services.admin_users.list_users")
+    def test_resend_user_invite_issues_code_for_pending_user(self, mock_list, mock_issue) -> None:
+        from services.admin_users import resend_user_invite
+
+        pending = type("U", (), {"id": 8, "is_active": True, "last_login_at": None})()
+        mock_list.return_value = [pending]
+        record, code = resend_user_invite(8)
+        self.assertIs(record, pending)
+        self.assertEqual(code, "123456")
+        mock_issue.assert_called_once_with(8, purpose="invite", eng=None)
+
 
 if __name__ == "__main__":
     unittest.main()

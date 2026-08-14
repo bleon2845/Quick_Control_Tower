@@ -45,6 +45,12 @@ class CreateAdminUserResponse(BaseModel):
     warning: str | None = None
 
 
+class ResendInviteResponse(BaseModel):
+    message: str
+    inviteSent: bool
+    devInviteCode: str | None = None
+
+
 class AssignableProfileResponse(BaseModel):
     id: int
     name: str

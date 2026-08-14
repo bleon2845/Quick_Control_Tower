@@ -116,3 +116,46 @@ def test_send_auth_code_email_uses_ssl(mock_smtp_ssl: MagicMock) -> None:
     mock_smtp_ssl.assert_called_once()
     smtp_instance.login.assert_called_once()
     smtp_instance.send_message.assert_called_once()
+
+
+@patch("services.auth_email._send_email")
+def test_send_user_invite_email_includes_setup_url_and_code(mock_send) -> None:
+    with patch.object(
+        auth_email,
+        "get_config_value",
+        side_effect=lambda key, **kwargs: {
+            "QCT_PUBLIC_APP_URL": "https://tower.example.com",
+        }.get(key, kwargs.get("default")),
+    ):
+        auth_email.send_user_invite_email(
+            to_addr="jane@example.com",
+            first_name="Jane",
+            code="654321",
+            profile_label="Analista",
+        )
+
+    mock_send.assert_called_once()
+    kwargs = mock_send.call_args.kwargs
+    body = kwargs["body"]
+    assert "654321" in body
+    assert "https://tower.example.com/auth/setup-password?email=jane%40example.com" in body
+    assert "24 horas" in body
+
+
+def test_invite_setup_url_encodes_email() -> None:
+    with patch.object(
+        auth_email,
+        "get_config_value",
+        side_effect=lambda key, **kwargs: {
+            "QCT_PUBLIC_APP_URL": "https://tower.example.com/",
+        }.get(key, kwargs.get("default")),
+    ):
+        assert (
+            auth_email.invite_setup_url("Jane.Doe@Example.com")
+            == "https://tower.example.com/auth/setup-password?email=jane.doe%40example.com"
+        )
+
+
+def test_invite_setup_url_none_without_public_url() -> None:
+    with patch.object(auth_email, "get_config_value", return_value=None):
+        assert auth_email.invite_setup_url("jane@example.com") is None

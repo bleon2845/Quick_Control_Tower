@@ -42,6 +42,7 @@ __all__ = [
     "list_active_clients",
     "list_assignable_profiles",
     "list_users",
+    "resend_user_invite",
     "update_user",
     "validate_client_shortname",
 ]
@@ -325,10 +326,30 @@ def create_user_with_invite(
         ).first()
         user_id = int(row.id)
 
-    invite_code = issue_auth_code(user_id, purpose="password_reset", eng=eng)
+    invite_code = issue_auth_code(user_id, purpose="invite", eng=eng)
     users = list_users(eng=eng)
     record = next(u for u in users if u.id == user_id)
     return record, invite_code, warning
+
+
+def resend_user_invite(
+    user_id: int,
+    *,
+    eng: Engine | None = None,
+) -> tuple[AdminUserRecord, str]:
+    """Issue a new invite code for a user who has not completed first login."""
+    users = list_users(eng=eng)
+    record = next((u for u in users if u.id == user_id), None)
+    if record is None:
+        raise ValueError("User not found.")
+    if not record.is_active:
+        raise ValueError("Cannot invite an inactive user.")
+    if record.last_login_at is not None:
+        raise ValueError(
+            "This user already activated their account. Ask them to sign in or recover their password."
+        )
+    invite_code = issue_auth_code(record.id, purpose="invite", eng=eng)
+    return record, invite_code
 
 
 def update_user(

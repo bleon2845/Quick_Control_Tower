@@ -51,3 +51,9 @@ export interface CreateAdminUserResult {
   devInviteCode?: string | null;
   warning?: string | null;
 }
+
+export interface ResendInviteResult {
+  message: string;
+  inviteSent: boolean;
+  devInviteCode?: string | null;
+}

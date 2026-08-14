@@ -16,7 +16,9 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 
 ## Autenticación
 
-- Login y 2FA: `web/src/app/login` → `POST /api/auth/*`
+- Login y 2FA: modal en la landing (`LoginModal`) → `POST /api/auth/login` + `/verify-2fa`
+- Activación de cuenta: `/auth/setup-password` → `POST /api/auth/setup-password` (correo + código de invitación + contraseña)
+- Administración de usuarios: `/platform/settings/users` (permiso `users`)
 - Rol **company**: acceso a todos los módulos anteriores
 - Rol **client**: solo Customer KPI (Inbound/Outbound filtrado por cliente)
 

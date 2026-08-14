@@ -18,6 +18,7 @@ from api.app.rate_limit import (
     AUTH_FORGOT_PASSWORD_LIMIT,
     AUTH_LOGIN_LIMIT,
     AUTH_RESET_PASSWORD_LIMIT,
+    AUTH_SETUP_PASSWORD_LIMIT,
     AUTH_VERIFY_LIMIT,
     limit_auth,
 )
@@ -29,6 +30,7 @@ from api.app.schemas.auth import (
     LoginResponse,
     MessageResponse,
     ResetPasswordRequest,
+    SetupPasswordRequest,
     UserProfile,
     VerifyCodeRequest,
     VerifyAuthResponse,
@@ -378,6 +380,36 @@ def reset_password(
         user_agent=_user_agent(request),
     )
     return MessageResponse(message="Password updated. Sign in with your new password.")
+
+
+@router.post("/setup-password", response_model=MessageResponse)
+@limit_auth(AUTH_SETUP_PASSWORD_LIMIT)
+def setup_password(
+    body: SetupPasswordRequest,
+    request: Request,
+) -> MessageResponse:
+    """Activate an invited account with the emailed access code. No prior JWT required."""
+    if body.new_password != body.confirm_password:
+        raise HTTPException(status_code=400, detail="Passwords do not match")
+
+    generic = "Invalid email or activation code."
+    user = find_user_by_email(body.email)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail=generic)
+
+    ok, error = verify_auth_code(user.id, body.code, purpose="invite")
+    if not ok:
+        raise HTTPException(status_code=401, detail=error or generic)
+
+    update_password(user.id, body.new_password)
+    record_login_event(
+        event_type="password_setup",
+        email=user.email,
+        user_id=user.id,
+        ip_address=_client_ip(request),
+        user_agent=_user_agent(request),
+    )
+    return MessageResponse(message="Password created. Sign in with your new password.")
 
 
 @router.get("/login-log")

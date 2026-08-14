@@ -11,6 +11,7 @@ from api.app.rate_limit import (
     AUTH_FORGOT_PASSWORD_LIMIT,
     AUTH_LOGIN_LIMIT,
     AUTH_RESET_PASSWORD_LIMIT,
+    AUTH_SETUP_PASSWORD_LIMIT,
     AUTH_VERIFY_LIMIT,
     client_ip_key,
     limit_auth,
@@ -23,6 +24,7 @@ def test_auth_rate_limit_constants() -> None:
     assert AUTH_VERIFY_LIMIT == "20/15minutes"
     assert AUTH_FORGOT_PASSWORD_LIMIT == "5/hour"
     assert AUTH_RESET_PASSWORD_LIMIT == "10/15minutes"
+    assert AUTH_SETUP_PASSWORD_LIMIT == "10/15minutes"
 
 
 def test_client_ip_key_prefers_forwarded_for() -> None:

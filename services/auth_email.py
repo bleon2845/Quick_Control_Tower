@@ -6,13 +6,17 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
+from urllib.parse import urlencode
 
+from services.app_auth_store import INVITE_CODE_TTL_MINUTES
 from services.secrets_env import get_config_value
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "email_configured",
+    "invite_setup_url",
+    "public_app_base_url",
     "send_auth_code_email",
     "send_password_reset_code_email",
     "send_user_invite_email",
@@ -164,23 +168,52 @@ def send_password_reset_code_email(*, to_addr: str, code: str) -> None:
     )
 
 
+def public_app_base_url() -> str | None:
+    raw = (get_config_value("QCT_PUBLIC_APP_URL") or "").strip()
+    if not raw:
+        return None
+    return raw.rstrip("/")
+
+
+def invite_setup_url(email: str) -> str | None:
+    base = public_app_base_url()
+    if not base:
+        return None
+    query = urlencode({"email": email.strip().lower()})
+    return f"{base}/auth/setup-password?{query}"
+
+
 def send_user_invite_email(
     *,
     to_addr: str,
     first_name: str,
     code: str,
     profile_label: str,
+    setup_url: str | None = None,
 ) -> None:
+    ttl_hours = max(1, INVITE_CODE_TTL_MINUTES // 60)
+    resolved_url = setup_url or invite_setup_url(to_addr)
+    if resolved_url:
+        open_step = (
+            "1. Abra el formulario de creación de contraseña:\n"
+            f"   {resolved_url}\n"
+        )
+    else:
+        open_step = (
+            "1. Abra Quick Control Tower y, en la pantalla de acceso, "
+            'elija "Crear contraseña".\n'
+        )
     body = (
         "Quick Control Tower — invitación de acceso\n\n"
         f"Hola {first_name},\n\n"
         f"Se ha creado su cuenta como {profile_label} en Quick Control Tower.\n\n"
         "Para activar su acceso:\n"
-        "1. Abra la plataforma e inicie el proceso de recuperación de contraseña con su correo.\n"
-        f"2. Use este código de activación: {code}\n"
+        f"{open_step}"
+        f"2. Ingrese su correo y este código de acceso: {code}\n"
         "3. Defina una contraseña segura (mínimo 8 caracteres).\n\n"
-        "Este código expira en 15 minutos. Luego podrá iniciar sesión con su correo, "
-        "contraseña y el código de verificación que recibirá por email.\n"
+        f"Este código expira en {ttl_hours} horas. Después de crear su contraseña "
+        "podrá iniciar sesión con su correo, la contraseña establecida y el código "
+        "de verificación que recibirá por email.\n"
     )
     _send_email(
         to_addr=to_addr,
