@@ -97,6 +97,34 @@ def test_wh_quick_in_progress_is_budget_minus_invoiced() -> None:
     assert wh[COL_CLOSING_FORECAST] == 400.0 + 600.0
 
 
+def test_wh_quick_in_progress_not_negative_when_invoiced_exceeds_budget() -> None:
+    matrix = pd.DataFrame.from_dict(
+        {
+            "WH QUICK": {
+                "BUDGET": 220_000.0,
+                "FACTURADO": 232_874.0,
+                "APROBADO NO FACTURADO": 0.0,
+                "FINALIZADO NO APROBADO": 0.0,
+                "EN EJECUCIÓN": 0.0,
+                "TOTAL ACUMULADO": 232_874.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=22,
+        cutoff_days=22,
+    )
+    wh = summary.loc[summary["BL"] == "WH QUICK"].iloc[0]
+    assert wh["IN_PROGRESS"] == 0.0
+    assert wh[COL_TOTAL_ACUM] == 232_874.0
+    assert wh[COL_CLOSING_FORECAST] == 232_874.0
+    total = summary.loc[summary["BL"] == "TOTAL"].iloc[0]
+    assert total["IN_PROGRESS"] == 0.0
+
+
 def test_bl_compliance_forecast_totals() -> None:
     totals = bl_compliance_forecast_totals(
         _sample_matrix(),

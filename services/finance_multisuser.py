@@ -12,11 +12,9 @@ from services.finance_db import load_finance_snapshot_meta, load_primus_datafram
 from services.finance_primus_analytics import load_primus_analytics_dataframe
 from services.finance_quickapp_analytics import (
     load_quickapp_analytics_dataframe,
-    refresh_quickapp_analytics_for_period,
 )
 from services.finance_quickapp_service_classification import (
     load_quickapp_service_classification_dataframe,
-    refresh_quickapp_service_classification_for_period,
 )
 from services.finance_primus_parser import (
     build_primus_validation_detail,
@@ -48,11 +46,19 @@ def _quickapp_frame_empty(df: pd.DataFrame | None) -> bool:
 
 
 def quickapp_analytics_source_frame(result: ServicesSummaryResult) -> pd.DataFrame:
-    """BI Smart frame used to persist QuickApp analytics during Analysis."""
-    frame = result.bi_smart_used_in_matrix
-    if frame is None:
-        return pd.DataFrame()
-    return frame
+    """
+    Frame a persistir en ``quickapp_analytics``.
+
+    Prefer ``used_in_matrix`` (filas BC). Si está vacío (p. ej. mes ya facturado),
+    usa el raw del mes para no dejar analytics vacío y no romper Last Analysis.
+    """
+    used = result.bi_smart_used_in_matrix
+    if used is not None and not used.empty:
+        return used
+    raw = result.bi_smart_month_raw
+    if raw is not None and not raw.empty:
+        return raw
+    return pd.DataFrame()
 
 
 def attach_quickapp_details(
@@ -65,8 +71,8 @@ def attach_quickapp_details(
     """
     Hidrata QuickApp Analytics y Service Classification desde BD compartida.
 
-    Si las tablas persistidas están vacías pero hay BI Smart en memoria, las reconstruye
-    (misma lógica que Analysis) para que la UI no dependa de sesión previa.
+    Solo lectura: el persist corre en Analysis. Reconstruir aquí bloqueaba el
+    dashboard (INSERT lento a ``quickapp_service_classification`` vía RDS).
     """
     try:
         quickapp_analytics = load_quickapp_analytics_dataframe(
@@ -75,28 +81,6 @@ def attach_quickapp_details(
         service_classification = load_quickapp_service_classification_dataframe(
             year=year, month=month, eng=eng
         )
-
-        if _quickapp_frame_empty(quickapp_analytics) or _quickapp_frame_empty(
-            service_classification
-        ):
-            refresh_quickapp_analytics_for_period(
-                result.bi_smart_used_in_matrix,
-                year=year,
-                month=month,
-                eng=eng,
-            )
-            refresh_quickapp_service_classification_for_period(
-                result.bi_smart_month_raw,
-                year=year,
-                month=month,
-                eng=eng,
-            )
-            quickapp_analytics = load_quickapp_analytics_dataframe(
-                year=year, month=month, eng=eng
-            )
-            service_classification = load_quickapp_service_classification_dataframe(
-                year=year, month=month, eng=eng
-            )
 
         result.quickapp_analytics = (
             quickapp_analytics if not _quickapp_frame_empty(quickapp_analytics) else None

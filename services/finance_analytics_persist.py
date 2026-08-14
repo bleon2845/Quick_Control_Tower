@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 
 from sqlalchemy import text
@@ -155,13 +156,63 @@ def bulk_upsert_records(
     *,
     batch_size: int = 500,
 ) -> None:
-    """Ejecuta ``executemany`` en lotes para no saturar la conexión PostgreSQL."""
+    """Inserta/actualiza en lotes; usa ``execute_batch`` con psycopg2 cuando puede."""
     if not records:
         return
     size = max(1, int(batch_size))
+
+    dbapi_conn = _dbapi_connection(conn)
+    sql_text = _statement_text(upsert_sql)
+    if dbapi_conn is not None and sql_text:
+        try:
+            from psycopg2.extras import execute_batch
+
+            pg_sql = _named_binds_to_pyformat(sql_text)
+            cursor = dbapi_conn.cursor()
+            try:
+                for offset in range(0, len(records), size):
+                    execute_batch(
+                        cursor,
+                        pg_sql,
+                        records[offset : offset + size],
+                        page_size=size,
+                    )
+            finally:
+                cursor.close()
+            return
+        except Exception:
+            # Fallback to SQLAlchemy executemany below.
+            pass
+
     for offset in range(0, len(records), size):
         conn.execute(upsert_sql, records[offset : offset + size])
 
+
+def _dbapi_connection(conn: Connection):
+    """Raw DB-API connection from a SQLAlchemy Connection, if available."""
+    try:
+        sync_conn = conn.connection
+    except Exception:
+        return None
+    for attr in ("dbapi_connection", "driver_connection", "connection"):
+        raw = getattr(sync_conn, attr, None)
+        if raw is not None and hasattr(raw, "cursor"):
+            return raw
+    return None
+
+
+def _statement_text(statement) -> str:
+    if statement is None:
+        return ""
+    text_value = getattr(statement, "text", None)
+    if isinstance(text_value, str) and text_value.strip():
+        return text_value
+    return str(statement)
+
+
+def _named_binds_to_pyformat(sql_text: str) -> str:
+    """Convierte binds ``:name`` de SQLAlchemy text() a ``%(name)s`` (psycopg2)."""
+    return re.sub(r":([a-zA-Z_][a-zA-Z0-9_]*)", r"%(\1)s", sql_text)
 
 def bulk_execute_records(
     conn: Connection,

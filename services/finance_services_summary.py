@@ -760,7 +760,9 @@ def _bl_row_card_metrics(row: pd.Series, *, bl: str) -> dict[str, float]:
     budget = _numeric_cell(row.get(COL_BUDGET))
     invoiced = _numeric_cell(row.get(COL_FACTURADO))
     if bl == BL_WH_QUICK:
-        in_progress = budget - invoiced
+        # Remaining budget only; never report negative IN PROGRESS when
+        # invoiced already exceeds budget (over-compliance).
+        in_progress = max(budget - invoiced, 0.0)
         executed = invoiced + in_progress
     else:
         in_progress = (
