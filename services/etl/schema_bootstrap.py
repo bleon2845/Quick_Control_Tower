@@ -301,6 +301,25 @@ def ensure_easypost_schema(engine: Engine) -> None:
                 conn.execute(text(stmt))
 
 
+def ensure_primus_api_schema(engine: Engine) -> None:
+    """Create Primus API ETL tables (quotes + shipments) if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    scripts_dir = _project_root() / "scripts"
+    for fname in (
+        "062_primus_quotes.sql",
+        "063_primus_shipments.sql",
+        "064_primus_shipments_analytics.sql",
+        "065_primus_shipments_analytics_brokerage.sql",
+    ):
+        path = scripts_dir / fname
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
 def _migrate_bi_smart_fecha_solicitud(conn) -> None:
     """Renombra source_created_at → fecha_solicitud en tablas creadas antes del cambio."""
     rows = conn.execute(

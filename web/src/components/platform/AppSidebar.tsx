@@ -12,6 +12,7 @@ import {
   Home,
   LayoutDashboard,
   LineChart,
+  Network,
   Package,
   PackageOpen,
   Settings,
@@ -33,6 +34,7 @@ const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
 const OPERATIONAL_OVERVIEW_PATH = "/platform/operational-overview";
 const FINANCES_PATH = "/platform/finances";
 const COMMERCIAL_PATH = "/platform/commercial";
+const BROKERAGE_PATH = "/platform/brokerage";
 const RATES_PATH = "/platform/rates";
 const SETTINGS_USERS_PATH = "/platform/settings/users";
 
@@ -70,6 +72,8 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
   const commercialActive =
     pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
+  const brokerageActive =
+    pendingHref?.startsWith(BROKERAGE_PATH) ?? pathname.startsWith(BROKERAGE_PATH);
   const ratesActive = pendingHref?.startsWith(RATES_PATH) ?? pathname.startsWith(RATES_PATH);
   const settingsActive =
     pendingHref?.startsWith("/platform/settings") ?? pathname.startsWith("/platform/settings");
@@ -225,6 +229,17 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
       >
         <BarChart3 className="h-5 w-5 shrink-0 text-quick-yellow" />
         {!collapsed && <span>{t("sidebar.commercial")}</span>}
+      </Link>
+
+      <Link
+        href={BROKERAGE_PATH}
+        prefetch
+        onClick={() => setPendingHref(BROKERAGE_PATH)}
+        className={linkClass(BROKERAGE_PATH, brokerageActive)}
+        title={collapsed ? t("sidebar.brokerage") : undefined}
+      >
+        <Network className="h-5 w-5 shrink-0 text-quick-yellow" />
+        {!collapsed && <span>{t("sidebar.brokerage")}</span>}
       </Link>
 
       <Link

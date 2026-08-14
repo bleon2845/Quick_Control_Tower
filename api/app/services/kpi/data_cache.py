@@ -10,7 +10,7 @@ import pandas as pd
 
 from api.app.services.kpi.observability import record_cache_access
 
-DatasetKey = Literal["inbound", "outbound", "commercial"]
+DatasetKey = Literal["inbound", "outbound", "commercial", "brokerage"]
 
 TTL_SECONDS = 300
 

@@ -25,6 +25,10 @@ PIPELINE_MINTSOFT_ORDERS_DOWNLOAD_VALIDATION = "mintsoft_orders_download_validat
 PIPELINE_MINTSOFT_ORDERS_NEW = "mintsoft_orders_new"
 PIPELINE_MINTSOFT_ASN_DOWNLOAD_VALIDATION = "mintsoft_asn_download_validation"
 PIPELINE_FINANCE_ANALYSIS = "finance_analysis"
+PIPELINE_PRIMUS_QUOTES = "primus_quotes"
+PIPELINE_PRIMUS_SHIPMENTS = "primus_shipments"
+PIPELINE_PRIMUS_SHIPMENTS_ANALYTICS = "primus_shipments_analytics"
+PIPELINE_PRIMUS_YTD_BACKFILL = "primus_ytd_backfill"
 
 
 def _project_root() -> Path:

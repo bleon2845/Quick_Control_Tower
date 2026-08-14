@@ -24,6 +24,7 @@ from api.app.middleware.timing import TimingMiddleware
 from api.app.rate_limit import limiter
 from api.app.routers.admin_users import router as admin_users_router
 from api.app.routers.auth import router as auth_router
+from api.app.routers.brokerage import router as brokerage_router
 from api.app.routers.dashboards import router as dashboards_router
 from api.app.routers.commercial import router as commercial_router
 from api.app.routers.finance import router as finance_router
@@ -53,6 +54,7 @@ app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(admin_users_router, prefix=settings.api_prefix)
 app.include_router(dashboards_router, prefix=settings.api_prefix)
 app.include_router(commercial_router, prefix=settings.api_prefix)
+app.include_router(brokerage_router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
 app.include_router(operational_overview_router, prefix=settings.api_prefix)

@@ -14,6 +14,14 @@ import type {
   CommercialTablePage,
 } from "@/types/commercial";
 import { commercialQuery } from "@/lib/commercialStream";
+import { brokerageQuery } from "@/lib/brokerageStream";
+import type {
+  BrokerageCharts,
+  BrokerageFilterState,
+  BrokerageMeta,
+  BrokerageSummary,
+  BrokerageTables,
+} from "@/types/brokerage";
 import type {
   FinanceAnalysisErrorDetail,
   FinanceAnalysisResult,
@@ -764,6 +772,67 @@ export async function apiGetCommercialTable(
     })}`,
     { headers: authHeaders(token), credentials: "include", signal },
   );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+// --- Brokerage (Primus shipments) ---
+
+export async function apiInvalidateBrokerageCache(token?: string | null): Promise<void> {
+  await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/cache/invalidate`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+}
+
+export async function apiGetBrokerageMeta(token?: string | null): Promise<BrokerageMeta> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetBrokerageSummary(
+  token: string | null,
+  filters: BrokerageFilterState,
+  signal?: AbortSignal,
+): Promise<BrokerageSummary> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/summary?${brokerageQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetBrokerageCharts(
+  token: string | null,
+  filters: BrokerageFilterState,
+  signal?: AbortSignal,
+): Promise<BrokerageCharts> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/charts?${brokerageQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetBrokerageTables(
+  token: string | null,
+  filters: BrokerageFilterState,
+  signal?: AbortSignal,
+): Promise<BrokerageTables> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/tables?${brokerageQuery(filters)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
