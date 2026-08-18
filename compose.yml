@@ -1,5 +1,3 @@
-# Desarrollo / referencia para IT. No commitear `.env` con secretos reales.
-# Uso: cp .env.example .env  →  editar valores  →  docker compose up -d
 
 services:
   redis:
@@ -39,8 +37,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1"
-          memory: 2G
+          cpus: ${SCHEDULER_CPU_LIMIT:-1}
+          memory: ${SCHEDULER_MEMORY_LIMIT:-2G}
 
   api:
     build:
@@ -77,8 +75,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1"
-          memory: 2G
+          cpus: ${API_CPU_LIMIT:-1}
+          memory: ${API_MEMORY_LIMIT:-2G}
 
   web:
     build:
