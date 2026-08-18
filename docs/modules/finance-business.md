@@ -71,10 +71,22 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 2. **Filas:** se elimina la **primera fila**; la **segunda** son encabezados; desde la tercera, datos.
 3. **BillTo Amount:** valores numéricos con separador decimal `.` se normalizan a `,` y se parsean a float.
 4. **Columnas requeridas:** `BillTo Amount`, `Current Status`, `Mode`.
-5. **Filtro de estado:** se excluyen filas con **Current Status** = `INVOICED` o `CANCELED BY CARRIER`.
+5. **Filtro de estado:** se excluyen filas con **Current Status** = `INVOICED`, `CANCELED`, `CANCELED BY CARRIER` (y variantes `CANCELLED*`).
 6. **Filtro Mode (matriz Budget Compliance):**
    - **Mode** = `LTL` → fila **INGRESO INTERSTATE LTL**
    - **Mode** = `FULL TRUCKLOAD` → fila **INGRESO INTERSTATE FTL**
+
+### Fuente API (preferida) — opcional el upload
+
+- El upload de Primus en Settings es **opcional**. Analysis solo exige **Blue Jay + Quick Logistics** (o snapshot `quickbooks` en BD).
+- Job diario **06:00** (`sync_primus_finance_daily`):
+  1. `bookDateFrom` = **MIN(book_date)** de ``primus_shipments_open`` (abiertos). Si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS` (default 90).
+  2. Append ``primus_api_extract`` solo de BOLs **no** ya finalizados.
+  3. Upsert ``primus_shipments`` + analytics (Brokerage) excluyendo ya cerrados.
+  4. Partición: abiertos → ``primus_shipments_open``; `INVOICED` / `CANCELED` / `CANCELED BY CARRIER` → ``primus_shipments_closed`` (no se persiguen después).
+  5. Proyecta el **mes actual** a Finances ``primus`` + ``primus_analytics``.
+- Carga inicial / validación: `python -m services.etl.sync_primus_api_extract [--start … --end …] [--also-shipments] [--from-oldest-open]`
+- Mapper: `services/finance_primus_from_api.py` (`FTL`→`FULL TRUCKLOAD`, BillTo desde invoice/customer quote, status desde `lastStatusInternal`).
 
 ### Clasificación y totales hacia la matriz (LTL y FULL TRUCKLOAD)
 

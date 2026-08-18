@@ -310,6 +310,8 @@ def ensure_primus_api_schema(engine: Engine) -> None:
         "063_primus_shipments.sql",
         "064_primus_shipments_analytics.sql",
         "065_primus_shipments_analytics_brokerage.sql",
+        "068_primus_api_extract.sql",
+        "069_primus_shipments_open_closed.sql",
     ):
         path = scripts_dir / fname
         if not path.is_file():
@@ -318,6 +320,42 @@ def ensure_primus_api_schema(engine: Engine) -> None:
         with engine.begin() as conn:
             for stmt in _sql_statements(body):
                 conn.execute(text(stmt))
+
+
+def ensure_primus_open_closed_schema(engine: Engine) -> None:
+    """Create open/closed partition tables if missing."""
+    ensure_etl_log_schema(engine)
+    path = _project_root() / "scripts" / "069_primus_shipments_open_closed.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
+
+
+def ensure_primus_api_extract_schema(engine: Engine) -> None:
+    """Create append-only Primus API extract history table if missing."""
+    ensure_etl_log_schema(engine)
+    path = _project_root() / "scripts" / "068_primus_api_extract.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
+
+
+def ensure_quickbooks_qbo_extract_test_schema(engine: Engine) -> None:
+    """Create the QBO extract test table if missing (idempotent)."""
+    ensure_etl_log_schema(engine)
+    path = _project_root() / "scripts" / "067_quickbooks_qbo_extract_test.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
 
 
 def _migrate_bi_smart_fecha_solicitud(conn) -> None:

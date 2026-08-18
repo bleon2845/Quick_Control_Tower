@@ -37,6 +37,10 @@ from services.finance_primus_parser import (
     summarize_primus_for_income_matrix,
     summarize_primus_ftl_for_income_matrix,
 )
+from services.finance_primus_from_api import (
+    load_finance_primus_dataframe_from_open,
+    sync_finance_primus_from_open,
+)
 from services.finance_quickapp_analytics import (
     load_quickapp_analytics_dataframe,
     refresh_quickapp_analytics_for_period,
@@ -135,7 +139,8 @@ def analysis_inputs_ready(user_id: int) -> bool:
     if session_files_ready(get_session(user_id)):
         return True
     try:
-        return finance_table_has_rows("quickbooks") and finance_table_has_rows("primus")
+        # Primus es opcional (API/ETL diario); solo QuickBooks es obligatorio en BD.
+        return finance_table_has_rows("quickbooks")
     except Exception:
         return False
 
@@ -147,17 +152,20 @@ def run_finance_analysis_pipeline(
     month: int,
     period_label: str,
     sync_full_file: bool = False,
+    on_progress: Any = None,
 ) -> dict[str, Any]:
     if not analysis_inputs_ready(user_id):
         raise ValueError(
-            "Upload Blue Jay, Quick Logistics, and Primus files, "
-            "or ensure QuickBooks and Primus snapshots exist in PostgreSQL."
+            "Upload Blue Jay and Quick Logistics files, "
+            "or ensure the QuickBooks register exists in PostgreSQL. "
+            "Primus is optional (synced from API)."
         )
 
     session = get_session(user_id)
     pipeline_tracker = FinanceAnalysisPipelineTracker(
         period_label=period_label,
         triggered_by="api_analysis",
+        on_state=on_progress,
     )
     log_lines: list[str] = []
     pipeline_tracker.on_line = log_lines.append
@@ -284,19 +292,46 @@ def run_finance_analysis_pipeline(
     primus_raw = pd.DataFrame()
     try:
         if session.primus is not None and not session.primus.empty:
+            # Override manual opcional (reemplazo completo del snapshot finance).
             synced = sync_primus_snapshot(session.primus)
             primus_raw = session.primus
             pipeline_tracker.complete("primus", rows=synced)
         else:
-            primus_raw = load_primus_dataframe()
-            if primus_raw.empty:
-                pipeline_tracker.fail("primus", "Primus table is empty")
-                pipeline_tracker.skip(
-                    "primus_analytics",
-                    reason="Skipped — no Primus rows in database",
+            # Fuente preferida: tabla de abiertos (API).
+            try:
+                synced = sync_finance_primus_from_open()
+                primus_raw = load_finance_primus_dataframe_from_open(
+                    fallback_year=year,
+                    fallback_month=month,
                 )
-            else:
-                pipeline_tracker.complete("primus", rows=len(primus_raw))
+                if primus_raw.empty:
+                    pipeline_tracker.skip(
+                        "primus",
+                        reason="No open Primus rows (optional)",
+                    )
+                    pipeline_tracker.skip(
+                        "primus_analytics",
+                        reason="Skipped — no Primus rows",
+                    )
+                else:
+                    pipeline_tracker.complete(
+                        "primus",
+                        rows=synced if synced else len(primus_raw),
+                    )
+            except Exception as api_error:
+                # Fallback: snapshot finance previo si existe.
+                primus_raw = load_primus_dataframe()
+                if primus_raw.empty:
+                    pipeline_tracker.skip(
+                        "primus",
+                        reason=f"Primus open sync unavailable ({api_error}); optional",
+                    )
+                    pipeline_tracker.skip(
+                        "primus_analytics",
+                        reason="Skipped — no Primus rows",
+                    )
+                else:
+                    pipeline_tracker.complete("primus", rows=len(primus_raw))
     except Exception as db_error:
         pipeline_tracker.fail("primus", _finance_db_error_message(db_error))
         pipeline_tracker.skip(

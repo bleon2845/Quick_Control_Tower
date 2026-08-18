@@ -39,8 +39,14 @@ Autenticación: rol **company** (`require_company_user`).
 ## ETL
 
 ```bash
-# Ventana rolling (default últimos 3 días). Aún no hay job en el scheduler;
-# ejecutar a mano o cuando se defina el horario.
+# Validación / historial append-only (tabla primus_api_extract)
+python -m services.etl.sync_primus_api_extract
+python -m services.etl.sync_primus_api_extract --start 2026-01-01 --end 2026-08-18 --also-shipments
+
+# Diario (scheduler 06:00): desde MIN(open.book_date) → extract → open/closed → Brokerage → Finances
+python -m services.etl.sync_primus_finance_daily
+
+# Ventana rolling corta (solo shipments; legacy)
 python -m services.etl.sync_primus_quotes
 python -m services.etl.sync_primus_shipments
 
@@ -49,4 +55,6 @@ python -m services.etl.sync_primus_ytd_backfill
 python -m services.etl.sync_primus_ytd_backfill --year 2026
 ```
 
-Tras el backfill YTD, la ventana corta se mantiene con los syncs de quotes/shipments. Variables: `PRIMUS_SYNC_LOOKBACK_DAYS`, `PRIMUS_BACKFILL_YEAR`.
+Tras el backfill YTD, la ventana corta se mantiene con los syncs de quotes/shipments. Variables: `PRIMUS_SYNC_LOOKBACK_DAYS`, `PRIMUS_BACKFILL_YEAR`, `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`.
+
+**Open / closed:** `primus_shipments_open` (activos) y `primus_shipments_closed` (INVOICED / CANCELED / CANCELED BY CARRIER). El diario usa `bookDateFrom = MIN(open.book_date)` para no perder abiertos de meses anteriores; los cerrados no se vuelven a actualizar.

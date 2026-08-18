@@ -72,7 +72,7 @@ POST /analysis/run
 |--------------|---------------|-------------------|-------|
 | `blue_jay` | Blue Jay Trucking | `parse_finance_register` | 1 — siempre habilitado |
 | `quick_logistics` | Quick Logistics | `parse_finance_register` | 2 — requiere Blue Jay cargado |
-| `primus` | Primus | `parse_primus_file` | 3 — requiere Quick Logistics cargado |
+| `primus` | Primus (opcional) | `parse_primus_file` | Override manual; fuente preferida = API ETL 06:00 |
 | `budget` | Budget file | `parse_budget_file` + commit | Independiente |
 | `customer` | Customer file | `parse_customer_file` + commit | Independiente |
 | `newcustomer` | New customer by BDM | `parse_newcustomer_by_bdm_file` + commit | Independiente |
@@ -82,8 +82,8 @@ POST /analysis/run
 - Cada usuario autenticado tiene una sesión en memoria (`FinanceUploadSession`).
 - Al volver a cargar **Blue Jay**, se invalidan Quick Logistics, Primus y el último pipeline.
 - Al volver a cargar **Quick Logistics**, se invalidan Primus y el último pipeline.
-- `sessionFilesReady` = los tres archivos de sistema (Blue Jay, Quick Logistics, Primus) cargados y no vacíos.
-- `analysisInputsReady` = `sessionFilesReady` **o** existen filas en PostgreSQL en tablas `quickbooks` y `primus`.
+- `sessionFilesReady` = **Blue Jay + Quick Logistics** cargados (Primus ya no es obligatorio).
+- `analysisInputsReady` = `sessionFilesReady` **o** existen filas en PostgreSQL en `quickbooks`.
 
 ### Respuesta de cargue exitoso
 

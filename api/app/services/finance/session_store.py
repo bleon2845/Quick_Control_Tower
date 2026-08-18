@@ -150,13 +150,12 @@ def clear_analysis_outputs(session: FinanceUploadSession) -> None:
 
 
 def session_files_ready(session: FinanceUploadSession) -> bool:
+    """Blue Jay + Quick Logistics are required; Primus upload is optional (API/ETL)."""
     return (
         session.blue_jay is not None
         and not session.blue_jay.empty
         and session.quick_logistics is not None
         and not session.quick_logistics.empty
-        and session.primus is not None
-        and not session.primus.empty
     )
 
 

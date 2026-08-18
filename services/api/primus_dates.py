@@ -24,6 +24,25 @@ def last_n_days_range(
     return date_from, date_to
 
 
+def current_month_range(*, today: date | None = None) -> tuple[date, date]:
+    """Mes calendario en curso: ``[día 1, hoy]``."""
+    d = today or date.today()
+    return date(d.year, d.month, 1), d
+
+
+def month_range(year: int, month: int, *, today: date | None = None) -> tuple[date, date]:
+    """Rango del mes ``year/month``; si es el mes actual, corta en ``today``."""
+    d = today or date.today()
+    start = date(int(year), int(month), 1)
+    last_day = calendar.monthrange(start.year, start.month)[1]
+    end = date(start.year, start.month, last_day)
+    if start.year == d.year and start.month == d.month:
+        end = min(end, d)
+    if start > d:
+        raise ValueError(f"month {start} is after today {d}")
+    return start, end
+
+
 def ytd_date_range(
     *,
     year: int | None = None,

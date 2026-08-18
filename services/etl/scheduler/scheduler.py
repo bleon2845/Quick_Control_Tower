@@ -7,10 +7,11 @@ Requisitos previos:
   - Variables de entorno o `.env` en la raíz del repo: DATABASE_URL, credenciales Bigin.
 
 Ejecución desde la raíz del repositorio:
-  python -m services.etl.scheduler.scheduler
+    python -m services.etl.scheduler.scheduler
 
 Horario por defecto (cron, hora local del servidor):
   - sync_mintsoft_clients: 00:00 (diario)
+  - sync_primus_finance_daily: 06:00 (diario) — extract historial + shipments/Brokerage + Finances mes
   - sync_mintsoft_asn: 07:30, 12:30, 15:30, 19:30
   - sync_mintsoft_orders: cada hora en punto (:00) entre 05:00 y 21:00
     → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
@@ -50,6 +51,7 @@ from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
 from services.etl.sync_mintsoft_orders_new import run_sync as sync_mintsoft_orders_new
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
+from services.etl.sync_primus_finance_daily import run_sync as sync_primus_finance_daily
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
 
@@ -114,6 +116,15 @@ def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_mintsoft_asn")
     except Exception:
         logger.exception("Job fallido: sync_mintsoft_asn")
+
+
+def _run_primus_finance_daily_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_primus_finance_daily")
+    try:
+        sync_primus_finance_daily(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_primus_finance_daily")
+    except Exception:
+        logger.exception("Job fallido: sync_primus_finance_daily")
 
 
 def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
@@ -228,6 +239,16 @@ def main() -> None:
         replace_existing=True,
     )
     scheduler.add_job(
+        lambda: _run_primus_finance_daily_job(logger),
+        trigger="cron",
+        hour=6,
+        minute=0,
+        id="primus_finance_daily",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
         lambda: _run_easypost_weekly_rates_job(logger),
         trigger="cron",
         day_of_week="sun",
@@ -263,6 +284,7 @@ def main() -> None:
         "Scheduler iniciado: mintsoft clients 00:00; "
         "ASN 07:30,12:30,15:30,19:30; "
         "orders cada hora :00 entre 05:00–21:00 (→ orders_new si OK); "
+        "primus finance daily 06:00 (extract→shipments→finances mes); "
         "bi_smart services 22:00 (→ quickapp_quotes si OK); "
         "easypost rates dom 00:00; "
         "bigin deals/activities PAUSADOS "

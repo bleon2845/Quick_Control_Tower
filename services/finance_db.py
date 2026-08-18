@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
@@ -574,6 +574,101 @@ def sync_primus_snapshot(
         if records:
             bulk_execute_records(conn, _INSERT_PRIMUS_SQL, records, batch_size=batch_size)
         _upsert_snapshot_meta(conn, source="primus", row_count=len(records))
+    return len(records)
+
+
+_DELETE_PRIMUS_API_MONTH_SQL = text(
+    """
+    DELETE FROM primus
+    WHERE COALESCE(row_data->>'_source', '') = 'api'
+      AND NULLIF(row_data->>'_book_year', '')::int = :year
+      AND NULLIF(row_data->>'_book_month', '')::int = :month
+    """
+)
+
+_DELETE_PRIMUS_BY_BOLS_SQL = text(
+    "DELETE FROM primus WHERE bol_number IN :bols"
+).bindparams(bindparam("bols", expanding=True))
+
+_DELETE_PRIMUS_API_ALL_SQL = text(
+    """
+    DELETE FROM primus
+    WHERE COALESCE(row_data->>'_source', '') = 'api'
+    """
+)
+
+_COUNT_PRIMUS_SQL = text("SELECT COUNT(*)::int FROM primus")
+
+
+def sync_primus_month_from_dataframe(
+    primus_df: pd.DataFrame,
+    *,
+    year: int,
+    month: int,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> int:
+    """
+    Actualiza solo filas del mes (origen API) en ``primus``.
+
+    1) Borra filas API del mismo ``year/month``.
+    2) Borra cualquier ``bol_number`` que venga en el DF (evita PK conflict).
+    3) Inserta el snapshot del mes.
+    Conserva uploads manuales y filas API de otros meses.
+    """
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+
+    records = (
+        _primus_records_from_dataframe(primus_df)
+        if primus_df is not None and not primus_df.empty
+        else []
+    )
+    bols = [r["bol_number"] for r in records]
+
+    with db.begin() as conn:
+        conn.execute(
+            _DELETE_PRIMUS_API_MONTH_SQL,
+            {"year": int(year), "month": int(month)},
+        )
+        if bols:
+            conn.execute(_DELETE_PRIMUS_BY_BOLS_SQL, {"bols": bols})
+        if records:
+            bulk_execute_records(conn, _INSERT_PRIMUS_SQL, records, batch_size=batch_size)
+        total = conn.execute(_COUNT_PRIMUS_SQL).scalar() or 0
+        _upsert_snapshot_meta(conn, source="primus", row_count=int(total))
+    return len(records)
+
+
+def sync_primus_api_snapshot_from_dataframe(
+    primus_df: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> int:
+    """
+    Reemplaza todas las filas ``_source=api`` en ``primus`` con el DF (abiertos).
+
+    Conserva filas sin ese meta (p. ej. upload manual antiguo).
+    """
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+
+    records = (
+        _primus_records_from_dataframe(primus_df)
+        if primus_df is not None and not primus_df.empty
+        else []
+    )
+    bols = [r["bol_number"] for r in records]
+
+    with db.begin() as conn:
+        conn.execute(_DELETE_PRIMUS_API_ALL_SQL)
+        if bols:
+            conn.execute(_DELETE_PRIMUS_BY_BOLS_SQL, {"bols": bols})
+        if records:
+            bulk_execute_records(conn, _INSERT_PRIMUS_SQL, records, batch_size=batch_size)
+        total = conn.execute(_COUNT_PRIMUS_SQL).scalar() or 0
+        _upsert_snapshot_meta(conn, source="primus", row_count=int(total))
     return len(records)
 
 

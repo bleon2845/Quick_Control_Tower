@@ -29,6 +29,9 @@ PIPELINE_PRIMUS_QUOTES = "primus_quotes"
 PIPELINE_PRIMUS_SHIPMENTS = "primus_shipments"
 PIPELINE_PRIMUS_SHIPMENTS_ANALYTICS = "primus_shipments_analytics"
 PIPELINE_PRIMUS_YTD_BACKFILL = "primus_ytd_backfill"
+PIPELINE_PRIMUS_API_EXTRACT = "primus_api_extract"
+PIPELINE_PRIMUS_FINANCE_DAILY = "primus_finance_daily"
+PIPELINE_QUICKBOOKS_QBO_EXTRACT_TEST = "quickbooks_qbo_extract_test"
 
 
 def _project_root() -> Path:

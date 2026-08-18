@@ -94,7 +94,8 @@ def build_uploads_status(user_id: int) -> dict[str, Any]:
     dedupe_session_messages(session)
     db_ready = False
     try:
-        db_ready = finance_table_has_rows("quickbooks") and finance_table_has_rows("primus")
+        # Primus ya no es obligatorio: basta QuickBooks (BJ+QL) en BD.
+        db_ready = finance_table_has_rows("quickbooks")
     except Exception:
         db_ready = False
 
@@ -141,8 +142,7 @@ def upload_finance_file(
         return {"ok": True, "rows": len(result.dataframe), **_persist_upload_status(user_id, session)}
 
     if kind == "primus":
-        if session.quick_logistics is None:
-            raise ValueError("Load Quick Logistics file first.")
+        # Opcional: override manual; ya no exige Quick Logistics previo.
         try:
             primus_df = parse_primus_file(file_bytes, filename=filename)
         except Exception as error:

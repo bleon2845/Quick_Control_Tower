@@ -24,7 +24,15 @@ MODE_LTL = "LTL"
 MODE_FULL_TRUCKLOAD = "FULL TRUCKLOAD"
 
 STATUS_READY_TO_INVOICE = "READY TO INVOICE"
-STATUS_EXCLUDED = frozenset({"INVOICED", "CANCELED BY CARRIER"})
+STATUS_EXCLUDED = frozenset(
+    {
+        "INVOICED",
+        "CANCELED",
+        "CANCELED BY CARRIER",
+        "CANCELLED",
+        "CANCELLED BY CARRIER",
+    }
+)
 
 
 def _decode_bytes(file_bytes: bytes) -> str:
@@ -150,7 +158,7 @@ def _require_columns(df: pd.DataFrame) -> None:
 
 
 def filter_primus_rows_by_status(df: pd.DataFrame) -> pd.DataFrame:
-    """Excluye INVOICED y CANCELED BY CARRIER en Current Status."""
+    """Excluye INVOICED, CANCELED y CANCELED BY CARRIER en Current Status."""
     working = df.copy()
     working[COL_CURRENT_STATUS] = working[COL_CURRENT_STATUS].map(_normalize_status)
     mask = ~working[COL_CURRENT_STATUS].isin(STATUS_EXCLUDED)
@@ -276,7 +284,7 @@ def _summarize_primus_mode_for_income_matrix(df: pd.DataFrame, mode: str) -> tup
     """
     Totales Primus por modo hacia la matriz de ingresos.
 
-  - Excluye ``INVOICED`` y ``CANCELED BY CARRIER``.
+  - Excluye ``INVOICED``, ``CANCELED`` y ``CANCELED BY CARRIER``.
   - ``READY TO INVOICE`` → APROBADO NO FACTURADO (APPROVED – PENDING INVOICING).
   - Cualquier otro estado válido → EN EJECUCIÓN (IN PROGRESS).
     """

@@ -31,6 +31,16 @@ PRIMUS_SYNC_LOOKBACK_DAYS = int(
     or "3"
 )
 
+# Bootstrap del sync de abiertos cuando ``primus_shipments_open`` está vacía.
+PRIMUS_OPEN_SYNC_FALLBACK_DAYS = int(
+    get_config_value(
+        "PRIMUS_OPEN_SYNC_FALLBACK_DAYS",
+        default="90",
+        toml_section_key=("primus", "open_sync_fallback_days"),
+    )
+    or "90"
+)
+
 # Año por defecto del backfill YTD (None = año calendario actual).
 _PRIMUS_BACKFILL_YEAR_RAW = get_config_value(
     "PRIMUS_BACKFILL_YEAR",
