@@ -1,17 +1,23 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { apiCheckHealth, getApiHealthUrl, getDirectApiBaseUrl, isLocalDevHost } from "@/lib/api";
 import { useTranslation } from "@/i18n/LanguageProvider";
+
+/** A single timed-out /health during a long Finance SSE build is not an outage. */
+const CONSECUTIVE_FAILURES_BEFORE_BANNER = 3;
 
 export default function ApiOfflineBanner() {
   const { t } = useTranslation();
   const healthUrl = getApiHealthUrl();
   const backendUrl = getDirectApiBaseUrl();
   const localDev = isLocalDevHost();
+  const lastCountedAt = useRef(0);
+  const [failStreak, setFailStreak] = useState(0);
 
-  const { data: online, isLoading } = useQuery({
+  const { data: online, isLoading, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ["api", "health"],
     queryFn: apiCheckHealth,
     enabled: typeof window !== "undefined",
@@ -20,7 +26,19 @@ export default function ApiOfflineBanner() {
     retry: false,
   });
 
-  if (isLoading || online) return null;
+  useEffect(() => {
+    if (isLoading || isFetching) return;
+    if (online) {
+      lastCountedAt.current = 0;
+      setFailStreak(0);
+      return;
+    }
+    if (!dataUpdatedAt || dataUpdatedAt === lastCountedAt.current) return;
+    lastCountedAt.current = dataUpdatedAt;
+    setFailStreak((count) => count + 1);
+  }, [online, isLoading, isFetching, dataUpdatedAt]);
+
+  if (isLoading || online || failStreak < CONSECUTIVE_FAILURES_BEFORE_BANNER) return null;
 
   return (
     <div

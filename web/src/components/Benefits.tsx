@@ -10,7 +10,7 @@ export default function Benefits() {
   const { t } = useTranslation();
 
   return (
-    <section id="beneficios" className="relative py-24 sm:py-32">
+    <section id="beneficios" className="relative bg-quick-black py-24 sm:py-32">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="text-center">
           <span className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">

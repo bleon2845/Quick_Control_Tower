@@ -23,19 +23,26 @@ export default function Features() {
   ];
 
   return (
-    <section id="plataforma" className="relative py-24 sm:py-32">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="text-center">
-          <span className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
-            {t("features.section")}
-          </span>
-          <h2 className="section-heading mt-3">
-            {t("features.title")}{" "}
-            <span className="text-gradient">{t("features.titleHighlight")}</span>
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-lg text-quick-gray-light">
-            {t("features.subtitle")}
-          </p>
+    <section id="plataforma" className="relative bg-quick-black py-24 sm:py-32">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col items-center text-center lg:flex-row lg:items-end lg:justify-between lg:text-left">
+          <div className="max-w-2xl">
+            <span className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+              {t("features.section")}
+            </span>
+            <h2 className="section-heading mt-3">
+              {t("features.title")}{" "}
+              <span className="text-gradient">{t("features.titleHighlight")}</span>
+            </h2>
+            <p className="mt-4 text-lg text-quick-gray-light">{t("features.subtitle")}</p>
+          </div>
+
+          <div className="mt-8 flex items-center gap-3 rounded-full border border-quick-yellow/20 bg-quick-yellow/5 px-5 py-3 lg:mt-0">
+            <Layers className="h-5 w-5 text-quick-yellow" />
+            <span className="text-sm font-medium text-quick-yellow">
+              {t("features.highlight")}
+            </span>
+          </div>
         </div>
 
         <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

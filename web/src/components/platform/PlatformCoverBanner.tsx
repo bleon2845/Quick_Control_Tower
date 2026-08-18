@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 
-const COVER_SRC = "/images/grupo-quick-cover.png";
+const HERO_SRC = "/images/quick-us-hero.png";
+const HERO_WIDTH = 1376;
+const HERO_HEIGHT = 560;
 
 type PlatformCoverBannerProps = {
-  /** Full-viewport hero (landing) or compact strip (platform home). */
+  /** Compact hero logo (landing) or strip (platform home). */
   variant?: "hero" | "strip";
   children?: React.ReactNode;
 };
@@ -20,27 +22,28 @@ export default function PlatformCoverBanner({
     <div
       className={
         isHero
-          ? "absolute inset-0"
-          : "relative mb-8 h-28 overflow-hidden rounded-2xl border border-white/10 sm:h-36"
+          ? "relative mx-auto w-full max-w-3xl bg-black px-4"
+          : "relative mb-8 h-28 overflow-hidden rounded-2xl bg-black sm:h-36"
       }
     >
-      <Image
-        src={COVER_SRC}
-        alt="Quick"
-        fill
-        priority={isHero}
-        className="object-cover object-center"
-        sizes={isHero ? "100vw" : "(max-width: 768px) 100vw, 1024px"}
-      />
-      <div
-        className={
-          isHero
-            ? "absolute inset-0 bg-gradient-to-b from-quick-black/75 via-quick-black/55 to-quick-black/92"
-            : "absolute inset-0 bg-gradient-to-r from-quick-black/90 via-quick-black/50 to-quick-black/30"
-        }
-      />
-      {isHero && (
-        <div className="absolute inset-0 bg-grid-pattern bg-[size:64px_64px] opacity-20" />
+      {isHero ? (
+        <Image
+          src={HERO_SRC}
+          alt=""
+          width={HERO_WIDTH}
+          height={HERO_HEIGHT}
+          priority
+          className="h-auto w-full"
+          sizes="(max-width: 768px) 100vw, 768px"
+        />
+      ) : (
+        <Image
+          src={HERO_SRC}
+          alt=""
+          fill
+          className="object-contain object-center"
+          sizes="(max-width: 768px) 100vw, 1024px"
+        />
       )}
       {children && (
         <div

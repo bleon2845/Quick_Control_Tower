@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import BrandLogo from "@/components/BrandLogo";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
 
@@ -273,16 +274,8 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
       }`}
     >
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/5 px-3 sm:h-16">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-quick-yellow">
-            <LineChart className="h-4 w-4 text-quick-black" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate font-display text-sm font-bold text-white">Quick</p>
-              <p className="truncate font-display text-[10px] text-quick-yellow">Control Tower</p>
-            </div>
-          )}
+        <div className="flex min-w-0 items-center">
+          {!collapsed && <BrandLogo className="h-7 w-auto max-w-[148px]" />}
         </div>
         <button
           type="button"

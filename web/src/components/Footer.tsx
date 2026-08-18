@@ -1,6 +1,7 @@
 "use client";
 
-import { LayoutDashboard, Mail, MapPin, Phone } from "lucide-react";
+import { Mail, MapPin, Phone } from "lucide-react";
+import BrandLogo from "./BrandLogo";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 export default function Footer() {
@@ -12,17 +13,8 @@ export default function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-4">
           <div className="lg:col-span-2">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-quick-yellow">
-                <LayoutDashboard className="h-5 w-5 text-quick-black" />
-              </div>
-              <div>
-                <span className="font-display text-lg font-bold text-white">Quick</span>
-                <span className="font-display text-lg font-light text-quick-yellow">
-                  {" "}
-                  Control Tower
-                </span>
-              </div>
+            <div className="flex items-center">
+              <BrandLogo className="h-9 w-auto" />
             </div>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-quick-gray-light">
               {t("footer.description")}

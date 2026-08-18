@@ -21,11 +21,11 @@ export const translations = {
       logout: "Cerrar Sesión",
     },
     hero: {
-      badge: "Plataforma Empresarial de Inteligencia de Datos",
+      badge: "Una plataforma. Visibilidad total del negocio.",
       titleQuick: "Quick ",
       titleControl: "Control Tower",
       description:
-        "Centralice, analice y visualice datos de múltiples sistemas en una sola plataforma. Tome decisiones estratégicas con información en tiempo real desde Mintsoft, Primus, QuickBooks, Bigin CRM y más.",
+        "Centralice y analice datos en tiempo real de las operaciones de Transporte, Brokerage, Almacén, Finanzas y Comercial.",
       explorePlatform: "Explorar Plataforma",
       viewIntegrations: "Ver Integraciones",
       stats: {
@@ -45,6 +45,7 @@ export const translations = {
       titleHighlight: "controlar su operación",
       subtitle:
         "Una solución integral diseñada para empresas que requieren visibilidad total sobre sus operaciones logísticas, financieras y comerciales.",
+      highlight: "Fuente única de verdad",
       items: {
         consolidation: {
           title: "Consolidación de Datos",
@@ -399,7 +400,7 @@ export const translations = {
       summaryRules: "Reglas de resumen (condiciones)",
       pipelineTitle: "Pipeline del último Analysis",
       analysisDurationHint:
-        "El Analysis puede tardar varios minutos (conexión a RDS). No cierre la página hasta que termine.",
+        "El Analysis puede tardar varios minutos. Puede cerrar o recargar la página; el trabajo sigue en segundo plano.",
       databaseUpdates: "Actualizaciones de base de datos",
       qbAnalyticsRebuild: "QuickBooks analytics",
     },
@@ -618,11 +619,11 @@ export const translations = {
       logout: "Sign Out",
     },
     hero: {
-      badge: "Enterprise Data Intelligence Platform",
+      badge: "One platform. Total Business Visibility.",
       titleQuick: "Quick ",
       titleControl: "Control Tower",
       description:
-        "Centralize, analyze, and visualize data from multiple systems in a single platform. Make strategic decisions with real-time information from Mintsoft, Primus, QuickBooks, Bigin CRM, and more.",
+        "Centralize and analyze real-time data across Transportation, Brokerage, Warehouse, Finance and Commercial operations.",
       explorePlatform: "Explore Platform",
       viewIntegrations: "View Integrations",
       stats: {
@@ -642,6 +643,7 @@ export const translations = {
       titleHighlight: "control your operations",
       subtitle:
         "A comprehensive solution designed for companies that require full visibility over their logistics, financial, and commercial operations.",
+      highlight: "Single source of truth",
       items: {
         consolidation: {
           title: "Data Consolidation",
@@ -996,7 +998,7 @@ export const translations = {
       summaryRules: "Summary rules (conditions)",
       pipelineTitle: "Last Analysis pipeline",
       analysisDurationHint:
-        "Analysis may take several minutes (RDS connection). Do not close the page until it finishes.",
+        "Analysis may take several minutes. You can close or reload this page; the job keeps running in the background.",
       databaseUpdates: "Database updates",
       qbAnalyticsRebuild: "QuickBooks analytics",
     },

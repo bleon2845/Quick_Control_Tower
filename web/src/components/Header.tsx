@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { LayoutDashboard, LogIn, LogOut, Menu, X } from "lucide-react";
+import { LogIn, LogOut, Menu, X } from "lucide-react";
+import BrandLogo from "./BrandLogo";
 import LoginModal from "./LoginModal";
 import LanguageSwitcher from "./LanguageSwitcher";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -26,19 +27,8 @@ export default function Header() {
     <>
       <header className="fixed top-0 z-50 w-full border-b border-white/5 bg-quick-black/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <a href="#inicio" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-quick-yellow">
-              <LayoutDashboard className="h-5 w-5 text-quick-black" />
-            </div>
-            <div className="hidden sm:block">
-              <span className="font-display text-lg font-bold tracking-tight text-white">
-                Quick
-              </span>
-              <span className="font-display text-lg font-light text-quick-yellow">
-                {" "}
-                Control Tower
-              </span>
-            </div>
+          <a href="#inicio" className="flex items-center" aria-label="Quick.us">
+            <BrandLogo priority className="h-8 w-auto sm:h-9" />
           </a>
 
           <nav className="hidden items-center gap-8 md:flex">

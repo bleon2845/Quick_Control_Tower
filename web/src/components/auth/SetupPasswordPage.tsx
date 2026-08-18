@@ -3,7 +3,8 @@
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff, KeyRound, LayoutDashboard, Lock, Mail, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import LoginModal from "@/components/LoginModal";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -200,14 +201,8 @@ export default function SetupPasswordPage() {
   return (
     <main className="flex min-h-screen flex-col bg-quick-black">
       <header className="flex items-center justify-between border-b border-white/5 px-4 py-4 sm:px-8">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-quick-yellow">
-            <LayoutDashboard className="h-5 w-5 text-quick-black" />
-          </div>
-          <div className="hidden sm:block">
-            <span className="font-display text-lg font-bold tracking-tight text-white">Quick</span>
-            <span className="font-display text-lg font-light text-quick-yellow"> Control Tower</span>
-          </div>
+        <Link href="/" className="flex items-center" aria-label="Quick.us">
+          <BrandLogo className="h-8 w-auto sm:h-9" />
         </Link>
         <LanguageSwitcher />
       </header>
