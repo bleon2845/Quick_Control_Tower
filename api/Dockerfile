@@ -25,7 +25,7 @@ COPY . /app
 
 # Non-root runtime user (QCT-2026-09)
 RUN useradd --system --uid 10001 --create-home --home-dir /home/qct qct \
-    && mkdir -p /app/logs \
+    && mkdir -p /app/logs /app/data/job-uploads \
     && chown -R qct:qct /app /home/qct
 
 ENV PYTHONUNBUFFERED=1 \

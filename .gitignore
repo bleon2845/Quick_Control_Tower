@@ -33,6 +33,8 @@ reports/mintsoft_orders_validation/*.json
 mailpit-data/
 redis-data/
 pgdata/
+job-uploads/
+data/job-uploads/
 
 # Artefactos de desarrollo
 _transcript_extract/

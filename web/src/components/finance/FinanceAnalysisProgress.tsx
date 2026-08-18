@@ -1,37 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Circle, Loader2, XCircle } from "lucide-react";
 import type { FinanceAnalysisResult } from "@/types/finance";
-
-const PIPELINE_STEPS = [
-  "Consolidate registers & Business Line",
-  "Enrich with customer catalog",
-  "Sync QuickBooks",
-  "Rebuild QuickBooks analytics",
-  "Sync Primus",
-  "Budget Compliance view",
-];
 
 type FinanceAnalysisProgressProps = {
   running: boolean;
   result: FinanceAnalysisResult | null;
   error: string | null;
+  statusMessage?: string;
 };
 
 type StepStatus = "pending" | "running" | "completed" | "error";
 
 type PipelineStepView = {
+  key: string;
   label: string;
   status: StepStatus;
   errorMessage?: string | null;
 };
 
 function mapPipelineStatus(raw: string | undefined): StepStatus {
-  if (raw === "completed") return "completed";
+  if (raw === "completed" || raw === "skipped") return "completed";
   if (raw === "running") return "running";
   if (raw === "error") return "error";
-  if (raw === "skipped") return "completed";
   return "pending";
 }
 
@@ -39,45 +30,27 @@ export default function FinanceAnalysisProgress({
   running,
   result,
   error,
+  statusMessage,
 }: FinanceAnalysisProgressProps) {
-  const [simIndex, setSimIndex] = useState(0);
+  const pipelineSteps =
+    (result?.pipeline?.steps as Array<{
+      key?: string;
+      label?: string;
+      status?: string;
+      error_message?: string | null;
+    }>) ?? [];
 
-  useEffect(() => {
-    if (!running) {
-      setSimIndex(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setSimIndex((i) => Math.min(i + 1, PIPELINE_STEPS.length - 1));
-    }, 1400);
-    return () => clearInterval(timer);
-  }, [running]);
+  const steps: PipelineStepView[] = pipelineSteps.map((s, index) => ({
+    key: s.key || `step-${index}`,
+    label: s.label ?? "Step",
+    status: mapPipelineStatus(s.status),
+    errorMessage: s.error_message,
+  }));
 
-  const steps = useMemo((): PipelineStepView[] => {
-    const pipelineSteps =
-      (result?.pipeline?.steps as Array<{
-        label?: string;
-        status?: string;
-        error_message?: string | null;
-      }>) ?? [];
-    if (pipelineSteps.length > 0) {
-      return pipelineSteps.map((s) => ({
-        label: s.label ?? "Step",
-        status: mapPipelineStatus(s.status),
-        errorMessage: s.error_message,
-      }));
-    }
-    return PIPELINE_STEPS.map((label, idx) => ({
-      label,
-      status: running
-        ? idx < simIndex
-          ? ("completed" as StepStatus)
-          : idx === simIndex
-            ? ("running" as StepStatus)
-            : ("pending" as StepStatus)
-        : ("pending" as StepStatus),
-    }));
-  }, [result, running, simIndex]);
+  const completed = steps.filter((s) => s.status === "completed").length;
+  const barPct = running
+    ? Math.min(95, steps.length ? (completed / steps.length) * 100 : 8)
+    : 100;
 
   if (!running && !result && !error) return null;
 
@@ -92,55 +65,61 @@ export default function FinanceAnalysisProgress({
             <p className="text-sm font-semibold text-white">
               {running ? "Running analysis pipeline…" : error ? "Analysis failed" : "Analysis completed"}
             </p>
-            {running && (
-              <p className="text-xs text-quick-gray-light">Updating QuickBooks, Primus and compliance views</p>
-            )}
+            <p className="text-xs text-quick-gray-light">
+              {running
+                ? statusMessage || "You can leave this page; the job keeps running."
+                : error
+                  ? "Review the failed step and try again."
+                  : "QuickBooks, Primus and compliance views updated."}
+            </p>
           </div>
         </div>
         {running && (
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full rounded-full bg-gradient-to-r from-quick-yellow to-emerald-400 transition-all duration-700 ease-out"
-              style={{ width: `${Math.min(95, ((simIndex + 1) / PIPELINE_STEPS.length) * 100)}%` }}
+              style={{ width: `${barPct}%` }}
             />
           </div>
         )}
       </div>
 
-      <ul className="max-h-72 space-y-1 overflow-y-auto px-4 py-3">
-        {steps.map((step) => (
-          <li key={step.label} className="py-1.5 text-sm">
-            <div className="flex items-start gap-2.5">
-              <StepIcon status={step.status} />
-              <div className="min-w-0">
-                <span
-                  className={
-                    step.status === "running"
-                      ? "font-medium text-quick-yellow"
-                      : step.status === "completed"
-                        ? "text-quick-gray-light"
-                        : step.status === "error"
-                          ? "font-medium text-red-300"
-                          : "text-quick-gray-light/60"
-                  }
-                >
-                  {step.label}
-                </span>
-                {step.status === "error" && step.errorMessage && (
-                  <p className="mt-0.5 text-xs text-red-300/90">{step.errorMessage}</p>
-                )}
+      {steps.length > 0 && (
+        <ul className="max-h-72 space-y-1 overflow-y-auto px-4 py-3">
+          {steps.map((step) => (
+            <li key={step.key} className="py-1.5 text-sm">
+              <div className="flex items-start gap-2.5">
+                <StepIcon status={step.status} />
+                <div className="min-w-0">
+                  <span
+                    className={
+                      step.status === "running"
+                        ? "font-medium text-quick-yellow"
+                        : step.status === "completed"
+                          ? "text-quick-gray-light"
+                          : step.status === "error"
+                            ? "font-medium text-red-300"
+                            : "text-quick-gray-light/60"
+                    }
+                  >
+                    {step.label}
+                  </span>
+                  {step.status === "error" && step.errorMessage && (
+                    <p className="mt-0.5 text-xs text-red-300/90">{step.errorMessage}</p>
+                  )}
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {error && (
         <div className="border-t border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300 whitespace-pre-line">
           {error}
         </div>
       )}
-      {result && !running && (
+      {result && !running && !error && (
         <div className="border-t border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-200">
           QuickBooks rows synced: {result.insertedQuickbooks.toLocaleString()}
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Download, Loader2, Upload } from "lucide-react";
@@ -10,17 +10,20 @@ import {
   apiCommitFinanceCustomer,
   apiCommitFinanceNewCustomer,
   apiDownloadFinanceTemplate,
+  apiGetActiveJobs,
   apiGetFinanceMeta,
   apiGetFinanceUploadStatus,
   apiInvalidateFinanceCache,
   apiRefreshFinanceQbAnalytics,
   apiRunFinanceAnalysis,
   apiUploadFinanceFile,
-  FinanceAnalysisRunError,
+  jobErrorMessage,
+  waitForJob,
 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { FinanceAnalysisResult, FinanceMeta, FinanceUploadStatus } from "@/types/finance";
+import type { JobStatus } from "@/types/jobs";
 
 type UploadSlotProps = {
   label: string;
@@ -31,6 +34,7 @@ type UploadSlotProps = {
   rows?: number;
   onUpload: (file: File) => Promise<void>;
   loading?: boolean;
+  loadingLabel?: string;
   justLoadedRows?: number | null;
 };
 
@@ -43,6 +47,7 @@ function UploadSlot({
   rows,
   onUpload,
   loading,
+  loadingLabel,
   justLoadedRows,
 }: UploadSlotProps) {
   const showLoadedMessage = loading || justLoadedRows != null || loaded;
@@ -58,7 +63,7 @@ function UploadSlot({
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-quick-yellow" />
-              <span className="text-quick-gray-light">Uploading…</span>
+              <span className="text-quick-gray-light">{loadingLabel || "Uploading…"}</span>
             </>
           ) : (
             <span className="font-semibold text-emerald-400">
@@ -151,8 +156,10 @@ export default function FinancesSettingsPage() {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [syncFullFile, setSyncFullFile] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadMessage, setUploadMessage] = useState<string>("");
   const [uploadedRows, setUploadedRows] = useState<Record<string, number>>({});
   const [running, setRunning] = useState(false);
+  const [analysisMessage, setAnalysisMessage] = useState<string>("");
   const [analysisResult, setAnalysisResult] = useState<FinanceAnalysisResult | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -188,63 +195,185 @@ export default function FinancesSettingsPage() {
     await queryClient.invalidateQueries({ queryKey: ["finance", "uploads"] });
   }, [queryClient]);
 
+  const analysisFromJob = useCallback((job: JobStatus) => {
+    const pipeline =
+      job.progress?.pipeline ||
+      (job.error && typeof job.error === "object" && job.error !== null && "pipeline" in job.error
+        ? (job.error as { pipeline?: Record<string, unknown> }).pipeline
+        : null) ||
+      (job.result?.pipeline as Record<string, unknown> | undefined) ||
+      null;
+    setAnalysisMessage(job.progress?.message || (job.status === "queued" ? "Queued" : "Processing…"));
+    if (pipeline) {
+      setAnalysisResult({
+        ok: job.status === "succeeded",
+        insertedQuickbooks: Number(job.result?.insertedQuickbooks ?? 0),
+        pipeline,
+        log: Array.isArray(job.result?.log) ? (job.result?.log as string[]) : [],
+        customerMissingCount: Number(job.result?.customerMissingCount ?? 0),
+      });
+    }
+    if (job.status === "queued" || job.status === "running") {
+      setRunning(true);
+      setAnalysisError(null);
+    } else if (job.status === "failed") {
+      setRunning(false);
+      setAnalysisError(jobErrorMessage(job.error));
+    } else {
+      setRunning(false);
+    }
+  }, []);
+
+  const trackedJobs = useRef(new Set<string>());
+
+  const followJob = useCallback(
+    async (accepted: JobStatus) => {
+      if (trackedJobs.current.has(accepted.id)) return accepted;
+      trackedJobs.current.add(accepted.id);
+      try {
+      if (accepted.kind === "finance.upload" && accepted.uploadKind) {
+        setUploading(accepted.uploadKind);
+        setUploadMessage(accepted.progress?.message || "Queued");
+      } else if (accepted.kind === "finance.analysis") {
+        analysisFromJob(accepted);
+      } else if (accepted.kind === "finance.commit_budget") {
+        setCommitting("budget");
+      } else if (accepted.kind === "finance.commit_customer") {
+        setCommitting("customer");
+      } else if (accepted.kind === "finance.commit_newcustomer") {
+        setCommitting("newcustomer");
+      } else if (accepted.kind === "finance.qb_refresh") {
+        setCommitting("qb-analytics");
+      }
+
+      const job = await waitForJob(accepted.id, (update) => {
+        if (update.kind === "finance.upload" && update.uploadKind) {
+          setUploading(update.uploadKind);
+          setUploadMessage(update.progress?.message || "Processing…");
+        } else if (update.kind === "finance.analysis") {
+          analysisFromJob(update);
+        }
+      });
+
+      if (job.kind === "finance.upload") {
+        setUploading(null);
+        setUploadMessage("");
+        if (job.status === "failed") {
+          setActionError(jobErrorMessage(job.error));
+          return job;
+        }
+        const rows = Number(job.result?.rows ?? 0);
+        if (job.uploadKind) {
+          setUploadedRows((prev) => ({ ...prev, [job.uploadKind as string]: rows }));
+        }
+        await refreshStatus();
+        return job;
+      }
+
+      if (job.kind === "finance.analysis") {
+        analysisFromJob(job);
+        if (job.status === "succeeded") {
+          await apiInvalidateFinanceCache();
+          await queryClient.invalidateQueries({ queryKey: ["finance"] });
+          await refreshStatus();
+        }
+        return job;
+      }
+
+      setCommitting(null);
+      if (job.status === "failed") {
+        setActionError(jobErrorMessage(job.error));
+        return job;
+      }
+      if (job.kind === "finance.commit_budget") {
+        setActionSuccess(
+          `Budget database updated: ${Number(job.result?.updated ?? 0).toLocaleString()} record(s).`,
+        );
+      } else if (job.kind === "finance.commit_customer") {
+        setActionSuccess(
+          `Customer database updated: ${Number(job.result?.updated ?? 0).toLocaleString()} record(s).`,
+        );
+        await apiInvalidateFinanceCache();
+        await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      } else if (job.kind === "finance.commit_newcustomer") {
+        setActionSuccess(
+          `New customer database updated: ${Number(job.result?.updated ?? 0).toLocaleString()} record(s).`,
+        );
+        await apiInvalidateFinanceCache();
+        await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      } else if (job.kind === "finance.qb_refresh") {
+        const counts = (job.result?.counts as Record<string, number> | undefined) || {};
+        setActionSuccess(
+          `Analytics rebuilt: ${Number(counts.quickbooks_analytics ?? 0).toLocaleString()} BL rows.`,
+        );
+        await apiInvalidateFinanceCache();
+        await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      }
+      await refreshStatus();
+      return job;
+      } finally {
+        trackedJobs.current.delete(accepted.id);
+      }
+    },
+    [analysisFromJob, queryClient, refreshStatus],
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated || authLoading) return;
+    let cancelled = false;
+    void apiGetActiveJobs()
+      .then((jobs) => {
+        if (cancelled) return;
+        jobs.forEach((job) => {
+          void followJob(job);
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, followJob, isAuthenticated]);
+
   const handleUpload = useCallback(
     async (kind: string, file: File) => {
       if (!isAuthenticated) return;
       setUploading(kind);
+      setUploadMessage("Queued");
       setActionError(null);
       try {
-        const res = await apiUploadFinanceFile(null, kind, file);
-        setUploadedRows((prev) => ({ ...prev, [kind]: res.rows ?? 0 }));
-        await refreshStatus();
+        const accepted = await apiUploadFinanceFile(null, kind, file);
+        await followJob(accepted);
       } catch (e) {
         setActionError(e instanceof Error ? e.message : "Upload failed");
-      } finally {
         setUploading(null);
+        setUploadMessage("");
       }
     },
-    [isAuthenticated, refreshStatus],
+    [followJob, isAuthenticated],
   );
 
   const handleAnalysis = useCallback(async () => {
     if (!isAuthenticated || !meta) return;
     const period = meta.periods.find((p) => p.year === year && p.month === month);
     setRunning(true);
+    setAnalysisMessage("Queued");
     setAnalysisError(null);
     setAnalysisResult(null);
     setActionError(null);
     setActionSuccess(null);
     try {
-      const res = await apiRunFinanceAnalysis(null, {
+      const accepted = await apiRunFinanceAnalysis(null, {
         year,
         month,
         periodLabel: period?.label ?? `${month}/${year}`,
         syncFullFile,
       });
-      setAnalysisResult(res);
-      await apiInvalidateFinanceCache();
-      await queryClient.invalidateQueries({ queryKey: ["finance"] });
-      await refreshStatus();
+      await followJob(accepted);
     } catch (e) {
-      if (e instanceof FinanceAnalysisRunError) {
-        setAnalysisError(e.detail.message);
-        if (e.detail.pipeline) {
-          setAnalysisResult({
-            ok: false,
-            insertedQuickbooks: 0,
-            pipeline: e.detail.pipeline,
-            log: [],
-            customerMissingCount: 0,
-          });
-        }
-        await refreshStatus();
-      } else {
-        setAnalysisError(e instanceof Error ? e.message : "Analysis failed");
-      }
-    } finally {
       setRunning(false);
+      setAnalysisError(e instanceof Error ? e.message : "Analysis failed");
     }
-  }, [isAuthenticated, meta, year, month, syncFullFile, queryClient, refreshStatus]);
+  }, [followJob, isAuthenticated, meta, month, syncFullFile, year]);
 
   const downloadTemplate = useCallback(
     async (kind: string, filename: string) => {
@@ -266,7 +395,6 @@ export default function FinancesSettingsPage() {
   }
 
   const bjOk = status?.blueJay.loaded;
-  const qlOk = status?.quickLogistics.loaded;
 
   return (
     <div className="space-y-6">
@@ -301,6 +429,7 @@ export default function FinancesSettingsPage() {
             rows={status?.blueJay.rows}
             justLoadedRows={uploadedRows.blue_jay ?? null}
             loading={uploading === "blue_jay"}
+            loadingLabel={uploading === "blue_jay" ? uploadMessage : undefined}
             onUpload={(f) => handleUpload("blue_jay", f)}
           />
           <UploadSlot
@@ -312,17 +441,18 @@ export default function FinancesSettingsPage() {
             rows={status?.quickLogistics.rows}
             justLoadedRows={uploadedRows.quick_logistics ?? null}
             loading={uploading === "quick_logistics"}
+            loadingLabel={uploading === "quick_logistics" ? uploadMessage : undefined}
             onUpload={(f) => handleUpload("quick_logistics", f)}
           />
           <UploadSlot
-            label="Primus"
+            label="Primus (optional)"
             accept=".csv,.xlsx,.xls,.txt"
-            disabled={!qlOk}
-            hint={!qlOk ? "Load Quick Logistics first." : undefined}
+            hint="Optional override. Daily API sync at 06:00 feeds Finances and Brokerage."
             loaded={status?.primus.loaded}
             rows={status?.primus.rows}
             justLoadedRows={uploadedRows.primus ?? null}
             loading={uploading === "primus"}
+            loadingLabel={uploading === "primus" ? uploadMessage : undefined}
             onUpload={(f) => handleUpload("primus", f)}
           />
         </div>
@@ -366,8 +496,8 @@ export default function FinancesSettingsPage() {
 
         {!status?.analysisInputsReady && (
           <p className="mb-3 text-xs text-quick-gray-light">
-            Upload Blue Jay, Quick Logistics, and Primus, or ensure QuickBooks and Primus exist in
-            PostgreSQL.
+            Upload Blue Jay and Quick Logistics, or ensure QuickBooks exists in PostgreSQL. Primus
+            is optional (API sync).
           </p>
         )}
 
@@ -379,12 +509,17 @@ export default function FinancesSettingsPage() {
           onClick={handleAnalysis}
           className="rounded-lg bg-quick-yellow px-6 py-2 text-sm font-bold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-40"
         >
-          {running ? "Running Analysis…" : "Analysis"}
+          {running ? (analysisMessage === "Queued" ? "Queued…" : "Running Analysis…") : "Analysis"}
         </button>
 
         {(running || analysisResult || analysisError) && (
           <div className="mt-4">
-            <FinanceAnalysisProgress running={running} result={analysisResult} error={analysisError} />
+            <FinanceAnalysisProgress
+              running={running}
+              result={analysisResult}
+              error={analysisError}
+              statusMessage={analysisMessage}
+            />
           </div>
         )}
       </section>
@@ -419,6 +554,7 @@ export default function FinancesSettingsPage() {
               rows={status?.budgetPending.rows}
               justLoadedRows={uploadedRows.budget ?? null}
               loading={uploading === "budget"}
+              loadingLabel={uploading === "budget" ? uploadMessage : undefined}
               onUpload={(f) => handleUpload("budget", f)}
             />
             <button
@@ -429,14 +565,10 @@ export default function FinancesSettingsPage() {
                 setCommitting("budget");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceBudget();
-                  await refreshStatus();
-                  setActionSuccess(
-                    `Budget database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
-                  );
+                  const accepted = await apiCommitFinanceBudget();
+                  await followJob(accepted);
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
-                } finally {
                   setCommitting(null);
                 }
               }}
@@ -462,6 +594,7 @@ export default function FinancesSettingsPage() {
               rows={status?.customerPending.rows}
               justLoadedRows={uploadedRows.customer ?? null}
               loading={uploading === "customer"}
+              loadingLabel={uploading === "customer" ? uploadMessage : undefined}
               onUpload={(f) => handleUpload("customer", f)}
             />
             <button
@@ -472,16 +605,10 @@ export default function FinancesSettingsPage() {
                 setCommitting("customer");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceCustomer();
-                  await apiInvalidateFinanceCache();
-                  await queryClient.invalidateQueries({ queryKey: ["finance"] });
-                  await refreshStatus();
-                  setActionSuccess(
-                    `Customer database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
-                  );
+                  const accepted = await apiCommitFinanceCustomer();
+                  await followJob(accepted);
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
-                } finally {
                   setCommitting(null);
                 }
               }}
@@ -507,6 +634,7 @@ export default function FinancesSettingsPage() {
               rows={status?.newcustomerPending.rows}
               justLoadedRows={uploadedRows.newcustomer ?? null}
               loading={uploading === "newcustomer"}
+              loadingLabel={uploading === "newcustomer" ? uploadMessage : undefined}
               onUpload={(f) => handleUpload("newcustomer", f)}
             />
             <button
@@ -517,16 +645,10 @@ export default function FinancesSettingsPage() {
                 setCommitting("newcustomer");
                 setActionError(null);
                 try {
-                  const res = await apiCommitFinanceNewCustomer();
-                  await apiInvalidateFinanceCache();
-                  await queryClient.invalidateQueries({ queryKey: ["finance"] });
-                  await refreshStatus();
-                  setActionSuccess(
-                    `New customer database updated: ${(res.updated ?? 0).toLocaleString()} record(s).`,
-                  );
+                  const accepted = await apiCommitFinanceNewCustomer();
+                  await followJob(accepted);
                 } catch (e) {
                   setActionError(e instanceof Error ? e.message : "Update failed");
-                } finally {
                   setCommitting(null);
                 }
               }}
@@ -551,15 +673,10 @@ export default function FinancesSettingsPage() {
             setCommitting("qb-analytics");
             setActionError(null);
             try {
-              const res = await apiRefreshFinanceQbAnalytics();
-              await apiInvalidateFinanceCache();
-              await queryClient.invalidateQueries({ queryKey: ["finance"] });
-              setActionSuccess(
-                `Analytics rebuilt: ${res.counts.quickbooks_analytics?.toLocaleString() ?? 0} BL rows.`,
-              );
+              const accepted = await apiRefreshFinanceQbAnalytics();
+              await followJob(accepted);
             } catch (e) {
               setActionError(e instanceof Error ? e.message : "Rebuild failed");
-            } finally {
               setCommitting(null);
             }
           }}

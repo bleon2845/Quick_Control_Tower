@@ -62,6 +62,14 @@ if (Test-ApiHealth $healthUrl) {
     Start-Process powershell -WorkingDirectory $Root -ArgumentList $apiArgs
 }
 
+$workerScript = Join-Path $PSScriptRoot "start-worker.ps1"
+Write-Host "Opening Finance worker terminal..." -ForegroundColor Green
+Start-Process powershell -WorkingDirectory $Root -ArgumentList @(
+    "-NoExit",
+    "-ExecutionPolicy", "Bypass",
+    "-File", $workerScript
+)
+
 if (-not (Test-ApiHealth $healthUrl)) {
     Write-Host "Waiting for API health check (up to 90s)..." -ForegroundColor DarkGray
     $ready = $false

@@ -23,8 +23,6 @@ import type {
   BrokerageTables,
 } from "@/types/brokerage";
 import type {
-  FinanceAnalysisErrorDetail,
-  FinanceAnalysisResult,
   FinanceDashboard,
   FinanceFilterState,
   FinanceMeta,
@@ -32,6 +30,8 @@ import type {
   FinanceTablePage,
   FinanceUploadStatus,
 } from "@/types/finance";
+import type { JobStatus } from "@/types/jobs";
+import { jobErrorMessage } from "@/types/jobs";
 import { financeQuery } from "@/lib/financeStream";
 import type {
   ActiveClientOption,
@@ -125,43 +125,6 @@ export interface AuthUser {
   dashboards: Dashboard[];
 }
 
-export class FinanceAnalysisRunError extends Error {
-  detail: FinanceAnalysisErrorDetail;
-
-  constructor(detail: FinanceAnalysisErrorDetail) {
-    super(detail.message);
-    this.name = "FinanceAnalysisRunError";
-    this.detail = detail;
-  }
-}
-
-async function parseFinanceAnalysisError(res: Response): Promise<FinanceAnalysisRunError> {
-  try {
-    const text = await res.text();
-    if (!text) {
-      return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
-    }
-    try {
-      const data = JSON.parse(text) as {
-        detail?: string | FinanceAnalysisErrorDetail;
-      };
-      if (data.detail && typeof data.detail === "object" && "message" in data.detail) {
-        return new FinanceAnalysisRunError(data.detail);
-      }
-      if (typeof data.detail === "string") {
-        return new FinanceAnalysisRunError({ message: data.detail });
-      }
-    } catch {
-      if (text.length <= 500) {
-        return new FinanceAnalysisRunError({ message: text });
-      }
-    }
-    return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
-  } catch {
-    return new FinanceAnalysisRunError({ message: `Request failed (${res.status})` });
-  }
-}
-
 async function parseError(res: Response): Promise<string> {
   try {
     const text = await res.text();
@@ -179,10 +142,7 @@ async function parseError(res: Response): Promise<string> {
     } catch {
       if (text.length <= 300) {
         if (text.toLowerCase().includes("internal server error")) {
-          return (
-            "El servidor no respondió correctamente. Si estaba ejecutando Analysis, " +
-            "puede tardar varios minutos: reinicie la API (uvicorn) y espere sin cerrar la página."
-          );
+          return "The server did not respond correctly. Check the API and finance worker logs.";
         }
         return text;
       }
@@ -616,11 +576,43 @@ export async function apiGetFinanceUploadStatus(token?: string | null): Promise<
   return res.json();
 }
 
+export async function apiGetJob(jobId: string, token?: string | null): Promise<JobStatus> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/jobs/${jobId}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetActiveJobs(token?: string | null): Promise<JobStatus[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/jobs?active=true`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { jobs?: JobStatus[] };
+  return data.jobs ?? [];
+}
+
+export async function waitForJob(
+  jobId: string,
+  onUpdate?: (job: JobStatus) => void,
+  token?: string | null,
+): Promise<JobStatus> {
+  for (;;) {
+    const job = await apiGetJob(jobId, token);
+    onUpdate?.(job);
+    if (job.status === "succeeded" || job.status === "failed") return job;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+}
+
 export async function apiUploadFinanceFile(
   token: string | null,
   kind: string,
   file: File,
-): Promise<FinanceUploadStatus & { ok: boolean; rows?: number }> {
+): Promise<JobStatus> {
   const form = new FormData();
   form.append("file", file);
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/${kind}`, {
@@ -632,7 +624,7 @@ export async function apiUploadFinanceFile(
   return res.json();
 }
 
-export async function apiCommitFinanceBudget(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceBudget(token?: string | null): Promise<JobStatus> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/budget/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -642,7 +634,7 @@ export async function apiCommitFinanceBudget(token?: string | null): Promise<Fin
   return res.json();
 }
 
-export async function apiCommitFinanceCustomer(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceCustomer(token?: string | null): Promise<JobStatus> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/customer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -652,7 +644,7 @@ export async function apiCommitFinanceCustomer(token?: string | null): Promise<F
   return res.json();
 }
 
-export async function apiCommitFinanceNewCustomer(token?: string | null): Promise<FinanceUploadStatus & { ok: boolean; updated?: number }> {
+export async function apiCommitFinanceNewCustomer(token?: string | null): Promise<JobStatus> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/newcustomer/commit`, {
     method: "POST",
     headers: authHeaders(token),
@@ -662,8 +654,8 @@ export async function apiCommitFinanceNewCustomer(token?: string | null): Promis
   return res.json();
 }
 
-export async function apiRefreshFinanceQbAnalytics(token?: string | null): Promise<{ ok: boolean; counts: Record<string, number> }> {
-  const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/uploads/analytics/refresh`, {
+export async function apiRefreshFinanceQbAnalytics(token?: string | null): Promise<JobStatus> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/analytics/refresh`, {
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
@@ -684,16 +676,18 @@ export async function apiDownloadFinanceTemplate(token: string | null, kind: str
 export async function apiRunFinanceAnalysis(
   token: string | null,
   body: { year: number; month: number; periodLabel: string; syncFullFile: boolean },
-): Promise<FinanceAnalysisResult> {
-  const res = await apiFetch(`${resolveLongRunningApiBaseUrl()}/api/finance/analysis/run`, {
+): Promise<JobStatus> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/analysis/run`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw await parseFinanceAnalysisError(res);
+  if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
+
+export { jobErrorMessage };
 
 // --- Commercial KPIs ---
 

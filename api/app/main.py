@@ -31,6 +31,7 @@ from api.app.routers.finance import router as finance_router
 from api.app.routers.kpi import router as kpi_router
 from api.app.routers.operational_overview import router as operational_overview_router
 from api.app.routers.rates import router as rates_router
+from api.app.routers.jobs import router as jobs_router
 from api.app.routers.snapshots import router as snapshots_router
 
 settings = get_settings()
@@ -56,6 +57,7 @@ app.include_router(dashboards_router, prefix=settings.api_prefix)
 app.include_router(commercial_router, prefix=settings.api_prefix)
 app.include_router(brokerage_router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
+app.include_router(jobs_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
 app.include_router(operational_overview_router, prefix=settings.api_prefix)
 app.include_router(rates_router, prefix=settings.api_prefix)

@@ -4,21 +4,32 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import AsyncIterator
-from typing import Annotated, Literal
+from collections.abc import AsyncIterator, Callable
+from functools import partial
+from typing import Annotated, Any
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from api.app.config import get_settings
 from api.app.dependencies import AuthContext, require_company_user
+from api.app.jobs.enqueue import (
+    JobConflictError,
+    QueueUnavailableError,
+    enqueue_analysis,
+    enqueue_commit,
+    enqueue_qb_refresh,
+    enqueue_upload,
+)
+from api.app.jobs.files import delete_upload, save_upload_bytes
+from api.app.jobs.schema import JobRecord
 from api.app.uploads import read_upload_limited
 from api.app.services.finance.analysis_service import (
-    FinanceAnalysisPipelineError,
     analysis_inputs_ready,
     diagnose_budget_compliance_numeric_issues,
-    run_finance_analysis_pipeline,
 )
 from api.app.services.finance.charts_service import build_finance_charts
 from api.app.services.finance.common import FinanceFilterParams
@@ -31,16 +42,26 @@ from api.app.services.finance.upload_service import (
     TemplateKind,
     UploadKind,
     build_uploads_status,
-    commit_budget_update,
-    commit_customer_update,
-    commit_newcustomer_update,
     get_template_bytes,
-    refresh_qb_analytics_from_scratch,
-    upload_finance_file,
 )
 from api.app.services.kpi.observability import record_latency_ms
 
 router = APIRouter(prefix="/finance", tags=["finance"])
+
+
+def _accepted_job(record: JobRecord, *, reused: bool = False) -> JSONResponse:
+    return JSONResponse(status_code=202, content=record.to_public_dict(reused=reused))
+
+
+def _raise_job_error(error: Exception) -> None:
+    if isinstance(error, QueueUnavailableError):
+        raise HTTPException(
+            status_code=503,
+            detail="Job queue is unavailable. Start Redis and the finance worker.",
+        ) from error
+    if isinstance(error, JobConflictError):
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    raise error
 
 
 def _filter_params(
@@ -61,6 +82,14 @@ def _filter_params(
 
 def _sse_event(event: str, payload: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+async def _finance_section(section: str, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Run CPU/DB-bound finance builders off the event loop so /health stays responsive."""
+    t0 = time.perf_counter()
+    result = await run_in_threadpool(partial(fn, *args, **kwargs))
+    record_latency_ms((time.perf_counter() - t0) * 1000, section=section)
+    return result
 
 
 class FinanceAnalysisRequest(BaseModel):
@@ -139,75 +168,76 @@ async def finance_upload_file(
     request: Request,
     auth: Annotated[AuthContext, Depends(require_company_user)],
     file: UploadFile = File(...),
-) -> dict:
-    from fastapi import HTTPException
-
+) -> JSONResponse:
     content = await read_upload_limited(
         file,
         max_bytes=get_settings().max_upload_bytes,
         request=request,
     )
+    filename = file.filename or "upload.bin"
+    path = save_upload_bytes(uuid4().hex, filename, content)
     try:
-        return upload_finance_file(
+        record, reused = enqueue_upload(
             auth.user.id,
-            kind,
-            file_bytes=content,
-            filename=file.filename or "",
+            upload_kind=kind,
+            file_path=str(path),
+            filename=filename,
         )
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    except ImportError as error:
-        raise HTTPException(
-            status_code=503,
-            detail="Missing Python dependency for Excel uploads. Run: pip install -r api/requirements.txt",
-        ) from error
     except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error)) from error
+        delete_upload(path)
+        _raise_job_error(error)
+        raise
+    if reused:
+        delete_upload(path)
+    return _accepted_job(record, reused=reused)
 
 
 @router.post("/uploads/budget/commit")
 def finance_commit_budget(
     auth: Annotated[AuthContext, Depends(require_company_user)],
-) -> dict:
+) -> JSONResponse:
     try:
-        return commit_budget_update(auth.user.id)
-    except ValueError as error:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=400, detail=str(error)) from error
+        record, reused = enqueue_commit(auth.user.id, commit="budget")
+    except Exception as error:
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
 
 
 @router.post("/uploads/customer/commit")
 def finance_commit_customer(
     auth: Annotated[AuthContext, Depends(require_company_user)],
-) -> dict:
+) -> JSONResponse:
     try:
-        return commit_customer_update(auth.user.id)
-    except ValueError as error:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=400, detail=str(error)) from error
+        record, reused = enqueue_commit(auth.user.id, commit="customer")
+    except Exception as error:
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
 
 
 @router.post("/uploads/newcustomer/commit")
 def finance_commit_newcustomer(
     auth: Annotated[AuthContext, Depends(require_company_user)],
-) -> dict:
+) -> JSONResponse:
     try:
-        return commit_newcustomer_update(auth.user.id)
-    except ValueError as error:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=400, detail=str(error)) from error
+        record, reused = enqueue_commit(auth.user.id, commit="newcustomer")
+    except Exception as error:
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
 
 
 @router.post("/uploads/analytics/refresh")
 def finance_refresh_qb_analytics(
     auth: Annotated[AuthContext, Depends(require_company_user)],
-) -> dict:
-    del auth
-    invalidate_finance_response_cache()
-    return refresh_qb_analytics_from_scratch()
+) -> JSONResponse:
+    try:
+        record, reused = enqueue_qb_refresh(auth.user.id)
+    except Exception as error:
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
 
 
 @router.get("/templates/{kind}")
@@ -249,34 +279,20 @@ def finance_analysis_diagnostics(
 def finance_run_analysis(
     body: FinanceAnalysisRequest,
     auth: Annotated[AuthContext, Depends(require_company_user)],
-) -> dict:
+) -> JSONResponse:
     period_label = body.periodLabel or f"{body.month}/{body.year}"
     try:
-        return run_finance_analysis_pipeline(
+        record, reused = enqueue_analysis(
             auth.user.id,
             year=body.year,
             month=body.month,
             period_label=period_label,
             sync_full_file=body.syncFullFile,
         )
-    except FinanceAnalysisPipelineError as error:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=500, detail=error.to_dict()) from error
-    except ValueError as error:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as error:
-        import logging
-
-        logging.getLogger(__name__).exception("finance analysis/run failed")
-        from fastapi import HTTPException
-
-        raise HTTPException(
-            status_code=500,
-            detail=f"Finance analysis failed: {error}",
-        ) from error
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
 
 
 @router.get("/stream")
@@ -289,23 +305,17 @@ async def finance_stream(
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
 
-        t0 = time.perf_counter()
-        summary = build_finance_summary(params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+        summary = await _finance_section("summary", build_finance_summary, params)
         yield _sse_event("summary", summary)
         if summary.get("empty") and not summary.get("ytdBlCards"):
             yield _sse_event("done", {"ok": True})
             record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
             return
 
-        t0 = time.perf_counter()
-        charts = build_finance_charts(params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+        charts = await _finance_section("charts", build_finance_charts, params)
         yield _sse_event("charts", charts)
 
-        t0 = time.perf_counter()
-        tables_meta = build_finance_tables_meta(params)
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+        tables_meta = await _finance_section("tables_meta", build_finance_tables_meta, params)
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
@@ -334,13 +344,15 @@ async def finance_snapshot_stream(
 
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
-        cached = read_finance_snapshot_stream(params)
+        cached = await run_in_threadpool(partial(read_finance_snapshot_stream, params))
 
         t0 = time.perf_counter()
-        summary = cached.get("summary") or build_finance_summary(params)
+        summary = cached.get("summary") or await _finance_section(
+            "summary", build_finance_summary, params
+        )
         if cached.get("summary"):
             summary = {**summary, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
         yield _sse_event("summary", summary)
         if summary.get("empty") and not summary.get("ytdBlCards"):
             yield _sse_event("done", {"ok": True})
@@ -348,17 +360,21 @@ async def finance_snapshot_stream(
             return
 
         t0 = time.perf_counter()
-        charts = cached.get("charts") or build_finance_charts(params)
+        charts = cached.get("charts") or await _finance_section(
+            "charts", build_finance_charts, params
+        )
         if cached.get("charts"):
             charts = {**charts, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
         yield _sse_event("charts", charts)
 
         t0 = time.perf_counter()
-        tables_meta = cached.get("tables_meta") or build_finance_tables_meta(params)
+        tables_meta = cached.get("tables_meta") or await _finance_section(
+            "tables_meta", build_finance_tables_meta, params
+        )
         if cached.get("tables_meta"):
             tables_meta = {**tables_meta, "snapshot": True}
-        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
+            record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")

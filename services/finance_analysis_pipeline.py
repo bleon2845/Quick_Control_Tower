@@ -159,12 +159,14 @@ class FinanceAnalysisPipelineTracker:
         triggered_by: str = "api_analysis",
         batch_id: str | None = None,
         on_line: Callable[[str], None] | None = None,
+        on_state: Callable[[dict[str, Any]], None] | None = None,
         log_to_database: bool = True,
     ) -> None:
         self.period_label = period_label
         self.triggered_by = triggered_by
         self.batch_id = str(batch_id or uuid4())
         self.on_line = on_line
+        self.on_state = on_state
         self.log_to_database = log_to_database
         self.started_at = _utc_now_iso()
         self.finished_at: str | None = None
@@ -184,6 +186,11 @@ class FinanceAnalysisPipelineTracker:
     def _emit(self, message: str) -> None:
         if self.on_line is not None:
             self.on_line(message)
+        if self.on_state is not None:
+            try:
+                self.on_state(self.to_session_payload())
+            except Exception:
+                pass
 
     def _get_step(self, key: str) -> FinanceAnalysisStepState:
         index = self._step_index.get(key)
@@ -248,6 +255,11 @@ class FinanceAnalysisPipelineTracker:
 
     def finalize(self) -> None:
         self.finished_at = _utc_now_iso()
+        if self.on_state is not None:
+            try:
+                self.on_state(self.to_session_payload())
+            except Exception:
+                pass
         if not self.log_to_database:
             return
         has_error = any(step.status == STATUS_ERROR for step in self.steps)
