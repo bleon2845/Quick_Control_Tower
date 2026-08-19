@@ -231,6 +231,93 @@ def outbound_volume_series(df: pd.DataFrame) -> dict[str, list[dict[str, Any]]]:
     return {"units": _series("units"), "orders": _series("orders"), "lines": _series("lines")}
 
 
+def _empty_volume_pallets() -> dict[str, list[dict[str, Any]]]:
+    return {"monthly": [], "daily": []}
+
+
+def _despatched_order_parcels(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per order: MAX(NUMBEROFPARCELS) so line grain does not double-count."""
+    empty = pd.DataFrame(columns=["ORDERNUMBER", "_date", "_parcels"])
+    if df is None or df.empty or "NUMBEROFPARCELS" not in df.columns:
+        return empty
+
+    filtered = out_analysis._get_despatched_compliant_orders(  # noqa: SLF001
+        df=df,
+        order_column="ORDERNUMBER",
+        despatch_date_column="DESPATCHDATE",
+        ontime_column="ONTIME",
+        status_column=None,
+        despatched_value="DESPATCHED",
+    )
+    if isinstance(filtered, str) or filtered.empty:
+        return empty
+
+    working = filtered.copy()
+    working["_date"] = pd.to_datetime(working["DESPATCHDATE"], errors="coerce")
+    working["_parcels"] = pd.to_numeric(working["NUMBEROFPARCELS"], errors="coerce").fillna(0)
+    working = working.dropna(subset=["_date", "ORDERNUMBER"])
+    if working.empty:
+        return empty
+
+    return (
+        working.groupby("ORDERNUMBER", as_index=False)
+        .agg(_date=("_date", "max"), _parcels=("_parcels", "max"))
+    )
+
+
+def _pallets_grouped_series(
+    per_order: pd.DataFrame,
+    freq: str,
+    label_fmt: str,
+) -> list[dict[str, Any]]:
+    if per_order.empty:
+        return []
+
+    working = per_order.copy()
+    working["_period"] = working["_date"].dt.to_period(freq)
+    working["_label"] = working["_period"].dt.strftime(label_fmt)
+    grouped = (
+        working.groupby(["_period", "_label"], as_index=False)
+        .agg(pallets=("_parcels", "sum"))
+        .sort_values("_period")
+        .reset_index(drop=True)
+    )
+    if grouped.empty:
+        return []
+
+    max_idx = int(grouped["pallets"].astype(float).idxmax())
+    return [
+        {
+            "label": str(row["_label"]),
+            "value": float(row["pallets"]),
+            "highlight": i == max_idx,
+        }
+        for i, row in grouped.iterrows()
+    ]
+
+
+def outbound_volume_pallets_series(
+    df_daily: pd.DataFrame,
+    df_monthly: pd.DataFrame | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Pallet volume from NUMBEROFPARCELS. Monthly ignores month filter; daily respects it."""
+    monthly_src = df_monthly if df_monthly is not None else df_daily
+    daily_orders = _despatched_order_parcels(df_daily)
+    daily_fmt = "%d %b"
+    if not daily_orders.empty:
+        years = pd.to_datetime(daily_orders["_date"], errors="coerce").dt.year.nunique()
+        if years > 1:
+            daily_fmt = "%d %b %Y"
+    return {
+        "monthly": _pallets_grouped_series(
+            _despatched_order_parcels(monthly_src),
+            "M",
+            "%b %Y",
+        ),
+        "daily": _pallets_grouped_series(daily_orders, "D", daily_fmt),
+    }
+
+
 def outbound_channel_pie(df: pd.DataFrame) -> list[dict[str, Any]]:
     if df is None or df.empty or "CHANNEL_NAME" not in df.columns:
         return []

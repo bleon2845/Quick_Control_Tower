@@ -162,14 +162,26 @@ export function monthlyDespatchedOption(
 export function volumeTrendOption(
   title: string,
   data: Array<{ label: string; value: number; highlight: boolean }>,
+  opts?: { yAxisName?: string; rotateLabels?: boolean },
 ): EChartsOption {
+  const rotateLabels = Boolean(opts?.rotateLabels);
+  const showBarLabels = data.length <= 31;
   return {
     ...ECHART_BASE,
-    grid: { ...ECHART_BASE.grid, bottom: 48 },
+    grid: { ...ECHART_BASE.grid, bottom: rotateLabels ? 64 : 48 },
     title: { text: title, textStyle: { color: QCT_COLORS.textLight, fontSize: 13 }, left: 0 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
-    xAxis: { type: "category", data: data.map((d) => d.label), ...axisStyle() },
-    yAxis: { type: "value", ...axisStyle() },
+    xAxis: {
+      type: "category",
+      data: data.map((d) => d.label),
+      ...axisStyle(),
+      axisLabel: {
+        color: QCT_COLORS.text,
+        rotate: rotateLabels ? 45 : 0,
+        hideOverlap: true,
+      },
+    },
+    yAxis: { type: "value", name: opts?.yAxisName, ...axisStyle() },
     series: [
       {
         type: "bar",
@@ -177,7 +189,7 @@ export function volumeTrendOption(
           value: d.value,
           itemStyle: { color: d.highlight ? MAX_BAR_RED : QCT_COLORS.yellow },
         })),
-        label: barBottomLabel(),
+        label: showBarLabels ? barBottomLabel() : { show: false },
       },
     ],
   };

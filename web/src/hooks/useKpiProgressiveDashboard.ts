@@ -12,6 +12,7 @@ import {
   apiGetOutboundSummary,
   apiGetOutboundTablesMeta,
 } from "@/lib/api";
+import { currentKpiYearMonth } from "@/lib/kpiFormat";
 import type { KpiFilterState } from "@/types/kpi";
 
 const DEBOUNCE_MS = 450;
@@ -26,6 +27,13 @@ export function defaultKpiFilters(clientShortname?: string | null): KpiFilterSta
     period: "All",
     client: assigned,
     dataSource: "postgresql",
+  };
+}
+
+export function defaultOutboundKpiFilters(clientShortname?: string | null): KpiFilterState {
+  return {
+    ...defaultKpiFilters(clientShortname),
+    ...currentKpiYearMonth(),
   };
 }
 

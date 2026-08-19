@@ -27,6 +27,7 @@ from services.kpi_chart_data import (
     outbound_channel_pie,
     outbound_monthly_despatched_series,
     outbound_top10_clients_landers,
+    outbound_volume_pallets_series,
     outbound_volume_series,
     outbound_weekday_series,
 )
@@ -273,7 +274,9 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
             return err
         assert frames is not None
         df_complete, df_monthly, df_volume, _ = frames
-        is_landers = params.client.upper() == "LANDERS"
+        client_key = params.client.upper()
+        is_landers = client_key == "LANDERS"
+        is_benecasa = client_key == "BENECASA"
 
         return {
             "empty": False,
@@ -283,6 +286,11 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
                 year_filter=params.year,
             ),
             "volumeTrends": outbound_volume_series(df_volume),
+            "volumePallets": (
+                outbound_volume_pallets_series(df_complete, df_volume)
+                if is_benecasa
+                else {"monthly": [], "daily": []}
+            ),
             "channelPie": outbound_channel_pie(df_complete),
             "weekday": outbound_weekday_series(df_complete),
             "top10Clients": outbound_top10_clients_landers(df_complete) if is_landers else [],

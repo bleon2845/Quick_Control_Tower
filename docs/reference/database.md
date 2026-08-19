@@ -178,12 +178,12 @@ Dataset listo para KPIs Outbound.
 | `order_date`, `despatch_date`, `required_despatch_date`, `picking_finish_time` | timestamptz | Fechas |
 | `ontime`, `cutoff_time_compliance` | text | KPI puntualidad |
 | `processcomplete_days`, `timestartpicking_days`, … | numeric | Métricas VSM |
-| `analytics_row` | jsonb | Fila completa post-transform |
+| `analytics_row` | jsonb | Fila completa post-transform (incluye `NUMBEROFPARCELS`) |
 | `refreshed_at` | timestamptz | Último refresh |
 
 **Llenado por:** `services/etl/mintsoft_orders_analytics_transform`  
 **Lectura UI:** Outbound (modo PostgreSQL por defecto)  
-**Script:** `scripts/019_mintsoft_orders_analytics.sql`
+**Scripts:** `scripts/019_mintsoft_orders_analytics.sql`, `scripts/070_mintsoft_orders_analytics_numberofparcels.sql` (backfill histórico)
 
 **Variable ETL:** `ETL_ORDERS_ANALYTICS_REFRESH_ALL=true` recalcula todo; por defecto solo pedidos no terminales.
 

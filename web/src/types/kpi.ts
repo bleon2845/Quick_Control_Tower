@@ -100,6 +100,10 @@ export type OutboundDashboard = {
     orders: Array<{ label: string; value: number; highlight: boolean }>;
     lines: Array<{ label: string; value: number; highlight: boolean }>;
   };
+  volumePallets?: {
+    monthly: Array<{ label: string; value: number; highlight: boolean }>;
+    daily: Array<{ label: string; value: number; highlight: boolean }>;
+  };
   channelPie?: Array<{ name: string; value: number; percent: number }>;
   weekday?: {
     created: Array<{ day: string; orders: number }>;

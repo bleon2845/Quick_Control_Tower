@@ -8,7 +8,7 @@ import {
 } from "@/lib/api";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/kpiFormat";
 import {
-  defaultKpiFilters,
+  defaultOutboundKpiFilters,
   useKpiProgressiveDashboard,
 } from "@/hooks/useKpiProgressiveDashboard";
 import KpiModuleFrame from "@/components/platform/KpiModuleFrame";
@@ -31,14 +31,16 @@ import { useAuth } from "@/context/AuthContext";
 import ValueStreamMap from "@/components/kpi/ValueStreamMap";
 import type { KpiFilterState, KpiSummary, OutboundDashboard, SummaryDelta } from "@/types/kpi";
 
-type ChartSection = "monthly" | "distribution" | "volumeTrends" | "weekday" | "rankings";
+type ChartSection = "monthly" | "distribution" | "volumeTrends" | "weekday" | "volumePallets" | "rankings";
 type VolumeMetric = "units" | "orders" | "lines";
+type PalletGranularity = "monthly" | "daily";
 
 const CHART_SECTIONS: { key: ChartSection; label: string }[] = [
   { key: "monthly", label: "Monthly" },
   { key: "distribution", label: "Channel & Volume" },
   { key: "volumeTrends", label: "Volume Trends" },
   { key: "weekday", label: "Weekday" },
+  { key: "volumePallets", label: "Volume Pallets" },
   { key: "rankings", label: "Top 10" },
 ];
 
@@ -71,9 +73,10 @@ export default function OutboundDashboardView() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const [chartSection, setChartSection] = useState<ChartSection>("monthly");
   const [volumeMetric, setVolumeMetric] = useState<VolumeMetric>("units");
+  const [palletGranularity, setPalletGranularity] = useState<PalletGranularity>("daily");
 
   const initialFilters = useMemo(
-    () => defaultKpiFilters(user?.clientShortname),
+    () => defaultOutboundKpiFilters(user?.clientShortname),
     [user?.clientShortname],
   );
 
@@ -139,6 +142,7 @@ export default function OutboundDashboardView() {
   );
 
   const isLanders = appliedFilters.client.toUpperCase() === "LANDERS";
+  const isBenecasa = appliedFilters.client.toUpperCase() === "BENECASA";
   const summary = data?.summary;
   const summaryDeltas = data?.summaryDeltas;
   const pm = data?.processMetrics;
@@ -162,6 +166,15 @@ export default function OutboundDashboardView() {
     const label = volumeMetric.charAt(0).toUpperCase() + volumeMetric.slice(1);
     return volumeTrendOption(label, map[volumeMetric]);
   }, [data?.volumeTrends, volumeMetric]);
+  const volumePalletsOption = useMemo(() => {
+    if (!data?.volumePallets) return null;
+    const series = data.volumePallets[palletGranularity];
+    if (!series?.length) return null;
+    return volumeTrendOption("Pallets", series, {
+      yAxisName: "Pallets",
+      rotateLabels: palletGranularity === "daily" && series.length > 14,
+    });
+  }, [data?.volumePallets, palletGranularity]);
   const createdWeekdayOption = useMemo(
     () => (data?.weekday ? weekdayBarOption(data.weekday.created) : null),
     [data?.weekday],
@@ -176,11 +189,19 @@ export default function OutboundDashboardView() {
   );
 
   const visibleChartSections = useMemo(
-    () => (isLanders ? CHART_SECTIONS : CHART_SECTIONS.filter((s) => s.key !== "rankings")),
-    [isLanders],
+    () =>
+      CHART_SECTIONS.filter((s) => {
+        if (s.key === "rankings") return isLanders;
+        if (s.key === "volumePallets") return isBenecasa;
+        return true;
+      }),
+    [isLanders, isBenecasa],
   );
   const activeChartSection =
-    chartSection === "rankings" && !isLanders ? "monthly" : chartSection;
+    (chartSection === "rankings" && !isLanders) ||
+    (chartSection === "volumePallets" && !isBenecasa)
+      ? "monthly"
+      : chartSection;
 
   const emptyHint =
     appliedFilters.client !== "All"
@@ -443,6 +464,48 @@ export default function OutboundDashboardView() {
                     )}
                   </ChartCard>
                 </div>
+              )}
+
+              {activeChartSection === "volumePallets" && (
+                <ChartCard
+                  title="Outbound Volume Pallets"
+                  subtitle={
+                    palletGranularity === "daily"
+                      ? "Despatched pallets by day"
+                      : "Despatched pallets by month"
+                  }
+                  height={360}
+                  exportFilename="outbound-volume-pallets"
+                  empty={!volumePalletsOption}
+                  emptyMessage="No pallet volume data for selected filters."
+                  emptyHint={emptyHint}
+                  onResetFilters={resetFilters}
+                >
+                  <div className="mb-3 flex gap-2">
+                    {(["daily", "monthly"] as PalletGranularity[]).map((grain) => (
+                      <button
+                        key={grain}
+                        type="button"
+                        onClick={() => setPalletGranularity(grain)}
+                        className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
+                          palletGranularity === grain
+                            ? "bg-quick-yellow text-quick-black"
+                            : "border border-white/10 text-quick-gray-light"
+                        }`}
+                      >
+                        {grain}
+                      </button>
+                    ))}
+                  </div>
+                  {volumePalletsOption && (
+                    <LazyEChart
+                      option={volumePalletsOption}
+                      height={320}
+                      dataPointCount={data?.volumePallets?.[palletGranularity]?.length}
+                      skeletonVariant="bar"
+                    />
+                  )}
+                </ChartCard>
               )}
 
               {activeChartSection === "rankings" && (

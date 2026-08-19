@@ -392,7 +392,8 @@ Gestionar filtros debounced, TanStack Query, fases SSE y refresh granular de sum
 
 | Función | Parámetros | Retorno | Descripción |
 |---------|------------|---------|-------------|
-| `defaultKpiFilters` | `clientShortname?` | `KpiFilterState` | Filtros iniciales con cliente del usuario |
+| `defaultKpiFilters` | `clientShortname?` | `KpiFilterState` | Filtros iniciales Inbound (year/month = All) |
+| `defaultOutboundKpiFilters` | `clientShortname?` | `KpiFilterState` | Outbound: año y mes actuales; cliente del usuario |
 | `useKpiProgressiveDashboard` | `{ token, dataset, mergePayload, ... }` | Hook state + actions | Orquesta query, SSE, refresh, zone refresh |
 
 ### Flujo y conexiones
@@ -570,6 +571,7 @@ Calcular variación porcentual periodo-a-periodo para tarjetas KPI outbound **en
 |---------|------------|---------|-------------|
 | `outbound_monthly_despatched_series` | `df`, client_filter, year_filter | `list[dict]` | Serie mensual; prefiere capas/MV SQL |
 | `outbound_volume_series` | `df` | `{units, orders, lines}` | Tendencias volumen por mes |
+| `outbound_volume_pallets_series` | `df_daily`, `df_monthly?` | `{monthly, daily}` | Pallets (`NUMBEROFPARCELS`) por orden; solo BENECASA |
 | `outbound_channel_pie` | `df` | `list[dict]` | Distribución por canal |
 | `outbound_weekday_series` | `df` | `{created, despatched}` | Pedidos por día semana |
 | `outbound_top10_pos` | `df` | `list[dict]` | Top 10 COMPANYNAME |
@@ -642,6 +644,7 @@ Permitir verificar qué trae la API (paginación, fechas, estados, clientes) cua
 | `despatch_window_start_utc` | days_back? | `datetime` | Inicio ventana despatch_recent |
 | `_resolve_refresh_mode` | — | `RefreshMode` | Lee env `ETL_ORDERS_ANALYTICS_REFRESH_MODE` |
 | `_insert_new_records` | `engine`, records | `int` | INSERT ON CONFLICT DO NOTHING |
+| `backfill_numberofparcels_from_list` | `engine` | `int` | Copia `NUMBEROFPARCELS` de list → analytics_row (histórico) |
 
 ---
 
@@ -744,7 +747,7 @@ Filtros SQL adicionales:
 
 Secuencia de transformación:
 
-1. Eliminar columnas innecesarias (`COLUMNS_DELETE_API`)
+1. Eliminar columnas innecesarias (`COLUMNS_DELETE_API`). **Se conserva `NUMBEROFPARCELS`** en `analytics_row` (cabecera de orden, repetido por línea). Filas históricas se rellenan desde `mintsoft_orders_list.row_payload` (`scripts/070_mintsoft_orders_analytics_numberofparcels.sql` y backfill en el refresh).
 2. Join namevalues (PickingStartTime, PickingFinishTime, etc.)
 3. Mapear `ORDERSTATUSID` → `ORDER_STATUS_NAME`
 4. Renombrar CHANNEL → CHANNEL_NAME
@@ -1189,7 +1192,7 @@ Authorization: Bearer <token>
 | Campo | Valor |
 |-------|-------|
 | **Descripción** | Datos para todos los gráficos outbound |
-| **Respuesta** | `{ monthlyDespatched[], volumeTrends{}, channelPie[], weekday{}, top10Pos[], top10Clients[] }` |
+| **Respuesta** | `{ monthlyDespatched[], volumeTrends{}, volumePallets{}, channelPie[], weekday{}, top10Clients[] }` |
 
 ---
 
@@ -1286,7 +1289,7 @@ Datos via SSE `summary.meta.clients`; refresh via `POST /cache/invalidate` + re-
 `get_analytics_client_options()` → `SELECT DISTINCT client_shortname FROM mintsoft_orders_analytics`
 
 ### Transformaciones
-Default client = `user.clientShortname`; debounce 450ms antes de aplicar.
+Default Outbound: año y mes **actuales** (`defaultOutboundKpiFilters`); cliente = `user.clientShortname`. Debounce 450ms antes de aplicar. Inbound sigue en Year/Month = All.
 
 ---
 
@@ -1438,7 +1441,7 @@ Una fila por ORDERNUMBER (dedup); avg/median sobre DESPATCHED
 ## Analytics Charts (tabs)
 
 ### Descripción
-Sección con cinco pestañas que montan un solo gráfico (o par) a la vez para rendimiento (`max 1–2 ECharts` activos).
+Sección con pestañas que montan un solo gráfico (o par) a la vez para rendimiento (`max 1–2 ECharts` activos). Volume Pallets solo aparece para BENECASA; Top 10 solo para LANDERS.
 
 | Tab | Contenido |
 |-----|-----------|
@@ -1446,12 +1449,13 @@ Sección con cinco pestañas que montan un solo gráfico (o par) a la vez para r
 | **Channel & Volume** | Pie de pedidos por canal (leyenda izquierda; datalabels negros: cantidad + %) |
 | **Volume Trends** | Barras mensuales con toggle Units / Orders / Lines |
 | **Weekday** | Created y Despatched by weekday (grid 2 columnas) |
+| **Volume Pallets** | Barras de pallets (`NUMBEROFPARCELS`) con toggle Daily / Monthly — **solo BENECASA** |
 | **Top 10** | Rankings Clients (LANDERS) y Points of Sale |
 
 Título de sección: `KpiSectionTitle` (amarillo) + Updated / Refresh por zona charts.
 
 ### Estado frontend
-`chartSection` en `OutboundDashboard.tsx`: `monthly` \| `distribution` \| `volumeTrends` \| `weekday` \| `rankings`
+`chartSection` en `OutboundDashboard.tsx`: `monthly` \| `distribution` \| `volumeTrends` \| `weekday` \| `volumePallets` \| `rankings`
 
 ### Mapeo Frontend
 `CHART_SECTIONS` → botones; solo el bloque del tab activo renderiza `ChartCard` + `LazyEChart`.
@@ -1516,6 +1520,27 @@ Agrupa por mes; `highlight: true` en mes pico (barra roja en frontend)
 
 ### Mapeo Frontend
 Tab `volumeTrends` → botones cambian `volumeMetric` state → `volumeTrendOption(label, data)` con datalabels `insideBottom`
+
+---
+
+## Chart: Outbound Volume Pallets (BENECASA)
+
+### Descripción
+Barras de pallets despachados (`NUMBEROFPARCELS`). Tab **Volume Pallets** visible **solo si el cliente filtrado es BENECASA** (mismo patrón que Top 10 / LANDERS). Toggle **Daily** (default) / **Monthly**. Amarillo corporativo; día o mes pico en rojo (`#EF4444`). Datalabels en la base cuando hay ≤ 31 barras.
+
+El campo es de cabecera de orden: se toma `MAX(NUMBEROFPARCELS)` por `ORDERNUMBER` y luego se suma por día/mes.
+
+### Endpoint
+`volumePallets.daily|monthly`
+
+### Origen
+`mintsoft_orders_analytics.analytics_row.NUMBEROFPARCELS`, pedidos DESPATCHED con ONTIME On Time/Late.
+
+- **Monthly:** mismo recorte que Volume Trends (año + cliente, todos los meses).
+- **Daily:** respeta mes/periodo del filtro (útil para un mes concreto).
+
+### Mapeo Frontend
+Tab `volumePallets` → `palletGranularity` → `volumeTrendOption("Pallets", series)`
 
 ---
 

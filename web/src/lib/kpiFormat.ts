@@ -36,3 +36,10 @@ export function yearOptions(): string[] {
   const current = new Date().getFullYear();
   return ["All", ...Array.from({ length: current + 2 - 2020 }, (_, i) => String(2020 + i))];
 }
+
+export function currentKpiYearMonth(now: Date = new Date()): { year: string; month: string } {
+  return {
+    year: String(now.getFullYear()),
+    month: MONTHS[now.getMonth() + 1],
+  };
+}

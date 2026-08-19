@@ -464,6 +464,33 @@ def _insert_new_records(engine: Engine, records: list[dict[str, Any]]) -> int:
     return inserted
 
 
+# Analytics es insert-only: filas históricas no se regeneran. Copia NUMBEROFPARCELS
+# desde list.row_payload hacia analytics_row cuando la clave aún no existe.
+_BACKFILL_NUMBEROFPARCELS_SQL = text(
+    """
+    UPDATE mintsoft_orders_analytics AS a
+    SET analytics_row = a.analytics_row || jsonb_build_object(
+            'NUMBEROFPARCELS', l.row_payload->'NUMBEROFPARCELS'
+        )
+    FROM mintsoft_orders_list AS l
+    WHERE a.client_id = l.client_id
+      AND a.order_id = l.order_id
+      AND a.order_item_id = l.order_item_id
+      AND l.row_payload ? 'NUMBEROFPARCELS'
+      AND jsonb_typeof(l.row_payload->'NUMBEROFPARCELS') <> 'null'
+      AND NOT COALESCE(a.analytics_row ? 'NUMBEROFPARCELS', false)
+    """
+)
+
+
+def backfill_numberofparcels_from_list(engine: Engine) -> int:
+    """Rellena ``analytics_row.NUMBEROFPARCELS`` desde ``mintsoft_orders_list``."""
+    with engine.begin() as conn:
+        result = conn.execute(_BACKFILL_NUMBEROFPARCELS_SQL)
+        rowcount = result.rowcount
+    return rowcount if rowcount is not None and rowcount >= 0 else 0
+
+
 def refresh_mintsoft_orders_analytics(
     engine: Engine,
     *,
@@ -476,6 +503,9 @@ def refresh_mintsoft_orders_analytics(
 
     Default (``despatched_recent``): candidatas DESPATCHED con ``despatch_date`` en ventana reciente.
     ``refresh_mode=open``: pedidos no terminales. ``refresh_mode=all``: historial completo en list.
+
+    Antes del insert, copia ``NUMBEROFPARCELS`` a ``analytics_row`` en filas históricas
+    que aún no tienen la clave (analytics es insert-only).
     """
     run_marker = datetime.now(timezone.utc)
     mode = _resolve_refresh_mode(refresh_mode=refresh_mode, refresh_all=refresh_all)
@@ -535,6 +565,10 @@ def refresh_mintsoft_orders_analytics(
         if verbose:
             _log("  mintsoft_orders_list vacia - sin candidatas para insertar")
         return 0
+
+    backfilled = backfill_numberofparcels_from_list(engine)
+    if verbose:
+        _log(f"  Backfill NUMBEROFPARCELS desde list: {backfilled} filas actualizadas")
 
     if total_refreshable == 0:
         if verbose:

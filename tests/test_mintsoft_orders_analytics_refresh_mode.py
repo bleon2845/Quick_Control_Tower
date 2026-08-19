@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 
 import pandas as pd
 import pytest
 
+from services.constants.outbound_constants import COLUMNS_DELETE_API
 from services.etl.mintsoft_orders_analytics_transform import (
+    _BACKFILL_NUMBEROFPARCELS_SQL,
     _INSERT_NEW_SQL,
     _SELECT_DESPATCHED_RECENT_BATCH_SQL,
     _dataframe_to_analytics_records,
     _resolve_refresh_mode,
     despatch_window_start_utc,
 )
+from services.outbound_orders_pipeline import transform_orders_detail_for_analytics
 
 
 def test_insert_sql_is_insert_only_on_conflict() -> None:
@@ -21,6 +25,63 @@ def test_insert_sql_is_insert_only_on_conflict() -> None:
     assert "ON CONFLICT" in sql
     assert "DO NOTHING" in sql
     assert "DO UPDATE" not in sql
+
+
+def test_columns_delete_api_keeps_numberofparcels() -> None:
+    assert "NUMBEROFPARCELS" not in COLUMNS_DELETE_API
+
+
+def test_backfill_sql_copies_numberofparcels_from_list() -> None:
+    sql = str(_BACKFILL_NUMBEROFPARCELS_SQL)
+    assert "mintsoft_orders_analytics" in sql
+    assert "mintsoft_orders_list" in sql
+    assert "NUMBEROFPARCELS" in sql
+    assert "row_payload" in sql
+    assert "analytics_row" in sql
+
+
+def test_analytics_record_keeps_numberofparcels() -> None:
+    run_at = datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc)
+    df = pd.DataFrame(
+        [
+            {
+                "_PK_CLIENT_ID": 52,
+                "_PK_ORDER_ID": 15264,
+                "_PK_ORDER_ITEM_ID": 1,
+                "CLIENTSHORTNAME": "BENECASA",
+                "ORDERNUMBER": "ORD0262312",
+                "NUMBEROFPARCELS": 61,
+            }
+        ]
+    )
+    records = _dataframe_to_analytics_records(df, refreshed_at=run_at)
+    assert len(records) == 1
+    payload = json.loads(records[0]["analytics_row"])
+    assert payload["NUMBEROFPARCELS"] == 61
+
+
+def test_transform_keeps_numberofparcels() -> None:
+    df = pd.DataFrame(
+        [
+            {
+                "CLIENTSHORTNAME": "BENECASA",
+                "ORDERNUMBER": "ORD-1",
+                "ORDERSTATUSID": 4,
+                "ORDERDATE": "2026-07-01T12:00:00Z",
+                "DESPATCHDATE": "2026-07-02T16:00:00Z",
+                "REQUIREDDESPATCHDATE": "2026-07-02T16:00:00Z",
+                "PICKINGSTARTTIME": "2026-07-01T14:00:00Z",
+                "PICKINGFINISHTIME": "2026-07-02T10:00:00Z",
+                "CHANNEL_NAME": "API",
+                "FIRSTNAME": "Test",
+                "COMPANYNAME": "Benecasa",
+                "NUMBEROFPARCELS": 4,
+            }
+        ]
+    )
+    out = transform_orders_detail_for_analytics(df)
+    assert "NUMBEROFPARCELS" in out.columns
+    assert int(out.iloc[0]["NUMBEROFPARCELS"]) == 4
 
 
 def test_despatched_batch_sql_excludes_existing_analytics_rows() -> None:
