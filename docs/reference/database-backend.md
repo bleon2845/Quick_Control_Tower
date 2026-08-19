@@ -1,4 +1,4 @@
-# Base de datos
+# Base de datos — Backend
 
 ## Alcance
 
@@ -85,7 +85,7 @@ Bitácora de `sync_bigin_deals`. **Script:** `scripts/002_bigin_sync_deals_run.s
 | *promovidas* | text | `ALTER … ADD COLUMN IF NOT EXISTS` según `BIGIN_ACTIVITY_PROMOTED_COLUMNS` |
 
 **Script:** `scripts/003_bigin_activity.sql`  
-**Reglas:** congelación por `status` — ver [critical-rules.md](../operations/critical-rules.md)
+**Reglas:** congelación por `status` — ver [critical-rules-backend.md](../operations/critical-rules-backend.md)
 
 ### `public.bigin_sync_activities_run`
 

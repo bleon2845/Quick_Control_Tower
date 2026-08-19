@@ -1,4 +1,4 @@
-# Referencia de módulos Python
+# Referencia de módulos Python — Backend
 
 Convención de ficha (por archivo):
 
@@ -56,7 +56,7 @@ Convención de ficha (por archivo):
 
 ## Plataforma web (`web/` + `api/`)
 
-Ver [platform-web.md](platform-web.md) para rutas y módulos. La UI no usa Python en runtime de presentación.
+Ver [platform-web-ui.md](platform-web-ui.md) para rutas y módulos. La UI no usa Python en runtime de presentación.
 
 ---
 
@@ -309,4 +309,4 @@ flowchart TD
     SD --> BD
 ```
 
-Para más relaciones tabla ↔ proceso, ver [internal-relationships.md](internal-relationships.md) y [database.md](database.md).
+Para más relaciones tabla ↔ proceso, ver [internal-relationships-ui-api-backend.md](internal-relationships-ui-api-backend.md) y [database-backend.md](database-backend.md).

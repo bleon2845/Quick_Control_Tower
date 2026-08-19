@@ -1,4 +1,4 @@
-# Rates EasyPost — módulo QCT
+# Rates EasyPost
 
 Rates EasyPost: UI en **Next.js** (`/platform/rates`) y API en **FastAPI** (`/api/rates/*`). La lógica de negocio sigue en [`services/easypost_rates_service.py`](../../services/easypost_rates_service.py).
 
@@ -27,7 +27,7 @@ DDL: scripts `020`–`022`, bootstrap `ensure_easypost_schema`.
 
 ## Scheduler
 
-Job semanal (domingo 00:00): `services/etl/sync_easypost_weekly_rates.py` → cotiza toda la maestra y persiste como corrida `weekly`.
+Job semanal: `services/etl/sync_easypost_weekly_rates.py` → cotiza toda la maestra y persiste como corrida `weekly`. **El cron del scheduler está pausado**; ejecución manual o desde UI Rates. Calendario: [ETLScheduler.md](ETLScheduler.md).
 
 ## Variables
 

@@ -24,19 +24,20 @@
 
 | Documento | Contenido |
 |-----------|-----------|
-| [reference/database.md](reference/database.md) | Tablas, PK, columnas, diccionario |
-| [reference/etl-bigin.md](reference/etl-bigin.md) | Pipelines Bigin → PostgreSQL |
-| [reference/platform-web.md](reference/platform-web.md) | Rutas Next.js, módulos, autenticación |
-| [reference/external-apis.md](reference/external-apis.md) | Bigin, Mintsoft, EasyPost, secrets, `.env` |
-| [reference/python-modules.md](reference/python-modules.md) | Ficha por archivo Python en `services/` |
-| [reference/internal-relationships.md](reference/internal-relationships.md) | Trazas UI → API → servicio → tabla |
+| [reference/database-backend.md](reference/database-backend.md) | Tablas, PK, columnas, diccionario |
+| [reference/etl-bigin-backend.md](reference/etl-bigin-backend.md) | Pipelines Bigin → PostgreSQL |
+| [reference/platform-web-ui.md](reference/platform-web-ui.md) | Rutas Next.js, módulos, autenticación |
+| [reference/external-apis-backend.md](reference/external-apis-backend.md) | Bigin, Mintsoft, EasyPost, secrets, `.env` |
+| [reference/python-modules-backend.md](reference/python-modules-backend.md) | Ficha por archivo Python en `services/` |
+| [reference/internal-relationships-ui-api-backend.md](reference/internal-relationships-ui-api-backend.md) | Trazas UI → API → servicio → tabla |
 
 ## Operations
 
 | Documento | Contenido |
 |-----------|-----------|
-| [operations/critical-rules.md](operations/critical-rules.md) | Upsert, congelación, errores, retries |
-| [operations/maintenance.md](operations/maintenance.md) | Cambios de API, BD, nuevos módulos, despliegue |
+| [operations/critical-rules-backend.md](operations/critical-rules-backend.md) | Upsert, congelación, errores, retries |
+| [operations/maintenance-api-backend.md](operations/maintenance-api-backend.md) | Cambios de API, BD, nuevos módulos, despliegue |
+| [modules/ETLScheduler.md](modules/ETLScheduler.md) | Jobs ETL activos/inactivos, horarios UTC vs Colombia |
 
 ## Diagrams
 
@@ -48,11 +49,14 @@
 
 | Módulo | Documento | Ruta UI |
 |--------|-----------|---------|
-| Inbound | [modules/inbound.md](modules/inbound.md) | `/platform/customer-kpi/inbound` |
-| Outbound | [modules/outbound.md](modules/outbound.md) | `/platform/customer-kpi/outbound` |
-| Finances | [modules/finance.md](modules/finance.md) · [lógica de negocio](modules/finance-business.md) | `/platform/finances` |
-| Commercial | [modules/commercial.md](modules/commercial.md) | `/platform/commercial` |
-| Rates EasyPost | [modules/rates.md](modules/rates.md) | `/platform/rates` |
+| Inbound | [modules/Inbound.md](modules/Inbound.md) | `/platform/customer-kpi/inbound` |
+| Outbound | [modules/Outbound.md](modules/Outbound.md) | `/platform/customer-kpi/outbound` |
+| Warehouse | [modules/Warehouse.md](modules/Warehouse.md) | `/platform/operational-overview` |
+| Finances | [modules/Finances.md](modules/Finances.md) | `/platform/finances` |
+| Commercial | [modules/Commercial.md](modules/Commercial.md) | `/platform/commercial` |
+| Transport | [modules/Transport.md](modules/Transport.md) | `/platform/brokerage` |
+| Rates EasyPost | [modules/RatesEasypost.md](modules/RatesEasypost.md) | `/platform/rates` |
+| ETL Scheduler | [modules/ETLScheduler.md](modules/ETLScheduler.md) | contenedor `scheduler` |
 
 Índice de módulos: [modules/README.md](modules/README.md).
 
@@ -60,11 +64,12 @@
 
 | Documento | Contenido |
 |-----------|-----------|
-| [platform/kpi-performance-phases.md](platform/kpi-performance-phases.md) | Roadmap rendimiento KPI Inbound/Outbound |
-| [platform/kpi-enterprise-phase1.md](platform/kpi-enterprise-phase1.md) | MV, ECharts, tabs, ChartCard |
-| [platform/kpi-enterprise-phase2.md](platform/kpi-enterprise-phase2.md) | Skeletons, SWR, refresh zona, PNG |
-| [platform/dashboard-snapshots.md](platform/dashboard-snapshots.md) | Capa de snapshots JSON en PostgreSQL |
-| [platform/enterprise-module-standards.md](platform/enterprise-module-standards.md) | Estándar para nuevos módulos Next.js + FastAPI |
+| [platform/kpi-performance-phases-ui-backend.md](platform/kpi-performance-phases-ui-backend.md) | Roadmap rendimiento KPI Inbound/Outbound |
+| [platform/kpi-enterprise-phase1-ui-backend.md](platform/kpi-enterprise-phase1-ui-backend.md) | MV, ECharts, tabs, ChartCard |
+| [platform/kpi-enterprise-phase2-ui.md](platform/kpi-enterprise-phase2-ui.md) | Skeletons, SWR, refresh zona, PNG |
+| [platform/dashboard-snapshots-api-backend.md](platform/dashboard-snapshots-api-backend.md) | Capa de snapshots JSON en PostgreSQL |
+| [platform/enterprise-module-standards-ui-api.md](platform/enterprise-module-standards-ui-api.md) | Estándar para nuevos módulos Next.js + FastAPI |
+| [platform/page-ui.md](platform/page-ui.md) | Títulos de sección, charts, alertas, tipografía (reutilizable) |
 
 ---
 
@@ -72,10 +77,10 @@
 
 | Área | Tablas principales | Docs clave |
 |------|-------------------|------------|
-| Inbound KPIs | `mintsoft_asn_analytics` | [inbound](modules/inbound.md), [database](reference/database.md) |
-| Outbound KPIs | `mintsoft_orders_analytics` | [outbound](modules/outbound.md), [database](reference/database.md) |
-| Finances | `quickbooks`, `primus`, analytics | [finance](modules/finance.md), [finance-business](modules/finance-business.md) |
-| Commercial | `bigin_deal_analytics` | [commercial](modules/commercial.md) |
-| Rates | `easypost_rates`, `easypost_rate_quotes` | [rates](modules/rates.md), [database](reference/database.md) |
+| Inbound KPIs | `mintsoft_asn_analytics` | [inbound](modules/Inbound.md), [database](reference/database-backend.md) |
+| Outbound KPIs | `mintsoft_orders_analytics` | [outbound](modules/Outbound.md), [database](reference/database-backend.md) |
+| Finances | `quickbooks`, `primus`, analytics | [Finances](modules/Finances.md), [database](reference/database-backend.md) |
+| Commercial | `bigin_deal_analytics` | [commercial](modules/Commercial.md) |
+| Rates | `easypost_rates`, `easypost_rate_quotes` | [rates](modules/RatesEasypost.md), [database](reference/database-backend.md) |
 
-Para **tablas y flujos**, usar en conjunto [database](reference/database.md) + [platform-web](reference/platform-web.md) + [internal-relationships](reference/internal-relationships.md).
+Para **tablas y flujos**, usar en conjunto [database](reference/database-backend.md) + [platform-web](reference/platform-web-ui.md) + [internal-relationships](reference/internal-relationships-ui-api-backend.md).

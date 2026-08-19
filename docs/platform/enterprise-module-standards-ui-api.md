@@ -1,12 +1,12 @@
-# Estándar enterprise — módulos Next.js + FastAPI
+# Estándar enterprise — UI y API (módulos Next.js + FastAPI)
 
 Guía para implementar módulos de plataforma al mismo nivel que **Inbound/Outbound KPI**.
 
 **Docs relacionadas** (leer antes de implementar):
 
-- [kpi-performance-phases.md](kpi-performance-phases.md) — fases 1–4 (caché, SSE, endpoints granulares)
-- [kpi-enterprise-phase1.md](kpi-enterprise-phase1.md) — MV, ECharts, tabs, ChartCard
-- [kpi-enterprise-phase2.md](kpi-enterprise-phase2.md) — skeletons, SWR, refresh zona, PNG, métricas
+- [kpi-performance-phases-ui-backend.md](kpi-performance-phases-ui-backend.md) — fases 1–4 (caché, SSE, endpoints granulares)
+- [kpi-enterprise-phase1-ui-backend.md](kpi-enterprise-phase1-ui-backend.md) — MV, ECharts, tabs, ChartCard
+- [kpi-enterprise-phase2-ui.md](kpi-enterprise-phase2-ui.md) — skeletons, SWR, refresh zona, PNG, métricas
 
 ## Arquitectura
 

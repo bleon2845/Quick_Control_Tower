@@ -19,12 +19,16 @@ def append_row_and_column_totals(
     *,
     label_column: str,
     sum_columns: list[str],
-    row_total_column: str = "Total",
+    row_total_column: str | None = "Total",
     row_total_columns: dict[str, list[str]] | None = None,
     total_row_label: str = "TOTAL",
     non_summable_fill: object = None,
 ) -> pd.DataFrame:
-    """Añade columna(s) de total por fila y fila TOTAL al pie."""
+    """Añade columna(s) de total por fila y fila TOTAL al pie.
+
+    Pass ``row_total_column=None`` (and omit ``row_total_columns``) to keep
+    only the footer TOTAL row without extra per-row total columns.
+    """
     if df.empty or not sum_columns:
         return df
 
@@ -40,8 +44,10 @@ def append_row_and_column_totals(
             for name, cols in row_total_columns.items()
         }
         row_total_specs = {k: v for k, v in row_total_specs.items() if v}
-    else:
+    elif row_total_column:
         row_total_specs = {row_total_column: sum_cols}
+    else:
+        row_total_specs = {}
 
     row_total_values: dict[str, list[float]] = {}
     for name, cols in row_total_specs.items():
@@ -90,16 +96,4 @@ def newcustomer_summable_columns(columns: list[str], *, label_column: str) -> li
         for col in columns
         if col != label_column
         and not str(col).startswith("Avg Monthly")
-    ]
-
-
-def newcustomer_monthly_columns(columns: list[str], *, kind: str) -> list[str]:
-    """Columnas mensuales Count o Amount (excluye Accum y promedios)."""
-    suffix = f" {kind}"
-    return [
-        col
-        for col in columns
-        if str(col).endswith(suffix)
-        and not str(col).startswith("Avg Monthly")
-        and not str(col).startswith("Accum")
     ]

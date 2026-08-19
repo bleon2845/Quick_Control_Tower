@@ -1,4 +1,4 @@
-# INBOUND
+# Inbound
 
 ## Índice
 
@@ -1596,7 +1596,7 @@ Este capítulo documenta el módulo Inbound en **Next.js**. Está diseñado como
 
 | Módulo | Documento | Contenido relevante |
 |--------|-----------|---------------------|
-| **Finances** | [`finance.md`](finance.md) | Dashboard `/platform/finances`, cargue secuencial **Blue Jay Trucking** y **Quick Logistics**, homologación de encabezados QuickBooks (`Account Name` → `Account`, etc.), API `/api/finance/uploads/*` |
-| **Outbound** | [`outbound.md`](outbound.md) | KPIs de despacho Mintsoft |
+| **Finances** | [`Finances.md`](Finances.md) | Dashboard `/platform/finances`, cargue secuencial **Blue Jay Trucking** y **Quick Logistics**, homologación de encabezados QuickBooks (`Account Name` → `Account`, etc.), API `/api/finance/uploads/*` |
+| **Outbound** | [`Outbound.md`](Outbound.md) | KPIs de despacho Mintsoft |
 
-Para parámetros de cargue de archivos financieros (Blue Jay, Quick Logistics, aliases de columnas, formatos y flujo Next.js), ver la sección **Carga Blue Jay Trucking y Quick Logistics** en [`finance.md`](finance.md).
+Para parámetros de cargue de archivos financieros (Blue Jay, Quick Logistics, aliases de columnas, formatos y flujo Next.js), ver la sección **Carga Blue Jay Trucking y Quick Logistics** en [`Finances.md`](Finances.md).

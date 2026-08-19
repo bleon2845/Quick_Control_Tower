@@ -45,7 +45,6 @@ from services.finance_register_income import pending_review_for_period
 from services.finance_table_totals import (
     append_row_and_column_totals,
     commercial_ytd_summable_columns,
-    newcustomer_monthly_columns,
     newcustomer_summable_columns,
 )
 from services.finance_view_context import get_finance_refresh_token
@@ -143,16 +142,11 @@ def _newcustomer_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
         return pd.DataFrame()
 
     columns = list(summary_table.columns)
-    count_cols = newcustomer_monthly_columns(columns, kind="Count")
-    amount_cols = newcustomer_monthly_columns(columns, kind="Amount")
     summary_with_totals = append_row_and_column_totals(
         summary_table,
         label_column="BDM",
         sum_columns=newcustomer_summable_columns(columns, label_column="BDM"),
-        row_total_columns={
-            "Total Count": count_cols + ["Accum Count"],
-            "Total Amount": amount_cols + ["Accum Amount"],
-        },
+        row_total_column=None,
     )
     return newcustomer_summary_table_for_display(summary_with_totals)
 

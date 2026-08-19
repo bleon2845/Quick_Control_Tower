@@ -1,11 +1,13 @@
 # Platform — patrones transversales
 
-Decisiones técnicas y mejoras que aplican a varios módulos (KPI, snapshots, rendimiento).
+Decisiones técnicas y mejoras que aplican a varios módulos (KPI, snapshots, rendimiento).  
+Sufijo del archivo: `-ui`, `-api`, `-backend` (o combinados).
 
 | Documento | Alcance |
 |-----------|---------|
-| [kpi-performance-phases.md](kpi-performance-phases.md) | Inbound + Outbound — fases de optimización |
-| [kpi-enterprise-phase1.md](kpi-enterprise-phase1.md) | MV, ECharts, ChartCard |
-| [kpi-enterprise-phase2.md](kpi-enterprise-phase2.md) | SWR, skeletons, export PNG |
-| [dashboard-snapshots.md](dashboard-snapshots.md) | Finances, Inbound, Outbound — snapshots en BD |
-| [enterprise-module-standards.md](enterprise-module-standards.md) | Estándar para nuevos módulos Next.js + FastAPI |
+| [kpi-performance-phases-ui-backend.md](kpi-performance-phases-ui-backend.md) | Inbound + Outbound — fases de optimización |
+| [kpi-enterprise-phase1-ui-backend.md](kpi-enterprise-phase1-ui-backend.md) | MV, ECharts, ChartCard |
+| [kpi-enterprise-phase2-ui.md](kpi-enterprise-phase2-ui.md) | SWR, skeletons, export PNG |
+| [dashboard-snapshots-api-backend.md](dashboard-snapshots-api-backend.md) | Finances, Inbound, Outbound — snapshots en BD |
+| [enterprise-module-standards-ui-api.md](enterprise-module-standards-ui-api.md) | Estándar para nuevos módulos Next.js + FastAPI |
+| [page-ui.md](page-ui.md) | Títulos de sección, copy de charts/tablas, alertas, tipografía y colores |

@@ -1,4 +1,4 @@
-# KPI Enterprise — Fase 1 (implementada)
+# KPI Enterprise — Fase 1 (UI y Backend)
 
 Mejoras de rendimiento y capa visual enterprise para dashboards Inbound/Outbound.
 
@@ -102,6 +102,6 @@ python -c "from services.kpi_mv import refresh_kpi_materialized_views; from api.
 
 ## Fase 2 — Implementada
 
-Ver [`kpi-enterprise-phase2.md`](kpi-enterprise-phase2.md).
+Ver [`kpi-enterprise-phase2-ui.md`](kpi-enterprise-phase2-ui.md).
 
 Para continuar con mejoras adicionales, solicitar en Agent mode.

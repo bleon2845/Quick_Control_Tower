@@ -9,15 +9,15 @@ Requisitos previos:
 Ejecución desde la raíz del repositorio:
     python -m services.etl.scheduler.scheduler
 
-Horario por defecto (cron, hora local del servidor):
-  - sync_mintsoft_clients: 00:00 (diario)
-  - sync_primus_finance_daily: 06:00 (diario) — extract historial + shipments/Brokerage + Finances mes
-  - sync_mintsoft_asn: 07:30, 12:30, 15:30, 19:30
-  - sync_mintsoft_orders: cada hora en punto (:00) entre 05:00 y 21:00
+Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC−5):
+  - sync_mintsoft_clients: lunes 03:00 UTC = domingo 22:00 Colombia
+  - sync_primus_finance_daily: 02:00 UTC (diario) = 21:00 Colombia día anterior
+  - sync_mintsoft_asn: 12:30, 17:30, 22:30 UTC = 07:30, 12:30, 17:30 Colombia
+  - sync_mintsoft_orders: cada hora :00 entre 11:00 y 23:00 UTC = 06:00–18:00 Colombia
     → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
-  - sync_services_report_all: 22:00 (diario)
+  - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
     → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
-  - sync_easypost_weekly_rates: domingos 00:00
+  - sync_easypost_weekly_rates: PAUSADO
   - sync_bigin_deals / sync_bigin_activities: PAUSADOS (pendiente definir cambios)
 
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
@@ -196,69 +196,75 @@ def main() -> None:
 
     scheduler = BlockingScheduler()
 
+    # Domingo 22:00 Colombia = lunes 03:00 UTC (UTC−5).
     scheduler.add_job(
         lambda: _run_mintsoft_clients_job(logger),
         trigger="cron",
-        hour=0,
+        day_of_week="mon",
+        hour=3,
         minute=0,
         id="mintsoft_sync_clients",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
+    # 07:30 / 12:30 / 17:30 Colombia = 12:30 / 17:30 / 22:30 UTC.
     scheduler.add_job(
         lambda: _run_mintsoft_asn_job(logger),
         trigger="cron",
-        hour="7,12,15,19",
+        hour="12,17,22",
         minute=30,
         id="mintsoft_sync_asn",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
-    # Cada hora en punto entre 05:00 y 21:00 (hora local del servidor).
+    # 06:00–18:00 Colombia = 11:00–23:00 UTC, cada hora en punto.
     scheduler.add_job(
         lambda: _run_mintsoft_orders_job(logger),
         trigger="cron",
-        hour="5-21",
+        hour="11-23",
         minute=0,
         id="mintsoft_sync_orders",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
-    # 22:00 → services_report_all; al terminar OK → quickapp_quotes.
+    # 20:00 Colombia = 01:00 UTC del día siguiente. Al terminar OK → quickapp_quotes.
     scheduler.add_job(
         lambda: _run_services_report_all_job(logger),
         trigger="cron",
-        hour=22,
+        hour=1,
         minute=0,
         id="bi_smart_services_report_all",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
+    # 02:00 UTC = 21:00 America/Bogota (UTC−5) del día anterior.
+    # Hueco: después de BI Smart 01:00 UTC; antes de clients lun 03:00 y orders 11:00 UTC.
     scheduler.add_job(
         lambda: _run_primus_finance_daily_job(logger),
         trigger="cron",
-        hour=6,
+        hour=2,
         minute=0,
         id="primus_finance_daily",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
     )
-    scheduler.add_job(
-        lambda: _run_easypost_weekly_rates_job(logger),
-        trigger="cron",
-        day_of_week="sun",
-        hour=0,
-        minute=0,
-        id="easypost_weekly_rates",
-        max_instances=1,
-        coalesce=True,
-        replace_existing=True,
-    )
+    # EasyPost semanal: pausado (reactivación: descomentar add_job domingo 00:00).
+    # scheduler.add_job(
+    #     lambda: _run_easypost_weekly_rates_job(logger),
+    #     trigger="cron",
+    #     day_of_week="sun",
+    #     hour=0,
+    #     minute=0,
+    #     id="easypost_weekly_rates",
+    #     max_instances=1,
+    #     coalesce=True,
+    #     replace_existing=True,
+    # )
 
     # Bigin deals/activities: pausados mientras se definen cambios.
     # scheduler.add_job(
@@ -281,12 +287,12 @@ def main() -> None:
     # )
 
     logger.info(
-        "Scheduler iniciado: mintsoft clients 00:00; "
-        "ASN 07:30,12:30,15:30,19:30; "
-        "orders cada hora :00 entre 05:00–21:00 (→ orders_new si OK); "
-        "primus finance daily 06:00 (extract→shipments→finances mes); "
-        "bi_smart services 22:00 (→ quickapp_quotes si OK); "
-        "easypost rates dom 00:00; "
+        "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "
+        "ASN 12:30,17:30,22:30 UTC (07:30,12:30,17:30 Colombia); "
+        "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new si OK); "
+        "primus finance daily 02:00 UTC (21:00 Colombia día anterior); "
+        "bi_smart services 01:00 UTC (20:00 Colombia día anterior, → quickapp_quotes si OK); "
+        "easypost rates PAUSADO; "
         "bigin deals/activities PAUSADOS "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

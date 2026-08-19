@@ -1,4 +1,4 @@
-# Plataforma web (Next.js)
+# Plataforma web — UI (Next.js)
 
 La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 
@@ -45,8 +45,11 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 
 Guías detalladas en [modules/](../modules/README.md):
 
-- [inbound.md](../modules/inbound.md)
-- [outbound.md](../modules/outbound.md)
-- [finance.md](../modules/finance.md) · [finance-business.md](../modules/finance-business.md)
-- [commercial.md](../modules/commercial.md)
-- [rates.md](../modules/rates.md)
+- [Inbound.md](../modules/Inbound.md)
+- [Outbound.md](../modules/Outbound.md)
+- [Warehouse.md](../modules/Warehouse.md)
+- [Finances.md](../modules/Finances.md)
+- [Commercial.md](../modules/Commercial.md)
+- [Transport.md](../modules/Transport.md)
+- [RatesEasypost.md](../modules/RatesEasypost.md)
+- [ETLScheduler.md](../modules/ETLScheduler.md)

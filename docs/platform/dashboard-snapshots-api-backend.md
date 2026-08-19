@@ -1,4 +1,4 @@
-# Dashboard Snapshots — Fast visualization layer
+# Dashboard Snapshots — API y Backend
 
 Pre-computed JSON payloads for **Finances**, **Inbound**, and **Outbound** Next.js dashboards, stored in PostgreSQL and served via parallel `/snapshot/stream` API routes.
 

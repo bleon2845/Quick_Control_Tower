@@ -1,4 +1,4 @@
-# Commercial KPIs — módulo QCT
+# Commercial
 
 Migración a Next.js + FastAPI en `/platform/commercial`.
 
@@ -78,6 +78,6 @@ psql $DATABASE_URL -f scripts/046_bigin_commercial_perf.sql
 
 ## Referencias
 
-- [`finance.md`](finance.md)
-- [enterprise-module-standards.md](../platform/enterprise-module-standards.md)
-- [`kpi-performance-phases.md`](../platform/kpi-performance-phases.md)
+- [`Finances.md`](Finances.md)
+- [enterprise-module-standards-ui-api.md](../platform/enterprise-module-standards-ui-api.md)
+- [`kpi-performance-phases-ui-backend.md`](../platform/kpi-performance-phases-ui-backend.md)

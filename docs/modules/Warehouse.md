@@ -1,4 +1,4 @@
-# OPERATIONAL OVERVIEW
+# Warehouse
 
 ## Índice
 
@@ -1321,6 +1321,6 @@ El sistema está diseñado como **vista operativa complementaria** a los dashboa
 *Documento generado a partir del código fuente del repositorio Quick Control Tower. Capítulo independiente — módulo Operational Overview.*
 
 *Referencias relacionadas:*
-- [outbound.md](outbound.md) — ETL y analytics de pedidos (dependencia fuerte)
-- [inbound.md](inbound.md) — Módulo de recepciones (sin dependencia directa)
-- `docs/reference/platform-web.md` — Shell y navegación de plataforma
+- [Outbound.md](Outbound.md) — ETL y analytics de pedidos (dependencia fuerte)
+- [Inbound.md](Inbound.md) — Módulo de recepciones (sin dependencia directa)
+- `docs/reference/platform-web-ui.md` — Shell y navegación de plataforma

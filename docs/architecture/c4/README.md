@@ -44,7 +44,7 @@ flowchart TB
 | Tema | Doc |
 |------|-----|
 | Flujo ETL | [overview.md](../overview.md), [02-containers.md](02-containers.md) |
-| Tablas BD | [database.md](../../reference/database.md), [04-code.md](04-code.md) § Auth |
-| UI / rutas | [platform-web.md](../../reference/platform-web.md) |
-| Commercial KPIs | [commercial.md](../../modules/commercial.md) |
-| Rates EasyPost | [rates.md](../../modules/rates.md) |
+| Tablas BD | [database-backend.md](../../reference/database-backend.md), [04-code.md](04-code.md) § Auth |
+| UI / rutas | [platform-web-ui.md](../../reference/platform-web-ui.md) |
+| Commercial KPIs | [Commercial.md](../../modules/Commercial.md) |
+| Rates EasyPost | [RatesEasypost.md](../../modules/RatesEasypost.md) |

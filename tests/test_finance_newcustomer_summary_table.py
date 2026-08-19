@@ -50,3 +50,36 @@ def test_build_newcustomer_summary_ytd_table_avg_and_accum(monkeypatch) -> None:
     assert table.loc[0, "Avg Monthly Amount"] == 150.0
     assert table.loc[0, "Accum Count"] == 6
     assert table.loc[0, "Accum Amount"] == 300.0
+    assert "Total Count" not in table.columns
+    assert "Total Amount" not in table.columns
+
+
+def test_newcustomer_ytd_display_omits_total_count_amount_columns(monkeypatch) -> None:
+    source = pd.DataFrame(
+        [
+            {
+                "BDM": "Alice",
+                "Jan 2026 Count": 2,
+                "Jan 2026 Amount": 100.0,
+                "Feb 2026 Count": 4,
+                "Feb 2026 Amount": 200.0,
+                "Avg Monthly Count": 2.0,
+                "Avg Monthly Amount": 100.0,
+                "Accum Count": 2,
+                "Accum Amount": 100.0,
+            }
+        ]
+    )
+    monkeypatch.setattr(
+        "api.app.services.finance.tables_service.build_newcustomer_summary_ytd_table",
+        lambda year, month, **kwargs: source,
+    )
+    from api.app.services.finance.common import FinanceFilterParams
+    from api.app.services.finance.tables_service import _newcustomer_ytd_table_df
+
+    display = _newcustomer_ytd_table_df(FinanceFilterParams(year=2026, month=2))
+    assert "Total Count" not in display.columns
+    assert "Total Amount" not in display.columns
+    assert "Accum Count" in display.columns
+    assert "Accum Amount" in display.columns
+    assert display.iloc[-1]["BDM"] == "TOTAL"

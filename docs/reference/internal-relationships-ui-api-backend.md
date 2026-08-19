@@ -1,4 +1,4 @@
-# Relaciones internas
+# Relaciones internas — UI, API y Backend
 
 Mapa de **quién llama a quién**: UI Next.js → API FastAPI → servicios → ETL → PostgreSQL.
 
@@ -229,6 +229,6 @@ flowchart LR
 
 ## Ver también
 
-- [database.md](database.md) — diccionario de tablas
-- [platform-web.md](platform-web.md) — rutas y módulos UI
-- [python-modules.md](python-modules.md) — fichas por archivo `.py`
+- [database-backend.md](database-backend.md) — diccionario de tablas
+- [platform-web-ui.md](platform-web-ui.md) — rutas y módulos UI
+- [python-modules-backend.md](python-modules-backend.md) — fichas por archivo `.py`

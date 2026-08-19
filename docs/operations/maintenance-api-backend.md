@@ -1,4 +1,4 @@
-# Mantenimiento y guías de cambio
+# Mantenimiento y guías de cambio — API y Backend
 
 ## Qué modificar si cambia la API de Zoho Bigin
 
@@ -24,7 +24,7 @@
 2. Añadir componentes en `web/src/components/<modulo>/`.
 3. Exponer endpoints en `api/app/routers/` y servicios en `api/app/services/`.
 4. Reutilizar lógica en `services/` cuando aplique.
-5. Documentar en [platform-web.md](../reference/platform-web.md) y [internal-relationships.md](../reference/internal-relationships.md).
+5. Documentar en [platform-web-ui.md](../reference/platform-web-ui.md) y [internal-relationships-ui-api-backend.md](../reference/internal-relationships-ui-api-backend.md).
 
 ## EasyPost
 
@@ -60,7 +60,7 @@ Archivo: [`services/etl/scheduler/scheduler.py`](../services/etl/scheduler/sched
 1. `pip install -r requirements-etl.txt` (añade `APScheduler`).
 2. Definir `DATABASE_URL` y credenciales Bigin en el entorno o en `.env` en la raíz del repo (el scheduler carga `.env` **antes** de importar los módulos que leen la BD).
 3. Desde la raíz: `python -m services.etl.scheduler.scheduler`
-4. Horario por defecto (hora local del servidor): **clients** 00:00; **ASN** 07:30/12:30/15:30/19:30; **orders** (+ orders_new) cada hora `:00` entre 05:00–21:00; **services_report_all** 22:00 → **quickapp_quotes**; **easypost** domingo 00:00; **Bigin deals/activities** pausados.
+4. Horario por defecto (cron en **UTC** del servidor; negocio Colombia UTC−5): **clients** lunes 03:00 UTC = domingo 22:00 Colombia; **Primus** 02:00 UTC = 21:00 Colombia día anterior; **ASN** 12:30/17:30/22:30 UTC = 07:30/12:30/17:30 Colombia; **orders** (+ orders_new) cada hora `:00` 11:00–23:00 UTC = 06:00–18:00 Colombia; **services_report_all** 01:00 UTC = 20:00 Colombia día anterior → **quickapp_quotes**; **easypost** y **Bigin** pausados. Catálogo: [ETLScheduler.md](../modules/ETLScheduler.md).
 5. Logs rotativos en `logs/scheduler.log` (la carpeta se crea sola; `logs/` está en `.gitignore`).
 
 En Windows se puede registrar la misma línea en el **Programador de tareas** para arranque al inicio de sesión o como servicio con NSSM, etc.

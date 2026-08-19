@@ -1,4 +1,4 @@
-# Reglas críticas y tablas de comportamiento
+# Reglas críticas y tablas de comportamiento — Backend
 
 ## Deals (`bigin_deal`)
 

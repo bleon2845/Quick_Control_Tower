@@ -192,6 +192,11 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
     )
     min_d = prepared["book_date_iso"].dropna().min() if not prepared.empty else None
     max_d = prepared["book_date_iso"].dropna().max() if not prepared.empty else None
+    last_sync: str | None = None
+    if not prepared.empty and "db_updated_at" in prepared.columns:
+        max_upd = pd.to_datetime(prepared["db_updated_at"], utc=True, errors="coerce").max()
+        if not pd.isna(max_upd):
+            last_sync = max_upd.to_pydatetime().isoformat()
     return {
         "rowCount": int(len(prepared)),
         "comerciales": comerciales,
@@ -199,6 +204,7 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
         "lineas": lineas,
         "dateFrom": min_d,
         "dateTo": max_d,
+        "lastSync": last_sync,
         "defaultFilters": {
             "mode": MODE_ALL,
             "comercial": COMERCIAL_ALL,

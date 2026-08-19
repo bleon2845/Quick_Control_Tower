@@ -86,8 +86,8 @@ docker compose up -d --build
 | [docs/getting-started/overview.md](docs/getting-started/overview.md) | Overview & business flow |
 | [docs/architecture/overview.md](docs/architecture/overview.md) | Technical architecture |
 | [docs/architecture/c4/README.md](docs/architecture/c4/README.md) | C4 model |
-| [docs/reference/database.md](docs/reference/database.md) | Database |
-| [docs/reference/platform-web.md](docs/reference/platform-web.md) | Next.js routes & modules |
+| [docs/reference/database-backend.md](docs/reference/database-backend.md) | Database |
+| [docs/reference/platform-web-ui.md](docs/reference/platform-web-ui.md) | Next.js routes & modules |
 | [docs/modules/](docs/modules/README.md) | Module guides (Inbound, Outbound, Finance, …) |
 
 ## Tests

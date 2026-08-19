@@ -8,11 +8,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Container,
   DollarSign,
   Home,
   LayoutDashboard,
   LineChart,
-  Network,
   Package,
   PackageOpen,
   Settings,
@@ -200,17 +200,6 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         customerKpiItems,
       )}
 
-      <Link
-        href={OPERATIONAL_OVERVIEW_PATH}
-        prefetch
-        onClick={() => setPendingHref(OPERATIONAL_OVERVIEW_PATH)}
-        className={linkClass(OPERATIONAL_OVERVIEW_PATH, operationalOverviewActive)}
-        title={collapsed ? t("sidebar.operationalOverview") : undefined}
-      >
-        <ClipboardList className="h-5 w-5 shrink-0 text-quick-yellow" />
-        {!collapsed && <span>{t("sidebar.operationalOverview")}</span>}
-      </Link>
-
       {renderExpandableSection(
         FINANCES_PATH,
         "sidebar.finances",
@@ -233,13 +222,24 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
       </Link>
 
       <Link
+        href={OPERATIONAL_OVERVIEW_PATH}
+        prefetch
+        onClick={() => setPendingHref(OPERATIONAL_OVERVIEW_PATH)}
+        className={linkClass(OPERATIONAL_OVERVIEW_PATH, operationalOverviewActive)}
+        title={collapsed ? t("sidebar.operationalOverview") : undefined}
+      >
+        <ClipboardList className="h-5 w-5 shrink-0 text-quick-yellow" />
+        {!collapsed && <span>{t("sidebar.operationalOverview")}</span>}
+      </Link>
+
+      <Link
         href={BROKERAGE_PATH}
         prefetch
         onClick={() => setPendingHref(BROKERAGE_PATH)}
         className={linkClass(BROKERAGE_PATH, brokerageActive)}
         title={collapsed ? t("sidebar.brokerage") : undefined}
       >
-        <Network className="h-5 w-5 shrink-0 text-quick-yellow" />
+        <Container className="h-5 w-5 shrink-0 text-quick-yellow" />
         {!collapsed && <span>{t("sidebar.brokerage")}</span>}
       </Link>
 

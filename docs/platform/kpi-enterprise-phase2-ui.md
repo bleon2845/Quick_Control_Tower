@@ -1,4 +1,4 @@
-# KPI Enterprise — Fase 2 (implementada)
+# KPI Enterprise — Fase 2 (UI)
 
 Capa visual avanzada, caché cliente SWR, refresh por zona y observabilidad backend.
 
@@ -114,4 +114,4 @@ Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } http://localhost
 
 ## Fase 1
 
-Ver [`kpi-enterprise-phase1.md`](kpi-enterprise-phase1.md).
+Ver [`kpi-enterprise-phase1-ui-backend.md`](kpi-enterprise-phase1-ui-backend.md).

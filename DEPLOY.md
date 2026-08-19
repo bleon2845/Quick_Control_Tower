@@ -84,7 +84,7 @@ El destino del snapshot es **`DATABASE_URL`** (p. ej. `usa_operation`), tabla `b
 
 ### ETL opcionales
 
-Ver `docs/reference/external-apis.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
+Ver `docs/reference/external-apis-backend.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
 
 ### Límites de subida (API)
 

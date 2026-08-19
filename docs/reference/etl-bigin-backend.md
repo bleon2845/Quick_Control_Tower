@@ -1,4 +1,4 @@
-# ETL Bigin: deals y actividades
+# ETL Bigin — Backend (deals y actividades)
 
 ## Resumen
 

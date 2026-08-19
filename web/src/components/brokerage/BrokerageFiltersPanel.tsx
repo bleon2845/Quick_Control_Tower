@@ -1,0 +1,140 @@
+"use client";
+
+import { useTranslation } from "@/i18n/LanguageProvider";
+import type { BrokerageFilterState, BrokerageMeta, BrokerageMode } from "@/types/brokerage";
+
+type BrokerageFiltersPanelProps = {
+  meta: BrokerageMeta | null | undefined;
+  filters: BrokerageFilterState;
+  onChange: (next: Partial<BrokerageFilterState>) => void;
+  transitStatuses?: Array<{ status: string; count: number }>;
+};
+
+function formatLastSync(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  const diffMin = Math.floor((Date.now() - ms) / 60000);
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const hours = Math.floor(diffMin / 60);
+  if (hours < 48) return `${hours} hr ago`;
+  return new Date(ms).toLocaleString();
+}
+
+function FilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+        {label}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-lg border border-white/10 bg-quick-black/60 px-3 py-2 text-sm text-white"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export default function BrokerageFiltersPanel({
+  meta,
+  filters,
+  onChange,
+  transitStatuses = [],
+}: BrokerageFiltersPanelProps) {
+  const { t } = useTranslation();
+
+  const modeOptions: Array<{ value: BrokerageMode; label: string }> = [
+    { value: "ALL", label: t("brokerage.filters.allModes") },
+    { value: "LTL", label: "LTL" },
+    { value: "FTL", label: "FTL" },
+  ];
+
+  const comercialOptions = [
+    { value: "ALL", label: t("brokerage.filters.allComerciales") },
+    ...(meta?.comerciales ?? []).map((c) => ({ value: c, label: c })),
+  ];
+
+  const clientOptions = [
+    { value: "ALL", label: t("brokerage.filters.allClients") },
+    ...(meta?.clientes ?? []).map((c) => ({ value: c, label: c })),
+  ];
+
+  const statusOptions = [
+    { value: "ALL", label: t("brokerage.filters.allStatuses") },
+    ...transitStatuses.map((s) => ({
+      value: s.status,
+      label: `${s.status} (${s.count})`,
+    })),
+  ];
+
+  const lastSyncLabel = formatLastSync(meta?.lastSync ?? meta?.generatedAt ?? null);
+  const rangeLabel =
+    meta?.dateFrom && meta?.dateTo ? `${meta.dateFrom} → ${meta.dateTo}` : null;
+
+  return (
+    <div className="glass-card mb-6 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+          {t("brokerage.filtersTitle")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-3 text-[10px] tabular-nums text-quick-gray-light">
+          {rangeLabel ? <span>{rangeLabel}</span> : null}
+          <span>
+            {t("brokerage.lastSync")}: {lastSyncLabel}
+          </span>
+        </div>
+      </div>
+
+      {meta?.rowCount != null && (
+        <p className="mb-3 text-xs text-quick-gray-light">
+          {t("brokerage.meta.rows")}: {meta.rowCount.toLocaleString()}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <FilterSelect
+          label={t("brokerage.filters.mode")}
+          value={filters.mode}
+          options={modeOptions}
+          onChange={(v) => onChange({ mode: v as BrokerageMode })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.comercial")}
+          value={filters.comercial}
+          options={comercialOptions}
+          onChange={(v) => onChange({ comercial: v })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.client")}
+          value={filters.client}
+          options={clientOptions}
+          onChange={(v) => onChange({ client: v })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.transitStatus")}
+          value={filters.transitStatus}
+          options={statusOptions}
+          onChange={(v) => onChange({ transitStatus: v })}
+        />
+      </div>
+    </div>
+  );
+}

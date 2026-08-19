@@ -1,9 +1,248 @@
-# Finances — lógica de archivos y resumen de ingresos
+# Finances
 
-**UI:** plataforma Next.js en `/platform/finances` (dashboard) y `/platform/finances/settings` (cargues y Analysis).  
-**API:** `api/app/routers/finance.py` y `api/app/services/finance/`.
+Migración a Next.js + FastAPI en `/platform/finances`.
 
-La UI legacy fue retirada; la lógica de negocio permanece en `services/finance_*`.
+## Índice
+
+1. [Alcance implementado](#alcance-implementado)
+2. [API de dashboard](#api-de-dashboard-apifinance)
+3. [API de cargue de archivos](#api-de-cargue-de-archivos)
+4. [Carga Blue Jay Trucking y Quick Logistics](#carga-blue-jay-trucking-y-quick-logistics)
+5. [Frontend](#frontend)
+6. [Verificación](#verificación)
+7. [HISTORY BUDGET y Budget Compliance](#history-budget-sección-superior)
+8. [Carga secuencial de archivos](#carga-secuencial-de-archivos)
+9. [Registro contable](#1-registro-contable-blue-jay--quick-logistics)
+10. [File Primus](#2-file-primus)
+11. [Resumen de ingresos](#3-resumen-de-ingresos-matriz)
+12. [Referencias](#referencias)
+
+---
+
+## Alcance implementado
+
+| Fase | Entregable |
+|------|------------|
+| **A** | Filtros (mes análisis + BL), KPI cards YTD, Budget Compliance, gauges de ejecución |
+| **B** | Charts mensuales (YTD total, heatmap BL), tablas lazy paginadas (quotes, customers) |
+| **C** | SSE progresivo, TanStack Query SWR, ChartCard, export PNG, caché Redis/memoria |
+| **D** | Settings: cargue secuencial de archivos, Analysis pipeline, updates Budget/Customer/New customer |
+
+**Rutas en la aplicación:**
+
+| Ruta | Componente | Descripción |
+|------|------------|-------------|
+| `/platform/finances` | `FinancesDashboard.tsx` | Dashboard principal (KPIs, charts, tablas) |
+| `/platform/finances/settings` | `FinancesSettingsPage.tsx` | Cargue de archivos y ejecución de Analysis |
+
+**Auth:** solo usuarios `company` (`require_company_user`).
+
+---
+
+## API de dashboard (`/api/finance`)
+
+```
+GET  /meta
+GET  /summary?year=&month=&businessLine=
+GET  /charts?year=&month=
+GET  /tables/meta?year=&month=&businessLine=&bdm=&customer=
+GET  /tables?table=quotes|customers&page=&pageSize=
+GET  /stream          → SSE summary → charts → tables_meta → done
+POST /cache/invalidate
+```
+
+---
+
+## API de cargue de archivos
+
+Router: `api/app/routers/finance.py`  
+Servicio: `api/app/services/finance/upload_service.py`  
+Sesión en memoria por usuario: `api/app/services/finance/session_store.py`
+
+```
+GET  /uploads/status
+POST /uploads/{kind}              multipart/form-data, campo file
+POST /uploads/budget/commit
+POST /uploads/customer/commit
+POST /uploads/newcustomer/commit
+POST /uploads/analytics/refresh
+GET  /templates/{kind}            budget | customer | newcustomer
+GET  /analysis/status
+POST /analysis/run
+```
+
+### Tipos de cargue (`UploadKind`)
+
+| `kind` (URL) | UI (Settings) | Parser / servicio | Orden |
+|--------------|---------------|-------------------|-------|
+| `blue_jay` | Blue Jay Trucking | `parse_finance_register` | 1 — siempre habilitado |
+| `quick_logistics` | Quick Logistics | `parse_finance_register` | 2 — requiere Blue Jay cargado |
+| `primus` | Primus (opcional) | `parse_primus_file` | Override manual; fuente preferida = API ETL 02:00 UTC / 21:00 CO día anterior |
+| `budget` | Budget file | `parse_budget_file` + commit | Independiente |
+| `customer` | Customer file | `parse_customer_file` + commit | Independiente |
+| `newcustomer` | New customer by BDM | `parse_newcustomer_by_bdm_file` + commit | Independiente |
+
+### Reglas de sesión
+
+- Cada usuario autenticado tiene una sesión en memoria (`FinanceUploadSession`).
+- Al volver a cargar **Blue Jay**, se invalidan Quick Logistics, Primus y el último pipeline.
+- Al volver a cargar **Quick Logistics**, se invalidan Primus y el último pipeline.
+- `sessionFilesReady` = **Blue Jay + Quick Logistics** cargados (Primus ya no es obligatorio).
+- `analysisInputsReady` = `sessionFilesReady` **o** existen filas en PostgreSQL en `quickbooks`.
+
+### Respuesta de cargue exitoso
+
+```json
+{
+  "ok": true,
+  "rows": 12345,
+  "blueJay": { "loaded": true, "rows": 12345 },
+  "quickLogistics": { "loaded": false, "rows": 0 },
+  "primus": { "loaded": false, "rows": 0 },
+  "sessionFilesReady": false,
+  ...
+}
+```
+
+### Errores habituales
+
+| Código | Causa |
+|--------|-------|
+| 400 | Archivo inválido, encabezados faltantes, orden de cargue incorrecto |
+| 503 | Falta dependencia Excel en el API (`openpyxl`) |
+
+---
+
+## Carga Blue Jay Trucking y Quick Logistics
+
+Ambos archivos usan **el mismo parser** (`services/finance_register_parser.py`).  
+Next.js y la API FastAPI comparten esta lógica.
+
+### Formatos aceptados (frontend)
+
+| Archivo | Extensiones (`accept`) |
+|---------|------------------------|
+| Blue Jay Trucking | `.csv`, `.xlsx`, `.xls` |
+| Quick Logistics | `.csv`, `.xlsx`, `.xls` |
+
+### Columnas canónicas requeridas
+
+El parser busca una fila (dentro de las primeras **250** filas del archivo) que contenga **todas** estas columnas, en cualquier posición horizontal:
+
+| Columna canónica | Uso |
+|------------------|-----|
+| `Date` | Fecha de la transacción |
+| `Transaction Type` | Tipo (Invoice, Payment, etc.) |
+| `Num` | Número de documento |
+| `Name` | Cliente / entidad |
+| `Memo/Description` | Descripción o memo |
+| `Account` | Cuenta contable (centro de costos) |
+| `Split` | Cuenta split |
+| `Amount` | Monto |
+| `Balance` | Saldo |
+
+### Homologación de encabezados (aliases)
+
+Si el export de QuickBooks trae nombres alternativos, el parser los normaliza al nombre canónico antes de validar la fila de títulos. La comparación es **insensible a mayúsculas** y colapsa espacios múltiples.
+
+| Nombre en el archivo exportado | Se interpreta como |
+|--------------------------------|--------------------|
+| `Date` | `Date` |
+| `Transaction date` | `Date` |
+| `Transaction Type` | `Transaction Type` |
+| `Num` | `Num` |
+| `Name` | `Name` |
+| `Memo/Description` | `Memo/Description` |
+| `Memo` | `Memo/Description` |
+| `Description` | `Memo/Description` |
+| `Account` | `Account` |
+| `Full name` | `Account` |
+| **`Account Name`** | **`Account`** |
+| `Split` | `Split` |
+| `Item split account` | `Split` |
+| `Amount` | `Amount` |
+| `Balance` | `Balance` |
+
+> **Nota:** `Account Name` se agregó para alinear exports recientes de QuickBooks que usan ese encabezado en lugar de `Full name` o `Account`. Aplica igual a Blue Jay y Quick Logistics.
+
+Implementación: diccionario `_HEADER_ALIASES` en `services/finance_register_parser.py`.
+
+### Detección de filas de datos
+
+| Parámetro | Valor | Descripción |
+|-----------|-------|-------------|
+| `_MAX_HEADER_SCAN_ROWS` | `250` | Máximo de filas escaneadas buscando encabezados |
+| `DEFAULT_DATA_ROW_OFFSET` | `2` | Primera fila de datos: normalmente 2 filas debajo del encabezado |
+| Rango de búsqueda de datos | `+1` a `+7` filas bajo encabezado | Si no hay fecha en la fila preferida, busca la primera con fecha válida |
+| Fin de datos | Última fila con fecha en columna `Date` | Filas posteriores sin fecha se ignoran |
+
+### Lectura de archivo
+
+| Formato | Comportamiento |
+|---------|----------------|
+| `.csv` | Intenta encodings `utf-8`, `latin-1`, `cp1252` |
+| `.xlsx` / `.xls` | `pandas.read_excel` (requiere `openpyxl` en el entorno API) |
+
+### Normalización post-lectura
+
+- `Date` → `datetime`
+- `Amount`, `Balance` → numérico (se eliminan comas de miles en texto)
+
+### Flujo end-to-end (Next.js)
+
+```
+FinancesSettingsPage.tsx
+  → apiUploadFinanceFile(token, "blue_jay" | "quick_logistics", file)
+  → POST /api/finance/uploads/{kind}
+  → upload_finance_file(user_id, kind, file_bytes, filename)
+  → parse_finance_register(...)
+  → DataFrame en sesión (blue_jay | quick_logistics)
+  → GET /uploads/status refleja loaded + rows
+```
+
+Tras cargar los tres archivos de sistema, el usuario ejecuta **Analysis** (`POST /analysis/run`), que consolida registros, asigna Business Line y sincroniza PostgreSQL (`quickbooks`, analytics derivados, etc.). Ver [Finances.md](Finances.md) para persistencia y reglas de negocio post-Analysis.
+
+### Tests
+
+`tests/test_finance_register_parser.py` — valida homologación `Account Name` → `Account` y parseo de registro con encabezados alternativos.
+
+---
+
+## Frontend
+
+| Ruta | Componente |
+|------|------------|
+| `/platform/finances` | `FinancesDashboard.tsx` |
+| `/platform/finances/settings` | `FinancesSettingsPage.tsx` |
+| Hook dashboard | `useFinanceProgressiveDashboard.ts` |
+| Charts | `finance/charts/options.ts` (ECharts + heatmap) |
+
+Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `QueryProvider`.
+
+---
+
+## Verificación
+
+```powershell
+uvicorn api.app.main:app --reload --port 8000
+cd web && npm run dev:clean
+# Login company user → /platform/finances/settings
+```
+
+```powershell
+cd web && npm run build
+python -m pytest tests/test_finance_register_parser.py -q
+python -c "from api.app.routers.finance import router; print(router.prefix)"
+```
+
+### Checklist de cargue Blue Jay / Quick Logistics
+
+1. Subir archivo Blue Jay (`.csv` / `.xlsx` / `.xls`) — debe mostrar filas cargadas.
+2. Subir Quick Logistics — habilitado solo tras Blue Jay.
+3. Verificar en archivo fuente que existan las 9 columnas (o sus aliases de la tabla anterior).
+4. Si falla con mensaje de encabezados faltantes, revisar si falta algún alias; el caso conocido es `Account Name` → `Account`.
+
+---
 
 ## HISTORY BUDGET (sección superior)
 
@@ -46,7 +285,7 @@ Si se vuelve a cargar un archivo anterior, se invalidan los pasos posteriores (s
 - Los encabezados pueden empezar en cualquier columna.
 - Datos: desde ~2 filas bajo el encabezado hasta la última fila con **Date** válida.
 - **Homologación de nombres alternativos (QuickBooks):** `Transaction date` → Date; `Description` → Memo/Description; `Full name` / **`Account Name`** → Account; `Item split account` → Split.
-- Documentación completa del cargue en Next.js: [finance.md](finance.md#carga-blue-jay-trucking-y-quick-logistics).
+- Documentación completa del cargue en Next.js: [Carga Blue Jay Trucking y Quick Logistics](#carga-blue-jay-trucking-y-quick-logistics).
 
 ### Business Line: `finance_business_line.py`
 
@@ -79,10 +318,10 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 ### Fuente API (preferida) — opcional el upload
 
 - El upload de Primus en Settings es **opcional**. Analysis solo exige **Blue Jay + Quick Logistics** (o snapshot `quickbooks` en BD).
-- Job diario **06:00** (`sync_primus_finance_daily`):
+- Job diario **02:00 UTC** (21:00 Colombia del día anterior; ver [ETLScheduler.md](ETLScheduler.md)) (`sync_primus_finance_daily`):
   1. `bookDateFrom` = **MIN(book_date)** de ``primus_shipments_open`` (abiertos). Si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS` (default 90).
   2. Append ``primus_api_extract`` solo de BOLs **no** ya finalizados.
-  3. Upsert ``primus_shipments`` + analytics (Brokerage) excluyendo ya cerrados.
+  3. Upsert ``primus_shipments`` + analytics (Transport) excluyendo ya cerrados.
   4. Partición: abiertos → ``primus_shipments_open``; `INVOICED` / `CANCELED` / `CANCELED BY CARRIER` → ``primus_shipments_closed`` (no se persiguen después).
   5. Proyecta el **mes actual** a Finances ``primus`` + ``primus_analytics``.
 - Carga inicial / validación: `python -m services.etl.sync_primus_api_extract [--start … --end …] [--also-shipments] [--from-oldest-open]`
@@ -208,3 +447,14 @@ Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()
 - Se actualiza en **Analysis** (meses afectados) y con **Refresh analytics from quickbooks**.
 - Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**.
 - Tabla PostgreSQL: **`quickbooks_newcustomer_by_bdm`** (`scripts/032_quickbooks_newcustomer_by_bdm.sql`) — un registro por **`name_customer`**, **BDM**, mes y **`amount`** (cliente sin ingresos en meses anteriores del histórico en `quickbooks_customer_analytics`). El cálculo empieza el mes siguiente al primer período con datos.
+
+---
+
+## Referencias
+
+- [`dashboard-snapshots-api-backend.md`](../platform/dashboard-snapshots-api-backend.md) — Fase 5 snapshots PostgreSQL
+- [`kpi-enterprise-phase1-ui-backend.md`](../platform/kpi-enterprise-phase1-ui-backend.md)
+- [`kpi-enterprise-phase2-ui.md`](../platform/kpi-enterprise-phase2-ui.md)
+- [enterprise-module-standards-ui-api.md](../platform/enterprise-module-standards-ui-api.md)
+- `services/finance_register_parser.py` — parser compartido API + servicios
+- `api/app/services/finance/upload_service.py` — orquestación de cargues Next.js

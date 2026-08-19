@@ -41,3 +41,8 @@ _transcript_extract/
 agent-transcripts/
 .cursor/
 .dockerignonre
+
+# Estándar local de tablas UI (no versionar)
+docs/platform/tables-ui.md
+docs/platform/finance-tables-ui.md
+docs/platform/finance-tables.md

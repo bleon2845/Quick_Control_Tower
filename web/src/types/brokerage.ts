@@ -21,6 +21,8 @@ export type BrokerageMeta = {
   lineas: string[];
   dateFrom: string | null;
   dateTo: string | null;
+  /** ISO timestamp of latest analytics row update (ETL Last Sync). */
+  lastSync: string | null;
   defaultFilters: BrokerageFilterState;
   generatedAt: string;
 };

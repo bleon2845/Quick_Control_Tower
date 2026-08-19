@@ -1,0 +1,350 @@
+# ETL Scheduler
+
+Catálogo de **todos** los jobs registrados en APScheduler: activos, encadenados e inactivos. Fuente de verdad del cron: [`services/etl/scheduler/scheduler.py`](../../services/etl/scheduler/scheduler.py).
+
+**Proceso:** contenedor Docker `scheduler` (`python -m services.etl.scheduler.scheduler`).  
+**Registro de ejecuciones:** tabla `etl_sync_run` (`pipeline`, `status`, `triggered_by`, `finished_at`).  
+**Logs:** `logs/scheduler.log` dentro del contenedor (volumen `./scheduler-logs` en producción).
+
+---
+
+## 1. Diferencia de horario (obligatorio leer)
+
+APScheduler usa la **hora local del servidor**, no la del navegador ni la de Colombia.
+
+| Reloj | Zona | Cómo comprobarlo |
+|-------|------|------------------|
+| **Servidor (producción `od-quick-usa`)** | **UTC** (`+00:00`) | `date` o `docker compose exec scheduler date` |
+| **Local (negocio / Colombia)** | **UTC−5** (`America/Bogota`) | Reloj de oficina; no DST |
+
+**Regla:** hora Colombia = hora servidor UTC **menos 5 horas**.  
+**Inverso:** si el negocio quiere las 06:00 Colombia, el cron debe ser `hour=11` (11:00 UTC).
+
+Ejemplos:
+
+| Cron en código (servidor UTC) | Hora en Colombia (UTC−5) |
+|-------------------------------|--------------------------|
+| 01:00 | 20:00 **del día anterior** |
+| 02:00 | 21:00 **del día anterior** |
+| 03:00 | 22:00 **del día anterior** |
+| 11:00 | 06:00 |
+| 12:30 | 07:30 |
+| 17:30 | 12:30 |
+| 22:30 | 17:30 |
+| 23:00 | 18:00 |
+
+`finished_at` en `etl_sync_run` queda en **UTC** (`+00:00`). Restar 5 horas para interpretarlo en Colombia.
+
+Si el servidor deja de estar en UTC (p. ej. `America/Bogota`), **todos** los crons se desplazarían sin tocar código. Recalcular esta tabla.
+
+---
+
+## 2. Resumen diario
+
+Horarios **servidor = UTC**. Columna Colombia = UTC−5.
+
+| Estado | Job | Servidor (UTC) | Colombia (UTC−5) | Encadenado |
+|--------|-----|----------------|------------------|------------|
+| **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | → `quickapp_quotes` si OK |
+| **Activo** | `sync_quickapp_quotes` | Tras BI Smart (no tiene cron propio) | Tras BI Smart | Solo si services_report_all OK |
+| **Activo** | `sync_primus_finance_daily` | Diario **02:00** | **21:00 del día anterior** | Hueco entre BI Smart 01:00 y clients lun 03:00 |
+| **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | 1 h después de Primus 02:00 UTC |
+| **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` si OK |
+| **Activo** | `sync_mintsoft_orders_new` | Tras orders (no tiene cron propio) | Tras orders | Solo si orders terminó OK |
+| **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
+| **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
+| **Inactivo** | `sync_bigin_deals` | *(comentado; era cada 15 min :00,:15,:30,:45)* | — | Pausado |
+| **Inactivo** | `sync_bigin_activities` | *(comentado; era cada 15 min :05,:20,:35,:50)* | — | Pausado |
+
+Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).
+
+### Línea de tiempo (un día laborable, UTC)
+
+```text
+UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia día anterior
+     02:00  Primus finance daily                         ← 21:00 Colombia día anterior
+     03:00  clients (solo lunes 03:00 UTC = domingo 22:00 Colombia)
+     11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
+     12:00  orders → orders_new
+     12:30  ASN                                          ← 07:30 Colombia
+     13:00–16:00  orders cada :00
+     17:00  orders → orders_new
+     17:30  ASN                                          ← 12:30 Colombia
+     18:00–21:00  orders cada :00
+     22:00  orders → orders_new
+     22:30  ASN                                          ← 17:30 Colombia
+     23:00  orders → orders_new                          ← 18:00 Colombia (fin franja)
+```
+
+Misma línea en **Colombia (UTC−5)**:
+
+```text
+COL 20:00  BI Smart services → quickapp_quotes
+     21:00  Primus
+     22:00  clients (solo domingo 22:00)
+     06:00  primer orders → orders_new
+     07:00  orders → orders_new
+     07:30  ASN
+     …orders cada hora en punto hasta 18:00…
+     12:30  ASN
+     17:30  ASN
+     18:00  último orders del día
+```
+
+Primus quedó en **02:00 UTC / 21:00 Colombia del día anterior**, entre BI Smart (01:00 UTC) y clients (lunes 03:00 UTC). No comparte minuto de arranque con ningún otro job. Si Primus dura más de ~1 h, el lunes podría seguir corriendo cuando arranca clients.
+
+---
+
+## 3. Jobs activos
+
+### 3.1 `sync_mintsoft_clients`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_mintsoft_clients.py` |
+| **Cron** | `day_of_week=mon, hour=3, minute=0` |
+| **Servidor (UTC)** | **Lunes 03:00** |
+| **Colombia (UTC−5)** | **Domingo 22:00** |
+| **Pipeline `etl_sync_run`** | `mintsoft_clients` |
+| **UI que alimenta** | Filtros cliente Inbound / Outbound / Operational Overview |
+
+**Qué actualiza:** catálogo Mintsoft `GET /api/Client` → tabla `mintsoft_client` (`active` Y/N). Los demás ETL Mintsoft solo procesan clientes `active='Y'`.
+
+Domingo 22:00 Colombia ya es **lunes** en UTC (`+5 h` cruza medianoche). Por eso el cron no es `day_of_week=sun`. Arranca 1 h después de Primus (02:00 UTC).
+
+**Manual:** `python -m services.etl.sync_mintsoft_clients`
+
+---
+
+### 3.2 `sync_mintsoft_orders`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_mintsoft_orders.py` |
+| **Cron** | `hour=11-23, minute=0` |
+| **Servidor (UTC)** | Cada hora en punto, **11:00–23:00** (13 corridas/día) |
+| **Colombia (UTC−5)** | Cada hora en punto, **06:00–18:00** |
+| **Pipeline `etl_sync_run`** | `mintsoft_orders` (+ analytics en el mismo flujo) |
+| **UI que alimenta** | [Outbound](Outbound.md) (`/platform/customer-kpi/outbound`) |
+
+**Qué actualiza:**
+
+- `mintsoft_orders_list` (+ namevalues) desde `GET /api/Order/List` (ventana despacho ayer→hoy UTC por defecto).
+- Insert de filas nuevas en `mintsoft_orders_analytics` (DESPATCHED recientes).
+- Capas mensuales outbound (e inbound asociadas).
+- Warm cache KPI outbound (en producción ~2–3 min; es la parte más pesada).
+
+**Duración observada (prod, 19 ago 2026):** ~3.4 min (warm cache ~71 % del tiempo).
+
+**Manual:** `python -m services.etl.sync_mintsoft_orders`
+
+---
+
+### 3.3 `sync_mintsoft_orders_new` (encadenado)
+
+| | |
+|--|--|
+| **Estado** | Activo (sin cron; lo lanza orders si terminó OK) |
+| **Módulo Python** | `services/etl/sync_mintsoft_orders_new.py` |
+| **Servidor / Colombia** | Inmediatamente después de cada `sync_mintsoft_orders` OK |
+| **Pipeline `etl_sync_run`** | `mintsoft_orders_new` |
+| **UI que alimenta** | [Operational Overview](Warehouse.md) |
+
+**Qué actualiza:** `mintsoft_orders_new` (clientes operativos 42, 45, 49, 52, 57; ventana ~15 días). Si orders falla, **este job no corre**.
+
+**Manual:** `python -m services.etl.sync_mintsoft_orders_new`
+
+---
+
+### 3.4 `sync_primus_finance_daily`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_primus_finance_daily.py` |
+| **Cron** | `hour=2, minute=0` (diario) |
+| **Servidor (UTC)** | **02:00** |
+| **Colombia (UTC−5)** | **21:00 del día anterior** |
+| **Pipeline `etl_sync_run`** | `primus_finance_daily` (también escribe `primus_shipments` / `primus_shipments_analytics`) |
+| **UI que alimenta** | [Transport](Transport.md) · [Finances](Finances.md) |
+
+**Qué actualiza:**
+
+1. `bookDateFrom` = `MIN(book_date)` de `primus_shipments_open` (si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`, default 90).
+2. Append `primus_api_extract` (BOLs no finalizados).
+3. Upsert `primus_shipments` + `primus_shipments_analytics` (Transport).
+4. Partición open/closed: `primus_shipments_open` vs `primus_shipments_closed` (`INVOICED` / `CANCELED` / `CANCELED BY CARRIER`).
+5. Proyecta el **mes actual** a Finances `primus` + `primus_analytics`.
+
+**Nota:** arranca a las **02:00 UTC** (21:00 Colombia del día anterior). No coincide con el start de otro cron: BI Smart es 01:00 UTC, clients lunes 03:00 UTC, orders desde 11:00 UTC. Si la corrida Primus dura más de ~1 h, el lunes puede solaparse en runtime con clients.
+
+**Variables:** `PRIMUS_USER`, `PRIMUS_PASSWORD`, opcional `PRIMUS_BASE_URL`, `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`.
+
+**Manual:** `python -m services.etl.sync_primus_finance_daily`  
+En prod, preferir `docker compose run --rm --no-deps scheduler python -m services.etl.sync_primus_finance_daily` para no morir si el contenedor `scheduler` se reinicia.
+
+---
+
+### 3.5 `sync_mintsoft_asn`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_mintsoft_asn.py` |
+| **Cron** | `hour=12,17,22` `minute=30` |
+| **Servidor (UTC)** | **12:30, 17:30, 22:30** |
+| **Colombia (UTC−5)** | **07:30, 12:30, 17:30** |
+| **Pipeline `etl_sync_run`** | `mintsoft_asn` |
+| **UI que alimenta** | [Inbound](Inbound.md) |
+
+**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto) y refresh de `mintsoft_asn_analytics` + capas mensuales inbound.
+
+**Manual:** `python -m services.etl.sync_mintsoft_asn`
+
+---
+
+### 3.6 `sync_services_report_all`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_services_report_all.py` |
+| **Cron** | `hour=1, minute=0` |
+| **Servidor (UTC)** | **01:00** |
+| **Colombia (UTC−5)** | **20:00 del día anterior** |
+| **Pipeline `etl_sync_run`** | `bi_smart_services_report_all` |
+| **UI que alimenta** | [Finances](Finances.md) (servicios / Budget Compliance) |
+
+**Qué actualiza:** snapshot desde BI Smart (`services_report_all`, líneas Florida Local / Interstate Inland) → `bi_smart_services_report_all` en `DATABASE_URL`. Filtro de fechas: primer día del mes anterior → ayer.
+
+**Variables:** `BI_SMART_DATABASE_URL` o `BI_SMART_DB_*`.
+
+**Manual:** `python -m services.etl.sync_services_report_all`
+
+20:00 Colombia = **01:00 UTC del día calendario siguiente**.
+
+---
+
+### 3.7 `sync_quickapp_quotes` (encadenado)
+
+| | |
+|--|--|
+| **Estado** | Activo (sin cron; lo lanza BI Smart si terminó OK) |
+| **Módulo Python** | `services/etl/sync_quickapp_quotes.py` |
+| **Servidor / Colombia** | Tras `sync_services_report_all` OK (~01:00 UTC / 20:00 Colombia del día anterior) |
+| **Pipeline `etl_sync_run`** | `quickapp_quotes` |
+| **UI que alimenta** | Finances (QuickApp quotes / clasificación) |
+
+**Qué actualiza:** BI Smart `quotations_report_all` → `quickapp_quotes` (mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`).
+
+**Manual:** `python -m services.etl.sync_quickapp_quotes`
+
+---
+
+## 4. Jobs inactivos (registrados en código, cron comentado)
+
+### 4.1 `sync_bigin_deals`
+
+| | |
+|--|--|
+| **Estado** | **Pausado** (`# scheduler.add_job` en `scheduler.py`) |
+| **Módulo Python** | `services/etl/sync_bigin_deals.py` |
+| **Cron previsto (no corre)** | Cada 15 min (`:00, :15, :30, :45`) hora servidor |
+| **Colombia si se reactivara** | Cada 15 min, 5 h menos que UTC |
+| **Pipeline** | `bigin_deals` |
+| **UI** | [Commercial](Commercial.md) |
+
+**Qué actualizaría:** deals Zoho Bigin → `bigin_deals` + `bigin_deal_analytics`.
+
+Motivo en código: *pausados mientras se definen cambios*.
+
+**Manual (sigue disponible):** `python -m services.etl.sync_bigin_deals`
+
+---
+
+### 4.2 `sync_bigin_activities`
+
+| | |
+|--|--|
+| **Estado** | **Pausado** |
+| **Módulo Python** | `services/etl/sync_bigin_activities.py` |
+| **Cron previsto (no corre)** | Cada 15 min offset 5 min (`:05, :20, :35, :50`) |
+| **Pipeline** | `bigin_activities` |
+| **UI** | Commercial (actividades) |
+
+**Qué actualizaría:** actividades Bigin → `bigin_activity`.
+
+**Manual:** `python -m services.etl.sync_bigin_activities`
+
+---
+
+### 4.3 `sync_easypost_weekly_rates`
+
+| | |
+|--|--|
+| **Estado** | **Pausado** (`# scheduler.add_job` en `scheduler.py`) |
+| **Módulo Python** | `services/etl/sync_easypost_weekly_rates.py` |
+| **Cron previsto (no corre)** | Domingo 00:00 hora servidor |
+| **Colombia si se reactivara** | Sábado 19:00 |
+| **Pipeline** | `easypost_weekly_rates` |
+| **UI** | [Rates](RatesEasypost.md) |
+
+**Qué actualizaría:** cotización semanal de la maestra EasyPost (FedEx por defecto) → `easypost_rate_quote_run` + `easypost_rate_quotes`.
+
+**Manual (sigue disponible):** `python -m services.etl.sync_easypost_weekly_rates`
+
+---
+
+## 5. CLI fuera del scheduler
+
+No tienen cron. Solo corrida manual / one-shot:
+
+| Comando | Uso |
+|---------|-----|
+| `python -m services.etl.sync_primus_quotes` | Quotes Primus (ventana rolling) |
+| `python -m services.etl.sync_primus_shipments` | Shipments + analytics (legacy / ventana corta) |
+| `python -m services.etl.sync_primus_ytd_backfill` | Backfill YTD quotes+shipments |
+| `python -m services.etl.sync_primus_api_extract` | Historial append-only `primus_api_extract` |
+| `python -m services.etl.sync_quickbooks_qbo_extract_test` | P&L QuickBooks → tabla de prueba |
+
+El job diario de Transport + Finances es **`sync_primus_finance_daily`**, no estos CLI.
+
+---
+
+## 6. Cómo verificar una corrida
+
+En el servidor (`~/services/tower`):
+
+```bash
+date                                          # zona del servidor (debe ser UTC)
+docker compose logs scheduler --since "24h" | grep -iE 'Iniciando job|Job finalizado|Job fallido'
+
+docker compose exec scheduler python -c "
+from services.etl.sync_run_log import fetch_recent_runs
+for r in fetch_recent_runs(limit=20):
+    print(r['pipeline'], r['status'], r.get('triggered_by'), r.get('finished_at'), r.get('rows_upserted'))
+"
+```
+
+`triggered_by=scheduler` = cron. `manual` = CLI / `docker compose exec|run`.  
+`finished_at` está en UTC; restar 5 h para Colombia.
+
+---
+
+## 7. Relación con otros docs
+
+| Tema | Documento |
+|------|-----------|
+| Código del cron | [`services/etl/scheduler/scheduler.py`](../../services/etl/scheduler/scheduler.py) |
+| Runbook ops (parcial) | [operations/maintenance-api-backend.md](../operations/maintenance-api-backend.md) |
+| Inbound / ASN | [Inbound.md](Inbound.md) |
+| Outbound / orders | [Outbound.md](Outbound.md) |
+| Operational Overview | [Warehouse.md](Warehouse.md) |
+| Transport / Primus | [Transport.md](Transport.md) |
+| Finances (Primus + BI Smart) | [Finances.md](Finances.md) |
+| Rates | [RatesEasypost.md](RatesEasypost.md) |
+| Commercial / Bigin | [Commercial.md](Commercial.md) · [etl-bigin-backend.md](../reference/etl-bigin-backend.md) |
+
+Al cambiar un `hour=` / `minute=` en `scheduler.py`, actualizar **este archivo** (secciones 2 y 3) en el mismo cambio.

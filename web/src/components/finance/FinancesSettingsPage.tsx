@@ -447,7 +447,7 @@ export default function FinancesSettingsPage() {
           <UploadSlot
             label="Primus (optional)"
             accept=".csv,.xlsx,.xls,.txt"
-            hint="Optional override. Daily API sync at 06:00 feeds Finances and Brokerage."
+            hint="Optional override. Daily API sync at 07:00 UTC (02:00 Colombia) feeds Finances and Brokerage."
             loaded={status?.primus.loaded}
             rows={status?.primus.rows}
             justLoadedRows={uploadedRows.primus ?? null}

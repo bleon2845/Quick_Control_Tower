@@ -1,4 +1,4 @@
-# OUTBOUND
+# Outbound
 
 ## Índice
 
@@ -18,6 +18,7 @@
 14. [Posibles puntos críticos](#14-posibles-puntos-críticos)
 15. [Verificación ETL y herramientas de diagnóstico](#15-verificación-etl-y-herramientas-de-diagnóstico)
 16. [Resumen ejecutivo](#16-resumen-ejecutivo)
+17. [NUMBEROFPARCELS y Volume Pallets (BENECASA)](#17-numberofparcels-y-volume-pallets-benecasa)
 
 ---
 
@@ -33,6 +34,7 @@ Este módulo outbound está implementado en **Next.js** (`/platform/customer-kpi
 
 - Medir el **cumplimiento de despachos a tiempo** (On Time / Late).
 - Analizar **volúmenes, canales y tendencias** por mes, día de la semana y punto de venta.
+- Para **BENECASA**, ver **volumen de pallets** (`NUMBEROFPARCELS`) por día o por mes (tab Volume Pallets).
 - Revisar **tiempos de proceso** del flujo de salida (creación → picking → staging → despacho).
 - Consultar **tablas detalladas** de pedidos tardíos y el detalle completo de órdenes.
 
@@ -44,7 +46,7 @@ Este módulo outbound está implementado en **Next.js** (`/platform/customer-kpi
 | Fechas clave | Fecha de creación, picking, despacho requerido, despacho real |
 | Estado | DESPATCHED, CANCELLED, etc. |
 | Cumplimiento | On Time / Late, Cutoff On Time / Late (cliente LANDERS) |
-| Volumen | Líneas por pedido, unidades (quantity), totales |
+| Volumen | Líneas por pedido, unidades (quantity), totales; pallets (`NUMBEROFPARCELS`) para BENECASA |
 | Tiempos de proceso | Días y horas hábiles entre etapas del flujo |
 
 **Fuente primaria:** API de Mintsoft (`GET /api/Order/List`), sincronizada periódicamente hacia PostgreSQL.
@@ -80,7 +82,8 @@ Outbound forma parte del módulo **Customer KPI** (`/platform/customer-kpi/outbo
 | **Stage Time** | Tiempo entre fin de picking y despacho |
 | **Channel** | Canal de venta (ej. Amazon, Distribuidores USA) |
 | **Point of Sale (POS)** | Punto de venta; en el dashboard se representa por `COMPANYNAME` |
-| **Client Shortname** | Identificador corto del cliente (ej. LANDERS, BENECASA) |
+| **NUMBEROFPARCELS** | Campo de cabecera Mintsoft: cantidad de pallets/bultos del pedido. En analytics vive en `analytics_row`; **no** es columna SQL propia |
+| **Volume Pallets** | Tab de Analytics Charts **solo BENECASA**: barras de pallets despachados, toggle Daily (default) / Monthly |
 | **KPI** | Indicador clave de rendimiento (Key Performance Indicator) |
 | **ETL** | Extract, Transform, Load — proceso que extrae datos de Mintsoft, los transforma y los carga en PostgreSQL |
 | **MV (Materialized View)** | Vista materializada en PostgreSQL con agregados precalculados (`mv_outbound_monthly_*`) |
@@ -271,9 +274,12 @@ Quick_Control_Tower/
 │   ├── 045_kpi_analytics_perf.sql      # MVs legacy (manual)
 │   ├── 050_mintsoft_orders_download_validation.sql  # Tabla snapshot validación
 │   ├── 051_outbound_monthly_kpi_layers.sql  # Warm tables
+│   ├── 070_mintsoft_orders_analytics_numberofparcels.sql  # Backfill NUMBEROFPARCELS
 │   └── sync_mintsoft_orders_download_validation.py # CLI validación
 │
 ├── tests/
+│   ├── test_mintsoft_orders_analytics_refresh_mode.py
+│   ├── test_outbound_volume_pallets.py
 │   └── test_mintsoft_orders_download_validation.py
 ```
 
@@ -868,10 +874,22 @@ El ETL principal **no** alimenta el dashboard directamente desde la API en tiemp
 
 | Filtro | Columna base | Comportamiento |
 |--------|--------------|----------------|
-| Year | `DESPATCHDATE` | Filtra por año de despacho |
-| Month | `DESPATCHDATE` | Filtra por mes |
-| Period | `DESPATCHDATE` | Rangos predefinidos (Q1, etc.) |
+| Year | `DESPATCHDATE` | Filtra por año de despacho. **Default Outbound: año actual** (`defaultOutboundKpiFilters`) |
+| Month | `DESPATCHDATE` | Filtra por mes. **Default Outbound: mes actual** (nombre en inglés, ej. `August`) |
+| Period | `DESPATCHDATE` | Rangos predefinidos (Q1, etc.). Default `All` (no se muestra en la barra actual) |
 | Client | `CLIENTSHORTNAME` | Usuario cliente forzado a su shortname |
+
+Inbound sigue con Year/Month = `All`. El vacío de un gráfico puede usar “Reset filters” para ampliar a All/All.
+
+## Volumen de pallets (BENECASA)
+
+| Regla | Detalle |
+|-------|---------|
+| Campo | `NUMBEROFPARCELS` (cabecera de orden Mintsoft) |
+| Persistencia | `mintsoft_orders_list.row_payload` siempre; `mintsoft_orders_analytics.analytics_row` (ya no se borra en `COLUMNS_DELETE_API`) |
+| Grain | Analytics es por **línea**. Para no duplicar: `MAX(NUMBEROFPARCELS)` por `ORDERNUMBER`, luego `SUM` por día o mes |
+| Pedidos incluidos | DESPATCHED con ONTIME On Time o Late (misma base que Volume Trends) |
+| UI | Tab **Volume Pallets** solo si `client === BENECASA` |
 
 ## Agregación mensual (capas/MV)
 
@@ -1194,6 +1212,17 @@ Authorization: Bearer <token>
 | **Descripción** | Datos para todos los gráficos outbound |
 | **Respuesta** | `{ monthlyDespatched[], volumeTrends{}, volumePallets{}, channelPie[], weekday{}, top10Clients[] }` |
 
+`volumePallets` solo tiene series cuando el filtro de cliente es **BENECASA**; en el resto de clientes llega `{ monthly: [], daily: [] }`.
+
+```json
+{
+  "volumePallets": {
+    "daily": [{ "label": "02 Aug", "value": 48, "highlight": false }],
+    "monthly": [{ "label": "Aug 2026", "value": 1200, "highlight": true }]
+  }
+}
+```
+
 ---
 
 ## GET /api/kpi/outbound/tables/meta
@@ -1240,7 +1269,7 @@ event: summary
 data: {"empty":false,"summary":{...},"processMetrics":{...}}
 
 event: charts
-data: {"monthlyDespatched":[...],"volumeTrends":{...}}
+data: {"monthlyDespatched":[...],"volumeTrends":{...},"volumePallets":{...}}
 
 event: done
 data: {"ok":true}
@@ -1302,7 +1331,7 @@ Cada tarjeta de **Orders Compliance** y **Orders Lines & Quantity** muestra deba
 
 ### Títulos de sección (estándar QCT)
 
-Patrón compartido con Inbound y Finances — documentado también en [`inbound.md`](inbound.md) § KpiSectionTitle.
+Patrón compartido con Inbound y Finances — documentado también en [`Inbound.md`](Inbound.md) § KpiSectionTitle.
 
 | Componente | Cuándo | Estilo |
 |------------|--------|--------|
@@ -1525,22 +1554,39 @@ Tab `volumeTrends` → botones cambian `volumeMetric` state → `volumeTrendOpti
 
 ## Chart: Outbound Volume Pallets (BENECASA)
 
-### Descripción
-Barras de pallets despachados (`NUMBEROFPARCELS`). Tab **Volume Pallets** visible **solo si el cliente filtrado es BENECASA** (mismo patrón que Top 10 / LANDERS). Toggle **Daily** (default) / **Monthly**. Amarillo corporativo; día o mes pico en rojo (`#EF4444`). Datalabels en la base cuando hay ≤ 31 barras.
+### Descripción visual
+Barras verticales de pallets despachados. Mismo formato que Volume Trends: amarillo `#FDD402`, pico en rojo `#EF4444`, datalabels negros en la base (ocultos si hay más de 31 barras), export PNG. Toggle **DAILY** (default) / **MONTHLY** debajo del título, igual que UNITS/ORDERS/LINES.
 
-El campo es de cabecera de orden: se toma `MAX(NUMBEROFPARCELS)` por `ORDERNUMBER` y luego se suma por día/mes.
+El tab **Volume Pallets** está a la derecha de **Weekday** y **solo se renderiza** si `appliedFilters.client === "BENECASA"`.
 
-### Endpoint
-`volumePallets.daily|monthly`
+### Endpoint Backend
+`/api/kpi/outbound/charts` → `volumePallets.daily` | `volumePallets.monthly`
 
-### Origen
-`mintsoft_orders_analytics.analytics_row.NUMBEROFPARCELS`, pedidos DESPATCHED con ONTIME On Time/Late.
+Orquestación: `build_outbound_charts` llama `outbound_volume_pallets_series(df_complete, df_volume)` solo si el cliente es BENECASA.
 
-- **Monthly:** mismo recorte que Volume Trends (año + cliente, todos los meses).
-- **Daily:** respeta mes/periodo del filtro (útil para un mes concreto).
+### Origen del dato
+
+| Capa | Dónde está `NUMBEROFPARCELS` |
+|------|------------------------------|
+| API Mintsoft | Cabecera del pedido (`NumberOfParcels`) |
+| `mintsoft_orders_list` | `row_payload->>'NUMBEROFPARCELS'` (JSONB; no hay columna SQL) |
+| `mintsoft_orders_analytics` | `analytics_row->>'NUMBEROFPARCELS'` (se conserva; ya no está en `COLUMNS_DELETE_API`) |
+| UI | DataFrame expandido por `load_analytics_dataframe` |
+
+### Transformaciones
+
+1. Filtrar DESPATCHED con ONTIME On Time/Late.
+2. Una fila por orden: `MAX(NUMBEROFPARCELS)` por `ORDERNUMBER` (evita doble conteo por líneas).
+3. **Daily:** agrupa por día de `DESPATCHDATE` (usa `df_complete` → respeta mes del filtro).
+4. **Monthly:** agrupa por mes (usa `df_volume` → año completo, igual que Volume Trends).
+5. `highlight: true` en el periodo de mayor volumen.
 
 ### Mapeo Frontend
-Tab `volumePallets` → `palletGranularity` → `volumeTrendOption("Pallets", series)`
+`CHART_SECTIONS.volumePallets` → `palletGranularity` → `volumeTrendOption("Pallets", series, { yAxisName, rotateLabels })`
+
+Archivos: `web/src/components/kpi/OutboundDashboard.tsx`, `web/src/types/kpi.ts`, `services/kpi_chart_data.py`, `api/app/services/kpi/outbound_service.py`
+
+Tests: `tests/test_outbound_volume_pallets.py`
 
 ---
 
@@ -1752,7 +1798,8 @@ Usuario (browser)
 |-------|--------|
 | Business day calculations | Dependencia de lista `US_HOLIDAYS` estática (2026–2030); requiere actualización manual |
 | Reglas LANDERS | Lógica especial dispersa en constants + columns + UI condicional |
-| INSERT-only analytics | Correcciones históricas requieren intervención manual (no UPDATE) |
+| INSERT-only analytics | Correcciones históricas requieren intervención manual (no UPDATE). Excepción: backfill idempotente de `NUMBEROFPARCELS` desde list → `analytics_row` |
+| NUMBEROFPARCELS por línea | Sumar el campo en grain de ítem duplica pallets; la gráfica usa MAX por orden |
 
 ## Cuellos de botella
 
@@ -2063,6 +2110,29 @@ flowchart TD
 
 ---
 
+## 15.5. Verificación `NUMBEROFPARCELS` / Volume Pallets
+
+```sql
+-- En list (origen ETL)
+SELECT COUNT(*) FILTER (WHERE row_payload ? 'NUMBEROFPARCELS')
+FROM mintsoft_orders_list;
+
+-- En analytics (lo que lee Outbound)
+SELECT COUNT(*) FILTER (WHERE analytics_row ? 'NUMBEROFPARCELS')
+FROM mintsoft_orders_analytics
+WHERE client_id = 52;  -- BENECASA
+```
+
+Tests:
+
+```powershell
+pytest tests/test_outbound_volume_pallets.py tests/test_mintsoft_orders_analytics_refresh_mode.py -q
+```
+
+Si el tab no aparece: filtrar cliente **BENECASA** y pulsar Refresh (caché de charts). Backfill histórico: el refresh de analytics o `scripts/070_mintsoft_orders_analytics_numberofparcels.sql`.
+
+---
+
 # 16. Resumen ejecutivo
 
 **Outbound** es el panel de control de pedidos de salida de Quick Control Tower. Permite a operadores y clientes conocer, en tiempo casi real, qué tan bien se están despachando los pedidos, cuánto tarda cada etapa del proceso y qué pedidos incumplieron sus plazos.
@@ -2071,7 +2141,7 @@ flowchart TD
 
 **Transformación:** Cada pedido se enriquece con metadatos de picking, se calculan duraciones en días hábiles americanos y se clasifica como On Time o Late según el contrato de cada cliente. Solo los pedidos DESPATCHED reciben calificación de cumplimiento.
 
-**Entrega al usuario:** La aplicación Next.js carga los datos progresivamente: primero aparecen las tarjetas KPI, luego los gráficos y finalmente los metadatos de tablas. El usuario filtra por año, mes y cliente; puede refrescar zonas individuales, exportar gráficos PNG y descargar tablas CSV. Las tablas grandes no se cargan completas: se paginan desde el servidor bajo demanda.
+**Entrega al usuario:** La aplicación Next.js carga los datos progresivamente: primero aparecen las tarjetas KPI, luego los gráficos y finalmente los metadatos de tablas. Al entrar, Outbound aplica **año y mes actuales**; el usuario puede cambiar los filtros después. Puede refrescar zonas individuales, exportar gráficos PNG y descargar tablas CSV. Las tablas grandes no se cargan completas: se paginan desde el servidor bajo demanda. BENECASA ve el tab **Volume Pallets** (campo `NUMBEROFPARCELS`).
 
 **Piezas participantes:**
 
@@ -2088,11 +2158,85 @@ El sistema está diseñado para **paridad funcional** con el dashboard original,
 
 ---
 
+# 17. NUMBEROFPARCELS y Volume Pallets (BENECASA)
+
+Documentación de los cambios de Outbound para persistir pallets y visualizarlos.
+
+## 17.1. Qué cambió
+
+| Área | Antes | Ahora |
+|------|--------|--------|
+| ETL transform | `NUMBEROFPARCELS` estaba en `COLUMNS_DELETE_API` y **no** llegaba a analytics | Se conserva en `mintsoft_orders_analytics.analytics_row` |
+| Filas históricas | Analytics es INSERT-only: las filas viejas no se regeneran | Backfill idempotente desde `mintsoft_orders_list.row_payload` |
+| UI Analytics Charts | Tabs Monthly, Channel, Volume Trends, Weekday, Top 10 (Landers) | Tab **Volume Pallets** a la derecha de Weekday, **solo BENECASA** |
+| Filtros al entrar | Year = All, Month = All | Year = año actual, Month = mes actual (`defaultOutboundKpiFilters`) |
+
+## 17.2. Dónde se guarda el campo
+
+Ninguna tabla tiene columna SQL `number_of_parcels`. El valor viaja en JSONB.
+
+```mermaid
+flowchart LR
+    API["Mintsoft Order.NumberOfParcels"] --> LIST["mintsoft_orders_list.row_payload"]
+    LIST --> PIPE["transform_orders_detail_for_analytics<br/>ya no borra NUMBEROFPARCELS"]
+    PIPE --> ANA["mintsoft_orders_analytics.analytics_row"]
+    LIST --> BF["backfill_numberofparcels_from_list"]
+    BF --> ANA
+    ANA --> UI["Outbound Volume Pallets"]
+```
+
+| Tabla | ¿Tiene el campo? | Cómo |
+|-------|------------------|------|
+| `mintsoft_orders_list` | Sí | `row_payload->>'NUMBEROFPARCELS'` |
+| `mintsoft_orders_analytics` | Sí | `analytics_row->>'NUMBEROFPARCELS'` |
+| `mintsoft_orders_namevalues_list` | No | Namevalues no traen parcels |
+| `mintsoft_orders_new` | No | Snapshot Operational Overview |
+| `mintsoft_orders_download_validation` | No | Columnas planas de diagnóstico |
+
+## 17.3. Backfill y ETL
+
+Analytics **no hace UPDATE** de filas existentes (`ON CONFLICT DO NOTHING`). Por eso:
+
+1. Filas **nuevas** ya salen con `NUMBEROFPARCELS` (quitado de `COLUMNS_DELETE_API`).
+2. Filas **históricas** se completan con `backfill_numberofparcels_from_list()` al inicio de `refresh_mintsoft_orders_analytics` (solo si la clave aún no existe).
+3. Script manual: `scripts/070_mintsoft_orders_analytics_numberofparcels.sql`.
+
+## 17.4. Gráfica Volume Pallets
+
+- Visible solo con filtro cliente **BENECASA**.
+- Toggle **Daily** (default) y **Monthly**.
+- Colores corporativos (amarillo QCT, pico rojo), mismo `volumeTrendOption` que Volume Trends.
+- Agregación: `MAX(NUMBEROFPARCELS)` por `ORDERNUMBER`, luego suma por periodo. Daily respeta el mes del filtro; Monthly usa el año completo.
+
+Detalle visual: [Chart: Outbound Volume Pallets](#chart-outbound-volume-pallets-benecasa).
+
+## 17.5. Filtros default
+
+`defaultOutboundKpiFilters` en `useKpiProgressiveDashboard.ts` usa `currentKpiYearMonth()` (`kpiFormat.ts`): año calendario del navegador y mes en inglés (`January`…`December`). Inbound no cambia (sigue All/All).
+
+## 17.6. Archivos
+
+| Archivo | Rol |
+|---------|-----|
+| `services/constants/outbound_constants.py` | Ya no elimina `NUMBEROFPARCELS` |
+| `services/etl/mintsoft_orders_analytics_transform.py` | Backfill + refresh |
+| `scripts/070_mintsoft_orders_analytics_numberofparcels.sql` | Backfill SQL manual |
+| `services/kpi_chart_data.py` | `outbound_volume_pallets_series` |
+| `api/app/services/kpi/outbound_service.py` | Incluye `volumePallets` si BENECASA |
+| `web/src/components/kpi/OutboundDashboard.tsx` | Tab, gráfica, default filtros |
+| `web/src/hooks/useKpiProgressiveDashboard.ts` | `defaultOutboundKpiFilters` |
+| `web/src/lib/kpiFormat.ts` | `currentKpiYearMonth` |
+| `web/src/types/kpi.ts` | Tipo `volumePallets` |
+| `tests/test_outbound_volume_pallets.py` | Grain y agrupación diaria |
+| `tests/test_mintsoft_orders_analytics_refresh_mode.py` | Conserva el campo en transform |
+
+---
+
 *Documento generado a partir del código fuente del repositorio Quick Control Tower. Capítulo independiente del manual de migración Next.js — módulo Outbound.*
 
 *Referencias adicionales en el repositorio:*
-- `docs/platform/kpi-performance-phases.md`
-- `docs/platform/kpi-enterprise-phase1.md`
-- `docs/platform/kpi-enterprise-phase2.md`
-- `docs/platform/dashboard-snapshots.md`
-- `docs/platform/enterprise-module-standards.md`
+- `docs/platform/kpi-performance-phases-ui-backend.md`
+- `docs/platform/kpi-enterprise-phase1-ui-backend.md`
+- `docs/platform/kpi-enterprise-phase2-ui.md`
+- `docs/platform/dashboard-snapshots-api-backend.md`
+- `docs/platform/enterprise-module-standards-ui-api.md`

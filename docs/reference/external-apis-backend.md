@@ -1,4 +1,4 @@
-# APIs externas y configuración
+# APIs externas y configuración — Backend
 
 ## Resumen por integración
 

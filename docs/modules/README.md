@@ -1,15 +1,16 @@
 # Módulos — documentación detallada
 
-Guías paso a paso de cada módulo de la plataforma: propósito, arquitectura, ETL, APIs, UI y reglas de negocio.
+Un archivo por módulo (UI, API y backend juntos).
 
 | Módulo | Documento | Ruta UI |
 |--------|-----------|---------|
-| Inbound (ASN / recepciones) | [inbound.md](inbound.md) | `/platform/customer-kpi/inbound` |
-| Outbound (pedidos / despachos) | [outbound.md](outbound.md) | `/platform/customer-kpi/outbound` |
-| Operational Overview (resumen operativo) | [operational-overview.md](operational-overview.md) | `/platform/operational-overview` |
-| Finances | [finance.md](finance.md) · [finance-business.md](finance-business.md) | `/platform/finances` |
-| Commercial | [commercial.md](commercial.md) | `/platform/commercial` |
-| Brokerage (Primus shipments) | [brokerage.md](brokerage.md) | `/platform/brokerage` |
-| Rates EasyPost | [rates.md](rates.md) | `/platform/rates` |
+| Inbound (ASN / recepciones) | [Inbound.md](Inbound.md) | `/platform/customer-kpi/inbound` |
+| Outbound (pedidos / despachos) | [Outbound.md](Outbound.md) | `/platform/customer-kpi/outbound` |
+| Warehouse (Operational Overview) | [Warehouse.md](Warehouse.md) | `/platform/operational-overview` |
+| Finances | [Finances.md](Finances.md) | `/platform/finances` |
+| Commercial | [Commercial.md](Commercial.md) | `/platform/commercial` |
+| Transport (Primus shipments) | [Transport.md](Transport.md) | `/platform/brokerage` |
+| Rates EasyPost | [RatesEasypost.md](RatesEasypost.md) | `/platform/rates` |
+| ETL Scheduler | [ETLScheduler.md](ETLScheduler.md) | contenedor `scheduler` |
 
-**Complementos:** [database.md](../reference/database.md) · [platform-web.md](../reference/platform-web.md) · [internal-relationships.md](../reference/internal-relationships.md)
+**Complementos:** [database-backend.md](../reference/database-backend.md) · [platform-web-ui.md](../reference/platform-web-ui.md) · [internal-relationships-ui-api-backend.md](../reference/internal-relationships-ui-api-backend.md)

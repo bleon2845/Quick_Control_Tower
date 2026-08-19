@@ -1,4 +1,4 @@
-# KPI Dashboard — Performance Roadmap
+# KPI Dashboard — Performance Roadmap (UI y Backend)
 
 Optimización de las páginas **Inbound** y **Outbound** (Next.js + FastAPI + PostgreSQL).
 
@@ -95,7 +95,7 @@ cd web && npm run dev:clean
 | SSE snapshot Finance/KPI | `/api/finance/snapshot/stream`, `/api/kpi/*/snapshot/stream` |
 | Toggle frontend | `NEXT_PUBLIC_FINANCE_API_MODE`, `NEXT_PUBLIC_KPI_API_MODE` |
 
-Ver [`dashboard-snapshots.md`](dashboard-snapshots.md).
+Ver [`dashboard-snapshots-api-backend.md`](dashboard-snapshots-api-backend.md).
 
 ---
 
