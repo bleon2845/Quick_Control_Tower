@@ -68,7 +68,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@quickcontroltower.local}
     volumes:
-      - ./job-uploads:/app/data/job-uploads
+      # Named volume so UID 10001 can write. Bind-mount ./job-uploads is created
+      # as root:root by Compose and breaks Finance uploads (PermissionError).
+      - job-uploads:/app/data/job-uploads
     depends_on:
       redis:
         condition: service_healthy
@@ -95,7 +97,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       QCT_JOB_UPLOAD_DIR: /app/data/job-uploads
     volumes:
-      - ./job-uploads:/app/data/job-uploads
+      - job-uploads:/app/data/job-uploads
       - ./scheduler-logs:/app/logs
     depends_on:
       redis:
@@ -126,6 +128,9 @@ services:
     restart: always
     networks:
       - quickus
+
+volumes:
+  job-uploads:
 
 networks:
   quickus:

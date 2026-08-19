@@ -12,12 +12,15 @@ Guía para **IT / plataforma** y checklist de variables. La aplicación es **Nex
 |----------|-----|---------|
 | **web** | UI Next.js (puerto 3000) | imagen `web/Dockerfile` (user `nextjs`) |
 | **api** | REST API (puerto 8000) | `uvicorn api.app.main:app` (user `qct` UID **10001**) |
+| **worker** | Cola Finance (uploads, analysis, commits) | `python -m api.app.jobs.worker` (user `qct` UID **10001**) |
 | **scheduler** | ETL Mintsoft, Bigin, EasyPost | `python -m services.etl.scheduler.scheduler` (user `qct` UID **10001**) |
 | **mailpit** | SMTP + bandeja web para códigos 2FA (puertos 1025 / 8025) | imagen `axllent/mailpit` |
-| **redis** | Cache KPI / sesiones | imagen `redis:7-alpine` |
+| **redis** | Cache KPI / sesiones / cola de jobs | imagen `redis:7-alpine` |
 | **PostgreSQL** | Persistencia (gestionada por IT o contenedor `db`) | — |
 
-API y scheduler **no** corren como root (QCT-2026-09). En `compose.yml` llevan `user: "10001:10001"`.
+API, worker y scheduler **no** corren como root (QCT-2026-09). En `compose.yml` llevan `user: "10001:10001"`.
+
+Finance uploads usan el named volume `job-uploads` (compartido por `api` y `worker`). **No** bind-montar `./job-uploads`: Compose crea esa carpeta como `root:root` y el proceso 10001 recibe `PermissionError`.
 
 No ejecutar el scheduler dentro del mismo proceso que la API en producción.
 
@@ -130,6 +133,7 @@ Servicios:
 
 - **web** → puerto **3000** (Next.js)
 - **api** → puerto **8000** (FastAPI)
+- **worker** → jobs Finance (Redis); comparte el volumen `job-uploads` con `api`
 - **mailpit** → SMTP **1025**, interfaz web **8025** (correos 2FA capturados; ver [Mailpit](https://mailpit.axllent.org/docs/install/))
 - **scheduler** → ETL en background
 - **db** → solo para entornos de prueba; en producción usar RDS/PostgreSQL gestionado
