@@ -20,6 +20,7 @@ from services.finance_analytics_persist import (
     delete_analytics_months,
     finance_db_operational_hint,
 )
+from services.finance_customer_quickbooks import attach_assigned_bdm_to_records
 from services.finance_db import ensure_finance_registers_schema
 from services.finance_quickbooks_commercial_ytd import (
     COL_COMMERCIAL,
@@ -170,6 +171,7 @@ def compute_new_customer_metrics_for_period(
             {
                 "name_customer": name,
                 "bdm": bdm,
+                "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                 "year": int(year),
                 "month": int(month),
                 "amount": float(row["_amount"]),
@@ -216,13 +218,14 @@ def build_newcustomer_by_bdm_records(
 _UPSERT_SQL = text(
     """
     INSERT INTO quickbooks_newcustomer_by_bdm (
-        name_customer, bdm, year, month, amount, updated_at
+        name_customer, bdm, assigned_bdm, year, month, amount, updated_at
     )
     VALUES (
-        :name_customer, :bdm, :year, :month, :amount, now()
+        :name_customer, :bdm, :assigned_bdm, :year, :month, :amount, now()
     )
     ON CONFLICT (name_customer, bdm, year, month)
     DO UPDATE SET
+        assigned_bdm = EXCLUDED.assigned_bdm,
         amount = EXCLUDED.amount,
         updated_at = now()
     """
@@ -239,7 +242,9 @@ def save_newcustomer_by_bdm_records(
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            bulk_upsert_records(conn, _UPSERT_SQL, records)
+            bulk_upsert_records(
+                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -279,7 +284,9 @@ def refresh_newcustomer_by_bdm_for_periods(
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE, target_periods)
-            bulk_upsert_records(conn, _UPSERT_SQL, records)
+            bulk_upsert_records(
+                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -341,7 +348,9 @@ def upsert_newcustomer_by_bdm_records(
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
     try:
         with db.begin() as conn:
-            bulk_upsert_records(conn, _UPSERT_SQL, records)
+            bulk_upsert_records(
+                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -374,7 +383,7 @@ def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
     sql = text(
         """
-        SELECT name_customer, bdm, year, month, amount
+        SELECT name_customer, bdm, assigned_bdm, year, month, amount
         FROM quickbooks_newcustomer_by_bdm
         ORDER BY year, month, bdm, name_customer
         """
@@ -384,12 +393,12 @@ def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
             rows = conn.execute(sql).mappings().all()
     except Exception:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
     if not rows:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
     loaded = pd.DataFrame(
@@ -397,6 +406,7 @@ def load_newcustomer_by_bdm_long(*, eng: Engine | None = None) -> pd.DataFrame:
             {
                 "name_customer": str(r["name_customer"] or "").strip(),
                 "bdm": str(r["bdm"] or "").strip(),
+                "assigned_bdm": str(r["assigned_bdm"] or "").strip(),
                 "year": int(r["year"]),
                 "month": int(r["month"]),
                 "amount": float(r["amount"] or 0),
@@ -423,13 +433,15 @@ def build_newcustomer_detail_for_display(
     ].copy()
     if filtered.empty:
         return pd.DataFrame()
+    if "assigned_bdm" not in filtered.columns:
+        filtered["assigned_bdm"] = ""
 
     filtered["Period"] = filtered.apply(
         lambda row: _month_label(int(row["year"]), int(row["month"])),
         axis=1,
     )
     pivot = filtered.pivot_table(
-        index=["name_customer", "bdm"],
+        index=["name_customer", "bdm", "assigned_bdm"],
         columns="Period",
         values="amount",
         aggfunc="sum",
@@ -441,10 +453,11 @@ def build_newcustomer_detail_for_display(
         columns={
             "name_customer": COL_NAME_CUSTOMER,
             "bdm": COL_COMMERCIAL,
+            "assigned_bdm": "ASSIGNED BDM",
         }
     )
     pivot["Total"] = pivot[period_cols].sum(axis=1)
-    ordered = [COL_NAME_CUSTOMER, COL_COMMERCIAL, *period_cols, "Total"]
+    ordered = [COL_NAME_CUSTOMER, COL_COMMERCIAL, "ASSIGNED BDM", *period_cols, "Total"]
     return pivot[ordered].sort_values([COL_COMMERCIAL, COL_NAME_CUSTOMER]).reset_index(
         drop=True
     )
@@ -467,7 +480,7 @@ def newcustomer_by_bdm_for_display(table: pd.DataFrame) -> pd.DataFrame:
     if table.empty:
         return table
     display = table.copy()
-    label_cols = {COL_COMMERCIAL, COL_NAME_CUSTOMER}
+    label_cols = {COL_COMMERCIAL, COL_NAME_CUSTOMER, "ASSIGNED BDM"}
     value_cols = [c for c in display.columns if c not in label_cols]
     for col in value_cols:
         display[col] = display[col].map(
@@ -632,7 +645,7 @@ def normalize_newcustomer_by_bdm_upload_df(df: pd.DataFrame) -> pd.DataFrame:
         )
     if not records:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
     return normalize_newcustomer_records_df(pd.DataFrame(records))
 
@@ -653,7 +666,9 @@ def upsert_newcustomer_by_bdm_upload_rows(
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            bulk_upsert_records(conn, _UPSERT_SQL, records)
+            bulk_upsert_records(
+                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 

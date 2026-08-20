@@ -7,10 +7,16 @@ import calendar
 import pandas as pd
 
 from services.finance_business_line import COL_NAME_CUSTOMER
-from services.finance_customer_quickbooks import load_customer_bdm_lookup
+from services.finance_customer_quickbooks import (
+    load_customer_assigned_bdm_lookup,
+    load_customer_bdm_lookup,
+    lookup_catalog_value,
+)
+from services.finance_customer_name_normalize import customer_name_lookup_key
 from services.finance_register_income import COL_BUSINESS_LINE, filter_register_for_period
 
 COL_BDM = "BDM"
+COL_ASSIGNED_BDM = "ASSIGNED BDM"
 COL_AMOUNT = "Amount"
 
 
@@ -30,13 +36,17 @@ def enrich_consolidated_with_customers(
         return consolidated, [], pd.DataFrame(), pd.DataFrame()
 
     lookup = load_customer_bdm_lookup()
+    assigned_lookup = load_customer_assigned_bdm_lookup()
     enriched = consolidated.copy()
 
     if COL_NAME_CUSTOMER not in enriched.columns:
         enriched[COL_NAME_CUSTOMER] = ""
 
     enriched[COL_BDM] = enriched[COL_NAME_CUSTOMER].map(
-        lambda value: lookup.get(str(value or "").strip().casefold(), "")
+        lambda value: lookup_catalog_value(lookup, value)
+    )
+    enriched[COL_ASSIGNED_BDM] = enriched[COL_NAME_CUSTOMER].map(
+        lambda value: lookup_catalog_value(assigned_lookup, value)
     )
 
     unique_names = {
@@ -45,7 +55,7 @@ def enrich_consolidated_with_customers(
         if str(name).strip()
     }
     missing = sorted(
-        name for name in unique_names if name.casefold() not in lookup
+        name for name in unique_names if customer_name_lookup_key(name) not in lookup
     )
 
     period_df = filter_register_for_period(enriched, year=year, month=month)

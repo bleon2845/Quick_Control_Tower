@@ -448,6 +448,20 @@ Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()
 - Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**.
 - Tabla PostgreSQL: **`quickbooks_newcustomer_by_bdm`** (`scripts/032_quickbooks_newcustomer_by_bdm.sql`) — un registro por **`name_customer`**, **BDM**, mes y **`amount`** (cliente sin ingresos en meses anteriores del histórico en `quickbooks_customer_analytics`). El cálculo empieza el mes siguiente al primer período con datos.
 
+### Customers (dashboard)
+
+**BDM** = comercial de la transacción (a menudo `CORPORATIVO`). **ASSIGNED BDM** = dueño de cuenta en el catálogo `customer_quickbooks` (`scripts/071_customer_assigned_bdm.sql`). En las tablas siguientes, **ASSIGNED BDM** se muestra **inmediatamente después de BDM**.
+
+| Título UI | `table` API | Columnas fijas |
+|-----------|-------------|----------------|
+| Month-over-Month Invoiced Customers | `mom_customers` | Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, meses, Total |
+| Customers Not Yet Invoiced vs Previous Month | `inactive_customers` | Priority, Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, Prior Month Amount |
+| Customer Summary | `customers` | igual que MoM (mismo pivot) |
+
+Implementación: `services/finance_customer_summary.py`, `services/finance_customer_inactive_bl.py`, `api/app/services/finance/tables_service.py`. Si el snapshot no trae `assigned_bdm`, se completa desde el catálogo al armar la tabla.
+
+Carga de catálogo: **Settings → Database updates → Customers**. Columnas `NAME CUSTOMER`, `BDM`, `ASSIGNED BDM`. Solo se aceptan **clientes nuevos**; si el nombre ya existe, la fila se rechaza.
+
 ---
 
 ## Referencias

@@ -17,6 +17,8 @@ from services.finance_analytics_persist import (
     delete_analytics_months,
     finance_db_operational_hint,
 )
+from services.finance_customer_name_normalize import customer_name_lookup_key
+from services.finance_customer_quickbooks import attach_assigned_bdm_to_records
 from services.finance_bl_lines import INCOME_ROWS, normalize_bl_name
 from services.finance_business_line import (
     BUSINESS_LINE_PENDING,
@@ -48,6 +50,7 @@ _UPSERT_SQL = text(
     INSERT INTO quickbooks_newcustomer_bl_distribution (
         name_customer,
         bdm,
+        assigned_bdm,
         year,
         month,
         business_line_count,
@@ -58,6 +61,7 @@ _UPSERT_SQL = text(
     VALUES (
         :name_customer,
         :bdm,
+        :assigned_bdm,
         :year,
         :month,
         :business_line_count,
@@ -67,6 +71,7 @@ _UPSERT_SQL = text(
     )
     ON CONFLICT (name_customer, bdm, year, month)
     DO UPDATE SET
+        assigned_bdm = EXCLUDED.assigned_bdm,
         business_line_count = EXCLUDED.business_line_count,
         business_lines = EXCLUDED.business_lines,
         new_customer_amount = EXCLUDED.new_customer_amount,
@@ -129,9 +134,13 @@ def _business_lines_for_customer(
 ) -> list[str]:
     if bl_df.empty:
         return []
+    name_key = customer_name_lookup_key(name_customer)
+    bdm_key = str(bdm or "").strip().casefold()
+    names = bl_df["name_customer"].map(customer_name_lookup_key)
+    commercials = bl_df["bdm"].astype(str).str.strip().str.casefold()
     subset = bl_df[
-        (bl_df["name_customer"] == name_customer)
-        & (bl_df["bdm"] == bdm)
+        (names == name_key)
+        & (commercials == bdm_key)
         & (bl_df["year"] == int(year))
         & (bl_df["month"] == int(month))
     ].copy()
@@ -243,7 +252,11 @@ def refresh_newcustomer_bl_distribution_for_periods(
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE, periods)
             if records:
-                bulk_upsert_records(conn, _UPSERT_SQL, records)
+                bulk_upsert_records(
+                    conn,
+                    _UPSERT_SQL,
+                    attach_assigned_bdm_to_records(records, eng=eng),
+                )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -257,7 +270,11 @@ def refresh_newcustomer_bl_distribution_from_scratch(*, eng: Engine | None = Non
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
             if records:
-                bulk_upsert_records(conn, _UPSERT_SQL, records)
+                bulk_upsert_records(
+                    conn,
+                    _UPSERT_SQL,
+                    attach_assigned_bdm_to_records(records, eng=eng),
+                )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -271,6 +288,7 @@ def load_newcustomer_bl_distribution_long(*, eng: Engine | None = None) -> pd.Da
         SELECT
             name_customer,
             bdm,
+            assigned_bdm,
             year,
             month,
             business_line_count,

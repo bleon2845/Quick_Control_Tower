@@ -159,6 +159,8 @@ Ver [tables-ui.md](tables-ui.md). Resumen de **copy del panel**:
 | `Quotes by BL (YTD growth)` | cerrado |
 | `Customer Summary` | cerrado |
 
+En **Month-over-Month Invoiced Customers** y **Customers Not Yet Invoiced vs Previous Month** (también Customer Summary), la columna **ASSIGNED BDM** va inmediatamente después de **BDM**. **BDM** es el comercial de la transacción; **ASSIGNED BDM** es el dueño de cuenta del catálogo `customer_quickbooks`.
+
 Excepción HTML `fin-table` (`FinanceDataTable`): título **no** uppercase — Inter `font-semibold text-white` (Title Case). Ejemplo: `YTD invoiced by business line`.
 
 ---

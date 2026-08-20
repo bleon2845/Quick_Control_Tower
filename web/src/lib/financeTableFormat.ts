@@ -48,7 +48,7 @@ export function toneClassName(tone: FinanceCellTone | null): string {
 }
 
 export function isLabelColumn(column: string, columns?: string[]): boolean {
-  if (column === "BL" || column === "BDM") return true;
+  if (column === "BL" || column === "BDM" || column === "ASSIGNED BDM") return true;
   if (columns?.length && column === columns[0]) return true;
   return false;
 }

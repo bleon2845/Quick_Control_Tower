@@ -6,6 +6,7 @@ import pandas as pd
 
 from services.finance_quickbooks_newcustomer_by_bdm import (
     build_newcustomer_by_bdm_records,
+    build_newcustomer_detail_for_display,
     compute_new_customer_metrics_for_period,
     missing_newcustomer_records,
 )
@@ -66,3 +67,24 @@ def test_missing_newcustomer_records_returns_all_when_empty_existing() -> None:
     computed = build_newcustomer_by_bdm_records(_customer_df())
     missing = missing_newcustomer_records(computed, pd.DataFrame())
     assert len(missing) == len(computed)
+
+
+def test_newcustomer_detail_display_works_without_assigned_bdm(monkeypatch) -> None:
+    long_df = pd.DataFrame(
+        [
+            {
+                "name_customer": "Acme",
+                "bdm": "Alice",
+                "year": 2026,
+                "month": 3,
+                "amount": 80.0,
+            }
+        ]
+    )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_newcustomer_by_bdm.load_newcustomer_by_bdm_long",
+        lambda *, eng=None: long_df,
+    )
+    detail = build_newcustomer_detail_for_display(2026, 3)
+    assert "ASSIGNED BDM" in detail.columns
+    assert detail.iloc[0]["Name Customer"] == "Acme"

@@ -72,6 +72,70 @@ def test_consolidate_preserves_new_customers_count_column() -> None:
     assert "amount" in normalized.columns
 
 
+def test_normalize_newcustomer_keeps_mixed_case_and_merges_aliases() -> None:
+    df = pd.DataFrame(
+        [
+            {
+                "name_customer": "BeNat",
+                "bdm": "JUAN ROJAS",
+                "year": 2026,
+                "month": 7,
+                "amount": 10.0,
+            },
+            {
+                "name_customer": "BENAT",
+                "bdm": "JUAN ROJAS",
+                "year": 2026,
+                "month": 7,
+                "amount": 5.0,
+            },
+            {
+                "name_customer": "TAGGART INTERNATIONAL LTD",
+                "bdm": "MAURICIO CASTRO",
+                "year": 2026,
+                "month": 4,
+                "amount": 54.0,
+            },
+        ]
+    )
+    normalized = normalize_newcustomer_records_df(df)
+    by_name = {
+        str(row["name_customer"]): float(row["amount"])
+        for _, row in normalized.iterrows()
+    }
+    assert by_name["BeNat"] == 15.0
+    assert by_name["TAGGART INTERNATIONAL,LTD"] == 54.0
+
+
+def test_normalize_newcustomer_preserves_assigned_bdm() -> None:
+    df = pd.DataFrame(
+        [
+            {
+                "name_customer": "Acme",
+                "bdm": "Alice",
+                "assigned_bdm": "Juan Rojas",
+                "year": 2026,
+                "month": 7,
+                "amount": 10.0,
+            },
+            {
+                "name_customer": "Acme",
+                "bdm": "Alice",
+                "assigned_bdm": "Juan Rojas",
+                "year": 2026,
+                "month": 7,
+                "amount": 5.0,
+            },
+        ]
+    )
+    normalized = normalize_newcustomer_records_df(df)
+    assert list(normalized.columns).count("assigned_bdm") == 1
+    assert "assigned_bdm" in normalized.columns
+    assert len(normalized) == 1
+    assert float(normalized.iloc[0]["amount"]) == 15.0
+    assert str(normalized.iloc[0]["assigned_bdm"]).strip() == "Juan Rojas"
+
+
 def test_normalize_newcustomer_records_merges_bdm_variants() -> None:
     df = pd.DataFrame(
         [

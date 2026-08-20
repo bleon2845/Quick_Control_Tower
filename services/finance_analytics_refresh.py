@@ -136,6 +136,12 @@ def refresh_all_quickbooks_derived_analytics_from_scratch(
     qb_count = refresh_quickbooks_analytics(affected_periods=None, eng=eng)
 
     if on_progress is not None:
+        on_progress("Applying assigned BDM catalog…")
+    from services.finance_assigned_bdm_catalog import apply_assigned_bdm_catalog
+
+    apply_assigned_bdm_catalog(eng=eng)
+
+    if on_progress is not None:
         on_progress("Rebuilding quickbooks_customer_analytics…")
 
     customer_df = build_customer_analytics_long_from_quickbooks(eng=eng)
@@ -199,6 +205,12 @@ def refresh_bdm_dependent_analytics_from_scratch(
     de nuevos clientes es manual, no toca esas tablas. Si es QuickBooks, solo
     agrega filas faltantes detectadas en analytics.
     """
+    if on_progress is not None:
+        on_progress("Applying assigned BDM catalog…")
+    from services.finance_assigned_bdm_catalog import apply_assigned_bdm_catalog
+
+    apply_assigned_bdm_catalog(eng=eng)
+
     if on_progress is not None:
         on_progress("Rebuilding quickbooks_customer_analytics…")
 

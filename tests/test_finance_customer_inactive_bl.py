@@ -86,6 +86,7 @@ def test_customer_inactive_bl_for_display_priority_order(monkeypatch) -> None:
             {
                 "name_customer": "Beta",
                 "bdm": "Bob",
+                "assigned_bdm": "Bob",
                 "business_line": BL_FTL,
                 "analysis_year": 2026,
                 "analysis_month": 6,
@@ -94,6 +95,7 @@ def test_customer_inactive_bl_for_display_priority_order(monkeypatch) -> None:
             {
                 "name_customer": "Acme",
                 "bdm": "Alice",
+                "assigned_bdm": "Alice",
                 "business_line": BL_LTL,
                 "analysis_year": 2026,
                 "analysis_month": 6,
@@ -102,6 +104,7 @@ def test_customer_inactive_bl_for_display_priority_order(monkeypatch) -> None:
             {
                 "name_customer": "Acme",
                 "bdm": "Alice",
+                "assigned_bdm": "Alice",
                 "business_line": BL_FTL,
                 "analysis_year": 2026,
                 "analysis_month": 6,
@@ -147,8 +150,17 @@ def test_customer_inactive_bl_for_display_priority_order(monkeypatch) -> None:
     )
 
     display = customer_inactive_bl_for_display(df)
+    assert list(display.columns) == [
+        "Priority",
+        "Name Customer",
+        "BDM",
+        "ASSIGNED BDM",
+        "Business Line",
+        "Prior Month Amount",
+    ]
     assert list(display["Priority"]) == [1, 2, 3]
     assert display.iloc[0]["Name Customer"] == "Acme"
+    assert display.iloc[0]["ASSIGNED BDM"] == "Alice"
     assert display.iloc[0]["Business Line"] == BL_FTL
     assert display.iloc[0]["Prior Month Amount"] == format_number(1000.0, decimals=0)
 

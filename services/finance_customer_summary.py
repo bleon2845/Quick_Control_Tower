@@ -125,10 +125,13 @@ def build_customer_summary_pivot_df(df: pd.DataFrame) -> pd.DataFrame:
     working = _included_rows(df)
     if working.empty:
         return pd.DataFrame()
+    from services.finance_customer_quickbooks import fill_missing_assigned_bdm
+
+    working = fill_missing_assigned_bdm(working)
 
     monthly = (
         working.groupby(
-            ["name_customer", "bdm", COL_BUSINESS_LINE, "year", "month"],
+            ["name_customer", "bdm", "assigned_bdm", COL_BUSINESS_LINE, "year", "month"],
             dropna=False,
         )["amount"]
         .sum()
@@ -139,7 +142,7 @@ def build_customer_summary_pivot_df(df: pd.DataFrame) -> pd.DataFrame:
         axis=1,
     )
     pivot = monthly.pivot_table(
-        index=["name_customer", "bdm", COL_BUSINESS_LINE],
+        index=["name_customer", "bdm", "assigned_bdm", COL_BUSINESS_LINE],
         columns="_period",
         values="amount",
         aggfunc="sum",
@@ -150,18 +153,26 @@ def build_customer_summary_pivot_df(df: pd.DataFrame) -> pd.DataFrame:
         columns={
             "name_customer": "Name Customer",
             "bdm": "BDM",
+            "assigned_bdm": "ASSIGNED BDM",
             COL_BUSINESS_LINE: "Business Line",
         }
     )
     month_cols = [
         col
         for col in pivot.columns
-        if col not in {"Name Customer", "BDM", "Business Line"}
+        if col not in {"Name Customer", "BDM", "ASSIGNED BDM", "Business Line"}
     ]
     pivot["Total"] = pivot[month_cols].sum(axis=1, numeric_only=True)
-    ordered = ["Name Customer", "BDM", "Business Line", *month_cols, "Total"]
+    ordered = [
+        "Name Customer",
+        "BDM",
+        "ASSIGNED BDM",
+        "Business Line",
+        *month_cols,
+        "Total",
+    ]
     return pivot.loc[:, ordered].sort_values(
-        ["BDM", "Name Customer", "Business Line"],
+        ["BDM", "ASSIGNED BDM", "Name Customer", "Business Line"],
         ignore_index=True,
     )
 
@@ -173,7 +184,7 @@ def customer_summary_pivot_for_display(pivot: pd.DataFrame) -> pd.DataFrame:
     if pivot.empty:
         return pivot
 
-    label_cols = {"Name Customer", "BDM", "Business Line"}
+    label_cols = {"Name Customer", "BDM", "ASSIGNED BDM", "Business Line"}
     display = pivot.copy()
     for col in display.columns:
         if col in label_cols:

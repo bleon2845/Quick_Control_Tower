@@ -7,6 +7,10 @@ def test_bdm_refresh_skips_newcustomers_when_manual_source(monkeypatch) -> None:
     calls: list[str] = []
 
     monkeypatch.setattr(
+        "services.finance_assigned_bdm_catalog.apply_assigned_bdm_catalog",
+        lambda **kwargs: {"updated": 0, "inserted": 0, "backfilled": 0},
+    )
+    monkeypatch.setattr(
         "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
@@ -65,6 +69,10 @@ def test_bdm_refresh_adds_missing_newcustomers_without_scratch(monkeypatch) -> N
     summary_periods: list[frozenset[tuple[int, int]]] = []
     bl_periods: list[frozenset[tuple[int, int]]] = []
 
+    monkeypatch.setattr(
+        "services.finance_assigned_bdm_catalog.apply_assigned_bdm_catalog",
+        lambda **kwargs: {"updated": 0, "inserted": 0, "backfilled": 0},
+    )
     monkeypatch.setattr(
         "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
         lambda **kwargs: object(),

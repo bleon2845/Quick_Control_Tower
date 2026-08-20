@@ -10,8 +10,13 @@ from sqlalchemy.engine import Engine
 
 from services.database import engine
 from services.finance_business_line import COL_NAME_CUSTOMER, assign_name_customer, classify_business_line
-from services.finance_customer_analysis import COL_AMOUNT, COL_BDM
-from services.finance_customer_quickbooks import load_customer_bdm_lookup
+from services.finance_customer_analysis import COL_AMOUNT, COL_ASSIGNED_BDM, COL_BDM
+from services.finance_customer_quickbooks import (
+    attach_assigned_bdm_to_records,
+    load_customer_assigned_bdm_lookup,
+    load_customer_bdm_lookup,
+    lookup_catalog_value,
+)
 from services.finance_db import ensure_finance_registers_schema
 from services.finance_analytics_persist import (
     bulk_upsert_records,
@@ -119,6 +124,7 @@ def build_customer_bl_analytics_long_from_quickbooks(
         columns=[
             "name_customer",
             "bdm",
+            "assigned_bdm",
             "business_line",
             "year",
             "month",
@@ -129,9 +135,10 @@ def build_customer_bl_analytics_long_from_quickbooks(
         return empty
 
     lookup = load_customer_bdm_lookup()
+    assigned_lookup = load_customer_assigned_bdm_lookup()
     working = register.copy()
     working[COL_BDM] = working[COL_NAME_CUSTOMER].map(
-        lambda value: lookup.get(str(value or "").strip().casefold(), "")
+        lambda value: lookup_catalog_value(lookup, value)
     )
     working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
     working = working[working["_amount"].notna()].copy()
@@ -157,6 +164,10 @@ def build_customer_bl_analytics_long_from_quickbooks(
         {
             "name_customer": grouped[COL_NAME_CUSTOMER].astype(str).str.strip(),
             "bdm": grouped[COL_BDM].astype(str).str.strip(),
+            "assigned_bdm": grouped[COL_NAME_CUSTOMER]
+            .astype(str)
+            .str.strip()
+            .map(lambda value: lookup_catalog_value(assigned_lookup, value)),
             "business_line": grouped[COL_BUSINESS_LINE].astype(str).str.strip(),
             "year": grouped["_year"].astype(int),
             "month": grouped["_month"].astype(int),
@@ -176,6 +187,7 @@ def customer_bl_summary_to_long(
         columns=[
             "name_customer",
             "bdm",
+            "assigned_bdm",
             "business_line",
             "year",
             "month",
@@ -191,7 +203,7 @@ def customer_bl_summary_to_long(
         value_cols = [
             c
             for c in summary.columns
-            if c not in (COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE)
+            if c not in (COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM, COL_BUSINESS_LINE)
         ]
         if not value_cols:
             return empty
@@ -206,6 +218,11 @@ def customer_bl_summary_to_long(
         {
             "name_customer": rows[COL_NAME_CUSTOMER].astype(str).str.strip(),
             "bdm": rows[COL_BDM].astype(str).str.strip(),
+            "assigned_bdm": (
+                rows[COL_ASSIGNED_BDM].astype(str).str.strip()
+                if COL_ASSIGNED_BDM in rows.columns
+                else ""
+            ),
             "business_line": rows[COL_BUSINESS_LINE].astype(str).str.strip(),
             "year": int(year),
             "month": int(month),
@@ -226,13 +243,14 @@ def save_customer_bl_analytics_long(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_bl_analytics (
-            name_customer, bdm, business_line, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, business_line, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :business_line, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :business_line, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, business_line, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -248,6 +266,7 @@ def save_customer_bl_analytics_long(
                 {
                     "name_customer": name,
                     "bdm": str(row.get("bdm") or "").strip(),
+                    "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                     "business_line": str(row.get("business_line") or "").strip(),
                     "year": int(row["year"]),
                     "month": int(row["month"]),
@@ -258,7 +277,9 @@ def save_customer_bl_analytics_long(
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE_BL}"))
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 
@@ -277,6 +298,7 @@ def _customer_bl_analytics_records(long_df: pd.DataFrame) -> list[dict[str, obje
             {
                 "name_customer": name,
                 "bdm": str(row.get("bdm") or "").strip(),
+                "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                 "business_line": str(row.get("business_line") or "").strip(),
                 "year": int(row["year"]),
                 "month": int(row["month"]),
@@ -301,13 +323,14 @@ def refresh_customer_bl_analytics_for_periods(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_bl_analytics (
-            name_customer, bdm, business_line, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, business_line, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :business_line, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :business_line, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, business_line, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -321,7 +344,9 @@ def refresh_customer_bl_analytics_for_periods(
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE_BL, periods)
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -347,6 +372,7 @@ def merge_analysis_month_into_customer_bl_analytics(
                 {
                     "name_customer": name,
                     "bdm": str(row.get("bdm") or "").strip(),
+                    "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                     "business_line": str(row.get("business_line") or "").strip(),
                     "year": int(row["year"]),
                     "month": int(row["month"]),
@@ -359,13 +385,14 @@ def merge_analysis_month_into_customer_bl_analytics(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_bl_analytics (
-            name_customer, bdm, business_line, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, business_line, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :business_line, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :business_line, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, business_line, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -373,7 +400,9 @@ def merge_analysis_month_into_customer_bl_analytics(
     try:
         with db.begin() as conn:
             delete_analytics_month(conn, _TABLE_BL, year=year, month=month)
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -393,7 +422,7 @@ def load_customer_bl_analytics_long(*, eng: Engine | None = None) -> pd.DataFram
     ensure_quickbooks_customer_bl_analytics_schema(db)
     sql = text(
         """
-        SELECT name_customer, bdm, business_line, year, month, amount
+        SELECT name_customer, bdm, assigned_bdm, business_line, year, month, amount
         FROM quickbooks_customer_bl_analytics
         ORDER BY year, month, name_customer, bdm, business_line
         """
@@ -406,6 +435,7 @@ def load_customer_bl_analytics_long(*, eng: Engine | None = None) -> pd.DataFram
             columns=[
                 "name_customer",
                 "bdm",
+                "assigned_bdm",
                 "business_line",
                 "year",
                 "month",
@@ -418,6 +448,7 @@ def load_customer_bl_analytics_long(*, eng: Engine | None = None) -> pd.DataFram
             columns=[
                 "name_customer",
                 "bdm",
+                "assigned_bdm",
                 "business_line",
                 "year",
                 "month",
@@ -430,6 +461,7 @@ def load_customer_bl_analytics_long(*, eng: Engine | None = None) -> pd.DataFram
             {
                 "name_customer": str(r["name_customer"] or "").strip(),
                 "bdm": str(r["bdm"] or "").strip(),
+                "assigned_bdm": str(r["assigned_bdm"] or "").strip(),
                 "business_line": str(r["business_line"] or "").strip(),
                 "year": int(r["year"]),
                 "month": int(r["month"]),
@@ -445,7 +477,7 @@ def append_customer_bl_pivot_totals(pivot: pd.DataFrame) -> pd.DataFrame:
     if pivot.empty:
         return pivot
 
-    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE}
+    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM, COL_BUSINESS_LINE}
     value_cols = [c for c in pivot.columns if c not in label_cols]
     if not value_cols:
         return pivot
@@ -458,6 +490,7 @@ def append_customer_bl_pivot_totals(pivot: pd.DataFrame) -> pd.DataFrame:
     total_row: dict[str, object] = {
         COL_NAME_CUSTOMER: "TOTAL",
         COL_BDM: "",
+        COL_ASSIGNED_BDM: "",
         COL_BUSINESS_LINE: "",
     }
     for col in value_cols:
@@ -472,7 +505,7 @@ def format_customer_bl_pivot_display(pivot: pd.DataFrame) -> pd.DataFrame:
         return pivot
 
     out = pivot.copy()
-    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_BUSINESS_LINE}
+    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM, COL_BUSINESS_LINE}
     for col in out.columns:
         if col in label_cols:
             continue

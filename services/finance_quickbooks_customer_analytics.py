@@ -11,8 +11,13 @@ from sqlalchemy.engine import Engine
 
 from services.database import engine
 from services.finance_business_line import COL_NAME_CUSTOMER, assign_name_customer
-from services.finance_customer_analysis import COL_AMOUNT, COL_BDM
-from services.finance_customer_quickbooks import load_customer_bdm_lookup
+from services.finance_customer_analysis import COL_AMOUNT, COL_ASSIGNED_BDM, COL_BDM
+from services.finance_customer_quickbooks import (
+    attach_assigned_bdm_to_records,
+    load_customer_assigned_bdm_lookup,
+    load_customer_bdm_lookup,
+    lookup_catalog_value,
+)
 from services.finance_db import ensure_finance_registers_schema
 from services.finance_analytics_persist import (
     bulk_upsert_records,
@@ -109,20 +114,21 @@ def build_customer_analytics_long_from_quickbooks(
     register = _quickbooks_register_dataframe(year=year, month=month, eng=eng)
     if register.empty:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
-    lookup = load_customer_bdm_lookup()
+    lookup = load_customer_bdm_lookup(eng=eng)
+    assigned_lookup = load_customer_assigned_bdm_lookup(eng=eng)
     working = register.copy()
     working[COL_BDM] = working[COL_NAME_CUSTOMER].map(
-        lambda value: lookup.get(str(value or "").strip().casefold(), "")
+        lambda value: lookup_catalog_value(lookup, value)
     )
     working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
     working = working[working["_amount"].notna()].copy()
     working = working[working[COL_BDM].astype(str).str.strip() != ""]
     if working.empty:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
     working["_date"] = pd.to_datetime(working["Date"], errors="coerce")
@@ -142,6 +148,10 @@ def build_customer_analytics_long_from_quickbooks(
         {
             "name_customer": grouped[COL_NAME_CUSTOMER].astype(str).str.strip(),
             "bdm": grouped[COL_BDM].astype(str).str.strip(),
+            "assigned_bdm": grouped[COL_NAME_CUSTOMER]
+            .astype(str)
+            .str.strip()
+            .map(lambda value: lookup_catalog_value(assigned_lookup, value)),
             "year": grouped["_year"].astype(int),
             "month": grouped["_month"].astype(int),
             "amount": grouped["_amount"].astype(float),
@@ -157,7 +167,7 @@ def customer_summary_to_long(
 ) -> pd.DataFrame:
     """Convierte el resumen del análisis (ancho) a filas para persistencia."""
     empty = pd.DataFrame(
-        columns=["name_customer", "bdm", "year", "month", "amount"]
+        columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
     )
     if summary is None or summary.empty:
         return empty
@@ -168,7 +178,7 @@ def customer_summary_to_long(
         value_cols = [
             c
             for c in summary.columns
-            if c not in (COL_NAME_CUSTOMER, COL_BDM)
+            if c not in (COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM)
         ]
         if not value_cols:
             return empty
@@ -183,6 +193,11 @@ def customer_summary_to_long(
         {
             "name_customer": rows[COL_NAME_CUSTOMER].astype(str).str.strip(),
             "bdm": rows[COL_BDM].astype(str).str.strip(),
+            "assigned_bdm": (
+                rows[COL_ASSIGNED_BDM].astype(str).str.strip()
+                if COL_ASSIGNED_BDM in rows.columns
+                else ""
+            ),
             "year": int(year),
             "month": int(month),
             "amount": amounts.astype(float),
@@ -202,13 +217,14 @@ def save_customer_analytics_long(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_analytics (
-            name_customer, bdm, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -224,6 +240,7 @@ def save_customer_analytics_long(
                 {
                     "name_customer": name,
                     "bdm": str(row.get("bdm") or "").strip(),
+                    "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                     "year": int(row["year"]),
                     "month": int(row["month"]),
                     "amount": float(row.get("amount") or 0),
@@ -233,7 +250,9 @@ def save_customer_analytics_long(
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 
@@ -252,6 +271,7 @@ def _customer_analytics_records(long_df: pd.DataFrame) -> list[dict[str, object]
             {
                 "name_customer": name,
                 "bdm": str(row.get("bdm") or "").strip(),
+                "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                 "year": int(row["year"]),
                 "month": int(row["month"]),
                 "amount": float(row.get("amount") or 0),
@@ -275,13 +295,14 @@ def refresh_customer_analytics_for_periods(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_analytics (
-            name_customer, bdm, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -289,12 +310,13 @@ def refresh_customer_analytics_for_periods(
 
     register = _quickbooks_register_dataframe(periods=periods, eng=eng)
     lookup = load_customer_bdm_lookup()
+    assigned_lookup = load_customer_assigned_bdm_lookup()
     working = register.copy()
     if working.empty:
         records: list[dict[str, object]] = []
     else:
         working[COL_BDM] = working[COL_NAME_CUSTOMER].map(
-            lambda value: lookup.get(str(value or "").strip().casefold(), "")
+            lambda value: lookup_catalog_value(lookup, value)
         )
         working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
         working = working[working["_amount"].notna()].copy()
@@ -315,6 +337,9 @@ def refresh_customer_analytics_for_periods(
             {
                 "name_customer": str(row[COL_NAME_CUSTOMER]).strip(),
                 "bdm": str(row[COL_BDM]).strip(),
+                "assigned_bdm": lookup_catalog_value(
+                    assigned_lookup, row[COL_NAME_CUSTOMER]
+                ),
                 "year": int(row["_year"]),
                 "month": int(row["_month"]),
                 "amount": float(row["_amount"]),
@@ -326,7 +351,9 @@ def refresh_customer_analytics_for_periods(
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE, periods)
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -355,6 +382,7 @@ def merge_analysis_month_into_customer_analytics(
                 {
                     "name_customer": name,
                     "bdm": str(row.get("bdm") or "").strip(),
+                    "assigned_bdm": str(row.get("assigned_bdm") or "").strip(),
                     "year": int(row["year"]),
                     "month": int(row["month"]),
                     "amount": float(row.get("amount") or 0),
@@ -366,13 +394,14 @@ def merge_analysis_month_into_customer_analytics(
     upsert_sql = text(
         """
         INSERT INTO quickbooks_customer_analytics (
-            name_customer, bdm, year, month, amount, updated_at
+            name_customer, bdm, assigned_bdm, year, month, amount, updated_at
         )
         VALUES (
-            :name_customer, :bdm, :year, :month, :amount, now()
+            :name_customer, :bdm, :assigned_bdm, :year, :month, :amount, now()
         )
         ON CONFLICT (name_customer, bdm, year, month)
         DO UPDATE SET
+            assigned_bdm = EXCLUDED.assigned_bdm,
             amount = EXCLUDED.amount,
             updated_at = now()
         """
@@ -380,7 +409,9 @@ def merge_analysis_month_into_customer_analytics(
     try:
         with db.begin() as conn:
             delete_analytics_month(conn, _TABLE, year=year, month=month)
-            bulk_upsert_records(conn, upsert_sql, records)
+            bulk_upsert_records(
+                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
+            )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -400,7 +431,7 @@ def load_customer_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
     ensure_quickbooks_customer_analytics_schema(db)
     sql = text(
         """
-        SELECT name_customer, bdm, year, month, amount
+        SELECT name_customer, bdm, assigned_bdm, year, month, amount
         FROM quickbooks_customer_analytics
         ORDER BY year, month, name_customer, bdm
         """
@@ -410,12 +441,12 @@ def load_customer_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
             rows = conn.execute(sql).mappings().all()
     except Exception:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
     if not rows:
         return pd.DataFrame(
-            columns=["name_customer", "bdm", "year", "month", "amount"]
+            columns=["name_customer", "bdm", "assigned_bdm", "year", "month", "amount"]
         )
 
     return pd.DataFrame(
@@ -423,6 +454,7 @@ def load_customer_analytics_long(*, eng: Engine | None = None) -> pd.DataFrame:
             {
                 "name_customer": str(r["name_customer"] or "").strip(),
                 "bdm": str(r["bdm"] or "").strip(),
+                "assigned_bdm": str(r["assigned_bdm"] or "").strip(),
                 "year": int(r["year"]),
                 "month": int(r["month"]),
                 "amount": float(r["amount"] or 0),
@@ -437,7 +469,7 @@ def append_customer_pivot_totals(pivot: pd.DataFrame) -> pd.DataFrame:
     if pivot.empty:
         return pivot
 
-    label_cols = {COL_NAME_CUSTOMER, COL_BDM}
+    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM}
     value_cols = [c for c in pivot.columns if c not in label_cols]
     if not value_cols:
         return pivot
@@ -447,7 +479,11 @@ def append_customer_pivot_totals(pivot: pd.DataFrame) -> pd.DataFrame:
         out[col] = pd.to_numeric(out[col], errors="coerce").fillna(0)
 
     totals = out[value_cols].sum(numeric_only=True, min_count=1)
-    total_row: dict[str, object] = {COL_NAME_CUSTOMER: "TOTAL", COL_BDM: ""}
+    total_row: dict[str, object] = {
+        COL_NAME_CUSTOMER: "TOTAL",
+        COL_BDM: "",
+        COL_ASSIGNED_BDM: "",
+    }
     for col in value_cols:
         total_row[col] = float(totals[col])
     return pd.concat([out, pd.DataFrame([total_row])], ignore_index=True)
@@ -460,7 +496,7 @@ def format_customer_pivot_display(pivot: pd.DataFrame) -> pd.DataFrame:
         return pivot
 
     out = pivot.copy()
-    label_cols = {COL_NAME_CUSTOMER, COL_BDM}
+    label_cols = {COL_NAME_CUSTOMER, COL_BDM, COL_ASSIGNED_BDM}
     for col in out.columns:
         if col in label_cols:
             continue

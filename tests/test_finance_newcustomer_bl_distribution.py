@@ -63,6 +63,39 @@ def _sample_customer_bl_df() -> pd.DataFrame:
     )
 
 
+def test_build_newcustomer_bl_distribution_matches_catalog_spelling() -> None:
+    newcustomer_df = pd.DataFrame(
+        [
+            {
+                "name_customer": "BENAT",
+                "bdm": "Alice",
+                "year": 2026,
+                "month": 3,
+                "amount": 100.0,
+            }
+        ]
+    )
+    customer_bl_df = pd.DataFrame(
+        [
+            {
+                "name_customer": "BeNat",
+                "bdm": "Alice",
+                "business_line": "LTL",
+                "year": 2026,
+                "month": 3,
+                "amount": 100.0,
+            }
+        ]
+    )
+    records = build_newcustomer_bl_distribution_records(
+        newcustomer_df=newcustomer_df,
+        customer_bl_df=customer_bl_df,
+        periods=[(2026, 3)],
+    )
+    assert records[0]["business_line_count"] == 1
+    assert records[0]["business_lines"] == "LTL"
+
+
 def test_build_newcustomer_bl_distribution_records_counts_lines() -> None:
     records = build_newcustomer_bl_distribution_records(
         newcustomer_df=_sample_newcustomer_df(),

@@ -14,6 +14,10 @@ from services.finance_analytics_persist import (
     bulk_upsert_records,
     finance_db_operational_hint,
 )
+from services.finance_customer_quickbooks import (
+    attach_assigned_bdm_to_records,
+    fill_missing_assigned_bdm,
+)
 from services.finance_bl_lines import (
     canonical_bl_name,
     normalize_bl_name,
@@ -205,6 +209,7 @@ def build_customer_inactive_bl_records(
             {
                 "name_customer": name,
                 "bdm": bdm,
+                "assigned_bdm": "",
                 "business_line": bl,
                 "analysis_year": int(year),
                 "analysis_month": int(month),
@@ -227,6 +232,7 @@ _UPSERT_SQL = text(
     INSERT INTO quickbooks_customer_inactive_bl_snapshot (
         name_customer,
         bdm,
+        assigned_bdm,
         business_line,
         analysis_year,
         analysis_month,
@@ -236,6 +242,7 @@ _UPSERT_SQL = text(
     VALUES (
         :name_customer,
         :bdm,
+        :assigned_bdm,
         :business_line,
         :analysis_year,
         :analysis_month,
@@ -244,6 +251,7 @@ _UPSERT_SQL = text(
     )
     ON CONFLICT (name_customer, bdm, business_line)
     DO UPDATE SET
+        assigned_bdm = EXCLUDED.assigned_bdm,
         analysis_year = EXCLUDED.analysis_year,
         analysis_month = EXCLUDED.analysis_month,
         prior_month_amount = EXCLUDED.prior_month_amount,
@@ -274,7 +282,11 @@ def refresh_customer_inactive_bl_snapshot(
                 {"year": int(year), "month": int(month)},
             )
             if records:
-                bulk_upsert_records(conn, _UPSERT_SQL, records)
+                bulk_upsert_records(
+                    conn,
+                    _UPSERT_SQL,
+                    attach_assigned_bdm_to_records(records, eng=eng),
+                )
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -300,6 +312,7 @@ def load_customer_inactive_bl_snapshot(*, eng: Engine | None = None) -> pd.DataF
         SELECT
             name_customer,
             bdm,
+            assigned_bdm,
             business_line,
             analysis_year,
             analysis_month,
@@ -311,6 +324,7 @@ def load_customer_inactive_bl_snapshot(*, eng: Engine | None = None) -> pd.DataF
     columns = [
         "name_customer",
         "bdm",
+        "assigned_bdm",
         "business_line",
         "analysis_year",
         "analysis_month",
@@ -330,6 +344,7 @@ def load_customer_inactive_bl_snapshot(*, eng: Engine | None = None) -> pd.DataF
             {
                 "name_customer": str(r["name_customer"] or "").strip(),
                 "bdm": str(r["bdm"] or "").strip(),
+                "assigned_bdm": str(r["assigned_bdm"] or "").strip(),
                 "business_line": str(r["business_line"] or "").strip(),
                 "analysis_year": int(r["analysis_year"]),
                 "analysis_month": int(r["analysis_month"]),
@@ -349,6 +364,7 @@ def customer_inactive_bl_for_display(
         return df
 
     working = enrich_inactive_bl_prior_amounts(df, eng=eng)
+    working = fill_missing_assigned_bdm(working, eng=eng)
     working["prior_month_amount"] = pd.to_numeric(
         working.get("prior_month_amount"),
         errors="coerce",
@@ -365,6 +381,7 @@ def customer_inactive_bl_for_display(
             "priority": "Priority",
             "name_customer": "Name Customer",
             "bdm": "BDM",
+            "assigned_bdm": "ASSIGNED BDM",
             "business_line": "Business Line",
             "prior_month_amount": "Prior Month Amount",
         }
@@ -373,5 +390,5 @@ def customer_inactive_bl_for_display(
         lambda value: format_number(float(value or 0), decimals=0)
     )
     return display[
-        ["Priority", "Name Customer", "BDM", "Business Line", "Prior Month Amount"]
+        ["Priority", "Name Customer", "BDM", "ASSIGNED BDM", "Business Line", "Prior Month Amount"]
     ]

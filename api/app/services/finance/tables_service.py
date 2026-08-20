@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 import pandas as pd
@@ -48,6 +49,8 @@ from services.finance_table_totals import (
     newcustomer_summable_columns,
 )
 from services.finance_view_context import get_finance_refresh_token
+
+logger = logging.getLogger(__name__)
 
 TableKey = Literal[
     "quotes",
@@ -114,8 +117,23 @@ def _customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
     return customer_summary_pivot_for_display(pivot)
 
 
+def _assigned_bdm_after_bdm(df: pd.DataFrame) -> pd.DataFrame:
+    """Garantiza la columna ASSIGNED BDM inmediatamente después de BDM."""
+    if df is None or df.empty:
+        return df
+    working = df.copy()
+    if "ASSIGNED BDM" not in working.columns:
+        working["ASSIGNED BDM"] = ""
+    columns = [col for col in working.columns if col != "ASSIGNED BDM"]
+    if "BDM" not in columns:
+        return working
+    insert_at = columns.index("BDM") + 1
+    columns.insert(insert_at, "ASSIGNED BDM")
+    return working.loc[:, columns]
+
+
 def _mom_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
-    return _customers_table_df(params)
+    return _assigned_bdm_after_bdm(_customers_table_df(params))
 
 
 def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
@@ -222,7 +240,7 @@ def _inactive_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
         customer=params.customer,
         business_line=params.business_line,
     )
-    return customer_inactive_bl_for_display(inactive_filtered)
+    return _assigned_bdm_after_bdm(customer_inactive_bl_for_display(inactive_filtered))
 
 
 def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
@@ -250,8 +268,12 @@ def build_finance_tables_meta(params: FinanceFilterParams) -> dict[str, Any]:
     def builder() -> dict[str, Any]:
         meta: dict[str, Any] = {}
         for table_key, meta_key in TABLE_META_KEYS.items():
-            df = _table_df(params, table_key)
-            meta[meta_key] = {"totalRows": len(df)}
+            try:
+                df = _table_df(params, table_key)
+                meta[meta_key] = {"totalRows": len(df)}
+            except Exception:
+                logger.exception("Failed to build finance table metadata for %s", table_key)
+                meta[meta_key] = {"totalRows": 0}
         return meta
 
     return with_finance_cache(

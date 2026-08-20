@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from difflib import SequenceMatcher
 
 import pandas as pd
@@ -11,9 +12,31 @@ BDM_EXPLICIT_ALIASES: dict[str, str] = {
     "JUA ROJAS": "JUAN ROJAS",
 }
 
+# Variantes de cliente que deben unificarse en Finances (espacio vs coma, etc.).
+CUSTOMER_NAME_ALIASES: dict[str, str] = {
+    "TAGGART INTERNATIONAL LTD": "TAGGART INTERNATIONAL,LTD",
+}
+
 
 def _clean_name(name: object) -> str:
-    return " ".join(str(name or "").upper().split())
+    return " ".join(str(name or "").replace("\u00a0", " ").upper().split())
+
+
+def customer_name_lookup_key(name: object) -> str:
+    """Clave estable para match de catálogo (mayúsculas, sin puntuación)."""
+    collapsed = canonicalize_customer_name(name)
+    return re.sub(r"[^A-Z0-9]+", " ", collapsed.upper()).strip()
+
+
+def canonicalize_customer_name(name: object) -> str:
+    """Unifica espacios/NBSP y alias conocidos sin cambiar el resto de nombres."""
+    collapsed = " ".join(str(name or "").replace("\u00a0", " ").split())
+    if not collapsed:
+        return ""
+    alias = CUSTOMER_NAME_ALIASES.get(collapsed.upper())
+    if alias:
+        return alias
+    return collapsed
 
 
 def _names_similar(left: str, right: str) -> bool:
@@ -136,7 +159,7 @@ def _consolidate_normalized_rows(df: pd.DataFrame) -> pd.DataFrame:
         if "amount" in working.columns:
             working["amount"] = pd.to_numeric(working["amount"], errors="coerce").fillna(0)
             agg["amount"] = "sum"
-        for col in ("customers_pct_mom", "amount_pct_mom"):
+        for col in ("customers_pct_mom", "amount_pct_mom", "assigned_bdm"):
             if col in working.columns:
                 agg[col] = "first"
         return working.groupby(group_cols, as_index=False, dropna=False).agg(agg)
@@ -144,7 +167,10 @@ def _consolidate_normalized_rows(df: pd.DataFrame) -> pd.DataFrame:
     if "amount" in df.columns:
         working = df.copy()
         working["amount"] = pd.to_numeric(working["amount"], errors="coerce").fillna(0)
-        return working.groupby(group_cols, as_index=False, dropna=False)["amount"].sum()
+        agg = {"amount": "sum"}
+        if "assigned_bdm" in working.columns:
+            agg["assigned_bdm"] = "first"
+        return working.groupby(group_cols, as_index=False, dropna=False).agg(agg)
 
     return df.drop_duplicates(group_cols).reset_index(drop=True)
 
@@ -162,12 +188,43 @@ def normalize_customer_names_in_df(
     return _consolidate_normalized_rows(working)
 
 
+def _preferred_customer_display_name(names: list[str]) -> str:
+    cleaned = [canonicalize_customer_name(name) for name in names]
+    cleaned = [name for name in cleaned if name]
+    if not cleaned:
+        return ""
+    mixed = [name for name in cleaned if any(ch.islower() for ch in name)]
+    return mixed[0] if mixed else cleaned[0]
+
+
+def _unify_customer_name_spellings(df: pd.DataFrame) -> pd.DataFrame:
+    if "name_customer" not in df.columns:
+        return df
+    working = df.copy()
+    preferred: dict[str, str] = {}
+    for raw in working["name_customer"].tolist():
+        canon = canonicalize_customer_name(raw)
+        key = customer_name_lookup_key(canon)
+        if not key:
+            continue
+        preferred[key] = _preferred_customer_display_name(
+            [preferred.get(key, ""), canon]
+        )
+    working["name_customer"] = working["name_customer"].map(
+        lambda value: preferred.get(
+            customer_name_lookup_key(value),
+            canonicalize_customer_name(value),
+        )
+    )
+    return working
+
+
 def normalize_newcustomer_records_df(df: pd.DataFrame) -> pd.DataFrame:
     """Normaliza cliente y BDM, consolidando filas duplicadas."""
     if df.empty:
         return df
 
-    working = _apply_name_column_normalization(df, name_column="name_customer")
+    working = _unify_customer_name_spellings(df)
     if "bdm" in working.columns:
         bdm_map = build_customer_name_canonical_map(
             working["bdm"].astype(str).tolist()

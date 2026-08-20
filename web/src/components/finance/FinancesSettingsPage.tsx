@@ -404,7 +404,9 @@ export default function FinancesSettingsPage() {
       </div>
 
       {actionError && (
-        <div className="glass-card border-red-400/30 p-4 text-sm text-red-300">{actionError}</div>
+        <div className="glass-card whitespace-pre-wrap break-words border-red-400/30 p-4 text-sm text-red-300">
+          {actionError}
+        </div>
       )}
       {actionSuccess && (
         <div className="glass-card border-green-400/30 p-4 text-sm text-green-300">{actionSuccess}</div>
@@ -580,6 +582,9 @@ export default function FinancesSettingsPage() {
 
           <div className="glass-card p-4">
             <p className="mb-2 font-semibold text-white">Customers</p>
+            <p className="mb-3 text-xs text-quick-gray-light">
+              Only new customers are accepted. If a name already exists, that entry is rejected.
+            </p>
             <button
               type="button"
               onClick={() => downloadTemplate("customer", "customer_quickbooks_template.csv")}

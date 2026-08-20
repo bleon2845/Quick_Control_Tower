@@ -17,7 +17,7 @@ from services.finance_analytics_persist import (
     finance_db_operational_hint,
 )
 from services.finance_customer_analysis import COL_AMOUNT, COL_BDM
-from services.finance_customer_quickbooks import load_customer_bdm_lookup
+from services.finance_customer_quickbooks import load_customer_bdm_lookup, lookup_catalog_value
 from services.finance_db import ensure_finance_registers_schema
 from services.finance_quickbooks_customer_analytics import _quickbooks_register_dataframe
 from utils.formatters import format_number
@@ -265,7 +265,7 @@ def _aggregate_bdm_records(
     bdm_lookup = lookup if lookup is not None else load_customer_bdm_lookup()
     working = register.copy()
     working[COL_BDM] = working[COL_NAME_CUSTOMER].map(
-        lambda value: bdm_lookup.get(str(value or "").strip().casefold(), "")
+        lambda value: lookup_catalog_value(bdm_lookup, value)
     )
     working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
     working = working[working["_amount"].notna()].copy()

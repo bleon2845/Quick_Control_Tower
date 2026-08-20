@@ -76,6 +76,12 @@ def test_build_customer_summary_pivot_df_has_month_columns() -> None:
     assert "Jun 2026" in pivot.columns
     assert "Feb 2026" in pivot.columns
     assert "Total" in pivot.columns
+    assert list(pivot.columns[:4]) == [
+        "Name Customer",
+        "BDM",
+        "ASSIGNED BDM",
+        "Business Line",
+    ]
 
 
 def test_customer_bl_count_card_titles() -> None:

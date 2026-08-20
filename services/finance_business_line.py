@@ -7,6 +7,8 @@ from typing import Any
 
 import pandas as pd
 
+from services.finance_customer_name_normalize import canonicalize_customer_name
+
 ENTITY_BLUE_JAY = "Blue Jay Trucking"
 ENTITY_QUICK_LOGISTICS = "Quick Logistics"
 
@@ -149,8 +151,8 @@ def extract_name_customer(name: Any) -> str:
     """Texto de ``Name`` antes de ``:``; si no hay separador, el valor completo."""
     text = _text(name).strip()
     if ":" in text:
-        return text.split(":", 1)[0].strip()
-    return text
+        text = text.split(":", 1)[0].strip()
+    return canonicalize_customer_name(text)
 
 
 def assign_name_customer(dataframe: pd.DataFrame) -> pd.DataFrame:
