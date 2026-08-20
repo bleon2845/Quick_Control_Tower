@@ -116,22 +116,43 @@ def save_session(user_id: int) -> None:
 
 
 def get_session(user_id: int) -> FinanceUploadSession:
+    """Return the upload session for ``user_id``.
+
+    When Redis is configured it is the source of truth: API and worker are
+    separate processes, so a stale in-memory copy must not hide (or overwrite)
+    a session the worker just saved.
+    """
     _purge_expired()
     now = _now()
+    loaded = _redis_load(user_id)
+    if loaded is not None:
+        _sessions[user_id] = _Entry(
+            session=loaded,
+            expires_at=now + SESSION_TTL_SECONDS,
+            last_access=now,
+        )
+        return loaded
+
     entry = _sessions.get(user_id)
     if entry is not None and entry.expires_at > now:
         entry.last_access = now
         entry.expires_at = now + SESSION_TTL_SECONDS
         return entry.session
 
-    loaded = _redis_load(user_id)
-    session = loaded if loaded is not None else FinanceUploadSession()
+    session = FinanceUploadSession()
     _sessions[user_id] = _Entry(
         session=session,
         expires_at=now + SESSION_TTL_SECONDS,
         last_access=now,
     )
     return session
+
+
+def reset_session_store_for_tests() -> None:
+    global _redis_client, _redis_checked
+    _sessions.clear()
+    _redis_client = None
+    _redis_checked = False
 
 
 def clear_downstream_from_blue_jay(session: FinanceUploadSession) -> None:

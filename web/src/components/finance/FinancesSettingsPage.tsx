@@ -394,7 +394,7 @@ export default function FinancesSettingsPage() {
     return null;
   }
 
-  const bjOk = status?.blueJay.loaded;
+  const bjOk = Boolean(status?.blueJay.loaded) || uploadedRows.blue_jay != null;
 
   return (
     <div className="space-y-6">
