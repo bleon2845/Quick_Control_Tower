@@ -10,6 +10,21 @@ type BrokerageFiltersPanelProps = {
   transitStatuses?: Array<{ status: string; count: number }>;
 };
 
+const MONTH_OPTIONS = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+] as const;
+
 function formatLastSync(iso: string | null | undefined): string {
   if (!iso) return "—";
   const ms = Date.parse(iso);
@@ -85,9 +100,19 @@ export default function BrokerageFiltersPanel({
     })),
   ];
 
+  const now = new Date();
+  const yearOptions = Array.from(
+    new Set([...(meta?.years ?? []), filters.year, now.getFullYear()].filter((y) => y > 0)),
+  )
+    .sort((a, b) => b - a)
+    .map((y) => ({ value: String(y), label: String(y) }));
+
+  const monthOptions = MONTH_OPTIONS.map((m) => ({
+    value: String(m.value),
+    label: m.label,
+  }));
+
   const lastSyncLabel = formatLastSync(meta?.lastSync ?? meta?.generatedAt ?? null);
-  const rangeLabel =
-    meta?.dateFrom && meta?.dateTo ? `${meta.dateFrom} → ${meta.dateTo}` : null;
 
   return (
     <div className="glass-card mb-6 p-4">
@@ -96,7 +121,6 @@ export default function BrokerageFiltersPanel({
           {t("brokerage.filtersTitle")}
         </h2>
         <div className="flex flex-wrap items-center gap-3 text-[10px] tabular-nums text-quick-gray-light">
-          {rangeLabel ? <span>{rangeLabel}</span> : null}
           <span>
             {t("brokerage.lastSync")}: {lastSyncLabel}
           </span>
@@ -109,7 +133,19 @@ export default function BrokerageFiltersPanel({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <FilterSelect
+          label={t("brokerage.filters.month")}
+          value={String(filters.month)}
+          options={monthOptions}
+          onChange={(v) => onChange({ month: Number(v) })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.year")}
+          value={String(filters.year)}
+          options={yearOptions}
+          onChange={(v) => onChange({ year: Number(v) })}
+        />
         <FilterSelect
           label={t("brokerage.filters.mode")}
           value={filters.mode}

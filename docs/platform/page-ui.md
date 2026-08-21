@@ -1,12 +1,14 @@
 # Page UI — títulos, copy, tipografía y alertas
 
-Estándar visual de **chrome de página**: encabezado, filtros, títulos de sección, KPI cards, charts, paneles de tabla (copy), empty/error/loading y alertas.
+Estándar visual de **chrome de página**: encabezado, filtros, títulos de sección, charts, paneles de tabla (copy), empty/error/loading y alertas.
 
-Al crear **otra página**, citar este documento y reutilizar los componentes (`KpiSectionTitle`, `SectionTitle`, `ChartCard`, `FinanceMetricCard` / `KpiCard`, `KpiRefreshIndicator`). No reinventar tamaños ni colores.
+Al crear **otra página**, citar este documento y reutilizar los componentes (`KpiSectionTitle`, `SectionTitle`, `KpiRefreshIndicator`). No reinventar tamaños ni colores.
 
-**Citar así:** *usar el estándar de [page-ui.md](page-ui.md) (títulos de sección, charts, alertas).*
+**Citar así:** *usar el estándar de [page-ui.md](page-ui.md) (títulos de sección, filtros, alertas).*
 
-Tablas AG Grid (grid, colores de celdas, CSV): [tables-ui.md](tables-ui.md) (archivo local de estándar de tablas).
+KPI / metric cards (tecnología, hover, colores, fuentes, variantes): [cards-ui.md](cards-ui.md).  
+Gráficos ECharts (tipos, colores, títulos, PNG): [graphs-ui.md](graphs-ui.md).  
+Tablas AG Grid (grid, colores de celdas, CSV): [tables-ui.md](tables-ui.md).
 
 **Referencia de implementación:** dashboard `/platform/finances/dashboard` (`FinancesDashboard.tsx` + `FinanceModuleFrame.tsx`). Los textos de ejemplo de este doc son los de esa página (EN).
 
@@ -17,7 +19,7 @@ Tablas AG Grid (grid, colores de celdas, CSV): [tables-ui.md](tables-ui.md) (arc
 | Token | Valor | Uso |
 |-------|--------|-----|
 | Quick yellow | `#FDD402` | Títulos de sección, badge de módulo, acentos primarios, spinner |
-| Yellow hover | `#FEE566` | Hover headers de grid (ver tables-ui) |
+| Yellow hover | `#FEE566` | Hover headers de grid (ver tables-ui). Las metric cards **no** tienen hover (ver cards-ui) |
 | Quick black | `#0A0A0A` | Fondo de página |
 | Gray dark | `#1A1A1A` | Glass / cards |
 | Gray light | `#888888` | Subtítulos, labels, meta |
@@ -111,6 +113,8 @@ Settings (misma familia yellow uppercase `h3` `text-sm`): `System files`, `Run A
 
 ### 2.4 Título de chart (`h4` en `ChartCard`)
 
+Ver [graphs-ui.md](graphs-ui.md) (tipos, series, heatmap, PNG, empty). Resumen de chrome:
+
 | Propiedad | Valor |
 |-----------|--------|
 | Font | Inter, `text-sm`, **semibold**, **blanco**, **sin uppercase** |
@@ -118,21 +122,7 @@ Settings (misma familia yellow uppercase `h3` `text-sm`): `System files`, `Run A
 | Card | `glass-card`, header `border-b border-white/5 px-4 py-3` |
 | Botón PNG | `text-[10px]` **semibold UPPERCASE** tracking-wide `#888888` → hover blanco |
 
-**Copy de charts (EN):**
-
-| Título | Subtítulo | Empty |
-|--------|-----------|--------|
-| `Total Invoiced by Month` | `YTD monthly totals with compliance overlay` | `No YTD monthly data for this period.` |
-| `Invoiced by Business Line` | `Heatmap by BL and month — amount (budget compliance %); current month uses closing forecast` | `No BL heatmap data.` |
-| `Commercial Performance YTD` | `Sales by BDM and month ($K)` | — |
-| `New Customers YTD` | `New sales by BDM and month ($K)` | — |
-| `WON Quotes History` | `Monthly WON count and invoice value (YTD)` | `No WON quotes history.` |
-
-Eje Y (ECharts, gray `#B8B8B8`): `USD`, `%`, `Commercial sales ($K)`, `New sales ($K)`, `Count`.  
-Leyendas: `Invoiced`, `Trend`, `Compliance %`, `WON count`, `Invoice value`.  
-Barras mes actual (forecast): fill `#A5A5A5`; resto `#FDD402`. Trend: línea blanca dashed.
-
-Empty de chart: icono `BarChart3` 32px gray/50; mensaje `text-sm` medium blanco; hint `text-xs` gray; botón `Reset filters` yellow `text-xs` semibold.
+**Citar así:** *usar el estándar de [graphs-ui.md](graphs-ui.md) (ECharts / `ChartCard`).*
 
 ### 2.5 Título de panel de tabla (AG Grid)
 
@@ -165,41 +155,13 @@ Excepción HTML `fin-table` (`FinanceDataTable`): título **no** uppercase — I
 
 ---
 
-## 3. KPI cards (`FinanceMetricCard`)
+## 3. KPI cards
 
-Label: Inter **UPPERCASE** `tracking-widest` `#888888`.  
-Valor: Outfit **bold** `leading-none`, color = `accentColor`.  
-Dot 8px esquina superior derecha = `accentColor`.
+Ver [cards-ui.md](cards-ui.md). Resumen:
 
-| Variante | Label size | Valor | Uso |
-|----------|------------|-------|-----|
-| `prominent` | `text-[10px]` | `text-2xl sm:text-3xl` | Budget Compliance |
-| default | `text-[10px]` | `text-2xl sm:text-3xl` | — |
-| `compact` | `text-[9px]` | `text-lg` | YTD BL, Quotes, Customers |
-| `splitDetails` | `text-[10px]` | `text-2xl sm:text-3xl` + detalles a la derecha | Commercial / New Customers |
+Label Inter **UPPERCASE** `#888888`; valor Outfit **bold** = `accentColor`; dot 8px = acento. Variantes `prominent` / default / `compact` / `splitDetails`. **Sin hover** (display-only).
 
-**Copy KPI Budget Compliance (EN):**
-
-| Label | Acento |
-|-------|--------|
-| `Total Budget` | `#FDD402` |
-| `Total Invoiced` | `#A5A5A5` |
-| `In Progress` | `#A5A5A5` |
-| `Total Executed` | `#A5A5A5` |
-| `Closing Forecast` | `#A5A5A5` |
-| `% Compl. Forecast` | `#FDD402` |
-
-Valores dinero: `$` + `en-US` sin decimales (`formatUsd`). Porcentaje: `12.3%` (`formatPct`).
-
-Líneas de detalle (Inter, color acento ~80%):
-
-| Copy | Dónde |
-|------|--------|
-| `{share}%` p. ej. `34.2%` | YTD BL compact |
-| `Avg. growth: +12.3%` / `Avg. growth: —` | YTD / Commercial |
-| `Avg. monthly: $1,200` | Commercial / New Customers |
-| `New customers: 12` | New Customers |
-| `TOTAL` + `100.0%` | Card total YTD, acento `#FFFFFF` |
+**Citar así:** *usar el estándar de [cards-ui.md](cards-ui.md) (KPI / metric cards).*
 
 ---
 
@@ -259,11 +221,11 @@ Refetch: el bloque de datos baja a `opacity: 0.85`.
 
 ## 7. Receta — otra página
 
-1. Citar [page-ui.md](page-ui.md) y, si hay grillas, [tables-ui.md](tables-ui.md).
+1. Citar [page-ui.md](page-ui.md). KPI cards: [cards-ui.md](cards-ui.md). Gráficos: [graphs-ui.md](graphs-ui.md). Grillas: [tables-ui.md](tables-ui.md).
 2. Frame: badge UPPERCASE yellow + `h1` Outfit blanco + subtítulo gray.
 3. Secciones: `KpiSectionTitle` o `SectionTitle` — Outfit UPPERCASE `#FDD402`.
-4. Charts: `ChartCard` — título Inter blanco Title Case; subtítulo gray `text-xs`.
-5. KPI: label UPPERCASE gray 9–10px; valor Outfit; acento yellow vs silver vs white.
+4. Charts: estándar graphs-ui (`ChartCard` + `LazyEChart`); título Inter blanco Title Case.
+5. KPI: estándar cards-ui (`FinanceMetricCard` / `KpiCard`); no reinventar hover ni colores.
 6. Tablas lazy: panel Outfit UPPERCASE blanco; grid según tables-ui.
 7. Empty/error/loading: textos sentence case; spinner yellow; error `text-red-300`.
 8. No mezclar: no poner el `h2` de sección en blanco; no poner el título de chart en yellow uppercase.
@@ -274,10 +236,10 @@ Refetch: el bloque de datos baja a `opacity: 0.85`.
 
 ```
 web/src/components/kpi/KpiSectionTitle.tsx
-web/src/components/kpi/KpiCard.tsx          → SectionTitle
-web/src/components/kpi/charts/ChartCard.tsx
+web/src/components/kpi/KpiCard.tsx          → SectionTitle (KPI cards: cards-ui)
+web/src/components/kpi/charts/ChartCard.tsx        → graphs-ui
 web/src/components/kpi/KpiRefreshIndicator.tsx
-web/src/components/finance/FinanceMetricCard.tsx
+web/src/components/finance/FinanceMetricCard.tsx    → cards-ui
 web/src/components/finance/FinanceModuleFrame.tsx   → patrón de h1 + badge
 web/src/components/finance/LazyFinanceTable.tsx     → tables-ui
 ```

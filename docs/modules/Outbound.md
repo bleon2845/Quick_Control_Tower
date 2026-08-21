@@ -1338,7 +1338,8 @@ Patrón compartido con Inbound y Finances — documentado también en [`Inbound.
 | `KpiSectionTitle` | Secciones principales con refresh por zona (Orders Compliance, Analytics Charts, Budget Compliance, Monthly Accumulated YTD) | Amarillo `#FDD402`, uppercase, borde inferior `border-quick-yellow/20`, Updated + Refresh |
 | `SectionTitle` | Subsecciones sin refresh (Orders Lines & Quantity, tablas auxiliares) | Mismo amarillo, sin acciones de refresh |
 
-**Implementación:** `web/src/components/kpi/KpiSectionTitle.tsx`, `web/src/components/kpi/KpiCard.tsx` (`SectionTitle`).
+**Implementación:** `web/src/components/kpi/KpiSectionTitle.tsx`, `web/src/components/kpi/KpiCard.tsx` (`SectionTitle`).  
+Estándar visual de tarjetas KPI: [cards-ui.md](../platform/cards-ui.md).
 
 - **Orders Compliance** y **Analytics Charts** usan `KpiSectionTitle` con Updated / Refresh.
 - **Orders Lines & Quantity** mantiene `SectionTitle` (sin refresh de zona).
@@ -1487,7 +1488,8 @@ Título de sección: `KpiSectionTitle` (amarillo) + Updated / Refresh por zona c
 `chartSection` en `OutboundDashboard.tsx`: `monthly` \| `distribution` \| `volumeTrends` \| `weekday` \| `volumePallets` \| `rankings`
 
 ### Mapeo Frontend
-`CHART_SECTIONS` → botones; solo el bloque del tab activo renderiza `ChartCard` + `LazyEChart`.
+`CHART_SECTIONS` → botones; solo el bloque del tab activo renderiza `ChartCard` + `LazyEChart`.  
+Estándar visual: [graphs-ui.md](../platform/graphs-ui.md).
 
 ---
 

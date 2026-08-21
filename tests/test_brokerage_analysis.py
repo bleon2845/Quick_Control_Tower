@@ -62,6 +62,64 @@ def test_prepare_and_summary() -> None:
     assert summary["pendientesBooking"] == 1
     assert summary["enTransito"] == 1
     assert summary["clientesActivos"] == 2
+    pend = next(f for f in summary["funnel"] if "Pending" in f["etapa"] or "Pendiente" in f["etapa"])
+    assert pend["count"] == 1
+    assert pend["pct"] == 0.5
+    assert "newSinceSync" in pend
+
+
+def test_summary_date_filter() -> None:
+    summary = build_summary(
+        _sample_df(),
+        mode="ALL",
+        comercial="ALL",
+        date_from="2026-07-15",
+        date_to="2026-07-31",
+    )
+    assert summary["facturado"] == 500.0
+    assert summary["pendientesBooking"] == 0
+    assert summary["enTransito"] == 1
+
+
+def test_meta_defaults_current_month_year() -> None:
+    from datetime import date
+
+    from services.brokerage_analysis import build_meta_from_frame
+
+    meta = build_meta_from_frame(_sample_df())
+    today = date.today()
+    assert meta["defaultFilters"]["year"] == today.year
+    assert meta["defaultFilters"]["month"] == today.month
+    assert today.year in meta["years"]
+
+
+def test_us_state_map_aggregates() -> None:
+    from services.brokerage_analysis import build_top_lanes, build_us_state_map
+
+    df = _sample_df()
+    df["consignee_state"] = ["FL", "TX"]
+    df["profit_usd_actual"] = [20.0, 100.0]
+    df["lane"] = ["FL - TX", "FL - TX"]
+    df["total_weight"] = [100.0, 300.0]
+    df["total_pieces"] = [2.0, 8.0]
+    mapped = build_us_state_map(df)
+    by_name = {r["state"]: r for r in mapped["states"]}
+    assert by_name["Florida"]["count"] == 1
+    assert by_name["Florida"]["revenue"] == 100.0
+    assert by_name["Florida"]["profit"] == 20.0
+    assert by_name["Texas"]["count"] == 1
+    lanes = build_top_lanes(df)
+    assert len(lanes["rows"]) == 1
+    row = lanes["rows"][0]
+    assert row["lane"] == "FL - TX"
+    assert row["count"] == 2
+    assert row["totalWeight"] == 400.0
+    assert row["totalPieces"] == 10.0
+    assert row["profit"] == 120.0
+    assert row["profitOrder"] == 60.0
+    assert row["profitWeight"] == 0.3
+    assert row["profitPieces"] == 12.0
+    assert row["profitPct"] == 0.2
 
 
 def test_booking_rows_sorted_by_days() -> None:

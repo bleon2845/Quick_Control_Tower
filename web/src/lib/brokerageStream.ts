@@ -10,6 +10,8 @@ export function brokerageQueryParams(
     comercial: filters.comercial,
     client: filters.client,
     transitStatus: filters.transitStatus,
+    year: String(filters.year),
+    month: String(filters.month),
     ...extra,
   };
 }

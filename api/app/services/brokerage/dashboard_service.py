@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from api.app.services.brokerage.common import BrokerageFilterParams
+from api.app.services.brokerage.common import (
+    BrokerageFilterParams,
+    month_booked_bounds,
+    resolve_period,
+    year_booked_bounds,
+)
 from api.app.services.brokerage.data_service import load_brokerage_analytics
 from services.brokerage_analysis import (
     build_booking_rows,
@@ -22,36 +27,63 @@ def build_brokerage_meta() -> dict[str, Any]:
 
 
 def build_brokerage_summary(params: BrokerageFilterParams) -> dict[str, Any]:
+    year, month = resolve_period(params.year, params.month)
+    date_from, date_to = month_booked_bounds(year, month)
     return build_summary(
         load_brokerage_analytics(),
         mode=params.mode,
         comercial=params.comercial,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 
 def build_brokerage_charts(params: BrokerageFilterParams) -> dict[str, Any]:
+    """Monthly chart uses the selected year; other chart series follow year scope too."""
+    year, _month = resolve_period(params.year, params.month)
+    date_from, date_to = year_booked_bounds(year)
     return build_charts(
         load_brokerage_analytics(),
         mode=params.mode,
         comercial=params.comercial,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 
 def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
     df = load_brokerage_analytics()
+    year, month = resolve_period(params.year, params.month)
+    date_from, date_to = month_booked_bounds(year, month)
     return {
-        "booking": build_booking_rows(df, mode=params.mode, comercial=params.comercial),
+        "booking": build_booking_rows(
+            df,
+            mode=params.mode,
+            comercial=params.comercial,
+            date_from=date_from,
+            date_to=date_to,
+        ),
         "transit": build_transit_rows(
             df,
             mode=params.mode,
             comercial=params.comercial,
             transit_status=params.transit_status,
+            date_from=date_from,
+            date_to=date_to,
         ),
         "clients": build_clients(
             df,
             mode=params.mode,
             comercial=params.comercial,
             client=params.client,
+            date_from=date_from,
+            date_to=date_to,
         ),
-        "ranking": build_ranking(df, mode=params.mode, comercial=params.comercial),
+        "ranking": build_ranking(
+            df,
+            mode=params.mode,
+            comercial=params.comercial,
+            date_from=date_from,
+            date_to=date_to,
+        ),
     }

@@ -29,12 +29,16 @@ def _filter_params(
     comercial: str = Query("ALL"),
     client: str = Query("ALL"),
     transitStatus: str = Query("ALL"),
+    year: int = Query(0),
+    month: int = Query(0),
 ) -> BrokerageFilterParams:
     return BrokerageFilterParams(
         mode=mode,
         comercial=comercial or "ALL",
         client=client or "ALL",
         transit_status=transitStatus or "ALL",
+        year=year or 0,
+        month=month or 0,
     )
 
 

@@ -18,14 +18,16 @@ const STALE_TIME_MS = 60_000;
 export type BrokerageZoneTimestamps = Partial<Record<BrokerageZone, number>>;
 
 export function defaultBrokerageFilters(meta?: BrokerageMeta | null): BrokerageFilterState {
-  return (
-    meta?.defaultFilters ?? {
-      mode: "ALL",
-      comercial: "ALL",
-      client: "ALL",
-      transitStatus: "ALL",
-    }
-  );
+  const now = new Date();
+  const base = meta?.defaultFilters;
+  return {
+    mode: base?.mode ?? "ALL",
+    comercial: base?.comercial ?? "ALL",
+    client: base?.client ?? "ALL",
+    transitStatus: base?.transitStatus ?? "ALL",
+    year: base?.year && base.year > 0 ? base.year : now.getFullYear(),
+    month: base?.month && base.month >= 1 && base.month <= 12 ? base.month : now.getMonth() + 1,
+  };
 }
 
 function mergeBrokeragePayload(

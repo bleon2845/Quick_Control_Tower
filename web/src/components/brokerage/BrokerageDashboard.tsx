@@ -1,13 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useBrokerageProgressiveDashboard } from "@/hooks/useBrokerageProgressiveDashboard";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
-import FinanceMetricCard, { FinanceMetricCardRow } from "@/components/finance/FinanceMetricCard";
+import { QCT_COLORS } from "@/components/kpi/charts/theme";
+import FinanceMetricCard, {
+  formatUsd,
+  FinanceMetricCardRow,
+} from "@/components/finance/FinanceMetricCard";
+import { formatNumber, formatPct } from "@/lib/kpiFormat";
 import { SectionTitle } from "@/components/kpi/KpiCard";
 import BrokerageFiltersPanel from "@/components/brokerage/BrokerageFiltersPanel";
 import TransportStaticTable from "@/components/brokerage/TransportStaticTable";
@@ -16,29 +21,29 @@ import {
   monthlyServicesOption,
   newClientsOption,
   repTrendOption,
+  usStateMapOption,
+  type UsMapMetric,
 } from "@/components/brokerage/charts/options";
-import type { BrokerageShipmentRow, BrokerageTab } from "@/types/brokerage";
+import { ensureUsaMapRegistered } from "@/components/brokerage/charts/registerUsaMap";
+import type { BrokerageMode, BrokerageShipmentRow, BrokerageTab } from "@/types/brokerage";
 
-/** page-ui.md accent tokens */
+/** cards-ui.md §9.3 Outbound accents (emerald-400 / red-400) + Transport tokens */
 const ACCENT = {
-  yellow: "#FDD402",
+  yellow: QCT_COLORS.yellow,
   silver: "#A5A5A5",
-  green: "#A9FD02",
-  red: "#EF4444",
+  green: "#34D399",
+  red: "#F87171",
   amber: "#FBBF24",
   white: "#FFFFFF",
 } as const;
 
-function fmtUsd(n: number | null | undefined): string {
+
+function money(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(n);
+  return formatUsd(n);
 }
 
-function fmtUsd2(n: number | null | undefined): string {
+function money2(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -48,14 +53,23 @@ function fmtUsd2(n: number | null | undefined): string {
   }).format(n);
 }
 
-function fmtPct(n: number | null | undefined): string {
+/** API sends ratios 0–1; formatPct expects percentage points. */
+function ratioPct(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  return `${(n * 100).toFixed(1)}%`;
+  return formatPct(n * 100);
 }
 
-function fmtNum(n: number | null | undefined): string {
+/** Signed % for MoM growth columns (Commercial YTD tone parsing). */
+function signedRatioPct(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "—";
-  return new Intl.NumberFormat("en-US").format(n);
+  const pct = n * 100;
+  const sign = pct > 0 ? "+" : "";
+  return `${sign}${formatPct(pct)}`;
+}
+
+function count(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  return formatNumber(n);
 }
 
 function shipmentRowsToTable(
@@ -65,7 +79,7 @@ function shipmentRowsToTable(
   return rows.map((r) => {
     const costDisplay = r.noCost
       ? "Sin costo"
-      : `${fmtUsd2(r.cost)} (${r.costSource === "Estimado" ? "Est." : "Real"})`;
+      : `${money2(r.cost)} (${r.costSource === "Estimado" ? "Est." : "Real"})`;
     const base: Record<string, unknown> = {
       "BOL#": r.bolNumber || r.bolId || "—",
     };
@@ -74,7 +88,7 @@ function shipmentRowsToTable(
     }
     base["Est. PU"] = r.estPuDate || "—";
     if (variant === "booking") {
-      base["Días"] = `${fmtNum(r.daysPending)} d`;
+      base["Días"] = `${count(r.daysPending)} d`;
     } else {
       base["Due"] = r.dueDate || "—";
     }
@@ -84,16 +98,31 @@ function shipmentRowsToTable(
       "Third Party": r.thirdParty || "—",
       Lane: r.lane || "—",
       Estado: r.estado || "—",
-      Tarifa: fmtUsd2(r.billTo),
+      Tarifa: money2(r.billTo),
       Costo: costDisplay,
-      Utilidad: r.noCost ? "—" : fmtUsd2(r.marginUsd),
-      "Profit %": r.noCost ? "—" : fmtPct(r.marginPct),
+      Utilidad: r.noCost ? "—" : money2(r.marginUsd),
+      "Profit %": r.noCost ? "—" : ratioPct(r.marginPct),
     });
     if (variant === "transit") {
       base["Carrier"] = r.carrier || "—";
     }
     return base;
   });
+}
+
+/** Accent per funnel stage (cards-ui Transport palette). */
+function funnelStageAccent(etapa: string): string {
+  const key = etapa.toLowerCase();
+  if (key.includes("pending") || key.includes("pendiente")) return ACCENT.red;
+  if (key.includes("transit") || key.includes("transito")) return ACCENT.yellow;
+  if (key.includes("delivered") || key.includes("entregado")) return ACCENT.silver;
+  if (key.includes("invoiced") || key.includes("facturado")) return ACCENT.green;
+  if (key.includes("canceled") || key.includes("cancelado")) return ACCENT.amber;
+  return ACCENT.yellow;
+}
+
+function funnelStageTitle(etapa: string): string {
+  return etapa.replace(/^\d+\.\s*/, "");
 }
 
 const TABS: Array<{ id: BrokerageTab; labelKey: string }> = [
@@ -109,6 +138,9 @@ export default function BrokerageDashboard() {
   const router = useRouter();
   const { t } = useTranslation();
   const [tab, setTab] = useState<BrokerageTab>("resumen");
+  const [monthlyChartMode, setMonthlyChartMode] = useState<BrokerageMode>("ALL");
+  const [usMapMetric, setUsMapMetric] = useState<UsMapMetric>("count");
+  const [usaMapReady, setUsaMapReady] = useState(false);
 
   const {
     meta,
@@ -121,10 +153,51 @@ export default function BrokerageDashboard() {
     refresh,
   } = useBrokerageProgressiveDashboard(isAuthenticated, !authLoading);
 
+  useEffect(() => {
+    let cancelled = false;
+    void ensureUsaMapRegistered().then((ok) => {
+      if (!cancelled) setUsaMapReady(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const monthlyOption = useMemo(
-    () => (data?.charts?.monthlyServices ? monthlyServicesOption(data.charts.monthlyServices) : null),
-    [data?.charts?.monthlyServices],
+    () =>
+      data?.charts?.monthlyServices
+        ? monthlyServicesOption(data.charts.monthlyServices, monthlyChartMode)
+        : null,
+    [data?.charts?.monthlyServices, monthlyChartMode],
   );
+
+  const usMapOption = useMemo(() => {
+    if (!usaMapReady || !data?.charts?.usStateMap?.states?.length) return null;
+    return usStateMapOption(data.charts.usStateMap, usMapMetric);
+  }, [usaMapReady, data?.charts?.usStateMap, usMapMetric]);
+
+  const topLaneRows = useMemo(() => {
+    const rows = [...(data?.charts?.topLanes?.rows ?? [])];
+    rows.sort((a, b) => {
+      if (usMapMetric === "revenue") return b.revenue - a.revenue;
+      if (usMapMetric === "profit") return b.profit - a.profit;
+      return b.count - a.count;
+    });
+    return rows.map((r, idx) => ({
+      "#": idx + 1,
+      Lane: r.lane,
+      "QTY Services": count(r.count),
+      "Total Weight": count(r.totalWeight),
+      "Total Pieces": count(r.totalPieces),
+      Revenue: money(r.revenue),
+      Profit: money(r.profit),
+      "% Profit": ratioPct(r.profitPct),
+      "Profit Order": money2(r.profitOrder),
+      "Profit Weight": money2(r.profitWeight),
+      "Profit Pieces": money2(r.profitPieces),
+    }));
+  }, [data?.charts?.topLanes?.rows, usMapMetric]);
+
   const repTrend = useMemo(
     () => (data?.charts?.repTrend ? repTrendOption(data.charts.repTrend) : null),
     [data?.charts?.repTrend],
@@ -142,22 +215,40 @@ export default function BrokerageDashboard() {
   const monthlyTableRows = useMemo(() => {
     const table = data?.charts?.monthlyServices.table ?? [];
     return table.map((row) => ({
-      Mes: row.label,
-      "# LTL": fmtNum(row.ltlCount),
-      "USD LTL": fmtUsd(row.ltlUsd),
-      "# FTL": fmtNum(row.ftlCount),
-      "USD FTL": fmtUsd(row.ftlUsd),
-      "# Total": fmtNum(row.totalCount),
-      "USD Total": fmtUsd(row.totalUsd),
+      MONTH: row.label,
+      "LTL SERVICES": count(row.ltlCount),
+      "LTL REVENUE": money(row.ltlUsd),
+      "LTL PROFIT": money(row.ltlProfit ?? 0),
+      "% PROFIT LTL": ratioPct(row.ltlProfitPct ?? null),
+      "GROWTH REVENUE LTL": signedRatioPct(row.ltlRevenueGrowth),
+      "GROWTH PROFIT LTL": signedRatioPct(row.ltlProfitGrowth),
+      "AVG PROFIT X SERVICE LTL": money2(row.ltlAvgProfitService ?? 0),
+      "GROWTH AVG PROFIT X SERVICE LTL": signedRatioPct(row.ltlAvgProfitServiceGrowth),
+      "FTL SERVICES": count(row.ftlCount),
+      "FTL REVENUE": money(row.ftlUsd),
+      "FTL PROFIT": money(row.ftlProfit ?? 0),
+      "% PROFIT FTL": ratioPct(row.ftlProfitPct ?? null),
+      "GROWTH REVENUE FTL": signedRatioPct(row.ftlRevenueGrowth),
+      "GROWTH PROFIT FTL": signedRatioPct(row.ftlProfitGrowth),
+      "AVG PROFIT X SERVICE FTL": money2(row.ftlAvgProfitService ?? 0),
+      "GROWTH AVG PROFIT X SERVICE FTL": signedRatioPct(row.ftlAvgProfitServiceGrowth),
+      "TOTAL SERVICES": count(row.totalCount),
+      "TOTAL REVENUE": money(row.revenue ?? row.totalUsd),
+      "TOTAL PROFIT": money(row.profit ?? 0),
+      "% TOTAL PROFIT": ratioPct(row.profitPct ?? null),
+      "TOTAL REVENUE GROWTH": signedRatioPct(row.revenueGrowth),
+      "TOTAL PROFIT GROWTH": signedRatioPct(row.profitGrowth),
     }));
   }, [data?.charts?.monthlyServices.table]);
 
   const funnelRows = useMemo(() => {
     return (data?.summary?.funnel ?? []).map((f) => ({
-      Etapa: f.etapa,
-      "#": fmtNum(f.count),
-      USD: fmtUsd(f.usd),
-      "%": fmtPct(f.pct),
+      Stage: f.etapa,
+      "#": count(f.count),
+      USD: money(f.usd),
+      "% Services": ratioPct(f.pct),
+      "% Amount": ratioPct(f.pctAmount ?? null),
+      "New since sync": count(f.newSinceSync ?? 0),
     }));
   }, [data?.summary?.funnel]);
 
@@ -177,19 +268,19 @@ export default function BrokerageDashboard() {
       Cliente: row.client,
       Línea: (row.linea || "—").toUpperCase(),
       Comercial: row.comercial,
-      "# Servicios": fmtNum(row.count),
-      USD: fmtUsd(row.usd),
-      "%": fmtPct(row.pct),
-      "% Acum.": fmtPct(row.cumPct),
+      "# Servicios": count(row.count),
+      USD: money(row.usd),
+      "%": ratioPct(row.pct),
+      "% Acum.": ratioPct(row.cumPct),
     }));
   }, [data?.tables?.clients.ranking]);
 
   const clientByLineaRows = useMemo(() => {
     return (data?.tables?.clients.detail?.byLinea ?? []).map((row) => ({
       Línea: (row.linea || "—").toUpperCase(),
-      "#": fmtNum(row.count),
-      USD: fmtUsd(row.usd),
-      "Margen %": fmtPct(row.margenPct),
+      "#": count(row.count),
+      USD: money(row.usd),
+      "Margen %": ratioPct(row.margenPct),
     }));
   }, [data?.tables?.clients.detail?.byLinea]);
 
@@ -197,11 +288,11 @@ export default function BrokerageDashboard() {
     return (data?.tables?.ranking.reps ?? []).map((row) => ({
       Comercial: row.comercial,
       Línea: (row.linea || "—").toUpperCase(),
-      "#": fmtNum(row.count),
-      USD: fmtUsd(row.usd),
-      "Margen $": fmtUsd(row.margenUsd),
-      "Margen %": fmtPct(row.margenPct),
-      Ticket: fmtUsd(row.ticketProm),
+      "#": count(row.count),
+      USD: money(row.usd),
+      "Margen $": money(row.margenUsd),
+      "Margen %": ratioPct(row.margenPct),
+      Ticket: money(row.ticketProm),
     }));
   }, [data?.tables?.ranking.reps]);
 
@@ -211,7 +302,7 @@ export default function BrokerageDashboard() {
       Línea: (row.linea || "—").toUpperCase(),
       Comercial: row.comercial || "—",
       "Primer servicio": row.firstDate || "—",
-      USD: fmtUsd2(row.usd),
+      USD: money2(row.usd),
     }));
   }, [data?.tables?.ranking.newClients]);
 
@@ -287,24 +378,105 @@ export default function BrokerageDashboard() {
             <FinanceMetricCardRow>
               <FinanceMetricCard
                 title={t("brokerage.resumen.facturado")}
-                value={fmtUsd(summary.facturado)}
+                value={money(summary.facturado)}
                 accentColor={ACCENT.yellow}
               />
               <FinanceMetricCard
                 title={t("brokerage.resumen.promedio")}
-                value={fmtUsd(summary.promedioMensual)}
+                value={money(summary.promedioMensual)}
                 accentColor={ACCENT.silver}
               />
               <FinanceMetricCard
                 title={t("brokerage.resumen.margen")}
-                value={fmtPct(summary.margenPct)}
+                value={ratioPct(summary.margenPct)}
                 accentColor={ACCENT.green}
               />
             </FinanceMetricCardRow>
 
-            <ChartCard title={t("brokerage.resumen.monthlyTitle")} subtitle={t("brokerage.resumen.monthlyNote")}>
-              {monthlyOption ? <LazyEChart option={monthlyOption} height={300} /> : null}
+            <ChartCard
+              title={t("brokerage.resumen.monthlyTitle")}
+              height={400}
+              exportFilename="transport-monthly-services-qty"
+              empty={!monthlyOption}
+              emptyMessage={t("brokerage.charts.emptyMonthly")}
+            >
+              <div>
+                <div className="mb-3 flex gap-2">
+                  {(["ALL", "LTL", "FTL"] as BrokerageMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMonthlyChartMode(m)}
+                      className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
+                        monthlyChartMode === m
+                          ? "bg-quick-yellow text-quick-black"
+                          : "border border-white/10 text-quick-gray-light"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                {monthlyOption ? (
+                  <LazyEChart
+                    option={monthlyOption}
+                    height={320}
+                    skeletonVariant="combo"
+                    dataPointCount={data?.charts?.monthlyServices.labels.length}
+                  />
+                ) : null}
+              </div>
             </ChartCard>
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <ChartCard
+                title={t("brokerage.resumen.usMapTitle")}
+                height={480}
+                exportFilename="transport-us-state-map"
+                empty={!usMapOption}
+                emptyMessage={t("brokerage.charts.emptyUsMap")}
+              >
+                <div>
+                  <div className="mb-3 flex gap-2">
+                    {(
+                      [
+                        { id: "count", label: t("brokerage.resumen.usMapServices") },
+                        { id: "revenue", label: t("brokerage.resumen.usMapRevenue") },
+                        { id: "profit", label: t("brokerage.resumen.usMapProfit") },
+                      ] as Array<{ id: UsMapMetric; label: string }>
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setUsMapMetric(m.id)}
+                        className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
+                          usMapMetric === m.id
+                            ? "bg-quick-yellow text-quick-black"
+                            : "border border-white/10 text-quick-gray-light"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  {usMapOption ? (
+                    <LazyEChart
+                      option={usMapOption}
+                      height={400}
+                      skeletonVariant="bar"
+                      dataPointCount={data?.charts?.usStateMap?.states.length}
+                    />
+                  ) : null}
+                </div>
+              </ChartCard>
+
+              <TransportStaticTable
+                title={t("brokerage.tables.topLanes")}
+                rows={topLaneRows}
+                downloadFilename="transport-top-lanes.csv"
+                emptyLabel={t("brokerage.charts.emptyTopLanes")}
+              />
+            </div>
 
             <TransportStaticTable
               title={t("brokerage.tables.monthly")}
@@ -312,51 +484,46 @@ export default function BrokerageDashboard() {
               downloadFilename="transport-monthly-services.csv"
             />
 
+            <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>
+            <FinanceMetricCardRow>
+              <FinanceMetricCard
+                title={t("brokerage.resumen.clients")}
+                value={count(summary.clientesActivos)}
+                accentColor={ACCENT.white}
+              />
+              <FinanceMetricCard
+                title={t("brokerage.resumen.top5")}
+                value={ratioPct(summary.top5Pct)}
+                accentColor={ACCENT.amber}
+              />
+            </FinanceMetricCardRow>
+
             <SectionTitle>{t("brokerage.resumen.funnel")}</SectionTitle>
-            <p className="mb-2 text-xs text-amber-300">{t("brokerage.resumen.funnelNote")}</p>
+            {summary.funnel.length > 0 ? (
+              <FinanceMetricCardRow splitDetails>
+                {summary.funnel.map((f) => (
+                  <FinanceMetricCard
+                    key={f.etapa}
+                    title={funnelStageTitle(f.etapa)}
+                    value={count(f.count)}
+                    accentColor={funnelStageAccent(f.etapa)}
+                    splitDetails
+                    largeValue
+                    lines={[
+                      `${t("brokerage.funnel.amount")}: ${money(f.usd)}`,
+                      `${ratioPct(f.pct)} ${t("brokerage.funnel.pctServices")}`,
+                      `${ratioPct(f.pctAmount ?? null)} ${t("brokerage.funnel.pctAmount")}`,
+                      `+${count(f.newSinceSync ?? 0)} ${t("brokerage.funnel.newSinceSync")}`,
+                    ]}
+                  />
+                ))}
+              </FinanceMetricCardRow>
+            ) : null}
             <TransportStaticTable
               title={t("brokerage.tables.funnel")}
               rows={funnelRows}
               downloadFilename="transport-funnel.csv"
             />
-
-            <SectionTitle>{t("brokerage.resumen.alerts")}</SectionTitle>
-            <div className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <FinanceMetricCard
-                title={t("brokerage.resumen.pendBooking")}
-                value={fmtNum(summary.pendientesBooking)}
-                accentColor={ACCENT.red}
-              />
-              <FinanceMetricCard
-                title={t("brokerage.resumen.oldest")}
-                value={fmtNum(summary.masAntiguoDias)}
-                accentColor={ACCENT.red}
-              />
-              <FinanceMetricCard
-                title={t("brokerage.resumen.inTransit")}
-                value={fmtNum(summary.enTransito)}
-                accentColor={ACCENT.yellow}
-              />
-              <FinanceMetricCard
-                title={t("brokerage.resumen.canceled")}
-                value={fmtNum(summary.cancelados)}
-                accentColor={ACCENT.amber}
-              />
-            </div>
-
-            <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>
-            <div className="mb-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <FinanceMetricCard
-                title={t("brokerage.resumen.clients")}
-                value={fmtNum(summary.clientesActivos)}
-                accentColor={ACCENT.white}
-              />
-              <FinanceMetricCard
-                title={t("brokerage.resumen.top5")}
-                value={fmtPct(summary.top5Pct)}
-                accentColor={ACCENT.amber}
-              />
-            </div>
           </div>
         ) : null}
 
@@ -366,17 +533,17 @@ export default function BrokerageDashboard() {
             <FinanceMetricCardRow>
               <FinanceMetricCard
                 title={t("brokerage.booking.count")}
-                value={fmtNum(tables.booking.count)}
+                value={count(tables.booking.count)}
                 accentColor={ACCENT.red}
               />
               <FinanceMetricCard
                 title={t("brokerage.booking.usdRisk")}
-                value={fmtUsd(tables.booking.usdRisk)}
+                value={money(tables.booking.usdRisk)}
                 accentColor={ACCENT.red}
               />
               <FinanceMetricCard
                 title={t("brokerage.booking.utilidad")}
-                value={fmtUsd(tables.booking.utilidadPotencial)}
+                value={money(tables.booking.utilidadPotencial)}
                 accentColor={ACCENT.amber}
               />
             </FinanceMetricCardRow>
@@ -421,17 +588,17 @@ export default function BrokerageDashboard() {
                 <FinanceMetricCardRow>
                   <FinanceMetricCard
                     title={t("brokerage.clients.count")}
-                    value={fmtNum(tables.clients.count)}
+                    value={count(tables.clients.count)}
                     accentColor={ACCENT.yellow}
                   />
                   <FinanceMetricCard
                     title={t("brokerage.clients.top5")}
-                    value={fmtPct(tables.clients.top5Pct)}
+                    value={ratioPct(tables.clients.top5Pct)}
                     accentColor={ACCENT.amber}
                   />
                   <FinanceMetricCard
                     title={t("brokerage.clients.top10")}
-                    value={fmtPct(tables.clients.top10Pct)}
+                    value={ratioPct(tables.clients.top10Pct)}
                     accentColor={ACCENT.amber}
                   />
                 </FinanceMetricCardRow>
@@ -447,13 +614,13 @@ export default function BrokerageDashboard() {
                 <FinanceMetricCardRow>
                   <FinanceMetricCard
                     title={t("brokerage.clients.detailUsd")}
-                    value={fmtUsd(tables.clients.detail.usd)}
-                    subtitle={`${fmtNum(tables.clients.detail.count)} servicios`}
+                    value={money(tables.clients.detail.usd)}
+                    subtitle={`${count(tables.clients.detail.count)} servicios`}
                     accentColor={ACCENT.yellow}
                   />
                   <FinanceMetricCard
                     title={t("brokerage.clients.detailMargin")}
-                    value={fmtPct(tables.clients.detail.margenPct)}
+                    value={ratioPct(tables.clients.detail.margenPct)}
                     accentColor={ACCENT.green}
                   />
                   <FinanceMetricCard
@@ -468,8 +635,21 @@ export default function BrokerageDashboard() {
                   />
                 </FinanceMetricCardRow>
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <ChartCard title={t("brokerage.clients.cumulative")}>
-                    {clientCum ? <LazyEChart option={clientCum} height={260} /> : null}
+                  <ChartCard
+                    title={t("brokerage.clients.cumulative")}
+                    height={360}
+                    exportFilename="transport-client-cumulative"
+                    empty={!clientCum}
+                    emptyMessage={t("brokerage.charts.emptyCumulative")}
+                  >
+                    {clientCum ? (
+                      <LazyEChart
+                        option={clientCum}
+                        height={360}
+                        skeletonVariant="line"
+                        dataPointCount={data?.tables?.clients.detail?.cumulative.length}
+                      />
+                    ) : null}
                   </ChartCard>
                   <TransportStaticTable
                     title={t("brokerage.tables.clientByLine")}
@@ -491,11 +671,37 @@ export default function BrokerageDashboard() {
               rows={rankingRepRows}
               downloadFilename="transport-sales-ranking.csv"
             />
-            <ChartCard title={t("brokerage.ranking.trendTitle")}>
-              {repTrend ? <LazyEChart option={repTrend} height={320} /> : null}
+            <ChartCard
+              title={t("brokerage.ranking.trendTitle")}
+              height={360}
+              exportFilename="transport-rep-trend"
+              empty={!repTrend}
+              emptyMessage={t("brokerage.charts.emptyTrend")}
+            >
+              {repTrend ? (
+                <LazyEChart
+                  option={repTrend}
+                  height={360}
+                  skeletonVariant="line"
+                  dataPointCount={data?.charts?.repTrend.months.length}
+                />
+              ) : null}
             </ChartCard>
-            <ChartCard title={t("brokerage.ranking.newClientsTitle")}>
-              {newClientsChart ? <LazyEChart option={newClientsChart} height={240} /> : null}
+            <ChartCard
+              title={t("brokerage.ranking.newClientsTitle")}
+              height={360}
+              exportFilename="transport-new-clients"
+              empty={!newClientsChart}
+              emptyMessage={t("brokerage.charts.emptyNewClients")}
+            >
+              {newClientsChart ? (
+                <LazyEChart
+                  option={newClientsChart}
+                  height={360}
+                  skeletonVariant="bar"
+                  dataPointCount={data?.charts?.newClientsByMonth.labels.length}
+                />
+              ) : null}
             </ChartCard>
             {newClientRows.length > 0 ? (
               <TransportStaticTable

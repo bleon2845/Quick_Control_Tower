@@ -38,6 +38,8 @@ SELECT
     bill_to_amount,
     cost_amount,
     cost_source,
+    total_weight,
+    total_pieces,
     track_book_date,
     pickup_date_estimated,
     delivery_date_estimated,
@@ -48,7 +50,8 @@ SELECT
     cost_quote_amount,
     profit_usd_actual,
     profit_usd_estimated,
-    db_updated_at
+    db_updated_at,
+    etapa_entered_at
 FROM primus_shipments_analytics
 """
 
@@ -93,7 +96,7 @@ def _load_full_analytics() -> pd.DataFrame:
             try:
                 df = pd.read_sql(text(_ANALYTICS_SQL), conn)
             except Exception:
-                # Tabla sin columnas brokerage aún: leer subset mínimo.
+                # Tabla sin columnas brokerage / etapa_entered_at aún: leer subset mínimo.
                 logger.warning("Brokerage analytics columns missing; loading base columns")
                 df = pd.read_sql(
                     text(

@@ -70,6 +70,9 @@
 | [platform/dashboard-snapshots-api-backend.md](platform/dashboard-snapshots-api-backend.md) | Capa de snapshots JSON en PostgreSQL |
 | [platform/enterprise-module-standards-ui-api.md](platform/enterprise-module-standards-ui-api.md) | Estándar para nuevos módulos Next.js + FastAPI |
 | [platform/page-ui.md](platform/page-ui.md) | Títulos de sección, charts, alertas, tipografía (reutilizable) |
+| [platform/cards-ui.md](platform/cards-ui.md) | KPI / metric cards (tecnología, hover, colores, fuentes) |
+| [platform/graphs-ui.md](platform/graphs-ui.md) | Gráficos ECharts (tipos, colores, títulos, PNG) |
+| [platform/tables-ui.md](platform/tables-ui.md) | Tablas AG Grid (Finances / Transport) |
 
 ---
 

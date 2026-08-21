@@ -11,3 +11,6 @@ Sufijo del archivo: `-ui`, `-api`, `-backend` (o combinados).
 | [dashboard-snapshots-api-backend.md](dashboard-snapshots-api-backend.md) | Finances, Inbound, Outbound — snapshots en BD |
 | [enterprise-module-standards-ui-api.md](enterprise-module-standards-ui-api.md) | Estándar para nuevos módulos Next.js + FastAPI |
 | [page-ui.md](page-ui.md) | Títulos de sección, copy de charts/tablas, alertas, tipografía y colores |
+| [cards-ui.md](cards-ui.md) | KPI / metric cards: tecnología, hover, colores, fuentes, variantes |
+| [graphs-ui.md](graphs-ui.md) | Gráficos ECharts: tipos, colores, títulos, PNG, empty |
+| [tables-ui.md](tables-ui.md) | Tablas AG Grid (Finances / Transport) |

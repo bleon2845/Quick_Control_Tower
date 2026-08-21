@@ -1067,6 +1067,9 @@ web/src/components/kpi/KpiCard.tsx          → SectionTitle
 web/src/components/finance/FinancesDashboard.tsx
 ```
 
+Estándar visual de tarjetas KPI: [cards-ui.md](../platform/cards-ui.md).  
+Estándar visual de gráficos: [graphs-ui.md](../platform/graphs-ui.md).
+
 ## KpiModuleFrame
 
 ### Descripción visual

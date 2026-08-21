@@ -17,13 +17,29 @@ from sqlalchemy.engine import Engine
 
 from services.database import engine
 
-# Embudo operativo (Panel Brokerage / Trackings Primus).
-ETAPA_PENDIENTE_BOOKING = "1. Pendiente Booking"
-ETAPA_EN_TRANSITO = "2. En Transito"
-ETAPA_ENTREGADO = "3. Entregado / Por Facturar"
-ETAPA_FACTURADO = "4. Facturado"
-ETAPA_CANCELADO = "5. Cancelado (riesgo)"
-ETAPA_SIN_CLASIFICAR = "Sin clasificar"
+# Operational funnel stages (Transport). English canonical; Spanish kept as legacy aliases
+# until analytics rows are refreshed by ETL.
+ETAPA_PENDIENTE_BOOKING = "1. Pending Booking"
+ETAPA_EN_TRANSITO = "2. In Transit"
+ETAPA_ENTREGADO = "3. Delivered / Ready to Invoice"
+ETAPA_FACTURADO = "4. Invoiced"
+ETAPA_CANCELADO = "5. Canceled (risk)"
+ETAPA_SIN_CLASIFICAR = "Unclassified"
+
+# Values historically written to primus_shipments_analytics.etapa
+ETAPA_LEGACY_ALIASES: dict[str, tuple[str, ...]] = {
+    ETAPA_PENDIENTE_BOOKING: ("1. Pendiente Booking",),
+    ETAPA_EN_TRANSITO: ("2. En Transito",),
+    ETAPA_ENTREGADO: ("3. Entregado / Por Facturar",),
+    ETAPA_FACTURADO: ("4. Facturado",),
+    ETAPA_CANCELADO: ("5. Cancelado (riesgo)",),
+    ETAPA_SIN_CLASIFICAR: ("Sin clasificar",),
+}
+
+
+def etapa_match_values(etapa: str) -> tuple[str, ...]:
+    """Canonical English etapa + legacy Spanish labels stored in analytics."""
+    return (etapa, *ETAPA_LEGACY_ALIASES.get(etapa, ()))
 
 ETAPA_BY_STATUS: dict[str, str] = {
     "SHIPMENT CREATED": ETAPA_PENDIENTE_BOOKING,
@@ -162,6 +178,7 @@ _UPSERT_SQL = text(
         customer_quote_number,
         book_date_from,
         book_date_to,
+        etapa_entered_at,
         db_updated_at
     )
     VALUES (
@@ -221,6 +238,7 @@ _UPSERT_SQL = text(
         :customer_quote_number,
         :book_date_from,
         :book_date_to,
+        now(),
         now()
     )
     ON CONFLICT (bol_id)
@@ -280,6 +298,11 @@ _UPSERT_SQL = text(
         customer_quote_number = EXCLUDED.customer_quote_number,
         book_date_from = EXCLUDED.book_date_from,
         book_date_to = EXCLUDED.book_date_to,
+        etapa_entered_at = CASE
+            WHEN primus_shipments_analytics.etapa IS DISTINCT FROM EXCLUDED.etapa
+                THEN now()
+            ELSE COALESCE(primus_shipments_analytics.etapa_entered_at, now())
+        END,
         db_updated_at = now()
     """
 )
@@ -304,6 +327,7 @@ def ensure_primus_shipments_analytics_schema(eng: Engine | None = None) -> None:
     scripts = (
         "064_primus_shipments_analytics.sql",
         "065_primus_shipments_analytics_brokerage.sql",
+        "073_primus_etapa_entered_at.sql",
     )
     with db.begin() as conn:
         for fname in scripts:
@@ -313,6 +337,25 @@ def ensure_primus_shipments_analytics_schema(eng: Engine | None = None) -> None:
             body = path.read_text(encoding="utf-8")
             for stmt in _sql_statements(body):
                 conn.execute(text(stmt))
+
+
+_BUMP_SYNC_WATERMARK_SQL = text(
+    """
+    INSERT INTO primus_brokerage_sync_meta (id, previous_sync_at, last_sync_at)
+    VALUES (1, NULL, now())
+    ON CONFLICT (id) DO UPDATE SET
+        previous_sync_at = primus_brokerage_sync_meta.last_sync_at,
+        last_sync_at = now()
+    """
+)
+
+
+def bump_brokerage_sync_watermark(*, eng: Engine | None = None) -> None:
+    """Mark end of an analytics refresh so funnel can count stage entries since prior sync."""
+    db = eng or engine
+    ensure_primus_shipments_analytics_schema(db)
+    with db.begin() as conn:
+        conn.execute(_BUMP_SYNC_WATERMARK_SQL)
 
 
 def _blank_to_none(val: object) -> object:
@@ -615,7 +658,9 @@ def refresh_primus_shipments_analytics(
         )
         rows = [dict(r) for r in result.mappings()]
 
-    return _upsert_analytics_rows(rows, eng=db)
+    n = _upsert_analytics_rows(rows, eng=db)
+    bump_brokerage_sync_watermark(eng=db)
+    return n
 
 
 def refresh_all_primus_shipments_analytics(*, eng: Engine | None = None) -> int:
@@ -625,4 +670,6 @@ def refresh_all_primus_shipments_analytics(*, eng: Engine | None = None) -> int:
     with db.connect() as conn:
         result = conn.execute(_SELECT_ALL_SQL)
         rows = [dict(r) for r in result.mappings()]
-    return _upsert_analytics_rows(rows, eng=db)
+    n = _upsert_analytics_rows(rows, eng=db)
+    bump_brokerage_sync_watermark(eng=db)
+    return n

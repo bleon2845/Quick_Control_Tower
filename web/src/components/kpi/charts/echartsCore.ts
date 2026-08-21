@@ -2,8 +2,9 @@
  * Tree-shaken ECharts core + QCT theme (register once).
  */
 import * as echarts from "echarts/core";
-import { BarChart, HeatmapChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
+import { BarChart, HeatmapChart, LineChart, MapChart, PieChart, ScatterChart } from "echarts/charts";
 import {
+  GeoComponent,
   GridComponent,
   LegendComponent,
   TooltipComponent,
@@ -21,6 +22,7 @@ echarts.use([
   PieChart,
   HeatmapChart,
   ScatterChart,
+  MapChart,
   GridComponent,
   LegendComponent,
   TooltipComponent,
@@ -28,6 +30,7 @@ echarts.use([
   DatasetComponent,
   VisualMapComponent,
   GraphicComponent,
+  GeoComponent,
   CanvasRenderer,
 ]);
 

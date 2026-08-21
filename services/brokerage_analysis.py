@@ -6,18 +6,22 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 import pandas as pd
+from sqlalchemy import text
 
 from services.etl.primus_shipments_analytics_transform import (
     ETAPA_CANCELADO,
     ETAPA_EN_TRANSITO,
+    ETAPA_ENTREGADO,
     ETAPA_FACTURADO,
     ETAPA_PENDIENTE_BOOKING,
+    ETAPA_SIN_CLASIFICAR,
+    etapa_match_values,
 )
 
 FUNNEL_ETAPAS = [
     ETAPA_PENDIENTE_BOOKING,
     ETAPA_EN_TRANSITO,
-    "3. Entregado / Por Facturar",
+    ETAPA_ENTREGADO,
     ETAPA_FACTURADO,
     ETAPA_CANCELADO,
 ]
@@ -35,6 +39,197 @@ MODE_ALL = "ALL"
 COMERCIAL_ALL = "ALL"
 CLIENT_ALL = "ALL"
 STATUS_ALL = "ALL"
+
+# ECharts USA map uses full state names (`web/public/geo/usa.json`).
+_US_STATE_CODE_TO_NAME: dict[str, str] = {
+    "AL": "Alabama",
+    "AK": "Alaska",
+    "AZ": "Arizona",
+    "AR": "Arkansas",
+    "CA": "California",
+    "CO": "Colorado",
+    "CT": "Connecticut",
+    "DE": "Delaware",
+    "DC": "District of Columbia",
+    "FL": "Florida",
+    "GA": "Georgia",
+    "HI": "Hawaii",
+    "ID": "Idaho",
+    "IL": "Illinois",
+    "IN": "Indiana",
+    "IA": "Iowa",
+    "KS": "Kansas",
+    "KY": "Kentucky",
+    "LA": "Louisiana",
+    "ME": "Maine",
+    "MD": "Maryland",
+    "MA": "Massachusetts",
+    "MI": "Michigan",
+    "MN": "Minnesota",
+    "MS": "Mississippi",
+    "MO": "Missouri",
+    "MT": "Montana",
+    "NE": "Nebraska",
+    "NV": "Nevada",
+    "NH": "New Hampshire",
+    "NJ": "New Jersey",
+    "NM": "New Mexico",
+    "NY": "New York",
+    "NC": "North Carolina",
+    "ND": "North Dakota",
+    "OH": "Ohio",
+    "OK": "Oklahoma",
+    "OR": "Oregon",
+    "PA": "Pennsylvania",
+    "RI": "Rhode Island",
+    "SC": "South Carolina",
+    "SD": "South Dakota",
+    "TN": "Tennessee",
+    "TX": "Texas",
+    "UT": "Utah",
+    "VT": "Vermont",
+    "VA": "Virginia",
+    "WA": "Washington",
+    "WV": "West Virginia",
+    "WI": "Wisconsin",
+    "WY": "Wyoming",
+}
+_US_STATE_NAME_TO_CODE: dict[str, str] = {v.upper(): k for k, v in _US_STATE_CODE_TO_NAME.items()}
+_US_STATE_NAME_TO_CODE["DISTRICT OF COLUMBIA"] = "DC"
+_US_STATE_NAME_TO_CODE["WASHINGTON DC"] = "DC"
+_US_STATE_NAME_TO_CODE["WASHINGTON D.C."] = "DC"
+
+
+def _normalize_us_state(raw: object) -> tuple[str, str] | None:
+    """Return (full_name, code) for US states; None if unknown / empty."""
+    if raw is None:
+        return None
+    try:
+        if pd.isna(raw):
+            return None
+    except (TypeError, ValueError):
+        pass
+    text = str(raw).strip()
+    if not text:
+        return None
+    upper = text.upper().replace(".", "")
+    if len(upper) == 2 and upper in _US_STATE_CODE_TO_NAME:
+        code = upper
+        return _US_STATE_CODE_TO_NAME[code], code
+    name_key = " ".join(upper.split())
+    code = _US_STATE_NAME_TO_CODE.get(name_key)
+    if code:
+        return _US_STATE_CODE_TO_NAME[code], code
+    # Title-case pass-through if already a known map name
+    titled = text.title()
+    if titled in _US_STATE_CODE_TO_NAME.values():
+        code = _US_STATE_NAME_TO_CODE.get(titled.upper(), "")
+        return titled, code or titled[:2].upper()
+    return None
+
+
+def _row_state_key(row: pd.Series) -> tuple[str, str] | None:
+    """Prefer consignee (destination), fallback shipper (origin)."""
+    for col in ("consignee_state", "shipper_state"):
+        parsed = _normalize_us_state(row.get(col))
+        if parsed:
+            return parsed
+    return None
+
+
+def _row_profit_usd(row: pd.Series) -> float:
+    profit = row.get("profit_usd_actual")
+    if profit is None or (isinstance(profit, float) and pd.isna(profit)):
+        bill = _safe_float(row.get("bill_to_amount"))
+        cost = _safe_float(row.get("cost_amount"))
+        return (bill - cost) if cost > 0 else 0.0
+    return _safe_float(profit)
+
+
+def build_top_lanes(df: pd.DataFrame, *, limit: int = 20) -> dict[str, Any]:
+    """Top lanes by service count with weight/pieces and profit productivity ratios."""
+    if df is None or df.empty or "lane" not in df.columns:
+        return {"rows": []}
+
+    buckets: dict[str, dict[str, Any]] = {}
+    for _, row in df.iterrows():
+        raw = row.get("lane")
+        if raw is None or (isinstance(raw, float) and pd.isna(raw)):
+            continue
+        lane = str(raw).strip()
+        if not lane:
+            continue
+        info = buckets.setdefault(
+            lane,
+            {
+                "lane": lane,
+                "count": 0,
+                "revenue": 0.0,
+                "profit": 0.0,
+                "totalWeight": 0.0,
+                "totalPieces": 0.0,
+            },
+        )
+        info["count"] += 1
+        info["revenue"] += _safe_float(row.get("bill_to_amount"))
+        info["profit"] += _row_profit_usd(row)
+        info["totalWeight"] += _safe_float(row.get("total_weight"))
+        info["totalPieces"] += _safe_float(row.get("total_pieces"))
+
+    rows: list[dict[str, Any]] = []
+    for info in buckets.values():
+        count_n = int(info["count"])
+        profit = float(info["profit"])
+        weight = float(info["totalWeight"])
+        pieces = float(info["totalPieces"])
+        rows.append(
+            {
+                "lane": info["lane"],
+                "count": count_n,
+                "revenue": float(info["revenue"]),
+                "profit": profit,
+                "totalWeight": weight,
+                "totalPieces": pieces,
+                "profitOrder": (profit / count_n) if count_n > 0 else 0.0,
+                "profitWeight": (profit / weight) if weight > 0 else 0.0,
+                "profitPieces": (profit / pieces) if pieces > 0 else 0.0,
+                "profitPct": (profit / float(info["revenue"])) if float(info["revenue"]) else 0.0,
+            }
+        )
+
+    rows.sort(key=lambda r: (r["count"], r["revenue"]), reverse=True)
+    return {"rows": rows[:limit]}
+
+
+def build_us_state_map(df: pd.DataFrame) -> dict[str, Any]:
+    """Aggregate services / revenue / profit by US state for the map chart."""
+    if df is None or df.empty:
+        return {"states": []}
+
+    buckets: dict[str, dict[str, Any]] = {}
+    for _, row in df.iterrows():
+        key = _row_state_key(row)
+        if not key:
+            continue
+        name, code = key
+        info = buckets.setdefault(
+            name,
+            {"state": name, "code": code, "count": 0, "revenue": 0.0, "profit": 0.0},
+        )
+        info["count"] += 1
+        info["revenue"] += _safe_float(row.get("bill_to_amount"))
+        profit = row.get("profit_usd_actual")
+        if profit is None or (isinstance(profit, float) and pd.isna(profit)):
+            # Fallback: bill - cost when actual profit missing
+            bill = _safe_float(row.get("bill_to_amount"))
+            cost = _safe_float(row.get("cost_amount"))
+            if cost > 0:
+                info["profit"] += bill - cost
+        else:
+            info["profit"] += _safe_float(profit)
+
+    states = sorted(buckets.values(), key=lambda r: r["count"], reverse=True)
+    return {"states": states}
 
 
 def _safe_float(val: object, default: float = 0.0) -> float:
@@ -92,7 +287,7 @@ def prepare_brokerage_frame(df: pd.DataFrame) -> pd.DataFrame:
     if "cost_amount" not in out.columns:
         out["cost_amount"] = None
     if "etapa" not in out.columns:
-        out["etapa"] = "Sin clasificar"
+        out["etapa"] = ETAPA_SIN_CLASIFICAR
     if "linea" not in out.columns:
         out["linea"] = "OTRO"
     if "third_party_name" not in out.columns:
@@ -147,6 +342,8 @@ def filter_brokerage_frame(
     comercial: str = COMERCIAL_ALL,
     client: str | None = None,
     transit_status: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
     ignore_mode: bool = False,
 ) -> pd.DataFrame:
     if df is None or df.empty:
@@ -160,7 +357,45 @@ def filter_brokerage_frame(
         out = out[out["third_party_name"] == client]
     if transit_status and transit_status != STATUS_ALL:
         out = out[out["track_last_status_internal"] == transit_status]
+    if date_from:
+        out = out[out["book_date_iso"].notna() & (out["book_date_iso"] >= date_from)]
+    if date_to:
+        out = out[out["book_date_iso"].notna() & (out["book_date_iso"] <= date_to)]
     return out.copy()
+
+
+def get_previous_sync_at() -> datetime | None:
+    """Previous Primus analytics sync watermark (for funnel new-since-sync counts)."""
+    try:
+        from services.database import engine as db_engine
+
+        with db_engine.connect() as conn:
+            val = conn.execute(
+                text("SELECT previous_sync_at FROM primus_brokerage_sync_meta WHERE id = 1")
+            ).scalar()
+    except Exception:
+        return None
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+    try:
+        parsed = pd.to_datetime(val, utc=True, errors="coerce")
+    except (TypeError, ValueError):
+        return None
+    if pd.isna(parsed):
+        return None
+    return parsed.to_pydatetime()
+
+
+def _count_new_since_sync(rows: pd.DataFrame, previous_sync: datetime | None) -> int:
+    if previous_sync is None or rows.empty or "etapa_entered_at" not in rows.columns:
+        return 0
+    entered = pd.to_datetime(rows["etapa_entered_at"], utc=True, errors="coerce")
+    threshold = pd.Timestamp(previous_sync)
+    if threshold.tzinfo is None:
+        threshold = threshold.tz_localize("UTC")
+    return int((entered.notna() & (entered > threshold)).sum())
 
 
 def _month_labels(months: list[str]) -> list[str]:
@@ -192,6 +427,15 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
     )
     min_d = prepared["book_date_iso"].dropna().min() if not prepared.empty else None
     max_d = prepared["book_date_iso"].dropna().max() if not prepared.empty else None
+    years: set[int] = set()
+    if not prepared.empty and "book_date_iso" in prepared.columns:
+        for d in prepared["book_date_iso"].dropna().tolist():
+            try:
+                years.add(int(str(d)[:4]))
+            except (TypeError, ValueError):
+                continue
+    today = date.today()
+    years.add(today.year)
     last_sync: str | None = None
     if not prepared.empty and "db_updated_at" in prepared.columns:
         max_upd = pd.to_datetime(prepared["db_updated_at"], utc=True, errors="coerce").max()
@@ -204,37 +448,55 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
         "lineas": lineas,
         "dateFrom": min_d,
         "dateTo": max_d,
+        "years": sorted(years),
         "lastSync": last_sync,
         "defaultFilters": {
             "mode": MODE_ALL,
             "comercial": COMERCIAL_ALL,
             "client": CLIENT_ALL,
             "transitStatus": STATUS_ALL,
+            "year": today.year,
+            "month": today.month,
         },
         "generatedAt": datetime.now(timezone.utc).isoformat(),
     }
 
 
-def build_summary(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, Any]:
-    data = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
+def build_summary(
+    df: pd.DataFrame,
+    *,
+    mode: str,
+    comercial: str,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, Any]:
+    data = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
+    empty = {
+        "facturado": 0.0,
+        "promedioMensual": 0.0,
+        "margenPct": 0.0,
+        "insight": "Sin shipments Primus para la selección actual.",
+        "pendientesBooking": 0,
+        "masAntiguoDias": 0,
+        "enTransito": 0,
+        "cancelados": 0,
+        "clientesActivos": 0,
+        "top5Pct": 0.0,
+        "funnel": [],
+        "lastMonth": None,
+        "lastMonthUsd": 0.0,
+    }
     if data.empty:
-        return {
-            "facturado": 0.0,
-            "promedioMensual": 0.0,
-            "margenPct": 0.0,
-            "insight": "Sin shipments Primus para la selección actual.",
-            "pendientesBooking": 0,
-            "masAntiguoDias": 0,
-            "enTransito": 0,
-            "cancelados": 0,
-            "clientesActivos": 0,
-            "top5Pct": 0.0,
-            "funnel": [],
-            "lastMonth": None,
-            "lastMonthUsd": 0.0,
-        }
+        return empty
 
     total_bill = float(data["bill_to_amount"].sum())
+    total_n = int(len(data))
     total_cost = float(data.loc[~data["no_cost"], "cost_amount"].map(_safe_float).sum())
     margen_pct = ((total_bill - total_cost) / total_bill) if total_bill else 0.0
     months = sorted({m for m in data["month"].dropna().tolist() if m})
@@ -244,9 +506,9 @@ def build_summary(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, A
     last_usd = float(data.loc[data["month"] == last_month, "bill_to_amount"].sum()) if last_month else 0.0
     prev_usd = float(data.loc[data["month"] == prev_month, "bill_to_amount"].sum()) if prev_month else None
 
-    pend = data[data["etapa"] == ETAPA_PENDIENTE_BOOKING]
-    transit = data[data["etapa"] == ETAPA_EN_TRANSITO]
-    cancel = data[data["etapa"] == ETAPA_CANCELADO]
+    pend = data[data["etapa"].isin(etapa_match_values(ETAPA_PENDIENTE_BOOKING))]
+    transit = data[data["etapa"].isin(etapa_match_values(ETAPA_EN_TRANSITO))]
+    cancel = data[data["etapa"].isin(etapa_match_values(ETAPA_CANCELADO))]
 
     by_client = (
         data.dropna(subset=["third_party_name"])
@@ -256,17 +518,21 @@ def build_summary(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, A
     )
     top5 = float(by_client.head(5)["bill_to_amount"].sum()) if not by_client.empty else 0.0
 
+    previous_sync = get_previous_sync_at()
     funnel = []
     for etapa in FUNNEL_ETAPAS:
-        rows = data[data["etapa"] == etapa]
+        rows = data[data["etapa"].isin(etapa_match_values(etapa))]
         usd = float(rows["bill_to_amount"].sum())
+        count_n = int(len(rows))
         funnel.append(
             {
                 "etapa": etapa,
                 "linea": mode if mode != MODE_ALL else "ALL",
-                "count": int(len(rows)),
+                "count": count_n,
                 "usd": usd,
-                "pct": (usd / total_bill) if total_bill else 0.0,
+                "pct": (count_n / total_n) if total_n else 0.0,
+                "pctAmount": (usd / total_bill) if total_bill else 0.0,
+                "newSinceSync": _count_new_since_sync(rows, previous_sync),
             }
         )
 
@@ -304,45 +570,111 @@ def build_summary(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, A
     }
 
 
-def build_charts(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, Any]:
+def _mom_ratio(current: float, previous: float | None) -> float | None:
+    """Month-over-month growth ratio (0.12 = +12%). None if prior month missing/zero."""
+    if previous is None or previous == 0:
+        return None
+    return (current - previous) / abs(previous)
+
+
+def build_charts(
+    df: pd.DataFrame,
+    *,
+    mode: str,
+    comercial: str,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, Any]:
     # Mensual LTL vs FTL: respeta comercial, ignora filtro de línea (como el HTML).
     base = filter_brokerage_frame(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
         ignore_mode=True,
     )
     months = sorted({m for m in base["month"].dropna().tolist() if m}) if not base.empty else []
     labels = _month_labels(months)
 
-    def _series(linea: str) -> tuple[list[int], list[float]]:
+    def _series(linea: str) -> tuple[list[int], list[float], list[float]]:
         counts: list[int] = []
         usds: list[float] = []
+        profits: list[float] = []
         for m in months:
             chunk = base[(base["month"] == m) & (base["linea"] == linea)]
             counts.append(int(len(chunk)))
             usds.append(float(chunk["bill_to_amount"].sum()) if not chunk.empty else 0.0)
-        return counts, usds
+            if chunk.empty:
+                profits.append(0.0)
+            else:
+                profits.append(float(sum(_row_profit_usd(r) for _, r in chunk.iterrows())))
+        return counts, usds, profits
 
-    ltl_c, ltl_u = _series("LTL")
-    ftl_c, ftl_u = _series("FTL")
+    ltl_c, ltl_u, ltl_p = _series("LTL")
+    ftl_c, ftl_u, ftl_p = _series("FTL")
     monthly_table = []
     for i, m in enumerate(months):
+        ltl_rev = ltl_u[i]
+        ftl_rev = ftl_u[i]
+        ltl_prof = ltl_p[i]
+        ftl_prof = ftl_p[i]
+        ltl_services = ltl_c[i]
+        ftl_services = ftl_c[i]
+        ltl_avg = (ltl_prof / ltl_services) if ltl_services else 0.0
+        ftl_avg = (ftl_prof / ftl_services) if ftl_services else 0.0
+        revenue = ltl_rev + ftl_rev
+        profit = ltl_prof + ftl_prof
+        prev_ltl_rev = ltl_u[i - 1] if i > 0 else None
+        prev_ftl_rev = ftl_u[i - 1] if i > 0 else None
+        prev_ltl_prof = ltl_p[i - 1] if i > 0 else None
+        prev_ftl_prof = ftl_p[i - 1] if i > 0 else None
+        prev_ltl_avg = (
+            (ltl_p[i - 1] / ltl_c[i - 1]) if i > 0 and ltl_c[i - 1] else None
+        )
+        prev_ftl_avg = (
+            (ftl_p[i - 1] / ftl_c[i - 1]) if i > 0 and ftl_c[i - 1] else None
+        )
+        prev_revenue = (ltl_u[i - 1] + ftl_u[i - 1]) if i > 0 else None
+        prev_profit = (ltl_p[i - 1] + ftl_p[i - 1]) if i > 0 else None
         monthly_table.append(
             {
                 "month": m,
                 "label": labels[i],
-                "ltlCount": ltl_c[i],
-                "ltlUsd": ltl_u[i],
-                "ftlCount": ftl_c[i],
-                "ftlUsd": ftl_u[i],
-                "totalCount": ltl_c[i] + ftl_c[i],
-                "totalUsd": ltl_u[i] + ftl_u[i],
+                "ltlCount": ltl_services,
+                "ltlUsd": ltl_rev,
+                "ltlProfit": ltl_prof,
+                "ltlProfitPct": (ltl_prof / ltl_rev) if ltl_rev else 0.0,
+                "ltlRevenueGrowth": _mom_ratio(ltl_rev, prev_ltl_rev),
+                "ltlProfitGrowth": _mom_ratio(ltl_prof, prev_ltl_prof),
+                "ltlAvgProfitService": ltl_avg,
+                "ltlAvgProfitServiceGrowth": _mom_ratio(ltl_avg, prev_ltl_avg),
+                "ftlCount": ftl_services,
+                "ftlUsd": ftl_rev,
+                "ftlProfit": ftl_prof,
+                "ftlProfitPct": (ftl_prof / ftl_rev) if ftl_rev else 0.0,
+                "ftlRevenueGrowth": _mom_ratio(ftl_rev, prev_ftl_rev),
+                "ftlProfitGrowth": _mom_ratio(ftl_prof, prev_ftl_prof),
+                "ftlAvgProfitService": ftl_avg,
+                "ftlAvgProfitServiceGrowth": _mom_ratio(ftl_avg, prev_ftl_avg),
+                "totalCount": ltl_services + ftl_services,
+                "totalUsd": revenue,
+                "revenue": revenue,
+                "profit": profit,
+                "profitPct": (profit / revenue) if revenue else 0.0,
+                "revenueGrowth": _mom_ratio(revenue, prev_revenue),
+                "profitGrowth": _mom_ratio(profit, prev_profit),
             }
         )
 
     # Tendencia por comercial (respeta mode)
-    filtered = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
+    filtered = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
     reps = sorted(
         {str(v) for v in filtered.get("user_name", pd.Series(dtype=object)).dropna().unique() if str(v).strip()}
     )
@@ -388,6 +720,8 @@ def build_charts(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, An
             "labels": _month_labels(rep_months),
             "counts": [new_by_month[m] for m in rep_months],
         },
+        "usStateMap": build_us_state_map(filtered),
+        "topLanes": build_top_lanes(filtered),
     }
 
 
@@ -423,9 +757,24 @@ def _row_payload(r: pd.Series) -> dict[str, Any]:
     }
 
 
-def build_booking_rows(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, Any]:
-    data = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
-    data = data[data["etapa"] == ETAPA_PENDIENTE_BOOKING].sort_values("days_pending", ascending=False)
+def build_booking_rows(
+    df: pd.DataFrame,
+    *,
+    mode: str,
+    comercial: str,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, Any]:
+    data = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
+    data = data[data["etapa"].isin(etapa_match_values(ETAPA_PENDIENTE_BOOKING))].sort_values(
+        "days_pending", ascending=False
+    )
     rows = [_row_payload(r) for _, r in data.iterrows()]
     with_cost = [r for r in rows if not r["noCost"]]
     return {
@@ -442,9 +791,17 @@ def build_transit_rows(
     mode: str,
     comercial: str,
     transit_status: str = STATUS_ALL,
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> dict[str, Any]:
-    data = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
-    data = data[data["etapa"] == ETAPA_EN_TRANSITO]
+    data = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
+    data = data[data["etapa"].isin(etapa_match_values(ETAPA_EN_TRANSITO))]
     status_counts = []
     for st in TRANSIT_STATUSES:
         chunk = data[data["track_last_status_internal"] == st]
@@ -474,8 +831,16 @@ def build_clients(
     mode: str,
     comercial: str,
     client: str = CLIENT_ALL,
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> dict[str, Any]:
-    data = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
+    data = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
     if data.empty:
         return {
             "count": 0,
@@ -570,8 +935,21 @@ def build_clients(
     }
 
 
-def build_ranking(df: pd.DataFrame, *, mode: str, comercial: str) -> dict[str, Any]:
-    data = filter_brokerage_frame(prepare_brokerage_frame(df), mode=mode, comercial=comercial)
+def build_ranking(
+    df: pd.DataFrame,
+    *,
+    mode: str,
+    comercial: str,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict[str, Any]:
+    data = filter_brokerage_frame(
+        prepare_brokerage_frame(df),
+        mode=mode,
+        comercial=comercial,
+        date_from=date_from or None,
+        date_to=date_to or None,
+    )
     if data.empty:
         return {"reps": [], "newClients": [], "lastMonthWithData": None}
 

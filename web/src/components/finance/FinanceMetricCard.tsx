@@ -13,6 +13,8 @@ type FinanceMetricCardProps = {
   prominent?: boolean;
   /** Larger main value with detail lines right-aligned (Commercial / New Customers). */
   splitDetails?: boolean;
+  /** Bump main value size (e.g. Transport funnel) without growing card padding. */
+  largeValue?: boolean;
 };
 
 export default function FinanceMetricCard({
@@ -24,6 +26,7 @@ export default function FinanceMetricCard({
   compact = false,
   prominent = false,
   splitDetails = false,
+  largeValue = false,
 }: FinanceMetricCardProps) {
   const isWhite = accentColor.toUpperCase() === "#FFFFFF";
   const isSilver = accentColor.toUpperCase() === "#A5A5A5";
@@ -39,11 +42,13 @@ export default function FinanceMetricCard({
     : compact
       ? "text-[9px]"
       : "text-[10px]";
-  const valueClass = prominent || splitDetails
-    ? "text-2xl sm:text-3xl"
-    : compact
-      ? "text-lg"
-      : "mt-2 text-2xl sm:text-3xl";
+  const valueClass = largeValue
+    ? "text-4xl sm:text-5xl"
+    : prominent || splitDetails
+      ? "text-2xl sm:text-3xl"
+      : compact
+        ? "text-lg"
+        : "mt-2 text-2xl sm:text-3xl";
   const lineClass = splitDetails
     ? "text-xs sm:text-sm leading-snug"
     : compact
@@ -76,7 +81,7 @@ export default function FinanceMetricCard({
       </p>
 
       {splitDetails ? (
-        <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="mt-1 flex items-end justify-between gap-3">
           <p
             className={`min-w-0 flex-1 font-display font-bold leading-none ${valueClass}`}
             style={{ color: isWhite ? "#FFFFFF" : accentColor }}

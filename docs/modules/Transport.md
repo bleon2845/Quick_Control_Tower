@@ -75,9 +75,9 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 |-------|----------------|
 | Frame | `BrokerageModuleFrame` — badge **Transport** + icono `Container` + título Outfit |
 | Filtros | `BrokerageFiltersPanel` — glass-card tipo Finances: FILTERS, rango, **Last Sync**, sin Refresh |
-| KPIs | `FinanceMetricCard` + `SectionTitle` ([page-ui.md](../platform/page-ui.md)) |
+| KPIs | `FinanceMetricCard` + `FinanceMetricCardRow` ([cards-ui.md](../platform/cards-ui.md)): `formatUsd` / `formatPct` / `formatNumber`; acentos yellow / silver / green `#A9FD02` / red `#EF4444` / amber / white |
 | Tablas | AG Grid via `TransportStaticTable` → `FinanceTablePanel` + `FinanceGrid` ([tables-ui.md](../platform/tables-ui.md)) |
-| Charts | `ChartCard` + `LazyEChart` |
+| Charts | `ChartCard` + `LazyEChart` + tema `qct` en `brokerage/charts/options.ts` ([graphs-ui.md](../platform/graphs-ui.md)); PNG + skeleton; LTL/FTL `#2F6FED` / `#FF8A3D` |
 | Datos | Hook SSE `useBrokerageProgressiveDashboard` |
 
 ### Layout Resumen — Operational alerts
@@ -108,7 +108,7 @@ web/src/types/brokerage.ts
 web/src/i18n/translations.ts   # sidebar.brokerage = "Transport"
 ```
 
-Estándares UI: [page-ui.md](../platform/page-ui.md) · [tables-ui.md](../platform/tables-ui.md) (AG Grid Finances; el doc histórico `finance-tables.md` apunta a este archivo).
+Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platform/cards-ui.md) · [graphs-ui.md](../platform/graphs-ui.md) · [tables-ui.md](../platform/tables-ui.md) (AG Grid Finances; el doc histórico `finance-tables.md` apunta a este archivo).
 
 ## Backend / análisis
 

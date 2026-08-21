@@ -217,7 +217,8 @@ Tras cargar los tres archivos de sistema, el usuario ejecuta **Analysis** (`POST
 | Hook dashboard | `useFinanceProgressiveDashboard.ts` |
 | Charts | `finance/charts/options.ts` (ECharts + heatmap) |
 
-Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `QueryProvider`.
+Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `QueryProvider`.  
+Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platform/cards-ui.md) · [graphs-ui.md](../platform/graphs-ui.md) · [tables-ui.md](../platform/tables-ui.md).
 
 ---
 

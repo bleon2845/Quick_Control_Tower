@@ -35,7 +35,8 @@ POST /cache/invalidate
 | Hook | `useCommercialProgressiveDashboard.ts` |
 | Charts | `commercial/charts/options.ts` (ECharts combo bar+line) |
 
-Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `consumeKpiStream`.
+Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `consumeKpiStream`.  
+Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platform/cards-ui.md) · [graphs-ui.md](../platform/graphs-ui.md).
 
 ## Filtros
 

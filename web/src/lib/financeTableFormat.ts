@@ -29,7 +29,11 @@ export function complianceCellTone(value: string, column: string): FinanceCellTo
 
 export function isGrowthColumn(column: string): boolean {
   if (column === "Avg Growth %") return true;
-  return column.includes("Δ%") || column.endsWith("Δ%");
+  if (column.includes("Δ%") || column.endsWith("Δ%")) return true;
+  const upper = column.toUpperCase();
+  // Only MoM / growth columns get Commercial YTD tone (not % Profit margin)
+  if (upper.includes("GROWTH")) return true;
+  return false;
 }
 
 export function growthCellTone(value: unknown): FinanceCellTone | null {

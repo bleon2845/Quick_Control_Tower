@@ -12,6 +12,10 @@ export type BrokerageFilterState = {
   comercial: string;
   client: string;
   transitStatus: string;
+  /** Calendar year for booked-date filter (default: current year). */
+  year: number;
+  /** Calendar month 1–12 for booked-date filter (default: current month). */
+  month: number;
 };
 
 export type BrokerageMeta = {
@@ -21,6 +25,8 @@ export type BrokerageMeta = {
   lineas: string[];
   dateFrom: string | null;
   dateTo: string | null;
+  /** Years present in booked dates (+ current year). */
+  years: number[];
   /** ISO timestamp of latest analytics row update (ETL Last Sync). */
   lastSync: string | null;
   defaultFilters: BrokerageFilterState;
@@ -55,7 +61,12 @@ export type BrokerageFunnelRow = {
   linea: string;
   count: number;
   usd: number;
+  /** Share of services in selection (0–1). */
   pct: number;
+  /** Share of billed amount in selection (0–1). */
+  pctAmount?: number;
+  /** Services that entered this stage since the previous analytics sync. */
+  newSinceSync?: number;
 };
 
 export type BrokerageSummary = {
@@ -87,10 +98,30 @@ export type BrokerageCharts = {
       label: string;
       ltlCount: number;
       ltlUsd: number;
+      ltlProfit?: number;
+      ltlProfitPct?: number;
+      ltlRevenueGrowth?: number | null;
+      ltlProfitGrowth?: number | null;
+      ltlAvgProfitService?: number;
+      ltlAvgProfitServiceGrowth?: number | null;
       ftlCount: number;
       ftlUsd: number;
+      ftlProfit?: number;
+      ftlProfitPct?: number;
+      ftlRevenueGrowth?: number | null;
+      ftlProfitGrowth?: number | null;
+      ftlAvgProfitService?: number;
+      ftlAvgProfitServiceGrowth?: number | null;
       totalCount: number;
       totalUsd: number;
+      revenue?: number;
+      profit?: number;
+      /** Profit / Revenue (0–1). */
+      profitPct?: number;
+      /** MoM revenue growth ratio (0–1), null if no prior month. */
+      revenueGrowth?: number | null;
+      /** MoM profit growth ratio (0–1), null if no prior month. */
+      profitGrowth?: number | null;
     }>;
   };
   repTrend: {
@@ -102,6 +133,30 @@ export type BrokerageCharts = {
     months: string[];
     labels: string[];
     counts: number[];
+  };
+  usStateMap?: {
+    states: Array<{
+      state: string;
+      code: string;
+      count: number;
+      revenue: number;
+      profit: number;
+    }>;
+  };
+  topLanes?: {
+    rows: Array<{
+      lane: string;
+      count: number;
+      revenue: number;
+      profit: number;
+      totalWeight: number;
+      totalPieces: number;
+      profitOrder: number;
+      profitWeight: number;
+      profitPieces: number;
+      /** Profit / Revenue (0–1). */
+      profitPct: number;
+    }>;
   };
 };
 

@@ -936,6 +936,8 @@ Solo en sección UNPROCESSED. Selector de fecha + dos gráficos ECharts:
 1. Barras apiladas por fecha (por status).
 2. Burbujas por hora del día seleccionado.
 
+Estándar (excepción Warehouse, sin `ChartCard`): [graphs-ui.md](../platform/graphs-ui.md) §6.8.
+
 ### Objetivo
 Identificar picos de llegada de pedidos nuevos al almacén.
 
