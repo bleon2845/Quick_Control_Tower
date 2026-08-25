@@ -113,11 +113,17 @@ function shipmentRowsToTable(
 /** Accent per funnel stage (cards-ui Transport palette). */
 function funnelStageAccent(etapa: string): string {
   const key = etapa.toLowerCase();
-  if (key.includes("pending") || key.includes("pendiente")) return ACCENT.red;
+  if (
+    key.includes("pending") ||
+    key.includes("pendiente") ||
+    key.includes("canceled") ||
+    key.includes("cancelado")
+  ) {
+    return ACCENT.red;
+  }
   if (key.includes("transit") || key.includes("transito")) return ACCENT.yellow;
   if (key.includes("delivered") || key.includes("entregado")) return ACCENT.silver;
   if (key.includes("invoiced") || key.includes("facturado")) return ACCENT.green;
-  if (key.includes("canceled") || key.includes("cancelado")) return ACCENT.amber;
   return ACCENT.yellow;
 }
 
@@ -370,10 +376,6 @@ export default function BrokerageDashboard() {
       <div className={contentOpacity}>
         {tab === "resumen" && summary ? (
           <div className="space-y-2">
-            <div className="mt-6 rounded-xl border border-quick-yellow/20 bg-gradient-to-r from-quick-gray-dark to-quick-black px-5 py-4 text-sm text-white">
-              {summary.insight}
-            </div>
-
             <SectionTitle>{t("brokerage.resumen.performance")}</SectionTitle>
             <FinanceMetricCardRow>
               <FinanceMetricCard
@@ -428,6 +430,53 @@ export default function BrokerageDashboard() {
               </div>
             </ChartCard>
 
+            <TransportStaticTable
+              title={t("brokerage.tables.monthly")}
+              rows={monthlyTableRows}
+              downloadFilename="transport-monthly-services.csv"
+            />
+
+            <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>
+            <FinanceMetricCardRow>
+              <FinanceMetricCard
+                title={t("brokerage.resumen.clients")}
+                value={count(summary.clientesActivos)}
+                accentColor={ACCENT.white}
+              />
+              <FinanceMetricCard
+                title={t("brokerage.resumen.top5")}
+                value={ratioPct(summary.top5Pct)}
+                accentColor={ACCENT.amber}
+              />
+            </FinanceMetricCardRow>
+
+            <SectionTitle>{t("brokerage.resumen.funnel")}</SectionTitle>
+            {summary.funnel.length > 0 ? (
+              <FinanceMetricCardRow splitDetails>
+                {summary.funnel.map((f) => (
+                  <FinanceMetricCard
+                    key={f.etapa}
+                    title={funnelStageTitle(f.etapa)}
+                    value={count(f.count)}
+                    accentColor={funnelStageAccent(f.etapa)}
+                    splitDetails
+                    largeValue
+                    lines={[
+                      `${t("brokerage.funnel.amount")}: ${money(f.usd)}`,
+                      `${ratioPct(f.pct)} ${t("brokerage.funnel.pctServices")}`,
+                      `${ratioPct(f.pctAmount ?? null)} ${t("brokerage.funnel.pctAmount")}`,
+                      `+${count(f.newSinceSync ?? 0)} ${t("brokerage.funnel.newSinceSync")}`,
+                    ]}
+                  />
+                ))}
+              </FinanceMetricCardRow>
+            ) : null}
+            <TransportStaticTable
+              title={t("brokerage.tables.funnel")}
+              rows={funnelRows}
+              downloadFilename="transport-funnel.csv"
+            />
+
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <ChartCard
                 title={t("brokerage.resumen.usMapTitle")}
@@ -477,53 +526,6 @@ export default function BrokerageDashboard() {
                 emptyLabel={t("brokerage.charts.emptyTopLanes")}
               />
             </div>
-
-            <TransportStaticTable
-              title={t("brokerage.tables.monthly")}
-              rows={monthlyTableRows}
-              downloadFilename="transport-monthly-services.csv"
-            />
-
-            <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>
-            <FinanceMetricCardRow>
-              <FinanceMetricCard
-                title={t("brokerage.resumen.clients")}
-                value={count(summary.clientesActivos)}
-                accentColor={ACCENT.white}
-              />
-              <FinanceMetricCard
-                title={t("brokerage.resumen.top5")}
-                value={ratioPct(summary.top5Pct)}
-                accentColor={ACCENT.amber}
-              />
-            </FinanceMetricCardRow>
-
-            <SectionTitle>{t("brokerage.resumen.funnel")}</SectionTitle>
-            {summary.funnel.length > 0 ? (
-              <FinanceMetricCardRow splitDetails>
-                {summary.funnel.map((f) => (
-                  <FinanceMetricCard
-                    key={f.etapa}
-                    title={funnelStageTitle(f.etapa)}
-                    value={count(f.count)}
-                    accentColor={funnelStageAccent(f.etapa)}
-                    splitDetails
-                    largeValue
-                    lines={[
-                      `${t("brokerage.funnel.amount")}: ${money(f.usd)}`,
-                      `${ratioPct(f.pct)} ${t("brokerage.funnel.pctServices")}`,
-                      `${ratioPct(f.pctAmount ?? null)} ${t("brokerage.funnel.pctAmount")}`,
-                      `+${count(f.newSinceSync ?? 0)} ${t("brokerage.funnel.newSinceSync")}`,
-                    ]}
-                  />
-                ))}
-              </FinanceMetricCardRow>
-            ) : null}
-            <TransportStaticTable
-              title={t("brokerage.tables.funnel")}
-              rows={funnelRows}
-              downloadFilename="transport-funnel.csv"
-            />
           </div>
         ) : null}
 

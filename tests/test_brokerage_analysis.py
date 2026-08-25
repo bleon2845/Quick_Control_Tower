@@ -81,6 +81,66 @@ def test_summary_date_filter() -> None:
     assert summary["enTransito"] == 1
 
 
+def test_summary_year_monthly_average() -> None:
+    """Monthly average uses year scope (total / months with data in year)."""
+    df = pd.DataFrame(
+        [
+            {
+                "bol_id": 1,
+                "bol_number": "1",
+                "user_name": "ana",
+                "linea": "LTL",
+                "etapa": ETAPA_EN_TRANSITO,
+                "third_party_name": "Client A",
+                "lane": "FL - TX",
+                "bill_to_amount": 100.0,
+                "cost_amount": 80.0,
+                "cost_source": "Booking Real",
+                "track_book_date": "2026-07-10",
+                "pickup_date_estimated": "2026-07-11",
+                "delivery_date_estimated": "2026-07-15",
+                "track_last_status_internal": "SHIPMENT IS IN TRANSIT",
+                "vendor_name": "Carrier",
+            },
+            {
+                "bol_id": 2,
+                "bol_number": "2",
+                "user_name": "ana",
+                "linea": "FTL",
+                "etapa": ETAPA_EN_TRANSITO,
+                "third_party_name": "Client B",
+                "lane": "NJ - FL",
+                "bill_to_amount": 300.0,
+                "cost_amount": 200.0,
+                "cost_source": "Estimado",
+                "track_book_date": "2026-08-20",
+                "pickup_date_estimated": "2026-08-21",
+                "delivery_date_estimated": "2026-08-25",
+                "track_last_status_internal": "SHIPMENT IS IN TRANSIT",
+                "vendor_name": "Carrier 2",
+            },
+        ]
+    )
+    prepared = prepare_brokerage_frame(df)
+    august = build_summary(
+        prepared,
+        mode="ALL",
+        comercial="ALL",
+        date_from="2026-08-01",
+        date_to="2026-08-31",
+    )
+    year = build_summary(
+        prepared,
+        mode="ALL",
+        comercial="ALL",
+        date_from="2026-01-01",
+        date_to="2026-12-31",
+    )
+    assert august["facturado"] == 300.0
+    assert august["promedioMensual"] == 300.0
+    assert year["promedioMensual"] == 200.0
+
+
 def test_meta_defaults_current_month_year() -> None:
     from datetime import date
 

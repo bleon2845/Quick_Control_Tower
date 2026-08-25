@@ -27,15 +27,26 @@ def build_brokerage_meta() -> dict[str, Any]:
 
 
 def build_brokerage_summary(params: BrokerageFilterParams) -> dict[str, Any]:
+    df = load_brokerage_analytics()
     year, month = resolve_period(params.year, params.month)
     date_from, date_to = month_booked_bounds(year, month)
-    return build_summary(
-        load_brokerage_analytics(),
+    summary = build_summary(
+        df,
         mode=params.mode,
         comercial=params.comercial,
         date_from=date_from,
         date_to=date_to,
     )
+    year_from, year_to = year_booked_bounds(year)
+    year_scope = build_summary(
+        df,
+        mode=params.mode,
+        comercial=params.comercial,
+        date_from=year_from,
+        date_to=year_to,
+    )
+    summary["promedioMensual"] = year_scope["promedioMensual"]
+    return summary
 
 
 def build_brokerage_charts(params: BrokerageFilterParams) -> dict[str, Any]:

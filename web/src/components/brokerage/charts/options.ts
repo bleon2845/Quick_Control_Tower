@@ -8,9 +8,9 @@ import {
   tooltipStyle,
 } from "@/components/kpi/charts/theme";
 
-/** Corporate palette (graphs-ui §5) — LTL yellow, FTL #CFAD02. */
+/** Corporate palette (graphs-ui §5) — LTL yellow, FTL dark gold. */
 const LTL = QCT_COLORS.yellow;
-const FTL = "#CFAD02";
+const FTL = "#473B01";
 const REP_PALETTE = [
   QCT_COLORS.yellow,
   QCT_COLORS.green,
@@ -83,7 +83,7 @@ export function monthlyServicesOption(
         verticalAlign: "bottom",
         fontSize: 10,
         fontFamily: "Inter, system-ui, sans-serif",
-        color: "#111111",
+        color: "#FFFFFF",
         formatter: "{c}",
       },
     });

@@ -1227,7 +1227,7 @@ export const translations = {
       },
       resumen: {
         performance: "Overall performance",
-        facturado: "Billed (selection)",
+        facturado: "Invoiced",
         promedio: "Monthly average",
         margen: "Avg margin %",
         monthlyTitle: "Monthly Services QTY",

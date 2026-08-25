@@ -19,11 +19,11 @@ from services.etl.primus_shipments_analytics_transform import (
 )
 
 FUNNEL_ETAPAS = [
+    ETAPA_CANCELADO,
     ETAPA_PENDIENTE_BOOKING,
     ETAPA_EN_TRANSITO,
     ETAPA_ENTREGADO,
     ETAPA_FACTURADO,
-    ETAPA_CANCELADO,
 ]
 
 TRANSIT_STATUSES = [
@@ -399,7 +399,7 @@ def _count_new_since_sync(rows: pd.DataFrame, previous_sync: datetime | None) ->
 
 
 def _month_labels(months: list[str]) -> list[str]:
-    names = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     labels: list[str] = []
     for m in months:
         try:
