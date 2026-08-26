@@ -259,6 +259,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
+- Banner del filtro (`dataStatus`): `QuickBooks: Manual Update (YYYY-MM-DD HH:MM) (success|failed)` si el último cargue fue Analysis/archivos; `Primus` y `QuickApp` (ETL, antes “BI Smart ETL”) como `Automatically Update` con el mismo formato de fecha y estado. Primus pasa a Manual si el último run es `finance_analysis_primus` (archivo en Analysis).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).

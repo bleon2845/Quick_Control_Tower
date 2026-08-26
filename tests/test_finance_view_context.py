@@ -145,3 +145,118 @@ def test_get_finance_refresh_token_changes_when_synced_at_changes(
 
     assert token_a != token_b
     assert "sync:" in token_a
+
+
+def test_build_finance_data_status_manual_quickbooks_and_automatic_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_finance_data_status
+
+    qb_at = datetime(2026, 8, 26, 13, 23, tzinfo=timezone.utc)
+    primus_at = datetime(2026, 8, 26, 13, 23, tzinfo=timezone.utc)
+    quickapp_at = datetime(2026, 8, 26, 1, 4, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "finance_analysis_quickbooks" in names:
+            return {
+                "pipeline": "finance_analysis_quickbooks",
+                "started_at": qb_at,
+                "finished_at": qb_at,
+                "status": "success",
+                "triggered_by": "api_analysis",
+            }
+        if "primus_finance_daily" in names:
+            return {
+                "pipeline": "primus_finance_daily",
+                "started_at": primus_at,
+                "finished_at": primus_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        if "bi_smart_services_report_all" in names:
+            return {
+                "pipeline": "bi_smart_services_report_all",
+                "started_at": quickapp_at,
+                "finished_at": quickapp_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+    monkeypatch.setattr(
+        "services.finance_view_context.load_finance_snapshot_meta",
+        lambda *, eng=None: {},
+    )
+
+    status = build_finance_data_status()
+
+    assert status == (
+        "QuickBooks: Manual Update (2026-08-26 13:23) (success) · "
+        "Primus: Automatically Update (2026-08-26 13:23) (success) · "
+        "QuickApp: Automatically Update (2026-08-26 01:04) (success)"
+    )
+
+
+def test_build_finance_data_status_maps_error_to_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_finance_data_status
+
+    failed_at = datetime(2026, 8, 26, 9, 0, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "bi_smart_services_report_all" in names:
+            return {
+                "pipeline": "bi_smart_services_report_all",
+                "started_at": failed_at,
+                "finished_at": failed_at,
+                "status": "error",
+                "triggered_by": "scheduler",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+    monkeypatch.setattr(
+        "services.finance_view_context.load_finance_snapshot_meta",
+        lambda *, eng=None: {},
+    )
+
+    status = build_finance_data_status()
+
+    assert status == "QuickApp: Automatically Update (2026-08-26 09:00) (failed)"
+
+
+def test_build_finance_data_status_primus_file_upload_is_manual(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_finance_data_status
+
+    stamp = datetime(2026, 8, 26, 13, 23, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "finance_analysis_primus" in names:
+            return {
+                "pipeline": "finance_analysis_primus",
+                "started_at": stamp,
+                "finished_at": stamp,
+                "status": "success",
+                "triggered_by": "api_analysis",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+    monkeypatch.setattr(
+        "services.finance_view_context.load_finance_snapshot_meta",
+        lambda *, eng=None: {},
+    )
+
+    status = build_finance_data_status()
+
+    assert status == "Primus: Manual Update (2026-08-26 13:23) (success)"

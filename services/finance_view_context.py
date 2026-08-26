@@ -6,12 +6,18 @@ import calendar
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.etl.sync_run_log import (
+    PIPELINE_BI_SMART_SERVICES_REPORT,
+    PIPELINE_FINANCE_ANALYSIS,
+    PIPELINE_PRIMUS_API_EXTRACT,
+    PIPELINE_PRIMUS_FINANCE_DAILY,
+    PIPELINE_QUICKAPP_QUOTES,
+)
 from services.finance_db import load_finance_snapshot_meta
-from services.finance_multisuser import format_snapshot_sync_caption
 
 
 def finance_db_has_view_data(*, eng: Engine | None = None) -> bool:
@@ -207,50 +213,150 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
     return "|".join(parts) if parts else "empty"
 
 
+PIPELINE_FINANCE_QUICKBOOKS = f"{PIPELINE_FINANCE_ANALYSIS}_quickbooks"
+PIPELINE_FINANCE_PRIMUS = f"{PIPELINE_FINANCE_ANALYSIS}_primus"
+
+_QUICKBOOKS_PIPELINES = (PIPELINE_FINANCE_QUICKBOOKS,)
+_PRIMUS_PIPELINES = (
+    PIPELINE_PRIMUS_FINANCE_DAILY,
+    PIPELINE_PRIMUS_API_EXTRACT,
+    PIPELINE_FINANCE_PRIMUS,
+)
+_QUICKAPP_PIPELINES = (
+    PIPELINE_BI_SMART_SERVICES_REPORT,
+    PIPELINE_QUICKAPP_QUOTES,
+)
+_AUTOMATIC_PIPELINES = frozenset(
+    {
+        PIPELINE_PRIMUS_FINANCE_DAILY,
+        PIPELINE_PRIMUS_API_EXTRACT,
+        PIPELINE_BI_SMART_SERVICES_REPORT,
+        PIPELINE_QUICKAPP_QUOTES,
+    }
+)
+
+
 def _format_timestamp(value: Any) -> str:
     if value is None:
         return "?"
     if hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d %H:%M")
-    return str(value)
+    text_value = str(value).strip()
+    if "T" in text_value:
+        text_value = text_value.replace("T", " ", 1)
+    return text_value[:16] if len(text_value) >= 16 else text_value
+
+
+def _normalize_run_status(status: str | None) -> str:
+    raw = str(status or "").strip().lower()
+    if raw in {"success", "completed"}:
+        return "success"
+    return "failed"
+
+
+def _update_mode(pipeline: str | None, triggered_by: str | None) -> str:
+    pipeline_key = str(pipeline or "").strip()
+    trigger = str(triggered_by or "").strip().lower()
+    if pipeline_key in _AUTOMATIC_PIPELINES or trigger == "scheduler":
+        return "Automatically Update"
+    return "Manual Update"
+
+
+def _latest_etl_run(
+    pipelines: tuple[str, ...],
+    *,
+    eng: Engine | None = None,
+) -> dict[str, Any] | None:
+    if not pipelines:
+        return None
+    db = eng or engine
+    sql = text(
+        """
+        SELECT pipeline, started_at, finished_at, status, triggered_by
+        FROM etl_sync_run
+        WHERE pipeline IN :pipelines
+          AND status IN ('success', 'error')
+        ORDER BY COALESCE(finished_at, started_at) DESC
+        LIMIT 1
+        """
+    ).bindparams(bindparam("pipelines", expanding=True))
+    with db.connect() as conn:
+        row = conn.execute(sql, {"pipelines": list(pipelines)}).mappings().first()
+    return dict(row) if row is not None else None
+
+
+def _format_source_status(
+    label: str,
+    *,
+    mode: str,
+    stamp: str,
+    status: str,
+) -> str:
+    return f"{label}: {mode} ({stamp}) ({status})"
+
+
+def _source_status_from_run(label: str, run: dict[str, Any]) -> str:
+    stamp = _format_timestamp(run.get("finished_at") or run.get("started_at"))
+    return _format_source_status(
+        label,
+        mode=_update_mode(str(run.get("pipeline") or ""), str(run.get("triggered_by") or "")),
+        stamp=stamp,
+        status=_normalize_run_status(str(run.get("status") or "")),
+    )
+
+
+def _safe_latest_etl_run(
+    pipelines: tuple[str, ...],
+    *,
+    eng: Engine | None = None,
+) -> dict[str, Any] | None:
+    try:
+        return _latest_etl_run(pipelines, eng=eng)
+    except Exception:
+        return None
 
 
 def build_finance_data_status(*, eng: Engine | None = None) -> str:
-    """Texto corto para el banner de frescura de datos."""
+    """Banner de frescura: modo Manual/Automatic y success/failed por fuente."""
     db = eng or engine
-    segments: list[str] = ["Data from PostgreSQL"]
-
+    segments: list[str] = []
     try:
-        meta = load_finance_snapshot_meta(eng=db)
-        snapshot_caption = format_snapshot_sync_caption(meta)
-        if snapshot_caption and "No finance snapshots" not in snapshot_caption:
-            segments.append(snapshot_caption.replace("**", ""))
+        snapshot_meta = load_finance_snapshot_meta(eng=db)
     except Exception:
-        segments.append("QuickBooks / Primus sync status unavailable")
+        snapshot_meta = {}
 
-    last_analysis = load_last_analysis_period(eng=db)
-    if last_analysis is not None:
-        year, month = last_analysis
-        segments.append(f"Last Analysis: {calendar.month_name[month]} {year}")
+    qb_run = _safe_latest_etl_run(_QUICKBOOKS_PIPELINES, eng=db)
+    if qb_run is not None:
+        segments.append(_source_status_from_run("QuickBooks", qb_run))
+    else:
+        qb_meta = snapshot_meta.get("quickbooks") or {}
+        if qb_meta.get("synced_at") is not None:
+            segments.append(
+                _format_source_status(
+                    "QuickBooks",
+                    mode="Manual Update",
+                    stamp=_format_timestamp(qb_meta.get("synced_at")),
+                    status="success",
+                )
+            )
 
-    etl_sql = text(
-        """
-        SELECT started_at, status
-        FROM etl_sync_run
-        WHERE pipeline = 'bi_smart_services_report_all'
-        ORDER BY started_at DESC
-        LIMIT 1
-        """
-    )
-    try:
-        with db.connect() as conn:
-            row = conn.execute(etl_sql).mappings().first()
-        if row is not None:
-            stamp = _format_timestamp(row["started_at"])
-            status = str(row["status"] or "").strip()
-            suffix = f" ({status})" if status else ""
-            segments.append(f"BI Smart ETL: {stamp}{suffix}")
-    except Exception:
-        pass
+    primus_run = _safe_latest_etl_run(_PRIMUS_PIPELINES, eng=db)
+    if primus_run is not None:
+        segments.append(_source_status_from_run("Primus", primus_run))
+    else:
+        primus_meta = snapshot_meta.get("primus") or {}
+        if primus_meta.get("synced_at") is not None:
+            segments.append(
+                _format_source_status(
+                    "Primus",
+                    mode="Automatically Update",
+                    stamp=_format_timestamp(primus_meta.get("synced_at")),
+                    status="success",
+                )
+            )
+
+    quickapp_run = _safe_latest_etl_run(_QUICKAPP_PIPELINES, eng=db)
+    if quickapp_run is not None:
+        segments.append(_source_status_from_run("QuickApp", quickapp_run))
 
     return " · ".join(segments)

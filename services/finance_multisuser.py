@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pandas as pd
 from sqlalchemy.engine import Engine
 
 from services.finance_customer_analysis import enrich_consolidated_with_customers
-from services.finance_db import load_finance_snapshot_meta, load_primus_dataframe
+from services.finance_db import load_primus_dataframe
 from services.finance_primus_analytics import load_primus_analytics_dataframe
 from services.finance_quickapp_analytics import (
     load_quickapp_analytics_dataframe,
@@ -136,21 +134,3 @@ def build_services_summary_from_database(
     except Exception:
         result.primus_analytics = None
     return attach_quickapp_details(result, year=year, month=month, eng=eng)
-
-
-def format_snapshot_sync_caption(meta: dict[str, dict[str, Any]]) -> str:
-    """Texto corto con última sincronización por fuente."""
-    if not meta:
-        return "No finance snapshots synced to the database yet."
-
-    parts: list[str] = []
-    for source in ("quickbooks", "primus"):
-        item = meta.get(source)
-        if not item:
-            continue
-        synced_at = item.get("synced_at")
-        stamp = synced_at.strftime("%Y-%m-%d %H:%M UTC") if synced_at else "?"
-        count = int(item.get("row_count") or 0)
-        label = "Quick Books" if source == "quickbooks" else "Primus"
-        parts.append(f"**{label}:** {count:,} rows · {stamp}")
-    return " · ".join(parts) if parts else "No finance snapshots synced to the database yet."
