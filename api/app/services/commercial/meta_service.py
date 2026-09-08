@@ -11,6 +11,7 @@ import pandas as pd
 from api.app.services.commercial.cache_keys import filters_hash
 from api.app.services.commercial.data_service import (
     build_commercial_data_status,
+    get_commercial_last_sync,
     get_commercial_refresh_token,
     load_commercial_analytics,
 )
@@ -61,7 +62,9 @@ def _default_filters() -> dict:
 
 
 def build_commercial_meta() -> dict:
-    refresh_token = get_commercial_refresh_token()
+    last_sync = get_commercial_last_sync()
+    last_sync_token = (last_sync or {}).get("finishedAt") or ""
+    refresh_token = f"{get_commercial_refresh_token()}-{last_sync_token}"
     params_hash = filters_hash(f"refresh={refresh_token}")
 
     def builder() -> dict:
@@ -82,6 +85,7 @@ def build_commercial_meta() -> dict:
                 "defaultFilters": _default_filters(),
                 "dataStatus": {"databaseConfigured": True, "rowCount": 0, "message": str(exc)},
                 "refreshToken": refresh_token,
+                "lastSync": last_sync,
             }
 
         return {
@@ -89,15 +93,16 @@ def build_commercial_meta() -> dict:
             "months": list(MONTH_OPTIONS_ENGLISH),
             "days": _day_options(),
             "probabilityOptions": distinct_open_probability_options(df),
+            "defaultFilters": _default_filters(),
             "freqOptions": [
                 {"value": "D", "label": "Day"},
                 {"value": "W", "label": "Week"},
                 {"value": "M", "label": "Month"},
                 {"value": "Y", "label": "Year"},
             ],
-            "defaultFilters": _default_filters(),
             "dataStatus": build_commercial_data_status(),
             "refreshToken": refresh_token,
+            "lastSync": last_sync,
         }
 
     return with_commercial_cache(

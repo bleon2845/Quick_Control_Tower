@@ -46,7 +46,6 @@ export default function CommercialDashboard() {
     refreshZone,
     zoneTimestamps,
     zoneRefreshing,
-    dataUpdatedAt,
   } = useCommercialProgressiveDashboard(isAuthenticated, !authLoading);
 
   const fetchTablePage = useCallback(
@@ -120,7 +119,6 @@ export default function CommercialDashboard() {
   }
 
   const contentOpacity = refreshing ? "opacity-[0.85] transition-opacity" : "opacity-100 transition-opacity";
-  const filtersUpdatedAt = dataUpdatedAt || zoneTimestamps.summary || null;
 
   return (
     <div className="relative">
@@ -134,7 +132,6 @@ export default function CommercialDashboard() {
         onChange={handleFilterChange}
         onRefresh={refresh}
         loading={refreshing}
-        updatedAt={filtersUpdatedAt}
       />
 
       {data?.empty && (

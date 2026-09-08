@@ -3,12 +3,12 @@
 import { RefreshCw } from "lucide-react";
 import type { CommercialFilterState, CommercialMeta } from "@/types/commercial";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { formatRelativeTime } from "@/lib/formatRelativeTime";
 import {
   displayCommercialDayOption,
   displayCommercialMonthOption,
   displayCommercialYearOption,
 } from "@/lib/commercialFilterLabels";
+import { formatLastSyncDateTime } from "@/lib/formatLastSync";
 
 type Props = {
   meta: CommercialMeta | null | undefined;
@@ -16,7 +16,6 @@ type Props = {
   onChange: (next: Partial<CommercialFilterState>) => void;
   onRefresh: () => void;
   loading?: boolean;
-  updatedAt?: number | null;
 };
 
 export default function CommercialFiltersPanel({
@@ -25,9 +24,9 @@ export default function CommercialFiltersPanel({
   onChange,
   onRefresh,
   loading,
-  updatedAt,
 }: Props) {
   const { t, locale } = useTranslation();
+  const lastSyncLabel = formatLastSyncDateTime(meta?.lastSync?.finishedAt, locale);
   const allLabel = t("commercial.allOption");
   const years = meta?.years ?? ["Todos"];
   const months = meta?.months ?? ["Todos"];
@@ -51,11 +50,11 @@ export default function CommercialFiltersPanel({
           {meta?.dataStatus?.message && meta.dataStatus.message !== "OK" && (
             <p className="text-xs text-quick-gray-light">{meta.dataStatus.message}</p>
           )}
-          {updatedAt != null && updatedAt > 0 && (
+          {lastSyncLabel ? (
             <span className="text-[10px] tabular-nums text-quick-gray-light">
-              Updated {formatRelativeTime(updatedAt)}
+              {t("commercial.lastSync")}: {lastSyncLabel}
             </span>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={onRefresh}

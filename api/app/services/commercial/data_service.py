@@ -14,6 +14,8 @@ from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from api.app.services.commercial.common import BlockFilterParams
 from api.app.services.kpi.data_cache import get_cached_analytics, invalidate_analytics_cache
 from services.commercial_kpi_matrix import load_analytics_minimal_sql
+from services.database import engine
+from services.etl.sync_run_log import PIPELINE_BIGIN_DEALS
 from services.secrets_env import get_database_url
 
 logger = logging.getLogger("qct.commercial.data")
@@ -42,6 +44,41 @@ def get_commercial_refresh_token() -> str:
 
 def invalidate_commercial_data_cache() -> None:
     invalidate_analytics_cache(DATASET_KEY)
+
+
+def get_commercial_last_sync() -> dict[str, Any] | None:
+    """Latest Bigin deals ETL run from ``etl_sync_run`` (date/time for the UI)."""
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT finished_at, rows_upserted, status
+                    FROM etl_sync_run
+                    WHERE pipeline = :pipeline
+                    ORDER BY finished_at DESC NULLS LAST
+                    LIMIT 1
+                    """
+                ),
+                {"pipeline": PIPELINE_BIGIN_DEALS},
+            ).mappings().first()
+    except Exception:
+        logger.exception("Failed to read commercial last sync")
+        return None
+    if row is None:
+        return None
+    finished = row["finished_at"]
+    if finished is None:
+        finished_iso = None
+    else:
+        if getattr(finished, "tzinfo", None) is None:
+            finished = finished.replace(tzinfo=timezone.utc)
+        finished_iso = finished.isoformat()
+    return {
+        "finishedAt": finished_iso,
+        "rowsUpserted": int(row["rows_upserted"] or 0),
+        "status": str(row["status"] or ""),
+    }
 
 
 def _block_date_bounds(block: BlockFilterParams) -> tuple[datetime | None, datetime | None]:

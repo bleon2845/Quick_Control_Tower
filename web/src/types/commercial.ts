@@ -75,6 +75,11 @@ export type CommercialMeta = {
     message?: string;
   };
   refreshToken?: string;
+  lastSync?: {
+    finishedAt: string | null;
+    rowsUpserted: number;
+    status: string;
+  } | null;
 };
 
 export type CommercialSummaryDeals = {
