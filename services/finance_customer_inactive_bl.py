@@ -270,6 +270,7 @@ def refresh_customer_inactive_bl_snapshot(
     records = build_customer_inactive_bl_records(year=year, month=month, eng=eng)
     db = eng or engine
     ensure_customer_inactive_bl_snapshot_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng) if records else []
     try:
         with db.begin() as conn:
             conn.execute(
@@ -281,12 +282,8 @@ def refresh_customer_inactive_bl_snapshot(
                 ),
                 {"year": int(year), "month": int(month)},
             )
-            if records:
-                bulk_upsert_records(
-                    conn,
-                    _UPSERT_SQL,
-                    attach_assigned_bdm_to_records(records, eng=eng),
-                )
+            if payload:
+                bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)

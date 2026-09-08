@@ -248,15 +248,12 @@ def refresh_newcustomer_bl_distribution_for_periods(
     records = build_newcustomer_bl_distribution_records(periods=periods)
     db = eng or engine
     ensure_newcustomer_bl_distribution_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng) if records else []
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE, periods)
-            if records:
-                bulk_upsert_records(
-                    conn,
-                    _UPSERT_SQL,
-                    attach_assigned_bdm_to_records(records, eng=eng),
-                )
+            if payload:
+                bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -266,15 +263,12 @@ def refresh_newcustomer_bl_distribution_from_scratch(*, eng: Engine | None = Non
     records = build_newcustomer_bl_distribution_records()
     db = eng or engine
     ensure_newcustomer_bl_distribution_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng) if records else []
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            if records:
-                bulk_upsert_records(
-                    conn,
-                    _UPSERT_SQL,
-                    attach_assigned_bdm_to_records(records, eng=eng),
-                )
+            if payload:
+                bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)

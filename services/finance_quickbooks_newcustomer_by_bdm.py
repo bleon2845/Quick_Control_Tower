@@ -239,12 +239,11 @@ def save_newcustomer_by_bdm_records(
 ) -> int:
     db = eng or engine
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            bulk_upsert_records(
-                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -281,12 +280,11 @@ def refresh_newcustomer_by_bdm_for_periods(
 
     db = eng or engine
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE, target_periods)
-            bulk_upsert_records(
-                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -346,11 +344,10 @@ def upsert_newcustomer_by_bdm_records(
         return 0
     db = eng or engine
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
-            bulk_upsert_records(
-                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -663,12 +660,11 @@ def upsert_newcustomer_by_bdm_upload_rows(
     db = eng or engine
     ensure_quickbooks_newcustomer_by_bdm_schema(db)
     records = normalized.to_dict(orient="records")
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE}"))
-            bulk_upsert_records(
-                conn, _UPSERT_SQL, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, _UPSERT_SQL, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 

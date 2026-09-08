@@ -274,12 +274,11 @@ def save_customer_bl_analytics_long(
                 }
             )
 
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             conn.execute(text(f"DELETE FROM {_TABLE_BL}"))
-            bulk_upsert_records(
-                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, upsert_sql, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
 
@@ -341,12 +340,11 @@ def refresh_customer_bl_analytics_for_periods(
         eng=eng,
     )
     records = _customer_bl_analytics_records(long_df)
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             delete_analytics_months(conn, _TABLE_BL, periods)
-            bulk_upsert_records(
-                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, upsert_sql, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
@@ -397,12 +395,11 @@ def merge_analysis_month_into_customer_bl_analytics(
             updated_at = now()
         """
     )
+    payload = attach_assigned_bdm_to_records(records, eng=eng)
     try:
         with db.begin() as conn:
             delete_analytics_month(conn, _TABLE_BL, year=year, month=month)
-            bulk_upsert_records(
-                conn, upsert_sql, attach_assigned_bdm_to_records(records, eng=eng)
-            )
+            bulk_upsert_records(conn, upsert_sql, payload)
     except OperationalError as error:
         raise RuntimeError(finance_db_operational_hint(error)) from error
     return len(records)
