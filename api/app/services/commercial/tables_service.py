@@ -13,6 +13,7 @@ from api.app.services.commercial.response_cache import with_commercial_cache
 from api.app.services.finance.serialize import df_page_payload
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
+    apply_probability_filter,
     build_owner_line_count_pivot,
     enrich_deals_for_display,
     prepare_closed_deals_ranked,
@@ -57,19 +58,22 @@ _VERIFICATION_COLUMNS = [
 ]
 
 
-def _block_filtered(raw: pd.DataFrame, block: BlockFilterParams) -> pd.DataFrame:
-    return apply_calendar_filters(
+def _block_filtered(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -> pd.DataFrame:
+    filtered = apply_calendar_filters(
         raw,
         year=block.year,
         month=block.month,
         day=block.day,
         stages=None,
     )
+    if mode == "open":
+        filtered = apply_probability_filter(filtered, block.probability)
+    return filtered
 
 
 def _open_closed_parts(raw: pd.DataFrame, params: CommercialFilterParams) -> tuple[pd.DataFrame, pd.DataFrame]:
-    open_filtered = _block_filtered(raw, params.open_block)
-    closed_filtered = _block_filtered(raw, params.closed_block)
+    open_filtered = _block_filtered(raw, params.open_block, mode="open")
+    closed_filtered = _block_filtered(raw, params.closed_block, mode="closed")
     open_part, _ = split_open_closed(open_filtered)
     _, closed_part = split_open_closed(closed_filtered)
     return open_part, closed_part

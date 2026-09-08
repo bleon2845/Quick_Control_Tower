@@ -49,7 +49,7 @@ export default function CommercialDataTable({
     <div className="overflow-x-auto">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-quick-gray-light">
-          {title} — {totalRows.toLocaleString()} {t("commercial.tableRows")}
+          {totalRows.toLocaleString()} {t("commercial.tableRows")}
         </p>
         <TableCsvExportButton
           rows={rows}
@@ -65,7 +65,7 @@ export default function CommercialDataTable({
             {columns.map((col) => (
               <th
                 key={col}
-                className="border border-quick-yellow/20 bg-quick-black px-3 py-2 text-left text-xs font-bold uppercase text-quick-yellow"
+                className="border border-quick-yellow/20 bg-quick-yellow px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wide text-quick-black"
               >
                 {col}
               </th>
@@ -82,8 +82,12 @@ export default function CommercialDataTable({
                 return (
                   <td
                     key={col}
-                    className="border border-white/10 px-3 py-2 text-center text-quick-gray-light"
-                    style={isNum ? { backgroundColor: heatColor(num, maxVal), color: "#F5F5F5" } : undefined}
+                    className="border border-[#e5e7eb] px-3 py-2 text-center text-[0.75rem] font-normal"
+                    style={
+                      isNum
+                        ? { backgroundColor: heatColor(num, maxVal), color: "#F5F5F5" }
+                        : { backgroundColor: "#ffffff", color: "#111111" }
+                    }
                   >
                     {String(raw ?? "")}
                   </td>

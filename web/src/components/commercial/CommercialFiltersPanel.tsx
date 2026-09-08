@@ -1,29 +1,57 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
-import type { CommercialMeta } from "@/types/commercial";
+import type { CommercialFilterState, CommercialMeta } from "@/types/commercial";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { formatRelativeTime } from "@/lib/formatRelativeTime";
+import {
+  displayCommercialDayOption,
+  displayCommercialMonthOption,
+  displayCommercialYearOption,
+} from "@/lib/commercialFilterLabels";
 
 type Props = {
   meta: CommercialMeta | null | undefined;
+  filters: CommercialFilterState;
+  onChange: (next: Partial<CommercialFilterState>) => void;
   onRefresh: () => void;
   loading?: boolean;
   updatedAt?: number | null;
 };
 
-export default function CommercialFiltersPanel({ meta, onRefresh, loading, updatedAt }: Props) {
-  const { t } = useTranslation();
+export default function CommercialFiltersPanel({
+  meta,
+  filters,
+  onChange,
+  onRefresh,
+  loading,
+  updatedAt,
+}: Props) {
+  const { t, locale } = useTranslation();
+  const allLabel = t("commercial.allOption");
+  const years = meta?.years ?? ["Todos"];
+  const months = meta?.months ?? ["Todos"];
+  const days = meta?.days ?? ["Todos"];
+  const probabilityOptions = meta?.probabilityOptions ?? ["Todos"];
+
+  const applyCalendar = (patch: { year?: string; month?: string; day?: string }) => {
+    onChange({
+      open: { ...filters.open, ...patch },
+      closed: { ...filters.closed, ...patch },
+    });
+  };
 
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      {meta?.dataStatus?.message && meta.dataStatus.message !== "OK" ? (
-        <p className="text-xs text-quick-gray-light">{meta.dataStatus.message}</p>
-      ) : (
-        <span />
-      )}
-      <div className="ml-auto flex items-center gap-3">
-          {updatedAt != null && (
+    <div className="glass-card mb-6 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+          {t("commercial.filters")}
+        </h2>
+        <div className="flex items-center gap-3">
+          {meta?.dataStatus?.message && meta.dataStatus.message !== "OK" && (
+            <p className="text-xs text-quick-gray-light">{meta.dataStatus.message}</p>
+          )}
+          {updatedAt != null && updatedAt > 0 && (
             <span className="text-[10px] tabular-nums text-quick-gray-light">
               Updated {formatRelativeTime(updatedAt)}
             </span>
@@ -38,7 +66,74 @@ export default function CommercialFiltersPanel({ meta, onRefresh, loading, updat
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             {t("commercial.refresh")}
           </button>
+        </div>
       </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <FilterSelect
+          label={t("commercial.year")}
+          value={filters.open.year}
+          options={years}
+          formatOption={(value) => displayCommercialYearOption(value, locale, allLabel)}
+          onChange={(v) => applyCalendar({ year: v })}
+        />
+        <FilterSelect
+          label={t("commercial.month")}
+          value={filters.open.month}
+          options={months}
+          formatOption={(value) => displayCommercialMonthOption(value, locale, allLabel)}
+          onChange={(v) => applyCalendar({ month: v })}
+        />
+        <FilterSelect
+          label={t("commercial.day")}
+          value={filters.open.day}
+          options={days}
+          formatOption={(value) => displayCommercialDayOption(value, locale, allLabel)}
+          onChange={(v) => applyCalendar({ day: v })}
+        />
+        <FilterSelect
+          label={t("commercial.probability")}
+          value={filters.open.probability ?? "Todos"}
+          options={probabilityOptions}
+          formatOption={(value) =>
+            value === "Todos" || value.toLowerCase() === "all" ? allLabel : `${value}%`
+          }
+          onChange={(v) => onChange({ open: { ...filters.open, probability: v } })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  options,
+  formatOption,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  formatOption: (value: string) => string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+        {label}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-lg border border-white/10 bg-quick-black/60 px-3 py-2 text-sm text-white"
+      >
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {formatOption(o)}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

@@ -12,7 +12,9 @@ from api.app.services.commercial.data_service import get_commercial_refresh_toke
 from api.app.services.commercial.response_cache import with_commercial_cache
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
+    apply_probability_filter,
     build_deals_created_rollup,
+    build_probability_by_date_chart,
     deals_created_pivot_and_totals,
     prepare_closed_won_lost_pool,
     prepare_open_funnel_pool,
@@ -39,6 +41,8 @@ def _block_df(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -> pd.D
         day=block.day,
         stages=None,
     )
+    if mode == "open":
+        filtered = apply_probability_filter(filtered, block.probability)
     open_part, closed_part = split_open_closed(filtered)
     if mode == "open":
         return open_part
@@ -81,14 +85,37 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
             return {"error": str(exc)}
 
         if raw.empty:
-            return {"openDealsCreated": {"periods": [], "totalDeals": [], "series": []},
-                    "closedDealsCreated": {"periods": [], "totalDeals": [], "series": []}}
+            empty_created = {"periods": [], "totalDeals": [], "series": []}
+            empty_prob = {"periods": [], "series": []}
+            return {
+                "openDealsCreated": empty_created,
+                "closedDealsCreated": empty_created,
+                "prospectingByDate": empty_prob,
+            }
 
         open_df = _block_df(raw, params.open_block, mode="open")
         closed_df = _block_df(raw, params.closed_block, mode="closed")
+        # Prospecting chart: open + closed under Open calendar; grain D/W/M (Y → M).
+        open_cal = apply_calendar_filters(
+            raw,
+            year=params.open_block.year,
+            month=params.open_block.month,
+            day=params.open_block.day,
+            stages=None,
+        )
+        open_for_prob, closed_for_prob = split_open_closed(open_cal)
+        prospecting_freq = params.prospecting_freq if params.prospecting_freq in {"D", "W", "M"} else "D"
         return {
             "openDealsCreated": _serialize_deals_created(open_df, params.open_block.freq),
             "closedDealsCreated": _serialize_deals_created(closed_df, params.closed_block.freq),
+            "prospectingByDate": build_probability_by_date_chart(
+                open_for_prob,
+                closed_for_prob,
+                year=params.open_block.year,
+                month=params.open_block.month,
+                day=params.open_block.day,
+                freq=prospecting_freq,  # type: ignore[arg-type]
+            ),
         }
 
     return with_commercial_cache(

@@ -7,16 +7,25 @@ import { useCommercialProgressiveDashboard } from "@/hooks/useCommercialProgress
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import CommercialFiltersPanel from "@/components/commercial/CommercialFiltersPanel";
-import CommercialBlockFilters from "@/components/commercial/CommercialBlockFilters";
 import FunnelFlipCardGrid from "@/components/commercial/FunnelFlipCardGrid";
 import SalesRankingBoard from "@/components/commercial/SalesRankingBoard";
 import LazyCommercialTable from "@/components/commercial/LazyCommercialTable";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
-import KpiSectionHeader from "@/components/kpi/KpiSectionHeader";
+import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
+import { SectionTitle } from "@/components/kpi/KpiCard";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
-import { dealsCreatedComboOption } from "@/components/commercial/charts/options";
-import type { CommercialFilterState, CommercialTableKey } from "@/types/commercial";
+import { dealsCreatedComboOption, prospectingProbabilityBarOption } from "@/components/commercial/charts/options";
+import FinanceMetricCard, {
+  formatUsd,
+  FinanceMetricCardRow,
+} from "@/components/finance/FinanceMetricCard";
+import { formatDecimal, formatNumber } from "@/lib/kpiFormat";
+import { commercialFreqLabelKey } from "@/lib/commercialFilterLabels";
+import type { CommercialFilterState, CommercialTableKey, FreqCode } from "@/types/commercial";
+
+const PROSPECTING_FREQ: FreqCode[] = ["D", "W", "M"];
+const WON_GREEN = "#34D399";
 
 export default function CommercialDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
@@ -70,7 +79,21 @@ export default function CommercialDashboard() {
     [data?.closedDealsCreated, t],
   );
 
+  const prospectingChartOption = useMemo(
+    () =>
+      data?.prospectingByDate?.periods.length
+        ? prospectingProbabilityBarOption(data.prospectingByDate)
+        : null,
+    [data?.prospectingByDate],
+  );
+
   const chartsReady = phase === "charts" || phase === "tables_meta" || phase === "done";
+  const summary = data?.summaryDeals;
+  const prospectingFreq: FreqCode = PROSPECTING_FREQ.includes(
+    (filters.prospectingFreq ?? "D") as FreqCode,
+  )
+    ? ((filters.prospectingFreq ?? "D") as FreqCode)
+    : "D";
 
   if (!authLoading && user?.userType === "client") {
     router.replace("/platform");
@@ -96,7 +119,8 @@ export default function CommercialDashboard() {
     );
   }
 
-  const contentOpacity = refreshing ? "opacity-70 transition-opacity" : "opacity-100 transition-opacity";
+  const contentOpacity = refreshing ? "opacity-[0.85] transition-opacity" : "opacity-100 transition-opacity";
+  const filtersUpdatedAt = dataUpdatedAt || zoneTimestamps.summary || null;
 
   return (
     <div className="relative">
@@ -106,9 +130,11 @@ export default function CommercialDashboard() {
 
       <CommercialFiltersPanel
         meta={meta}
+        filters={filters}
+        onChange={handleFilterChange}
         onRefresh={refresh}
         loading={refreshing}
-        updatedAt={dataUpdatedAt}
+        updatedAt={filtersUpdatedAt}
       />
 
       {data?.empty && (
@@ -119,28 +145,93 @@ export default function CommercialDashboard() {
 
       {!data?.empty && (
         <div className={contentOpacity}>
-          {/* Open Operation */}
-          <KpiSectionHeader
+          <KpiSectionTitle
+            title={t("commercial.summaryDeals")}
+            onRefresh={() => refreshZone("summary")}
+            refreshing={zoneRefreshing === "summary"}
+            updatedAt={zoneTimestamps.summary}
+          />
+          <FinanceMetricCardRow>
+            <FinanceMetricCard
+              title={t("commercial.summaryDealCount")}
+              value={formatNumber(summary?.dealCount ?? 0)}
+              accentColor="#FDD402"
+            />
+            <FinanceMetricCard
+              title={t("commercial.summaryDealValue")}
+              value={formatUsd(summary?.totalAmount ?? 0)}
+              accentColor={WON_GREEN}
+            />
+            <FinanceMetricCard
+              title={t("commercial.summaryAvgWonDays")}
+              value={
+                summary?.avgWonDays != null
+                  ? `${formatDecimal(summary.avgWonDays, 1)} ${t("commercial.summaryAvgWonDaysUnit")}`
+                  : "—"
+              }
+              accentColor={WON_GREEN}
+            />
+          </FinanceMetricCardRow>
+
+          <KpiSectionTitle
             title={t("commercial.openOperation")}
             onRefresh={() => refreshZone("summary")}
             refreshing={zoneRefreshing === "summary"}
             updatedAt={zoneTimestamps.summary}
           />
-          <CommercialBlockFilters
-            meta={meta}
-            block={filters.open}
-            blockKey="open"
-            embedded
-            onChange={(next) => handleFilterChange({ open: { ...filters.open, ...next } })}
-          />
           <FunnelFlipCardGrid cards={data?.openFunnelCards ?? []} />
-          <KpiSectionHeader title={t("commercial.rankingOpen")} />
+
+          <SectionTitle>{t("commercial.businessProspecting")}</SectionTitle>
+          <p className="mb-3 text-xs text-quick-gray-light">
+            {t("commercial.businessProspectingHint")}
+          </p>
+          <FunnelFlipCardGrid cards={data?.prospectingCards ?? []} />
+          {chartsReady && (
+            <div className="mb-6">
+              <ChartCard
+                title={t("commercial.prospectingChart")}
+                subtitle={t("commercial.prospectingChartSubtitle")}
+                exportFilename="commercial-prospecting-by-probability"
+                headerExtra={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+                      {t("commercial.temporalView")}
+                    </span>
+                    {PROSPECTING_FREQ.map((freq) => (
+                      <button
+                        key={`prospecting-${freq}`}
+                        type="button"
+                        onClick={() => handleFilterChange({ prospectingFreq: freq })}
+                        className={`rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase transition ${
+                          prospectingFreq === freq
+                            ? "bg-quick-yellow text-quick-black"
+                            : "border border-white/10 text-quick-gray-light hover:bg-white/5"
+                        }`}
+                      >
+                        {t(`commercial.${commercialFreqLabelKey(freq)}`)}
+                      </button>
+                    ))}
+                  </div>
+                }
+              >
+                {prospectingChartOption ? (
+                  <LazyEChart option={prospectingChartOption} height={360} skeletonVariant="bar" />
+                ) : (
+                  <p className="py-8 text-center text-sm text-quick-gray-light">
+                    {t("commercial.noChartData")}
+                  </p>
+                )}
+              </ChartCard>
+            </div>
+          )}
+
+          <SectionTitle>{t("commercial.rankingOpen")}</SectionTitle>
           <SalesRankingBoard
             rows={data?.openRanking ?? []}
             dealsLabel={t("commercial.openDeals")}
             emptyMessage={t("commercial.noOpenDeals")}
           />
-          <KpiSectionHeader title={t("commercial.priorityWork")} />
+          <SectionTitle>{t("commercial.priorityWork")}</SectionTitle>
           <LazyCommercialTable
             title={t("commercial.priorityWork")}
             totalRows={data?.priorityWorkMeta?.totalRows ?? 0}
@@ -148,7 +239,7 @@ export default function CommercialDashboard() {
             table="priority_work"
             fetchPage={fetchTablePage}
           />
-          <KpiSectionHeader title={t("commercial.businessLineOpen")} />
+          <SectionTitle>{t("commercial.businessLineOpen")}</SectionTitle>
           <LazyCommercialTable
             title={t("commercial.businessLineOpen")}
             totalRows={data?.businessLineOpenMeta?.totalRows ?? 0}
@@ -178,32 +269,24 @@ export default function CommercialDashboard() {
             fetchPage={fetchTablePage}
           />
 
-          <hr className="my-10 border-white/10" />
+          <hr className="my-10 border-quick-yellow/20" />
 
-          {/* Closed Deals */}
-          <KpiSectionHeader
+          <KpiSectionTitle
             title={t("commercial.closedDeals")}
             onRefresh={() => refreshZone("summary")}
             refreshing={zoneRefreshing === "summary"}
-          />
-          <CommercialBlockFilters
-            meta={meta}
-            block={filters.closed}
-            blockKey="closed"
-            embedded
-            onChange={(next) => handleFilterChange({ closed: { ...filters.closed, ...next } })}
           />
           {data?.closedPoolWarning && (
             <p className="mb-4 text-sm text-amber-300">{t("commercial.closedPoolWarning")}</p>
           )}
           <FunnelFlipCardGrid cards={data?.closedFunnelCards ?? []} />
-          <KpiSectionHeader title={t("commercial.rankingClosed")} />
+          <SectionTitle>{t("commercial.rankingClosed")}</SectionTitle>
           <SalesRankingBoard
             rows={data?.closedRanking ?? []}
             dealsLabel={t("commercial.closedDealsLabel")}
             emptyMessage={t("commercial.noClosedDeals")}
           />
-          <KpiSectionHeader title={t("commercial.wonAccounts")} />
+          <SectionTitle>{t("commercial.wonAccounts")}</SectionTitle>
           <LazyCommercialTable
             title={t("commercial.wonAccounts")}
             totalRows={data?.wonAccountsMeta?.totalRows ?? 0}
@@ -211,7 +294,7 @@ export default function CommercialDashboard() {
             table="won_accounts"
             fetchPage={fetchTablePage}
           />
-          <KpiSectionHeader title={t("commercial.lostAccounts")} />
+          <SectionTitle>{t("commercial.lostAccounts")}</SectionTitle>
           <LazyCommercialTable
             title={t("commercial.lostAccounts")}
             totalRows={data?.lostAccountsMeta?.totalRows ?? 0}
@@ -219,7 +302,7 @@ export default function CommercialDashboard() {
             table="lost_accounts"
             fetchPage={fetchTablePage}
           />
-          <KpiSectionHeader title={t("commercial.businessLineClosed")} />
+          <SectionTitle>{t("commercial.businessLineClosed")}</SectionTitle>
           <LazyCommercialTable
             title={t("commercial.businessLineClosed")}
             totalRows={data?.businessLineClosedMeta?.totalRows ?? 0}

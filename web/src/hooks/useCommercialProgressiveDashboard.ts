@@ -25,12 +25,24 @@ export type CommercialZoneTimestamps = Partial<Record<CommercialZone, number>>;
 
 export function defaultCommercialFilters(meta?: CommercialMeta | null): CommercialFilterState {
   const def = meta?.defaultFilters;
-  return (
-    def ?? {
-      open: { year: "Todos", month: "Todos", day: "Todos", freq: "M" },
-      closed: { year: "Todos", month: "Todos", day: "Todos", freq: "M" },
-    }
-  );
+  if (def) {
+    return {
+      open: def.open,
+      closed: def.closed,
+      prospectingFreq: def.prospectingFreq ?? "D",
+    };
+  }
+  const now = new Date();
+  const month = now.toLocaleString("en-US", { month: "long", timeZone: "America/Bogota" });
+  const year = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    timeZone: "America/Bogota",
+  }).format(now);
+  return {
+    open: { year, month, day: "Todos", freq: "M", probability: "Todos" },
+    closed: { year, month, day: "Todos", freq: "M" },
+    prospectingFreq: "D",
+  };
 }
 
 function mergeCommercialPayload(
@@ -135,6 +147,7 @@ export function useCommercialProgressiveDashboard(authenticated: boolean, authRe
       return {
         open: { ...prev.open, ...(next.open ?? {}) },
         closed: { ...prev.closed, ...(next.closed ?? {}) },
+        prospectingFreq: next.prospectingFreq ?? prev.prospectingFreq ?? "D",
       };
     });
   }, []);

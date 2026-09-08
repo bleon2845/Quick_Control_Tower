@@ -1,5 +1,5 @@
 """
-Matrices comerciales (owner × línea de negocio) desde `bigin_deal_analytics`.
+Matrices comerciales (owner Ã lÃ­nea de negocio) desde `bigin_deal_analytics`.
 """
 
 from __future__ import annotations
@@ -25,27 +25,34 @@ def _fold_accents(s: str) -> str:
     return "".join(c for c in s if unicodedata.category(c) != "Mn")
 
 
-# Embudo: etiquetas canónicas como en Bigin + alias (mayúsculas / acentos / barra).
+# Embudo abierto: etiquetas canÃ³nicas Bigin + alias (mayÃºsculas / typos / plural).
 _OPEN_FUNNEL_STAGE_DEFINITIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Clasificación", ("Clasificación", "Clasificacion")),
+    ("LEADS", ("LEADS", "Leads", "Lead")),
+    ("RFQ", ("RFQ", "RQF", "Rfq", "Rqf")),
     (
-        "Cotización de propuesta/precio",
+        "LOGISTICS COMPANIES QUOTES",
         (
-            "Cotización de propuesta/precio",
-            "Cotización de Propuesta / Precio",
-            "Cotizacion de propuesta/precio",
-            "Cotizacion de Propuesta / Precio",
+            "LOGISTICS COMPANIES QUOTES",
+            "Logistics Companies Quotes",
+            "Logistics companies quotes",
         ),
     ),
-    ("Necesita análisis", ("Necesita análisis", "Necesita Análisis", "Necesita analisis")),
-    ("Negociación", ("Negociación", "Negociacion")),
+    (
+        "SHIPPER QUOTES",
+        (
+            "SHIPPER QUOTES",
+            "SHIPPERS QUOTES",
+            "Shipper Quotes",
+            "Shippers Quotes",
+        ),
+    ),
 )
 
 OPEN_FUNNEL_STAGES_DISPLAY: tuple[str, ...] = (
-    "Clasificación",
-    "Necesita análisis",
-    "Cotización de propuesta/precio",
-    "Negociación",
+    "LEADS",
+    "RFQ",
+    "LOGISTICS COMPANIES QUOTES",
+    "SHIPPER QUOTES",
 )
 
 
@@ -117,7 +124,7 @@ def apply_calendar_filters(
     day: str,
     stages: list[str] | None,
 ) -> pd.DataFrame:
-    """Filtra por año/mes/día de `created_time` (UTC) y opcionalmente por lista de `stage`."""
+    """Filtra por aÃ±o/mes/dÃ­a de `created_time` (UTC) y opcionalmente por lista de `stage`."""
     if df.empty:
         return df
     out = df.copy()
@@ -161,7 +168,7 @@ def build_owner_line_matrix(
 ) -> pd.DataFrame:
     """
     Filas: un comercial por fila + TOTAL + fila de promedios por columna.
-    Columnas: líneas de negocio + TOTAL + AVG_DAYS (por fila: promedio días del comercial).
+    Columnas: lÃ­neas de negocio + TOTAL + AVG_DAYS (por fila: promedio dÃ­as del comercial).
     """
     line_cols = list(BUSINESS_LINE_COLUMNS)
 
@@ -213,7 +220,7 @@ def build_owner_line_matrix(
         round(d["_days_metric"].mean(), 1) if d["_days_metric"].notna().any() else None
     )
 
-    prom_row: dict[str, object] = {"OWNER": "PROMEDIO DÍAS (por columna)"}
+    prom_row: dict[str, object] = {"OWNER": "PROMEDIO DÃAS (por columna)"}
     for c in display_cols:
         if c not in pivot.columns:
             prom_row[c] = None
@@ -292,7 +299,7 @@ def style_commercial_matrix(df: pd.DataFrame) -> object:
 
 def enrich_deals_for_display(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Añade columnas verificables: ``days_open`` (hasta hoy UTC) y ``days_to_close``
+    AÃ±ade columnas verificables: ``days_open`` (hasta hoy UTC) y ``days_to_close``
     (solo filas en etapa cerrada; resto ``pd.NA``).
     """
     if df.empty:
@@ -339,11 +346,11 @@ def build_sales_ranking_by_owner(df: pd.DataFrame) -> pd.DataFrame:
 
 def rank_display_token(rank: int) -> str:
     if rank == 1:
-        return "🥇"
+        return "ð¥"
     if rank == 2:
-        return "🥈"
+        return "ð¥"
     if rank == 3:
-        return "🥉"
+        return "ð¥"
     return f"#{rank}"
 
 
@@ -361,7 +368,7 @@ def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
     Una entrada por etapa en ``OPEN_FUNNEL_STAGES_DISPLAY``:
     ``count``, ``pct_of_pool`` (% sobre total de deals en el pool),
     ``owners``: lista ``(nombre, pct_dentro_de_la_etapa)`` por **conteo**;
-    ``amount_in_stage``, ``pct_amount_of_pool``, ``owners_amount``: misma lógica por **amount**.
+    ``amount_in_stage``, ``pct_amount_of_pool``, ``owners_amount``: misma lÃ³gica por **amount**.
     """
     empty_owners: list[tuple[str, float]] = []
     empty_amt: list[tuple[str, float]] = []
@@ -421,7 +428,7 @@ def build_funnel_stage_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
 
 
 def prepare_closed_won_lost_pool(closed_df: pd.DataFrame) -> pd.DataFrame:
-    """Solo ganados o perdidos (etiqueta canónica en ``_bucket``)."""
+    """Solo ganados o perdidos (etiqueta canÃ³nica en ``_bucket``)."""
     if closed_df.empty:
         return closed_df
     d = closed_df.copy()
@@ -492,7 +499,7 @@ def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
 
 def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
     """
-    Filas = comercial (con prefijo visual añadido en UI), columnas = líneas de negocio + opcional OTHER.
+    Filas = comercial (con prefijo visual aÃ±adido en UI), columnas = lÃ­neas de negocio + opcional OTHER.
     Solo conteos (sin filas TOTAL del otro matrix).
     """
     line_cols = list(BUSINESS_LINE_COLUMNS)
@@ -518,10 +525,10 @@ def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
     pivot = pivot[[c for c in display_cols if c in pivot.columns]]
     for c in pivot.columns:
         pivot[c] = pivot[c].astype(int)
-    pivot["Σ fila"] = pivot.sum(axis=1)
-    pivot = pivot.sort_values("Σ fila", ascending=False).drop(columns=["Σ fila"])
+    pivot["Î£ fila"] = pivot.sum(axis=1)
+    pivot = pivot.sort_values("Î£ fila", ascending=False).drop(columns=["Î£ fila"])
     pivot = pivot.reset_index().rename(columns={"owner_name": "Comercial"})
-    pivot["Comercial"] = "🤵 " + pivot["Comercial"].astype(str)
+    pivot["Comercial"] = "ð¤µ " + pivot["Comercial"].astype(str)
     return pivot
 
 
@@ -581,8 +588,8 @@ def deals_created_pivot_and_totals(
     """
     A partir del rollup largo, devuelve:
 
-    - ``pivot``: índice ``period_start``, columnas = comercial, valores = conteos **enteros**
-      con **0** donde no hubo deals (líneas continuas en el tiempo).
+    - ``pivot``: Ã­ndice ``period_start``, columnas = comercial, valores = conteos **enteros**
+      con **0** donde no hubo deals (lÃ­neas continuas en el tiempo).
     - ``totals_df``: columnas ``period_start``, ``period_label``, ``total_deals`` (suma por periodo).
     """
     empty_p = pd.DataFrame()
@@ -617,7 +624,7 @@ def deals_created_pivot_and_totals(
 
 
 def probability_as_percent_series(s: pd.Series | None) -> pd.Series:
-    """Normaliza ``Probability`` a porcentaje 0–100 para visualización."""
+    """Normaliza ``Probability`` a porcentaje 0â100 para visualizaciÃ³n."""
     if s is None:
         return pd.Series(dtype=float)
     v = pd.to_numeric(s, errors="coerce")
@@ -633,10 +640,44 @@ def probability_as_percent_series(s: pd.Series | None) -> pd.Series:
     return out
 
 
+def apply_probability_filter(df: pd.DataFrame, probability: str) -> pd.DataFrame:
+    """Filtra por probabilidad de ganancia (porcentaje). ``Todos`` = sin filtro."""
+    if df.empty:
+        return df
+    key = str(probability or "Todos").strip()
+    if not key or key.casefold() in {"todos", "all"}:
+        return df
+    try:
+        target = float(key.replace("%", "").strip())
+    except ValueError:
+        return df
+    if "probability" not in df.columns:
+        return df.iloc[0:0].copy()
+    pct = probability_as_percent_series(df["probability"])
+    # Match rounded whole percents (50, 75, 90) with small float tolerance.
+    mask = pct.notna() & ((pct - target).abs() < 0.51)
+    return df.loc[mask].copy()
+
+
+def distinct_open_probability_options(df: pd.DataFrame) -> list[str]:
+    """Opciones de filtro (``Todos`` + % enteros presentes en deals abiertos)."""
+    options = ["Todos"]
+    if df.empty or "probability" not in df.columns:
+        return options
+    open_part, _ = split_open_closed(df)
+    if open_part.empty:
+        return options
+    pct = probability_as_percent_series(open_part["probability"]).dropna()
+    if pct.empty:
+        return options
+    vals = sorted({int(round(float(v))) for v in pct.tolist()})
+    return options + [str(v) for v in vals]
+
+
 def prepare_priority_work_open(open_df: pd.DataFrame, *, limit: int = 5) -> pd.DataFrame:
     """
     Deals abiertos con ``probability`` conocida, orden por mayor % (prioridad).
-    Por defecto las **5** primeras filas para la sección PRIORITY WORK.
+    Por defecto las **5** primeras filas para la secciÃ³n PRIORITY WORK.
     """
     cols = [
         "account_name",
@@ -659,7 +700,7 @@ def prepare_priority_work_open(open_df: pd.DataFrame, *, limit: int = 5) -> pd.D
     d["days_open"] = (now - ct.dt.normalize()).dt.days
     d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce")
     d["business_line"] = (
-        d.get("business_line_normalized", pd.Series("", index=d.index)).fillna("—").astype(str)
+        d.get("business_line_normalized", pd.Series("", index=d.index)).fillna("â").astype(str)
     )
     d["account_name"] = d.get("account_name", pd.Series("", index=d.index)).fillna("(sin cuenta)").astype(str)
     d["deal_name"] = d.get("deal_name", pd.Series("", index=d.index)).fillna("(sin nombre)").astype(str)
@@ -679,7 +720,7 @@ def prepare_closed_deals_ranked(pool: pd.DataFrame, *, won: bool) -> pd.DataFram
         return pd.DataFrame(columns=cols)
     p["amount"] = pd.to_numeric(p.get("amount"), errors="coerce").fillna(0.0)
     p["business_line"] = (
-        p.get("business_line_normalized", pd.Series("", index=p.index)).fillna("—").astype(str)
+        p.get("business_line_normalized", pd.Series("", index=p.index)).fillna("â").astype(str)
     )
     p["account_name"] = p.get("account_name", pd.Series("", index=p.index)).fillna("(sin cuenta)").astype(str)
     p["deal_name"] = p.get("deal_name", pd.Series("", index=p.index)).fillna("(sin nombre)").astype(str)
@@ -689,7 +730,7 @@ def prepare_closed_deals_ranked(pool: pd.DataFrame, *, won: bool) -> pd.DataFram
 
 
 def style_line_pivot_red_heatmap(pivot: pd.DataFrame) -> object:
-    """Gradiente rojo en columnas numéricas (líneas de negocio)."""
+    """Gradiente rojo en columnas numÃ©ricas (lÃ­neas de negocio)."""
     if pivot.empty:
         return pivot
     num_cols = [c for c in pivot.columns if c != "Comercial"]
@@ -718,3 +759,210 @@ def style_line_pivot_red_heatmap(pivot: pd.DataFrame) -> object:
         )
         .hide(axis="index")
     )
+
+PROSPECTING_PROBABILITY_BUCKETS: tuple[int, ...] = (50, 75, 90)
+
+
+def _bucket_probability_pct(val: object) -> int | None:
+    """Mapea probabilidad a 50 / 75 / 90 (estándares de Business Prospecting)."""
+    s = probability_as_percent_series(pd.Series([val]))
+    if s.empty or pd.isna(s.iloc[0]):
+        return None
+    p = float(s.iloc[0])
+    for b in PROSPECTING_PROBABILITY_BUCKETS:
+        if abs(p - b) < 0.51:
+            return b
+    nearest = min(PROSPECTING_PROBABILITY_BUCKETS, key=lambda b: abs(p - b))
+    if abs(p - nearest) <= 5.0:
+        return nearest
+    return None
+
+
+def build_prospecting_probability_cards(
+    open_df: pd.DataFrame,
+    *,
+    sync_deltas: dict[int, int] | None = None,
+) -> list[dict[str, object]]:
+    """
+    Tarjetas 50% / 75% / 90% (misma forma que funnel flip cards) + syncDelta.
+    """
+    sync_deltas = sync_deltas or {}
+    empty_owners: list[tuple[str, float]] = []
+    labels = [f"{b}%" for b in PROSPECTING_PROBABILITY_BUCKETS]
+    if open_df.empty:
+        return [
+            {
+                "stage": lab,
+                "count": 0,
+                "pct_of_pool": 0.0,
+                "owners": list(empty_owners),
+                "amount_in_stage": 0.0,
+                "pct_amount_of_pool": 0.0,
+                "owners_amount": list(empty_owners),
+                "sync_delta": int(sync_deltas.get(b, 0)),
+            }
+            for lab, b in zip(labels, PROSPECTING_PROBABILITY_BUCKETS)
+        ]
+
+    d = open_df.copy()
+    d["_prob_bucket"] = d.get("probability", pd.Series(index=d.index)).map(_bucket_probability_pct)
+    d = d.loc[d["_prob_bucket"].notna()].copy()
+    total = len(d)
+    amt_pool = float(pd.to_numeric(d.get("amount"), errors="coerce").fillna(0.0).sum())
+    cards: list[dict[str, object]] = []
+    for b, lab in zip(PROSPECTING_PROBABILITY_BUCKETS, labels):
+        part = d.loc[d["_prob_bucket"] == b]
+        cnt = int(len(part))
+        pct = round((cnt / total) * 100.0, 1) if total else 0.0
+        if cnt == 0:
+            owners: list[tuple[str, float]] = []
+            owners_amount: list[tuple[str, float]] = []
+            amount_stage = 0.0
+            pct_amt = 0.0
+        else:
+            on = part["owner_name"].fillna("(sin owner)").astype(str).str.strip().replace("", "(sin owner)")
+            p2 = part.assign(_ow=on)
+            g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
+            owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
+            part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
+            amount_stage = float(part_amt.sum())
+            pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
+            p3 = part.assign(_ow=on, _am=part_amt)
+            ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
+            owners_amount = [
+                (str(name), round(float(v) / amount_stage * 100.0, 1)) for name, v in ga.items()
+            ] if amount_stage > 0 else []
+        cards.append(
+            {
+                "stage": lab,
+                "count": cnt,
+                "pct_of_pool": pct,
+                "owners": owners,
+                "amount_in_stage": amount_stage,
+                "pct_amount_of_pool": pct_amt,
+                "owners_amount": owners_amount,
+                "sync_delta": int(sync_deltas.get(b, 0)),
+            }
+        )
+    return cards
+
+
+def build_probability_by_date_chart(
+    open_df: pd.DataFrame,
+    closed_df: pd.DataFrame | None = None,
+    *,
+    year: str,
+    month: str,
+    day: str,
+    freq: Literal["D", "W", "M"] = "D",
+) -> dict[str, object]:
+    """
+    Barras agrupadas: periodos × conteo 50% / 75% / 90% (open) + Won / Lost (cierre).
+    Colores: 50% yellowLight, 75% yellow, 90% green; Won emerald; Lost red.
+    """
+    colors = {
+        "50%": "#FFE96A",
+        "75%": "#FDD402",
+        "90%": "#A9FD02",
+        "Won": "#34D399",
+        "Lost": "#F87171",
+    }
+    empty = {
+        "periods": [],
+        "series": [{"name": n, "data": [], "color": c} for n, c in colors.items()],
+    }
+
+    def _period_label(ts: pd.Series) -> pd.Series:
+        if freq == "M":
+            return ts.dt.strftime("%Y-%m")
+        if freq == "W":
+            monday = (ts - pd.to_timedelta(ts.dt.weekday, unit="D")).dt.normalize()
+            return monday.map(_week_label_created)
+        return ts.dt.strftime("%Y-%m-%d")
+
+    open_f = apply_calendar_filters(open_df, year=year, month=month, day=day, stages=None)
+    closed_f = (
+        apply_calendar_filters(closed_df, year=year, month=month, day=day, stages=None)
+        if closed_df is not None and not closed_df.empty
+        else pd.DataFrame()
+    )
+
+    frames: list[pd.DataFrame] = []
+    if not open_f.empty:
+        d = open_f.copy()
+        d["_series"] = d.get("probability", pd.Series(index=d.index)).map(
+            lambda v: f"{b}%" if (b := _bucket_probability_pct(v)) is not None else None
+        )
+        d["ct"] = pd.to_datetime(d["created_time"], utc=True, errors="coerce")
+        d = d.loc[d["_series"].notna() & d["ct"].notna()].copy()
+        if not d.empty:
+            d["_period"] = _period_label(d["ct"])
+            frames.append(d[["_period", "_series"]])
+
+    if not closed_f.empty:
+        c = closed_f.copy()
+        # Prefer close time; then Closing_Date; fallback created_time.
+        sm = pd.to_datetime(c.get("stage_modified_time"), utc=True, errors="coerce")
+        if "closing_date" in c.columns:
+            cd = pd.to_datetime(c["closing_date"], utc=True, errors="coerce")
+            sm = sm.fillna(cd)
+        ct = pd.to_datetime(c.get("created_time"), utc=True, errors="coerce")
+        c["ct"] = sm.fillna(ct)
+        sk = c["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
+        c["_series"] = None
+        c.loc[sk.isin(_WON_KEYS_FOLD), "_series"] = "Won"
+        c.loc[sk.isin(_LOST_KEYS_FOLD), "_series"] = "Lost"
+        c = c.loc[c["_series"].notna() & c["ct"].notna()].copy()
+        if not c.empty:
+            c["_period"] = _period_label(c["ct"])
+            frames.append(c[["_period", "_series"]])
+
+    if not frames:
+        return empty
+
+    all_rows = pd.concat(frames, ignore_index=True)
+    periods = sorted(all_rows["_period"].unique().tolist())
+    series = []
+    for name, color in colors.items():
+        part = all_rows.loc[all_rows["_series"] == name]
+        counts = part.groupby("_period").size() if not part.empty else pd.Series(dtype=int)
+        series.append(
+            {
+                "name": name,
+                "data": [int(counts.get(p, 0)) for p in periods],
+                "color": color,
+            }
+        )
+    return {"periods": periods, "series": series}
+
+
+def build_summary_deals_cards(df: pd.DataFrame) -> dict[str, object]:
+    """KPIs Summary Deals: count, total amount, avg days to close (won)."""
+    if df.empty:
+        return {
+            "dealCount": 0,
+            "totalAmount": 0.0,
+            "avgWonDays": None,
+        }
+    d = df.copy()
+    amount = float(pd.to_numeric(d.get("amount"), errors="coerce").fillna(0.0).sum())
+    count = int(len(d))
+    sk = d["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
+    won = d.loc[sk.isin(_WON_KEYS_FOLD)].copy()
+    avg_won = None
+    if not won.empty:
+        created = pd.to_datetime(won.get("created_time"), utc=True, errors="coerce")
+        closed = pd.to_datetime(won.get("stage_modified_time"), utc=True, errors="coerce")
+        if "closing_date" in won.columns:
+            cd = pd.to_datetime(won["closing_date"], utc=True, errors="coerce")
+            closed = closed.fillna(cd)
+        days = (closed - created).dt.total_seconds() / 86400.0
+        days = days.dropna()
+        days = days[days >= 0]
+        if not days.empty:
+            avg_won = round(float(days.mean()), 1)
+    return {
+        "dealCount": count,
+        "totalAmount": amount,
+        "avgWonDays": avg_won,
+    }

@@ -5,11 +5,15 @@ export type BlockFilters = {
   month: string;
   day: string;
   freq: FreqCode;
+  /** Solo open deals: probabilidad de ganancia (%). ``Todos`` = sin filtro. */
+  probability?: string;
 };
 
 export type CommercialFilterState = {
   open: BlockFilters;
   closed: BlockFilters;
+  /** Solo chart Deals by Win Probability (D/W/M). */
+  prospectingFreq?: FreqCode;
 };
 
 export type CommercialTableKey =
@@ -36,6 +40,13 @@ export type CommercialFunnelCard = {
   pctAmountOfPool: number;
   owners: CommercialOwnerShare[];
   ownersAmount: CommercialOwnerShare[];
+  /** Transiciones hacia este bucket/cierre desde el último sync ETL. */
+  syncDelta?: number;
+};
+
+export type CommercialProspectingChart = {
+  periods: string[];
+  series: { name: string; data: number[]; color: string }[];
 };
 
 export type CommercialRankingRow = {
@@ -55,6 +66,7 @@ export type CommercialMeta = {
   years: string[];
   months: string[];
   days: string[];
+  probabilityOptions?: string[];
   freqOptions: { value: FreqCode; label: string }[];
   defaultFilters: CommercialFilterState;
   dataStatus: {
@@ -65,10 +77,17 @@ export type CommercialMeta = {
   refreshToken?: string;
 };
 
+export type CommercialSummaryDeals = {
+  dealCount: number;
+  totalAmount: number;
+  avgWonDays: number | null;
+};
+
 export type CommercialDashboard = {
   empty?: boolean;
   error?: string;
   message?: string;
+  summaryDeals?: CommercialSummaryDeals;
   openFunnelCards?: CommercialFunnelCard[];
   openRanking?: CommercialRankingRow[];
   openDealCount?: number;
@@ -80,6 +99,9 @@ export type CommercialDashboard = {
   closedPoolWarning?: boolean;
   openDealsCreated?: CommercialDealsCreatedChart;
   closedDealsCreated?: CommercialDealsCreatedChart;
+  prospectingCards?: CommercialFunnelCard[];
+  prospectingByDate?: CommercialProspectingChart;
+  prospectingSyncSince?: string | null;
   priorityWorkMeta?: CommercialTableMeta;
   businessLineOpenMeta?: CommercialTableMeta;
   businessLineClosedMeta?: CommercialTableMeta;

@@ -23,16 +23,22 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
   const years = meta?.years ?? ["Todos"];
   const months = meta?.months ?? ["Todos"];
   const days = meta?.days ?? ["Todos"];
+  const probabilityOptions = meta?.probabilityOptions ?? ["Todos"];
   const freqOptions = meta?.freqOptions ?? [
     { value: "D" as FreqCode, label: "Day" },
     { value: "W" as FreqCode, label: "Week" },
     { value: "M" as FreqCode, label: "Month" },
     { value: "Y" as FreqCode, label: "Year" },
   ];
+  const showProbability = blockKey === "open";
 
   return (
     <div className={embedded ? "mb-6" : "glass-card mb-4 p-4"}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${
+          showProbability ? "lg:grid-cols-4" : ""
+        }`}
+      >
         <FilterSelect
           label={t("commercial.year")}
           value={block.year}
@@ -54,6 +60,19 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
           formatOption={(value) => displayCommercialDayOption(value, locale, allLabel)}
           onChange={(v) => onChange({ day: v })}
         />
+        {showProbability && (
+          <FilterSelect
+            label={t("commercial.probability")}
+            value={block.probability ?? "Todos"}
+            options={probabilityOptions}
+            formatOption={(value) =>
+              value === "Todos" || value.toLowerCase() === "all"
+                ? allLabel
+                : `${value}%`
+            }
+            onChange={(v) => onChange({ probability: v })}
+          />
+        )}
       </div>
       <div className="mt-3">
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
@@ -65,10 +84,10 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
               key={`${blockKey}-${opt.value}`}
               type="button"
               onClick={() => onChange({ freq: opt.value })}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`rounded-md px-3 py-1 text-xs font-semibold uppercase transition ${
                 block.freq === opt.value
-                  ? "border-quick-yellow/40 bg-quick-yellow/15 text-quick-yellow"
-                  : "border-white/10 text-quick-gray-light hover:border-white/20 hover:text-white"
+                  ? "bg-quick-yellow text-quick-black"
+                  : "border border-white/10 text-quick-gray-light hover:bg-white/5"
               }`}
             >
               {t(`commercial.${commercialFreqLabelKey(opt.value)}`)}

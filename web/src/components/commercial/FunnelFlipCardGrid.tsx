@@ -21,8 +21,12 @@ export default function FunnelFlipCardGrid({ cards }: Props) {
       aria-label="Toggle funnel cards"
     >
       <div
-        className={`grid gap-3 ${
-          cards.length <= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+        className={`grid items-stretch gap-3 ${
+          cards.length <= 2
+            ? "grid-cols-1 sm:grid-cols-2"
+            : cards.length === 3
+              ? "grid-cols-1 sm:grid-cols-3"
+              : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
         }`}
       >
         {cards.map((card) => (

@@ -7,10 +7,12 @@ export function commercialDashboardQueryKey(filters: CommercialFilterState) {
     filters.open.month,
     filters.open.day,
     filters.open.freq,
+    filters.open.probability ?? "Todos",
     filters.closed.year,
     filters.closed.month,
     filters.closed.day,
     filters.closed.freq,
+    filters.prospectingFreq ?? "D",
   ] as const;
 }
 

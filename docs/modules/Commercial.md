@@ -26,6 +26,14 @@ POST /cache/invalidate
 
 **Fuente de datos:** PostgreSQL `bigin_deal_analytics` (ETL `sync_bigin_deals`).
 
+**Stages del embudo (open):** `LEADS` · `RFQ` · `LOGISTICS COMPANIES QUOTES` · `SHIPPER QUOTES`.  
+**Closed:** `Cerrado ganado` · `Cerrado perdido` (alias EN: Closed Won / Closed Lost).  
+**Business Prospecting:** tarjetas 50% / 75% / 90% + chart por fecha (Día/Semana/Mes) con series Won/Lost; historial de eventos en `bigin_deal_probability_history`; duraciones por probabilidad y tiempo a cierre en `bigin_deal_lifecycle`.
+
+**Summary Deals:** primera sección del dashboard — conteo, valor total y promedio de días de deals ganados (calendario Open Operation).
+
+**ETL:** full pull paginado (sin filtro incremental por fecha). UPSERT en `bigin_deal`; historial de stage en `bigin_deal_stage_history`; historial de probabilidad/cierre en `bigin_deal_probability_history`; rebuild de `bigin_deal_analytics` y `bigin_deal_lifecycle`. Reset: `python -m services.etl.sync_bigin_deals --full-resync`.
+
 ## Frontend
 
 | Ruta | Componente |

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import calendar
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -13,7 +15,17 @@ from api.app.services.commercial.data_service import (
     load_commercial_analytics,
 )
 from api.app.services.commercial.response_cache import with_commercial_cache
-from services.commercial_kpi_matrix import MONTH_OPTIONS_ENGLISH
+from services.commercial_kpi_matrix import MONTH_OPTIONS_ENGLISH, distinct_open_probability_options
+
+_CO_TZ = ZoneInfo("America/Bogota")
+
+
+def _now_co() -> datetime:
+    return datetime.now(tz=_CO_TZ)
+
+
+def _current_month_name() -> str:
+    return calendar.month_name[_now_co().month]
 
 
 def _year_options(df: pd.DataFrame) -> list[str]:
@@ -30,6 +42,24 @@ def _day_options() -> list[str]:
     return ["Todos"] + [str(d) for d in range(1, 32)]
 
 
+def _default_filters() -> dict:
+    now = _now_co()
+    month = _current_month_name()
+    open_block = {
+        "year": str(now.year),
+        "month": month,
+        "day": "Todos",
+        "freq": "M",
+        "probability": "Todos",
+    }
+    closed_block = {"year": str(now.year), "month": month, "day": "Todos", "freq": "M"}
+    return {
+        "open": open_block,
+        "closed": closed_block,
+        "prospectingFreq": "D",
+    }
+
+
 def build_commercial_meta() -> dict:
     refresh_token = get_commercial_refresh_token()
     params_hash = filters_hash(f"refresh={refresh_token}")
@@ -42,6 +72,7 @@ def build_commercial_meta() -> dict:
                 "years": ["Todos"],
                 "months": list(MONTH_OPTIONS_ENGLISH),
                 "days": _day_options(),
+                "probabilityOptions": ["Todos"],
                 "freqOptions": [
                     {"value": "D", "label": "Day"},
                     {"value": "W", "label": "Week"},
@@ -53,31 +84,18 @@ def build_commercial_meta() -> dict:
                 "refreshToken": refresh_token,
             }
 
-        now = datetime.now(tz=timezone.utc)
         return {
             "years": _year_options(df),
             "months": list(MONTH_OPTIONS_ENGLISH),
             "days": _day_options(),
+            "probabilityOptions": distinct_open_probability_options(df),
             "freqOptions": [
                 {"value": "D", "label": "Day"},
                 {"value": "W", "label": "Week"},
                 {"value": "M", "label": "Month"},
                 {"value": "Y", "label": "Year"},
             ],
-            "defaultFilters": {
-                "open": {
-                    "year": str(now.year),
-                    "month": "Todos",
-                    "day": "Todos",
-                    "freq": "M",
-                },
-                "closed": {
-                    "year": str(now.year),
-                    "month": "Todos",
-                    "day": "Todos",
-                    "freq": "M",
-                },
-            },
+            "defaultFilters": _default_filters(),
             "dataStatus": build_commercial_data_status(),
             "refreshToken": refresh_token,
         }
@@ -89,9 +107,3 @@ def build_commercial_meta() -> dict:
         builder=builder,
         ttl=120,
     )
-
-
-def _default_filters() -> dict:
-    now = datetime.now(tz=timezone.utc)
-    block = {"year": str(now.year), "month": "Todos", "day": "Todos", "freq": "M"}
-    return {"open": dict(block), "closed": dict(block)}

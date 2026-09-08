@@ -16,10 +16,12 @@ export function commercialQueryParams(
     openMonth: filters.open.month,
     openDay: filters.open.day,
     openFreq: filters.open.freq,
+    openProbability: filters.open.probability ?? "Todos",
     closedYear: filters.closed.year,
     closedMonth: filters.closed.month,
     closedDay: filters.closed.day,
     closedFreq: filters.closed.freq,
+    prospectingFreq: filters.prospectingFreq ?? "D",
     ...extra,
   };
 }

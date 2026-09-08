@@ -39,6 +39,8 @@ def ensure_bigin_schema(engine: Engine) -> None:
         "006_bigin_deal_analytics.sql",
         "007_bigin_deal_drop_unused_columns.sql",
         "008_bigin_deal_analytics_business_line.sql",
+        "074_bigin_deal_probability_history.sql",
+        "075_bigin_deal_lifecycle.sql",
     ):
         path = scripts_dir / fname
         if not path.is_file():

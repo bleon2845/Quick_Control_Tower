@@ -31,8 +31,15 @@ def _block_params(
     month: str,
     day: str,
     freq: FreqCode,
+    probability: str = "Todos",
 ) -> BlockFilterParams:
-    return BlockFilterParams(year=year, month=month, day=day, freq=freq)
+    return BlockFilterParams(
+        year=year,
+        month=month,
+        day=day,
+        freq=freq,
+        probability=probability,
+    )
 
 
 def _filter_params(
@@ -40,19 +47,29 @@ def _filter_params(
     openMonth: str = Query("Todos"),
     openDay: str = Query("Todos"),
     openFreq: FreqCode = Query("M"),
+    openProbability: str = Query("Todos"),
     closedYear: str = Query("Todos"),
     closedMonth: str = Query("Todos"),
     closedDay: str = Query("Todos"),
     closedFreq: FreqCode = Query("M"),
+    prospectingFreq: Literal["D", "W", "M"] = Query("D"),
 ) -> CommercialFilterParams:
     return CommercialFilterParams(
-        open_block=_block_params(year=openYear, month=openMonth, day=openDay, freq=openFreq),
+        open_block=_block_params(
+            year=openYear,
+            month=openMonth,
+            day=openDay,
+            freq=openFreq,
+            probability=openProbability,
+        ),
         closed_block=_block_params(
             year=closedYear,
             month=closedMonth,
             day=closedDay,
             freq=closedFreq,
+            probability="Todos",
         ),
+        prospecting_freq=prospectingFreq,
     )
 
 

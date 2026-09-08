@@ -85,14 +85,14 @@ export default function LazyCommercialTable({
   if (totalRows === 0) return null;
 
   return (
-    <div className="glass-card mb-3 overflow-hidden">
+    <div className="ops-table-panel mb-3 overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-br from-quick-gray-dark/80 to-quick-black/90 backdrop-blur-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between px-4 py-3 text-left transition hover:bg-white/5"
       >
         <div>
-          <h3 className="font-semibold text-white">{title}</h3>
+          <h3 className="font-display text-sm font-bold uppercase text-white sm:text-base">{title}</h3>
           <p className="text-xs text-quick-gray-light">
             {totalRows.toLocaleString()} {t("commercial.tableRows")}
           </p>

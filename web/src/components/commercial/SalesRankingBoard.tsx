@@ -30,7 +30,7 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
         return (
           <div
             key={`${row.rank}-${row.ownerName}`}
-            className="flex items-center gap-4 rounded-xl border border-quick-yellow/30 bg-gradient-to-r from-quick-gray-dark to-quick-black px-4 py-3"
+            className="flex items-center gap-4 rounded-xl border border-quick-yellow/20 bg-gradient-to-r from-quick-gray-dark/80 to-quick-black/90 px-4 py-3"
           >
             <div
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-black shadow-lg"
@@ -52,7 +52,7 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
               <p className="font-display text-xl font-bold text-quick-yellow">
                 ${row.totalAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </p>
-              <p className="text-[10px] text-quick-gray-light">{t("commercial.totalAmount")}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{t("commercial.totalAmount")}</p>
             </div>
           </div>
         );
