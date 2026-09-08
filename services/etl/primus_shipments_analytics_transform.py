@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.etl.primus_sales_rep import resolve_sales_rep_name
 
 # Operational funnel stages (Transport). English canonical; Spanish kept as legacy aliases
 # until analytics rows are refreshed by ETL.
@@ -580,7 +581,10 @@ def _row_to_analytics_params(row: dict[str, Any]) -> dict[str, Any] | None:
         "consignee_state": consignee_state,
         "vendor_name": vendor_name,
         "vendor_cost": vendor_cost,
-        "user_name": _as_text(row.get("user_name")),
+        "user_name": resolve_sales_rep_name(
+            payload_dict,
+            fallback=row.get("user_name"),
+        ),
         "created_from": _as_text(row.get("created_from")),
         "category": _as_text(row.get("category")),
         "status": status,

@@ -78,29 +78,29 @@ function shipmentRowsToTable(
 ): Record<string, unknown>[] {
   return rows.map((r) => {
     const costDisplay = r.noCost
-      ? "Sin costo"
+      ? "No cost"
       : `${money2(r.cost)} (${r.costSource === "Estimado" ? "Est." : "Real"})`;
     const base: Record<string, unknown> = {
       "BOL#": r.bolNumber || r.bolId || "—",
     };
     if (variant === "booking") {
-      base["Fecha"] = r.date || "—";
+      base["Date"] = r.date || "—";
     }
     base["Est. PU"] = r.estPuDate || "—";
     if (variant === "booking") {
-      base["Días"] = `${count(r.daysPending)} d`;
+      base["Days"] = `${count(r.daysPending)} d`;
     } else {
       base["Due"] = r.dueDate || "—";
     }
     Object.assign(base, {
-      Línea: (r.linea || "—").toUpperCase(),
-      Comercial: r.comercial || "—",
+      Line: (r.linea || "—").toUpperCase(),
+      "Sales Rep": r.comercial || "—",
       "Third Party": r.thirdParty || "—",
       Lane: r.lane || "—",
-      Estado: r.estado || "—",
-      Tarifa: money2(r.billTo),
-      Costo: costDisplay,
-      Utilidad: r.noCost ? "—" : money2(r.marginUsd),
+      Status: r.estado || "—",
+      Rate: money2(r.billTo),
+      Cost: costDisplay,
+      Profit: r.noCost ? "—" : money2(r.marginUsd),
       "Profit %": r.noCost ? "—" : ratioPct(r.marginPct),
     });
     if (variant === "transit") {
@@ -271,43 +271,43 @@ export default function BrokerageDashboard() {
   const clientRankingRows = useMemo(() => {
     return (data?.tables?.clients.ranking ?? []).map((row, idx) => ({
       "#": idx + 1,
-      Cliente: row.client,
-      Línea: (row.linea || "—").toUpperCase(),
-      Comercial: row.comercial,
-      "# Servicios": count(row.count),
+      Client: row.client,
+      Line: (row.linea || "—").toUpperCase(),
+      "Sales Rep": row.comercial,
+      "# Services": count(row.count),
       USD: money(row.usd),
       "%": ratioPct(row.pct),
-      "% Acum.": ratioPct(row.cumPct),
+      "% Cum.": ratioPct(row.cumPct),
     }));
   }, [data?.tables?.clients.ranking]);
 
   const clientByLineaRows = useMemo(() => {
     return (data?.tables?.clients.detail?.byLinea ?? []).map((row) => ({
-      Línea: (row.linea || "—").toUpperCase(),
+      Line: (row.linea || "—").toUpperCase(),
       "#": count(row.count),
       USD: money(row.usd),
-      "Margen %": ratioPct(row.margenPct),
+      "Margin %": ratioPct(row.margenPct),
     }));
   }, [data?.tables?.clients.detail?.byLinea]);
 
   const rankingRepRows = useMemo(() => {
     return (data?.tables?.ranking.reps ?? []).map((row) => ({
-      Comercial: row.comercial,
-      Línea: (row.linea || "—").toUpperCase(),
+      "Sales Rep": row.comercial,
+      Line: (row.linea || "—").toUpperCase(),
       "#": count(row.count),
       USD: money(row.usd),
-      "Margen $": money(row.margenUsd),
-      "Margen %": ratioPct(row.margenPct),
+      "Margin $": money(row.margenUsd),
+      "Margin %": ratioPct(row.margenPct),
       Ticket: money(row.ticketProm),
     }));
   }, [data?.tables?.ranking.reps]);
 
   const newClientRows = useMemo(() => {
     return (data?.tables?.ranking.newClients ?? []).map((row) => ({
-      Cliente: row.client,
-      Línea: (row.linea || "—").toUpperCase(),
-      Comercial: row.comercial || "—",
-      "Primer servicio": row.firstDate || "—",
+      Client: row.client,
+      Line: (row.linea || "—").toUpperCase(),
+      "Sales Rep": row.comercial || "—",
+      "First service": row.firstDate || "—",
       USD: money2(row.usd),
     }));
   }, [data?.tables?.ranking.newClients]);

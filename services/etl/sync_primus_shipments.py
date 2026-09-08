@@ -35,6 +35,7 @@ from services.etl.json_safe import dumps_jsonb
 from services.etl.primus_shipments_analytics_transform import (
     refresh_primus_shipments_analytics,
 )
+from services.etl.primus_sales_rep import resolve_sales_rep_name
 from services.etl.schema_bootstrap import ensure_primus_api_schema
 from services.etl.sync_run_log import (
     PIPELINE_PRIMUS_SHIPMENTS,
@@ -158,7 +159,7 @@ def _row_to_db_params(
         ),
         "last_status_internal": _sql_value(tracking_dict.get("lastStatusInternal")),
         "last_status_external": _sql_value(tracking_dict.get("lastStatusExternal")),
-        "user_name": _sql_value(row.get("userName")),
+        "user_name": resolve_sales_rep_name(row),
         "created_from": _sql_value(row.get("createdFrom")),
         "category": _sql_value(row.get("category")),
         "invoiced": _as_bool(accounting_dict.get("invoiced")),

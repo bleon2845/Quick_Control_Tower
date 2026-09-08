@@ -281,6 +281,8 @@ def prepare_brokerage_frame(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
 
+    from services.etl.primus_sales_rep import normalize_sales_rep_display_name
+
     out = df.copy()
     if "bill_to_amount" not in out.columns:
         out["bill_to_amount"] = 0.0
@@ -296,6 +298,10 @@ def prepare_brokerage_frame(df: pd.DataFrame) -> pd.DataFrame:
         out["lane"] = None
     if "cost_source" not in out.columns:
         out["cost_source"] = None
+    if "user_name" in out.columns:
+        out["user_name"] = out["user_name"].map(
+            lambda v: normalize_sales_rep_display_name(v) if pd.notna(v) else None
+        )
 
     out["bill_to_amount"] = out["bill_to_amount"].map(lambda v: _safe_float(v, 0.0))
     out["month"] = out["track_book_date"].map(_month_key) if "track_book_date" in out.columns else None

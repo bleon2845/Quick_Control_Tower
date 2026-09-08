@@ -35,6 +35,7 @@ from services.api.primus_dates import current_month_range, iter_month_chunks
 from services.api.primus_shipments import fetch_bookings
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
+from services.etl.primus_sales_rep import resolve_sales_rep_name
 from services.etl.schema_bootstrap import ensure_primus_api_extract_schema, ensure_primus_api_schema
 from services.etl.sync_run_log import PIPELINE_PRIMUS_API_EXTRACT, register_etl_sync
 from services.finance_analytics_persist import bulk_execute_records
@@ -141,7 +142,7 @@ def _row_to_extract_params(
         "book_date": _as_timestamptz(tracking.get("bookDate")),
         "book_date_from": book_date_from,
         "book_date_to": book_date_to,
-        "user_name": _sql_value(row.get("userName")),
+        "user_name": resolve_sales_rep_name(row),
         "third_party_name": _sql_value(third_party.get("name")),
         "payload": dumps_jsonb(row),
     }

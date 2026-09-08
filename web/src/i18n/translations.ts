@@ -1207,7 +1207,7 @@ export const translations = {
       meta: { rows: "Shipments" },
       filters: {
         mode: "Mode",
-        comercial: "Sales rep",
+        comercial: "Sales Rep",
         client: "Client",
         transitStatus: "Transit status",
         dateFrom: "From date (booked)",

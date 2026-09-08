@@ -16,6 +16,7 @@ from sqlalchemy.engine import Engine
 
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
+from services.etl.primus_sales_rep import resolve_sales_rep_name
 from services.finance_analytics_persist import bulk_execute_records
 
 TERMINAL_STATUSES = frozenset(
@@ -199,7 +200,7 @@ def booking_to_partition_params(row: dict[str, Any]) -> dict[str, Any] | None:
         "last_status_external": _sql_value(tracking.get("lastStatusExternal")),
         "bill_to_amount": bill_to,
         "book_date": _as_timestamptz(tracking.get("bookDate")),
-        "user_name": _sql_value(row.get("userName")),
+        "user_name": resolve_sales_rep_name(row),
         "third_party_name": _sql_value(third_party.get("name")),
         "payload": dumps_jsonb(row),
         "closed_status": canonical_closed_status(status) if status else None,
