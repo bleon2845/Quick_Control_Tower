@@ -1,24 +1,33 @@
 "use client";
 
-import type { CommercialFunnelCard } from "@/types/commercial";
+import type { CommercialFunnelCard, CommercialOwnerShare } from "@/types/commercial";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
-type Accent = "yellow" | "green" | "red";
+type Accent = "yellow" | "green" | "red" | "silver" | "lime";
 
 type Props = {
   card: CommercialFunnelCard;
   flipped: boolean;
+  /** Colores por 50/75/90 (Business Prospecting). */
+  colorByProbability?: boolean;
 };
 
 /** cards-ui: open funnel = yellow; Cerrado ganado = green; Cerrado perdido = red. */
-function accentForStage(stage: string): Accent {
+function accentForStage(stage: string, colorByProbability?: boolean): Accent {
   const key = stage
     .trim()
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
-  if (key.includes("ganado") || key.includes("closed won") || key === "won") return "green";
-  if (key.includes("perdido") || key.includes("closed lost") || key === "lost") return "red";
+
+  if (colorByProbability || /^(50|75|90)\s*%$/.test(key)) {
+    if (key.startsWith("50")) return "silver";
+    if (key.startsWith("75")) return "yellow";
+    if (key.startsWith("90")) return "lime";
+  }
+
+  if (key.includes("ganado") || key.includes("won")) return "green";
+  if (key.includes("perdido") || key.includes("lost")) return "red";
   return "yellow";
 }
 
@@ -38,18 +47,33 @@ const accentStyles: Record<
     dot: "bg-emerald-400",
     pct: "text-emerald-400",
   },
+  lime: {
+    card: "border-emerald-400/35 bg-gradient-to-br from-emerald-400/10 to-quick-black/60",
+    value: "text-emerald-400",
+    dot: "bg-emerald-400",
+    pct: "text-emerald-400",
+  },
   red: {
     card: "border-red-400/35 bg-gradient-to-br from-red-400/10 to-quick-black/60",
     value: "text-red-400",
     dot: "bg-red-400",
     pct: "text-red-400",
   },
+  silver: {
+    card: "border-[#A5A5A5]/35 bg-gradient-to-br from-[#A5A5A5]/15 to-quick-black/60",
+    value: "text-[#A5A5A5]",
+    dot: "bg-[#A5A5A5]",
+    pct: "text-[#A5A5A5]",
+  },
 };
 
-export default function FunnelFlipCard({ card, flipped }: Props) {
+export default function FunnelFlipCard({ card, flipped, colorByProbability }: Props) {
   const { t } = useTranslation();
-  const accent = accentForStage(card.stage);
+  const accent = accentForStage(card.stage, colorByProbability);
   const styles = accentStyles[accent];
+  const showOwnerMetrics =
+    Boolean(colorByProbability) ||
+    Boolean(card.owners.some((o) => o.count != null) || card.ownersAmount.some((o) => o.amount != null));
 
   return (
     <div className="h-full min-h-[15rem] [perspective:1000px]">
@@ -65,6 +89,8 @@ export default function FunnelFlipCard({ card, flipped }: Props) {
           meta={`${card.pctOfPool}% ${t("commercial.totalDeals")}`}
           syncDelta={card.syncDelta}
           owners={card.owners}
+          ownerFace="count"
+          showOwnerMetrics={showOwnerMetrics}
         />
         <CardFace
           stage={card.stage}
@@ -73,6 +99,8 @@ export default function FunnelFlipCard({ card, flipped }: Props) {
           meta={`${card.pctAmountOfPool}% ${t("commercial.totalAmount")}`}
           syncDelta={card.syncDelta}
           owners={card.ownersAmount}
+          ownerFace="amount"
+          showOwnerMetrics={showOwnerMetrics}
           back
         />
       </div>
@@ -87,14 +115,18 @@ function CardFace({
   meta,
   owners,
   syncDelta,
+  ownerFace,
+  showOwnerMetrics,
   back = false,
 }: {
   stage: string;
   styles: (typeof accentStyles)[Accent];
   value: string;
   meta: string;
-  owners: { name: string; pct: number }[];
+  owners: CommercialOwnerShare[];
   syncDelta?: number;
+  ownerFace: "count" | "amount";
+  showOwnerMetrics: boolean;
   back?: boolean;
 }) {
   const { t } = useTranslation();
@@ -117,7 +149,12 @@ function CardFace({
           +{syncDelta} {t("commercial.sinceLastSync")}
         </p>
       )}
-      <OwnerList owners={owners} pctClass={styles.pct} />
+      <OwnerList
+        owners={owners}
+        pctClass={styles.pct}
+        ownerFace={ownerFace}
+        showOwnerMetrics={showOwnerMetrics}
+      />
     </div>
   );
 }
@@ -125,9 +162,13 @@ function CardFace({
 function OwnerList({
   owners,
   pctClass,
+  ownerFace,
+  showOwnerMetrics,
 }: {
-  owners: { name: string; pct: number }[];
+  owners: CommercialOwnerShare[];
   pctClass: string;
+  ownerFace: "count" | "amount";
+  showOwnerMetrics: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -142,9 +183,28 @@ function OwnerList({
     <div className="mt-3 space-y-1 border-t border-white/10 pt-2">
       {owners.map((o) => (
         <p key={o.name} className="text-xs leading-snug text-quick-gray-light sm:text-[13px]">
-          {o.name} · <span className={`font-semibold ${pctClass}`}>{o.pct}%</span>
+          {o.name} ·{" "}
+          <span className={`font-semibold ${pctClass}`}>
+            {formatOwnerMetric(o, ownerFace, showOwnerMetrics)}
+          </span>
         </p>
       ))}
     </div>
   );
+}
+
+function formatOwnerMetric(
+  owner: CommercialOwnerShare,
+  face: "count" | "amount",
+  showOwnerMetrics: boolean,
+): string {
+  if (!showOwnerMetrics) {
+    return `${owner.pct}%`;
+  }
+  if (face === "count") {
+    const n = owner.count ?? 0;
+    return `${n.toLocaleString("en-US")} - ${owner.pct}%`;
+  }
+  const amt = owner.amount ?? 0;
+  return `$${amt.toLocaleString("en-US", { maximumFractionDigits: 0 })} - ${owner.pct}%`;
 }

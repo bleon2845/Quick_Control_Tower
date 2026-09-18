@@ -10,16 +10,16 @@ import math
 import re
 from typing import Final
 
-# Orden de columnas en matrices comerciales (coincide con mockup).
+# Orden de columnas en matrices comerciales (Open/Closed Business Line).
 BUSINESS_LINE_COLUMNS: Final[tuple[str, ...]] = (
-    "DEDICATED",
-    "DRAYAGE",
-    "FULFILLMENT",
     "LOCAL",
+    "DEDICATED",
     "LTL",
-    "MULTILINEA",
-    "WAREHOUSE",
     "FTL",
+    "DRAYAGE",
+    "WAREHOUSE",
+    "MULTILINEA",
+    "FULFILLMENT",
 )
 
 _OTHER: Final[str] = "OTHER"

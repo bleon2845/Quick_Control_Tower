@@ -106,7 +106,7 @@ _ANALYTICS_BASE_COLS: tuple[str, ...] = (
     "modified_time",
     "stage_modified_time",
 )
-_ANALYTICS_OPTIONAL_COLS: tuple[str, ...] = ("account_name", "probability")
+_ANALYTICS_OPTIONAL_COLS: tuple[str, ...] = ("account_name", "probability", "closing_date")
 
 
 def load_analytics_minimal_sql(*, include_optional: bool = True) -> str:
@@ -344,13 +344,187 @@ def build_sales_ranking_by_owner(df: pd.DataFrame) -> pd.DataFrame:
     return g
 
 
+def build_pipeline_by_owner(
+    open_df: pd.DataFrame,
+    won_df: pd.DataFrame,
+    lost_df: pd.DataFrame | None = None,
+) -> dict[str, object]:
+    """
+    Pipeline por comercial: Total Amount (open + won + lost) vs Won.
+    Incluye rankings, % Amount, % Deals y Avg Days Won.
+    """
+    lost_df = lost_df if lost_df is not None else pd.DataFrame()
+
+    def _agg(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
+        if df.empty:
+            return pd.DataFrame(columns=["owner_name", f"{prefix}_deals", f"{prefix}_amount"])
+        d = df.copy()
+        d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+        d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+        d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce").fillna(0.0)
+        id_col = "zoho_id" if "zoho_id" in d.columns else d.columns[0]
+        g = (
+            d.groupby("owner_name", dropna=False)
+            .agg(**{f"{prefix}_deals": (id_col, "count"), f"{prefix}_amount": ("amount", "sum")})
+            .reset_index()
+        )
+        return g
+
+    def _avg_days_won_by_owner(df: pd.DataFrame) -> dict[str, float | None]:
+        if df.empty:
+            return {}
+        d = df.copy()
+        d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
+        d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
+        created = pd.to_datetime(d.get("created_time"), utc=True, errors="coerce")
+        closed = pd.to_datetime(d.get("stage_modified_time"), utc=True, errors="coerce")
+        if "closing_date" in d.columns:
+            cd = pd.to_datetime(d["closing_date"], utc=True, errors="coerce")
+            closed = closed.fillna(cd)
+        d["_days_won"] = (closed - created).dt.total_seconds() / 86400.0
+        d = d.loc[d["_days_won"].notna() & (d["_days_won"] >= 0)]
+        if d.empty:
+            return {}
+        means = d.groupby("owner_name", dropna=False)["_days_won"].mean()
+        return {str(k): round(float(v), 1) for k, v in means.items()}
+
+    empty_totals = {
+        "openDeals": 0,
+        "openAmount": 0.0,
+        "wonDeals": 0,
+        "wonAmount": 0.0,
+        "lostDeals": 0,
+        "lostAmount": 0.0,
+        "totalDeals": 0,
+        "totalAmount": 0.0,
+        "conversionPct": 0.0,
+        "dealsConversionPct": 0.0,
+        "avgDaysWon": None,
+        # Compat aliases for existing UI bindings.
+        "closedDeals": 0,
+        "closedAmount": 0.0,
+        "pipelineAmount": 0.0,
+    }
+
+    open_g = _agg(open_df, "open")
+    won_g = _agg(won_df, "won")
+    lost_g = _agg(lost_df, "lost")
+    avg_days_map = _avg_days_won_by_owner(won_df)
+    if open_g.empty and won_g.empty and lost_g.empty:
+        return {"rows": [], "totals": empty_totals}
+
+    merged = open_g
+    for part in (won_g, lost_g):
+        merged = pd.merge(merged, part, on="owner_name", how="outer")
+
+    for c in ("open_deals", "won_deals", "lost_deals"):
+        if c not in merged.columns:
+            merged[c] = 0
+        merged[c] = merged[c].fillna(0).astype(int)
+    for c in ("open_amount", "won_amount", "lost_amount"):
+        if c not in merged.columns:
+            merged[c] = 0.0
+        merged[c] = pd.to_numeric(merged[c], errors="coerce").fillna(0.0)
+
+    merged["total_deals"] = merged["open_deals"] + merged["won_deals"] + merged["lost_deals"]
+    merged["total_amount"] = merged["open_amount"] + merged["won_amount"] + merged["lost_amount"]
+    # % Amount = won amount / total amount
+    merged["conversion_pct"] = merged.apply(
+        lambda r: round(float(r["won_amount"]) / float(r["total_amount"]) * 100.0, 1)
+        if float(r["total_amount"]) > 0
+        else 0.0,
+        axis=1,
+    )
+    # % Deals = won deals / total deals
+    merged["deals_conversion_pct"] = merged.apply(
+        lambda r: round(float(r["won_deals"]) / float(r["total_deals"]) * 100.0, 1)
+        if float(r["total_deals"]) > 0
+        else 0.0,
+        axis=1,
+    )
+
+    # Rankings: 1 = most deals created (total); 1 = most won deals.
+    by_created = merged.sort_values(
+        by=["total_deals", "total_amount"], ascending=[False, False]
+    ).reset_index(drop=True)
+    created_rank = {str(r["owner_name"]): i + 1 for i, r in by_created.iterrows()}
+    by_won = merged.sort_values(
+        by=["won_deals", "won_amount"], ascending=[False, False]
+    ).reset_index(drop=True)
+    won_rank = {str(r["owner_name"]): i + 1 for i, r in by_won.iterrows()}
+
+    merged = merged.sort_values(
+        by=["total_amount", "won_amount", "open_amount"],
+        ascending=[False, False, False],
+    ).reset_index(drop=True)
+
+    rows: list[dict[str, object]] = []
+    for _, r in merged.iterrows():
+        name = str(r["owner_name"])
+        rows.append(
+            {
+                "ownerName": name,
+                "openDeals": int(r["open_deals"]),
+                "openAmount": float(r["open_amount"]),
+                "wonDeals": int(r["won_deals"]),
+                "wonAmount": float(r["won_amount"]),
+                "lostDeals": int(r["lost_deals"]),
+                "lostAmount": float(r["lost_amount"]),
+                "totalDeals": int(r["total_deals"]),
+                "totalAmount": float(r["total_amount"]),
+                "conversionPct": float(r["conversion_pct"]),
+                "dealsConversionPct": float(r["deals_conversion_pct"]),
+                "avgDaysWon": avg_days_map.get(name),
+                "rankCreated": int(created_rank.get(name, 0)),
+                "rankWon": int(won_rank.get(name, 0)),
+                # Compat aliases.
+                "closedDeals": int(r["won_deals"]),
+                "closedAmount": float(r["won_amount"]),
+                "pipelineTotal": float(r["total_amount"]),
+            }
+        )
+
+    open_amount = float(merged["open_amount"].sum())
+    won_amount = float(merged["won_amount"].sum())
+    lost_amount = float(merged["lost_amount"].sum())
+    total_amount = open_amount + won_amount + lost_amount
+    open_deals = int(merged["open_deals"].sum())
+    won_deals = int(merged["won_deals"].sum())
+    lost_deals = int(merged["lost_deals"].sum())
+    total_deals = open_deals + won_deals + lost_deals
+    team_avg_days = None
+    if avg_days_map:
+        vals = [v for v in avg_days_map.values() if v is not None]
+        if vals:
+            team_avg_days = round(float(sum(vals) / len(vals)), 1)
+    return {
+        "rows": rows,
+        "totals": {
+            "openDeals": open_deals,
+            "openAmount": open_amount,
+            "wonDeals": won_deals,
+            "wonAmount": won_amount,
+            "lostDeals": lost_deals,
+            "lostAmount": lost_amount,
+            "totalDeals": total_deals,
+            "totalAmount": total_amount,
+            "conversionPct": round((won_amount / total_amount) * 100.0, 1) if total_amount > 0 else 0.0,
+            "dealsConversionPct": round((won_deals / total_deals) * 100.0, 1) if total_deals > 0 else 0.0,
+            "avgDaysWon": team_avg_days,
+            "closedDeals": won_deals,
+            "closedAmount": won_amount,
+            "pipelineAmount": total_amount,
+        },
+    }
+
+
 def rank_display_token(rank: int) -> str:
     if rank == 1:
-        return "ð¥"
+        return "1st"
     if rank == 2:
-        return "ð¥"
+        return "2nd"
     if rank == 3:
-        return "ð¥"
+        return "3rd"
     return f"#{rank}"
 
 
@@ -440,52 +614,70 @@ def prepare_closed_won_lost_pool(closed_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
-    labels = ("Cerrado ganado", "Cerrado perdido")
-    empty: list[tuple[str, float]] = []
+    """Tarjetas Won Deals / Lost Deals (mismo shape que Business Prospecting)."""
+    bucket_to_label = (
+        ("Cerrado ganado", "Won Deals"),
+        ("Cerrado perdido", "Lost Deals"),
+    )
+    empty_owners: list[dict[str, object]] = []
     if pool.empty:
         return [
             {
-                "stage": lab,
+                "stage": label,
                 "count": 0,
                 "pct_of_pool": 0.0,
-                "owners": [],
+                "owners": list(empty_owners),
                 "amount_in_stage": 0.0,
                 "pct_amount_of_pool": 0.0,
-                "owners_amount": list(empty),
+                "owners_amount": list(empty_owners),
             }
-            for lab in labels
+            for _, label in bucket_to_label
         ]
     total = len(pool)
     amt_pool = float(pd.to_numeric(pool.get("amount"), errors="coerce").fillna(0.0).sum())
     cards: list[dict[str, object]] = []
-    for lab in labels:
-        part = pool.loc[pool["_bucket"] == lab]
+    for bucket, label in bucket_to_label:
+        part = pool.loc[pool["_bucket"] == bucket]
         cnt = int(len(part))
         pct = round((cnt / total) * 100.0, 1) if total else 0.0
         if cnt == 0:
-            owners = []
+            owners: list[dict[str, object]] = []
+            owners_amount: list[dict[str, object]] = []
+            amount_stage = 0.0
+            pct_amt = 0.0
         else:
             on = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
             on = on.replace("", "(sin owner)")
             p2 = part.assign(_ow=on)
             g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
-            owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
-        part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
-        amount_stage = float(part_amt.sum())
-        pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
-        if amount_stage > 0 and cnt > 0:
-            on2 = part["owner_name"].fillna("(sin owner)").astype(str).str.strip()
-            on2 = on2.replace("", "(sin owner)")
-            p3 = part.assign(_ow=on2, _am=part_amt)
-            ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
-            owners_amount = [
-                (str(name), round(float(v) / amount_stage * 100.0, 1)) for name, v in ga.items()
+            owners = [
+                {
+                    "name": str(name),
+                    "pct": round(float(n) / cnt * 100.0, 1),
+                    "count": int(n),
+                }
+                for name, n in g.items()
             ]
-        else:
-            owners_amount = []
+            part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
+            amount_stage = float(part_amt.sum())
+            pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
+            p3 = part.assign(_ow=on, _am=part_amt)
+            ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
+            owners_amount = (
+                [
+                    {
+                        "name": str(name),
+                        "pct": round(float(v) / amount_stage * 100.0, 1),
+                        "amount": float(v),
+                    }
+                    for name, v in ga.items()
+                ]
+                if amount_stage > 0
+                else []
+            )
         cards.append(
             {
-                "stage": lab,
+                "stage": label,
                 "count": cnt,
                 "pct_of_pool": pct,
                 "owners": owners,
@@ -499,12 +691,13 @@ def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
 
 def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
     """
-    Filas = comercial (con prefijo visual aÃ±adido en UI), columnas = lÃ­neas de negocio + opcional OTHER.
+    Filas = comercial (nombre limpio, sin prefijos), columnas = líneas de negocio + opcional OTHER.
     Solo conteos (sin filas TOTAL del otro matrix).
     """
     line_cols = list(BUSINESS_LINE_COLUMNS)
     if pool.empty:
-        return pd.DataFrame(columns=["Comercial"] + line_cols + ["OTHER"])
+        display = [("MULTILINE" if c == "MULTILINEA" else c) for c in line_cols]
+        return pd.DataFrame(columns=["Comercial"] + display + ["OTHER"])
 
     d = pool.copy()
     d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
@@ -525,10 +718,13 @@ def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
     pivot = pivot[[c for c in display_cols if c in pivot.columns]]
     for c in pivot.columns:
         pivot[c] = pivot[c].astype(int)
-    pivot["Î£ fila"] = pivot.sum(axis=1)
-    pivot = pivot.sort_values("Î£ fila", ascending=False).drop(columns=["Î£ fila"])
+    row_total = pivot.sum(axis=1)
+    pivot = pivot.assign(_row_total=row_total).sort_values("_row_total", ascending=False).drop(
+        columns=["_row_total"]
+    )
     pivot = pivot.reset_index().rename(columns={"owner_name": "Comercial"})
-    pivot["Comercial"] = "ð¤µ " + pivot["Comercial"].astype(str)
+    if "MULTILINEA" in pivot.columns:
+        pivot = pivot.rename(columns={"MULTILINEA": "MULTILINE"})
     return pivot
 
 
@@ -623,6 +819,188 @@ def deals_created_pivot_and_totals(
     return pivot, totals_df
 
 
+_MONTH_LABELS_ES: tuple[str, ...] = (
+    "",
+    "Ene",
+    "Feb",
+    "Mar",
+    "Abr",
+    "May",
+    "Jun",
+    "Jul",
+    "Ago",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dic",
+)
+
+
+def _close_time_series(df: pd.DataFrame) -> pd.Series:
+    """Prefer stage_modified_time → closing_date → created_time."""
+    sm = pd.to_datetime(df.get("stage_modified_time"), utc=True, errors="coerce")
+    if "closing_date" in df.columns:
+        cd = pd.to_datetime(df["closing_date"], utc=True, errors="coerce")
+        sm = sm.fillna(cd)
+    ct = pd.to_datetime(df.get("created_time"), utc=True, errors="coerce")
+    return sm.fillna(ct)
+
+
+def _filter_by_datetime(
+    df: pd.DataFrame,
+    dt: pd.Series,
+    *,
+    year: str,
+    month: str,
+    day: str,
+) -> pd.DataFrame:
+    if df.empty:
+        return df
+    mask = dt.notna()
+    out = df.loc[mask].copy()
+    dtx = dt.loc[mask]
+    if year != "Todos":
+        keep = dtx.dt.year == int(year)
+        out = out.loc[keep]
+        dtx = dtx.loc[keep]
+    if month != "Todos":
+        month_num = list(calendar.month_name).index(month)
+        keep = dtx.dt.month == month_num
+        out = out.loc[keep]
+        dtx = dtx.loc[keep]
+    if day != "Todos":
+        keep = dtx.dt.day == int(day)
+        out = out.loc[keep]
+    return out
+
+
+def build_monthly_gestion_by_owner(
+    raw: pd.DataFrame,
+    *,
+    year: str,
+    month: str,
+    day: str,
+    target_per_owner: int = 20,
+) -> dict[str, object]:
+    """
+    Gestión comercial mensual: deals creados vs cerrados (won) por mes y comercial.
+
+    - Creados: ``created_time`` en el calendario Open.
+    - Cerrados: Cerrado ganado por fecha de cierre (stage_modified / closing_date).
+    """
+    empty: dict[str, object] = {
+        "periods": [],
+        "periodLabels": [],
+        "targetPerOwner": int(target_per_owner),
+        "owners": [],
+    }
+    if raw.empty:
+        return empty
+
+    created_src = apply_calendar_filters(
+        raw, year=year, month=month, day=day, stages=None
+    )
+    closed_pool = prepare_closed_won_lost_pool(raw)
+    won = (
+        closed_pool.loc[closed_pool["_bucket"] == "Cerrado ganado"].copy()
+        if not closed_pool.empty and "_bucket" in closed_pool.columns
+        else closed_pool.iloc[0:0].copy()
+    )
+    if not won.empty:
+        close_dt = _close_time_series(won)
+        won = _filter_by_datetime(won, close_dt, year=year, month=month, day=day)
+
+    created_rollup = build_deals_created_rollup(created_src, freq="M")
+    # Closed rollup: temporarily map close time into created_time for reuse.
+    if won.empty:
+        closed_rollup = pd.DataFrame(
+            columns=["period_start", "period_label", "owner_name", "deal_count"]
+        )
+    else:
+        won_for_rollup = won.copy()
+        won_for_rollup["created_time"] = _close_time_series(won_for_rollup)
+        closed_rollup = build_deals_created_rollup(won_for_rollup, freq="M")
+
+    if created_rollup.empty and closed_rollup.empty:
+        return empty
+
+    created_pivot, created_totals = deals_created_pivot_and_totals(created_rollup)
+    closed_pivot, closed_totals = deals_created_pivot_and_totals(closed_rollup)
+
+    period_starts = sorted(
+        set(
+            ([] if created_totals.empty else created_totals["period_start"].tolist())
+            + ([] if closed_totals.empty else closed_totals["period_start"].tolist())
+        )
+    )
+    if not period_starts:
+        return empty
+
+    label_map: dict[object, str] = {}
+    for totals in (created_totals, closed_totals):
+        if totals.empty:
+            continue
+        for _, r in totals.iterrows():
+            label_map[r["period_start"]] = str(r["period_label"])
+
+    period_labels_raw = [label_map.get(p, "") for p in period_starts]
+    period_labels_short: list[str] = []
+    for lab in period_labels_raw:
+        try:
+            ts = pd.Timestamp(f"{lab}-01", tz="UTC")
+            period_labels_short.append(_MONTH_LABELS_ES[int(ts.month)])
+        except Exception:
+            period_labels_short.append(str(lab)[-3:] if lab else "")
+
+    owners = sorted(
+        set(
+            ([] if created_pivot.empty else [str(c) for c in created_pivot.columns])
+            + ([] if closed_pivot.empty else [str(c) for c in closed_pivot.columns])
+        )
+    )
+
+    owner_rows: list[dict[str, object]] = []
+    for owner in owners:
+        created_vals: list[int] = []
+        closed_vals: list[int] = []
+        for ps in period_starts:
+            if not created_pivot.empty and owner in created_pivot.columns and ps in created_pivot.index:
+                created_vals.append(int(created_pivot.at[ps, owner]))
+            else:
+                created_vals.append(0)
+            if not closed_pivot.empty and owner in closed_pivot.columns and ps in closed_pivot.index:
+                closed_vals.append(int(closed_pivot.at[ps, owner]))
+            else:
+                closed_vals.append(0)
+        created_total = int(sum(created_vals))
+        closed_total = int(sum(closed_vals))
+        conv = (
+            round(closed_total / created_total * 100.0, 1) if created_total > 0 else 0.0
+        )
+        owner_rows.append(
+            {
+                "name": owner,
+                "created": created_vals,
+                "closed": closed_vals,
+                "createdTotal": created_total,
+                "closedTotal": closed_total,
+                "conversionPct": conv,
+            }
+        )
+
+    # Prefer owners with activity, sorted by created desc.
+    owner_rows.sort(
+        key=lambda r: (-int(r["createdTotal"]), -int(r["closedTotal"]), str(r["name"]))
+    )
+
+    return {
+        "periods": period_labels_raw,
+        "periodLabels": period_labels_short,
+        "targetPerOwner": int(target_per_owner),
+        "owners": owner_rows,
+    }
+
+
 def probability_as_percent_series(s: pd.Series | None) -> pd.Series:
     """Normaliza ``Probability`` a porcentaje 0â100 para visualizaciÃ³n."""
     if s is None:
@@ -674,39 +1052,45 @@ def distinct_open_probability_options(df: pd.DataFrame) -> list[str]:
     return options + [str(v) for v in vals]
 
 
-def prepare_priority_work_open(open_df: pd.DataFrame, *, limit: int = 5) -> pd.DataFrame:
+def prepare_priority_work_open(open_df: pd.DataFrame, *, limit: int | None = None) -> pd.DataFrame:
     """
-    Deals abiertos con ``probability`` conocida, orden por mayor % (prioridad).
-    Por defecto las **5** primeras filas para la secciÃ³n PRIORITY WORK.
+    Deals abiertos ordenados por probabilidad (prioridad).
+    Solo ``business_line`` (normalizado ETL); no se expone ``deal_name`` (duplicaba BL).
     """
     cols = [
         "account_name",
-        "deal_name",
         "owner_name",
         "amount",
         "business_line",
         "days_open",
         "probability_pct",
+        "stage",
+        "created_time",
     ]
     if open_df.empty:
         return pd.DataFrame(columns=cols)
     d = open_df.copy()
     d["probability_pct"] = probability_as_percent_series(d.get("probability"))
-    d = d.loc[d["probability_pct"].notna()].copy()
-    if d.empty:
-        return pd.DataFrame(columns=cols)
+    # Incluir también deals sin probabilidad (pct vacío) para reporte completo ETL.
     now = pd.Timestamp.now(tz="UTC").normalize()
     ct = pd.to_datetime(d["created_time"], utc=True, errors="coerce")
     d["days_open"] = (now - ct.dt.normalize()).dt.days
     d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce")
     d["business_line"] = (
-        d.get("business_line_normalized", pd.Series("", index=d.index)).fillna("â").astype(str)
+        d.get("business_line_normalized", pd.Series("", index=d.index)).fillna("—").astype(str)
     )
     d["account_name"] = d.get("account_name", pd.Series("", index=d.index)).fillna("(sin cuenta)").astype(str)
-    d["deal_name"] = d.get("deal_name", pd.Series("", index=d.index)).fillna("(sin nombre)").astype(str)
     d["owner_name"] = d.get("owner_name", pd.Series("", index=d.index)).fillna("(sin owner)").astype(str)
-    d = d.sort_values(["probability_pct", "amount"], ascending=[False, False]).head(int(limit))
-    return d[cols].reset_index(drop=True)
+    d["stage"] = d.get("stage", pd.Series("", index=d.index)).fillna("").astype(str)
+    d = d.sort_values(
+        ["probability_pct", "amount"],
+        ascending=[False, False],
+        na_position="last",
+    )
+    if limit is not None:
+        d = d.head(int(limit))
+    out_cols = [c for c in cols if c in d.columns]
+    return d[out_cols].reset_index(drop=True)
 
 
 def prepare_closed_deals_ranked(pool: pd.DataFrame, *, won: bool) -> pd.DataFrame:
@@ -785,9 +1169,10 @@ def build_prospecting_probability_cards(
 ) -> list[dict[str, object]]:
     """
     Tarjetas 50% / 75% / 90% (misma forma que funnel flip cards) + syncDelta.
+    ``owners`` incluye conteo por comercial; ``owners_amount`` incluye amount por comercial.
     """
     sync_deltas = sync_deltas or {}
-    empty_owners: list[tuple[str, float]] = []
+    empty_owners: list[dict[str, object]] = []
     labels = [f"{b}%" for b in PROSPECTING_PROBABILITY_BUCKETS]
     if open_df.empty:
         return [
@@ -815,23 +1200,39 @@ def build_prospecting_probability_cards(
         cnt = int(len(part))
         pct = round((cnt / total) * 100.0, 1) if total else 0.0
         if cnt == 0:
-            owners: list[tuple[str, float]] = []
-            owners_amount: list[tuple[str, float]] = []
+            owners: list[dict[str, object]] = []
+            owners_amount: list[dict[str, object]] = []
             amount_stage = 0.0
             pct_amt = 0.0
         else:
             on = part["owner_name"].fillna("(sin owner)").astype(str).str.strip().replace("", "(sin owner)")
             p2 = part.assign(_ow=on)
             g = p2.groupby("_ow", dropna=False).size().sort_values(ascending=False)
-            owners = [(str(name), round(float(n) / cnt * 100.0, 1)) for name, n in g.items()]
+            owners = [
+                {
+                    "name": str(name),
+                    "pct": round(float(n) / cnt * 100.0, 1),
+                    "count": int(n),
+                }
+                for name, n in g.items()
+            ]
             part_amt = pd.to_numeric(part.get("amount"), errors="coerce").fillna(0.0)
             amount_stage = float(part_amt.sum())
             pct_amt = round((amount_stage / amt_pool) * 100.0, 1) if amt_pool > 0 else 0.0
             p3 = part.assign(_ow=on, _am=part_amt)
             ga = p3.groupby("_ow", dropna=False)["_am"].sum().sort_values(ascending=False)
-            owners_amount = [
-                (str(name), round(float(v) / amount_stage * 100.0, 1)) for name, v in ga.items()
-            ] if amount_stage > 0 else []
+            owners_amount = (
+                [
+                    {
+                        "name": str(name),
+                        "pct": round(float(v) / amount_stage * 100.0, 1),
+                        "amount": float(v),
+                    }
+                    for name, v in ga.items()
+                ]
+                if amount_stage > 0
+                else []
+            )
         cards.append(
             {
                 "stage": lab,

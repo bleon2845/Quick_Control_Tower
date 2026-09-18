@@ -11,11 +11,13 @@ from api.app.services.commercial.common import BlockFilterParams, CommercialFilt
 from api.app.services.commercial.data_service import get_commercial_refresh_token, load_commercial_analytics
 from api.app.services.commercial.response_cache import with_commercial_cache
 from api.app.services.commercial.prospecting_service import build_prospecting_sync_stats
+from api.app.services.commercial.won_invoiced_service import build_won_vs_invoiced_rows
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
     build_closed_won_lost_cards,
     build_funnel_stage_cards,
+    build_pipeline_by_owner,
     build_prospecting_probability_cards,
     build_sales_ranking_by_owner,
     build_summary_deals_cards,
@@ -28,8 +30,25 @@ from services.commercial_kpi_matrix import (
 def _serialize_owners(owners: list[tuple[str, float]] | list) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for item in owners[:10]:
-        if isinstance(item, (list, tuple)) and len(item) >= 2:
-            out.append({"name": str(item[0]), "pct": float(item[1])})
+        if isinstance(item, dict):
+            entry: dict[str, Any] = {
+                "name": str(item.get("name", "")),
+                "pct": float(item.get("pct", 0.0)),
+            }
+            if item.get("count") is not None:
+                entry["count"] = int(item["count"])
+            if item.get("amount") is not None:
+                entry["amount"] = float(item["amount"])
+            out.append(entry)
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            entry = {"name": str(item[0]), "pct": float(item[1])}
+            if len(item) >= 3:
+                third = item[2]
+                if isinstance(third, (int,)) or (isinstance(third, float) and third == int(third)):
+                    entry["count"] = int(third)
+                else:
+                    entry["amount"] = float(third)
+            out.append(entry)
     return out
 
 
@@ -90,9 +109,9 @@ def _attach_closed_sync_deltas(
     for card in cards:
         c = dict(card)
         stage = str(c.get("stage", "")).casefold()
-        if "ganado" in stage or "won" in stage:
+        if "won" in stage or "ganado" in stage:
             c["sync_delta"] = int(closed_won)
-        elif "perdido" in stage or "lost" in stage:
+        elif "lost" in stage or "perdido" in stage:
             c["sync_delta"] = int(closed_lost)
         out.append(c)
     return out
@@ -116,11 +135,20 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
             day=block.day,
             stages=None,
         )
-        open_for_prob, _ = split_open_closed(open_cal)
+        open_for_prob, closed_for_prob = split_open_closed(open_cal)
         prospecting_cards = build_prospecting_probability_cards(
             open_for_prob,
             sync_deltas=to_bucket,
         )
+        closed_pool = prepare_closed_won_lost_pool(closed_for_prob)
+        won_lost_cards = build_closed_won_lost_cards(closed_pool)
+        won_lost_cards = _attach_closed_sync_deltas(
+            won_lost_cards,
+            closed_won=int(sync_stats.get("closedWon") or 0),
+            closed_lost=int(sync_stats.get("closedLost") or 0),
+        )
+        prospecting_cards = list(prospecting_cards) + list(won_lost_cards)
+        won_vs_invoiced = build_won_vs_invoiced_rows(closed_pool)
         return {
             "openFunnelCards": _serialize_funnel_cards(funnel_cards),
             "openRanking": _serialize_ranking(ranking),
@@ -128,19 +156,12 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
             "openFunnelDealCount": int(len(pool)),
             "prospectingCards": _serialize_funnel_cards(prospecting_cards),
             "prospectingSyncSince": sync_stats.get("since"),
+            "wonVsInvoiced": won_vs_invoiced,
         }
 
     pool = prepare_closed_won_lost_pool(closed_part)
-    funnel_cards = build_closed_won_lost_cards(pool)
-    sync_stats = build_prospecting_sync_stats()
-    funnel_cards = _attach_closed_sync_deltas(
-        funnel_cards,
-        closed_won=int(sync_stats.get("closedWon") or 0),
-        closed_lost=int(sync_stats.get("closedLost") or 0),
-    )
     ranking = build_sales_ranking_by_owner(closed_part)
     return {
-        "closedFunnelCards": _serialize_funnel_cards(funnel_cards),
         "closedRanking": _serialize_ranking(ranking),
         "closedDealCount": int(len(closed_part)),
         "closedPoolDealCount": int(len(pool)),
@@ -163,10 +184,47 @@ def build_commercial_summary(params: CommercialFilterParams) -> dict[str, Any]:
                 "empty": True,
                 "message": "No data in bigin_deal_analytics. Run sync_bigin_deals ETL.",
                 "summaryDeals": {"dealCount": 0, "totalAmount": 0.0, "avgWonDays": None},
+                "wonVsInvoiced": [],
+                "pipelineByCommercial": {
+                    "rows": [],
+                    "totals": {
+                        "openDeals": 0,
+                        "openAmount": 0.0,
+                        "wonDeals": 0,
+                        "wonAmount": 0.0,
+                        "lostDeals": 0,
+                        "lostAmount": 0.0,
+                        "totalDeals": 0,
+                        "totalAmount": 0.0,
+                        "conversionPct": 0.0,
+                        "dealsConversionPct": 0.0,
+                        "avgDaysWon": None,
+                        "closedDeals": 0,
+                        "closedAmount": 0.0,
+                        "pipelineAmount": 0.0,
+                    },
+                },
             }
 
         open_summary = _build_block_summary(raw, params.open_block, mode="open")
         closed_summary = _build_block_summary(raw, params.closed_block, mode="closed")
+        # Pipeline: Total Amount (open + won + lost) vs Won.
+        open_filtered = _block_filtered_df(raw, params.open_block, mode="open")
+        open_part, _ = split_open_closed(open_filtered)
+        closed_filtered = _block_filtered_df(raw, params.closed_block, mode="closed")
+        _, closed_part = split_open_closed(closed_filtered)
+        won_pool = prepare_closed_won_lost_pool(closed_part)
+        won_only = (
+            won_pool.loc[won_pool["_bucket"] == "Cerrado ganado"].copy()
+            if not won_pool.empty and "_bucket" in won_pool.columns
+            else won_pool.iloc[0:0].copy()
+        )
+        lost_only = (
+            won_pool.loc[won_pool["_bucket"] == "Cerrado perdido"].copy()
+            if not won_pool.empty and "_bucket" in won_pool.columns
+            else won_pool.iloc[0:0].copy()
+        )
+        pipeline = build_pipeline_by_owner(open_part, won_only, lost_only)
         # SUMMARY DEALS: calendario Open Operation sobre todos los deals (open + closed).
         summary_pool = apply_calendar_filters(
             raw,
@@ -178,6 +236,7 @@ def build_commercial_summary(params: CommercialFilterParams) -> dict[str, Any]:
         return {
             "empty": False,
             "summaryDeals": build_summary_deals_cards(summary_pool),
+            "pipelineByCommercial": pipeline,
             **open_summary,
             **closed_summary,
         }

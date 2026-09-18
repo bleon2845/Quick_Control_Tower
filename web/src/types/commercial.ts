@@ -30,6 +30,10 @@ export type CommercialTableMeta = { totalRows: number };
 export type CommercialOwnerShare = {
   name: string;
   pct: number;
+  /** Deals asignados (cara conteo — Business Prospecting). */
+  count?: number;
+  /** Amount asignado (cara valor — Business Prospecting). */
+  amount?: number;
 };
 
 export type CommercialFunnelCard = {
@@ -59,7 +63,47 @@ export type CommercialRankingRow = {
 export type CommercialDealsCreatedChart = {
   periods: string[];
   totalDeals: number[];
+  /** Won deals created in the same periods (for % Won). */
+  wonDeals?: number[];
+  /** Monthly team target (default 80). */
+  target?: number;
+  /** Per-commercial monthly target (default 20). */
+  targetPerOwner?: number;
+  /** % compliance vs team target for each period. */
+  compliancePct?: number[];
+  /** Won / created % for each period. */
+  wonPct?: number[];
   series: { name: string; data: number[]; color: string }[];
+};
+
+export type CommercialMonthlyManagementOwner = {
+  name: string;
+  created: number[];
+  closed: number[];
+  createdTotal: number;
+  closedTotal: number;
+  conversionPct: number;
+};
+
+export type CommercialMonthlyManagementChart = {
+  periods: string[];
+  periodLabels: string[];
+  targetPerOwner: number;
+  owners: CommercialMonthlyManagementOwner[];
+};
+
+export type CommercialPriorityWorkRow = {
+  id: string;
+  account: string;
+  commercial: string;
+  amount: number;
+  businessLine: string;
+  daysOpen: number;
+  probabilityPct: number | null;
+  stage: string;
+  created: string;
+  /** 90 → green, 75 → yellow, 50 → red (ops-grid priority tones). */
+  probabilityTone: "green" | "yellow" | "red" | null;
 };
 
 export type CommercialMeta = {
@@ -88,6 +132,65 @@ export type CommercialSummaryDeals = {
   avgWonDays: number | null;
 };
 
+export type CommercialWonVsInvoicedRow = {
+  dealYear: number;
+  dealMonth: number;
+  clientName: string;
+  commercial: string;
+  crmAmount: number;
+  invoicedAmount: number;
+  pctVsProjected: number | null;
+  highlightNotInvoiced: boolean;
+};
+
+export type CommercialPipelineRow = {
+  ownerName: string;
+  openDeals: number;
+  openAmount: number;
+  wonDeals: number;
+  wonAmount: number;
+  lostDeals: number;
+  lostAmount: number;
+  totalDeals: number;
+  totalAmount: number;
+  /** Alias: won deals (compat). */
+  closedDeals: number;
+  /** Alias: won amount (compat). */
+  closedAmount: number;
+  /** % Amount = wonAmount / totalAmount. */
+  conversionPct: number;
+  /** % Deals = wonDeals / totalDeals. */
+  dealsConversionPct: number;
+  /** Average days from create to win. */
+  avgDaysWon: number | null;
+  pipelineTotal: number;
+  rankCreated: number;
+  rankWon: number;
+};
+
+export type CommercialPipelineTotals = {
+  openDeals: number;
+  openAmount: number;
+  wonDeals: number;
+  wonAmount: number;
+  lostDeals: number;
+  lostAmount: number;
+  totalDeals: number;
+  totalAmount: number;
+  /** Alias: won deals. */
+  closedDeals: number;
+  /** Alias: won amount. */
+  closedAmount: number;
+  /** Alias: total amount (open + won + lost). */
+  pipelineAmount: number;
+  conversionPct: number;
+};
+
+export type CommercialPipelineByCommercial = {
+  rows: CommercialPipelineRow[];
+  totals: CommercialPipelineTotals;
+};
+
 export type CommercialDashboard = {
   empty?: boolean;
   error?: string;
@@ -102,11 +205,14 @@ export type CommercialDashboard = {
   closedDealCount?: number;
   closedPoolDealCount?: number;
   closedPoolWarning?: boolean;
+  pipelineByCommercial?: CommercialPipelineByCommercial;
   openDealsCreated?: CommercialDealsCreatedChart;
   closedDealsCreated?: CommercialDealsCreatedChart;
+  monthlyManagement?: CommercialMonthlyManagementChart;
   prospectingCards?: CommercialFunnelCard[];
   prospectingByDate?: CommercialProspectingChart;
   prospectingSyncSince?: string | null;
+  wonVsInvoiced?: CommercialWonVsInvoicedRow[];
   priorityWorkMeta?: CommercialTableMeta;
   businessLineOpenMeta?: CommercialTableMeta;
   businessLineClosedMeta?: CommercialTableMeta;

@@ -1,4 +1,4 @@
-"""Commercial charts: deals created combo (bar + lines)."""
+"""Commercial charts: deals created + won % + prospecting."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
     build_deals_created_rollup,
+    build_monthly_gestion_by_owner,
     build_probability_by_date_chart,
     deals_created_pivot_and_totals,
     prepare_closed_won_lost_pool,
-    prepare_open_funnel_pool,
     split_open_closed,
 )
 
@@ -31,6 +31,10 @@ _PALETTE = (
     "#264478",
     "#9E480E",
 )
+
+# Monthly targets for Deals Created chart.
+DEALS_CREATED_TARGET_TOTAL = 80
+DEALS_CREATED_TARGET_PER_OWNER = 20
 
 
 def _block_df(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -> pd.DataFrame:
@@ -50,17 +54,54 @@ def _block_df(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -> pd.D
     return pool if not pool.empty else closed_part
 
 
-def _serialize_deals_created(df: pd.DataFrame, freq: str) -> dict[str, Any]:
+def _serialize_deals_created(
+    df: pd.DataFrame,
+    freq: str,
+    *,
+    target_total: int = DEALS_CREATED_TARGET_TOTAL,
+    target_per_owner: int = DEALS_CREATED_TARGET_PER_OWNER,
+    won_df: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    empty = {
+        "periods": [],
+        "totalDeals": [],
+        "wonDeals": [],
+        "target": target_total,
+        "targetPerOwner": target_per_owner,
+        "compliancePct": [],
+        "wonPct": [],
+        "series": [],
+    }
     rollup = build_deals_created_rollup(df, freq=freq)  # type: ignore[arg-type]
     if rollup.empty:
-        return {"periods": [], "totalDeals": [], "series": []}
+        return empty
 
     pivot, totals_df = deals_created_pivot_and_totals(rollup)
     if pivot.empty or totals_df.empty:
-        return {"periods": [], "totalDeals": [], "series": []}
+        return empty
 
     periods = totals_df["period_label"].astype(str).tolist()
     total_deals = [int(v) for v in totals_df["total_deals"].tolist()]
+    compliance = [
+        round((t / target_total) * 100.0, 1) if target_total > 0 else 0.0 for t in total_deals
+    ]
+
+    won_by_period: dict[str, int] = {}
+    if won_df is not None and not won_df.empty:
+        won_rollup = build_deals_created_rollup(won_df, freq=freq)  # type: ignore[arg-type]
+        if not won_rollup.empty:
+            _, won_totals = deals_created_pivot_and_totals(won_rollup)
+            if not won_totals.empty:
+                won_by_period = {
+                    str(r["period_label"]): int(r["total_deals"])
+                    for _, r in won_totals.iterrows()
+                }
+
+    won_deals = [int(won_by_period.get(p, 0)) for p in periods]
+    won_pct = [
+        round((w / t) * 100.0, 1) if t > 0 else 0.0 for w, t in zip(won_deals, total_deals)
+    ]
+
     series: list[dict[str, Any]] = []
     for i, owner in enumerate(pivot.columns):
         color = _PALETTE[i % len(_PALETTE)]
@@ -71,7 +112,16 @@ def _serialize_deals_created(df: pd.DataFrame, freq: str) -> dict[str, Any]:
                 "color": color,
             }
         )
-    return {"periods": periods, "totalDeals": total_deals, "series": series}
+    return {
+        "periods": periods,
+        "totalDeals": total_deals,
+        "wonDeals": won_deals,
+        "target": target_total,
+        "targetPerOwner": target_per_owner,
+        "compliancePct": compliance,
+        "wonPct": won_pct,
+        "series": series,
+    }
 
 
 def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
@@ -84,30 +134,54 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
         except Exception as exc:
             return {"error": str(exc)}
 
+        empty_created = {
+            "periods": [],
+            "totalDeals": [],
+            "wonDeals": [],
+            "target": DEALS_CREATED_TARGET_TOTAL,
+            "targetPerOwner": DEALS_CREATED_TARGET_PER_OWNER,
+            "compliancePct": [],
+            "wonPct": [],
+            "series": [],
+        }
+        empty_prob = {"periods": [], "series": []}
+
         if raw.empty:
-            empty_created = {"periods": [], "totalDeals": [], "series": []}
-            empty_prob = {"periods": [], "series": []}
             return {
                 "openDealsCreated": empty_created,
-                "closedDealsCreated": empty_created,
                 "prospectingByDate": empty_prob,
+                "monthlyManagement": {
+                    "periods": [],
+                    "periodLabels": [],
+                    "targetPerOwner": DEALS_CREATED_TARGET_PER_OWNER,
+                    "owners": [],
+                },
             }
 
-        open_df = _block_df(raw, params.open_block, mode="open")
-        closed_df = _block_df(raw, params.closed_block, mode="closed")
-        # Prospecting chart: open + closed under Open calendar; grain D/W/M (Y → M).
-        open_cal = apply_calendar_filters(
+        # Won: mismo calendario Open (created month) filtrando stage ganado.
+        calendar_scope = apply_calendar_filters(
             raw,
             year=params.open_block.year,
             month=params.open_block.month,
             day=params.open_block.day,
             stages=None,
         )
-        open_for_prob, closed_for_prob = split_open_closed(open_cal)
+        created_freq = "M"
+        closed_pool = prepare_closed_won_lost_pool(calendar_scope)
+        won_only = (
+            closed_pool.loc[closed_pool["_bucket"] == "Cerrado ganado"].copy()
+            if not closed_pool.empty and "_bucket" in closed_pool.columns
+            else closed_pool.iloc[0:0].copy()
+        )
+
+        open_for_prob, closed_for_prob = split_open_closed(calendar_scope)
         prospecting_freq = params.prospecting_freq if params.prospecting_freq in {"D", "W", "M"} else "D"
         return {
-            "openDealsCreated": _serialize_deals_created(open_df, params.open_block.freq),
-            "closedDealsCreated": _serialize_deals_created(closed_df, params.closed_block.freq),
+            "openDealsCreated": _serialize_deals_created(
+                calendar_scope,
+                created_freq,
+                won_df=won_only,
+            ),
             "prospectingByDate": build_probability_by_date_chart(
                 open_for_prob,
                 closed_for_prob,
@@ -115,6 +189,14 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
                 month=params.open_block.month,
                 day=params.open_block.day,
                 freq=prospecting_freq,  # type: ignore[arg-type]
+            ),
+            "monthlyManagement": build_monthly_gestion_by_owner(
+                raw,
+                year=params.open_block.year,
+                # Year-scoped only: always monthly series for the full year.
+                month="Todos",
+                day="Todos",
+                target_per_owner=DEALS_CREATED_TARGET_PER_OWNER,
             ),
         }
 

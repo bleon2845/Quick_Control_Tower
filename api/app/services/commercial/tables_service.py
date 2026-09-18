@@ -72,6 +72,7 @@ def _block_filtered(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -
 
 
 def _open_closed_parts(raw: pd.DataFrame, params: CommercialFilterParams) -> tuple[pd.DataFrame, pd.DataFrame]:
+    # Open funnel / business line / ranking: respetan probabilidad.
     open_filtered = _block_filtered(raw, params.open_block, mode="open")
     closed_filtered = _block_filtered(raw, params.closed_block, mode="closed")
     open_part, _ = split_open_closed(open_filtered)
@@ -80,19 +81,34 @@ def _open_closed_parts(raw: pd.DataFrame, params: CommercialFilterParams) -> tup
 
 
 def _priority_work_df(open_part: pd.DataFrame) -> pd.DataFrame:
-    df = prepare_priority_work_open(open_part, limit=5)
+    """Priority Work: todos los deals abiertos del filtro de calendario (sin filtro probabilidad)."""
+    df = prepare_priority_work_open(open_part, limit=None)
     if df.empty:
         return df
     rename = {
         "account_name": "Account",
-        "deal_name": "Deal",
         "owner_name": "Comercial",
         "amount": "Amount",
-        "business_line": "Línea de negocio",
+        "business_line": "Business Line",
         "days_open": "Días abiertos",
         "probability_pct": "Probability %",
+        "stage": "Stage",
+        "created_time": "Created",
     }
-    return df.rename(columns=rename)
+    return df.rename(columns={k: v for k, v in rename.items() if k in df.columns})
+
+
+def _priority_work_source(raw: pd.DataFrame, params: CommercialFilterParams) -> pd.DataFrame:
+    """Calendario Open Operation, todos los stages abiertos, sin filtro de probabilidad."""
+    filtered = apply_calendar_filters(
+        raw,
+        year=params.open_block.year,
+        month=params.open_block.month,
+        day=params.open_block.day,
+        stages=None,
+    )
+    open_part, _ = split_open_closed(filtered)
+    return open_part
 
 
 def _won_lost_df(closed_part: pd.DataFrame, *, won: bool) -> pd.DataFrame:
@@ -127,7 +143,7 @@ def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
     open_part, closed_part = _open_closed_parts(raw, params)
 
     if table == "priority_work":
-        return _priority_work_df(open_part)
+        return _priority_work_df(_priority_work_source(raw, params))
     if table == "business_line_open":
         pool = prepare_open_funnel_pool(open_part)
         return build_owner_line_count_pivot(pool)

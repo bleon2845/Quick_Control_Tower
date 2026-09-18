@@ -24,35 +24,39 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
   }
 
   return (
-    <div className="mb-6 space-y-2">
+    <div className="mb-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {rows.map((row) => {
         const style = medalStyle(row.rank);
         return (
           <div
             key={`${row.rank}-${row.ownerName}`}
-            className="flex items-center gap-4 rounded-xl border border-quick-yellow/20 bg-gradient-to-r from-quick-gray-dark/80 to-quick-black/90 px-4 py-3"
+            className="flex min-w-0 w-full flex-col gap-3 rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/80 to-quick-black/90 px-4 py-3"
           >
-            <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-black shadow-lg"
-              style={{
-                background: style.bg,
-                borderColor: style.border,
-                color: style.text,
-              }}
-            >
-              {row.rank}
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-sm font-black shadow-lg"
+                style={{
+                  background: style.bg,
+                  borderColor: style.border,
+                  color: style.text,
+                }}
+              >
+                {row.rank}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold text-white">{row.ownerName}</p>
+                <p className="text-xs text-quick-gray-light">
+                  {row.dealCount} {dealsLabel}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold text-white">{row.ownerName}</p>
-              <p className="text-xs text-quick-gray-light">
-                {row.dealCount} {dealsLabel}
-              </p>
-            </div>
-            <div className="shrink-0 text-right">
+            <div>
               <p className="font-display text-xl font-bold text-quick-yellow">
                 ${row.totalAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </p>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{t("commercial.totalAmount")}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">
+                {t("commercial.totalAmount")}
+              </p>
             </div>
           </div>
         );

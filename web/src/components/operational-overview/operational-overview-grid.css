@@ -204,6 +204,12 @@
   font-weight: 600;
 }
 
+.ops-grid-cell-priority-orange {
+  background-color: rgba(237, 125, 49, 0.28) !important;
+  color: #c2410c !important;
+  font-weight: 600;
+}
+
 .ops-grid-empty {
   color: #6b7280;
   font-size: 0.875rem;

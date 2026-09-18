@@ -28,7 +28,7 @@ POST /cache/invalidate
 
 **Stages del embudo (open):** `LEADS` · `RFQ` · `LOGISTICS COMPANIES QUOTES` · `SHIPPER QUOTES`.  
 **Closed:** `Cerrado ganado` · `Cerrado perdido` (alias EN: Closed Won / Closed Lost).  
-**Business Prospecting:** tarjetas 50% / 75% / 90% + chart por fecha (Día/Semana/Mes) con series Won/Lost; historial de eventos en `bigin_deal_probability_history`; duraciones por probabilidad y tiempo a cierre en `bigin_deal_lifecycle`.
+**Business Prospecting:** tarjetas 50% / 75% / 90% + **Won Deals** / **Lost Deals** (últimas columnas) + chart por fecha (Día/Semana/Mes); historial de eventos en `bigin_deal_probability_history`; duraciones por probabilidad y tiempo a cierre en `bigin_deal_lifecycle`. Tabla **Won Deals · CRM vs Invoiced** (AG Grid estilo Operational Overview) cruza `account_name` con `quickbooks_customer_analytics` (mes del cierre).
 
 **Summary Deals:** primera sección del dashboard — conteo, valor total y promedio de días de deals ganados (calendario Open Operation).
 
@@ -57,13 +57,30 @@ Dos bloques independientes (paridad con la UI anterior):
 
 | Key | Sección |
 |-----|-------------------|
-| `priority_work` | Priority Work (top 5) |
-| `business_line_open` | Pivot open funnel (heatmap) |
+| `priority_work` | Priority Work (open deals; columnas: Client, Business Line, …; sin Deal duplicado; Probability 50/75/90 con colores ops) |
+| `business_line_open` | Pivot open funnel (heatmap; Comercial sin prefijos) |
 | `business_line_closed` | Pivot closed (heatmap) |
 | `won_accounts` | Closed Won accounts |
 | `lost_accounts` | Closed Lost accounts |
-| `open_detail` | Open deals verification |
 | `closed_detail` | Closed deals verification |
+
+Orden Open Operation: Ranking → Priority Work → Won vs Invoiced → Business Line → Deals Created (Summary/Detail; target 80 / 20).
+
+## Pipeline by Commercial
+
+- **Total Amount** = open + won + lost (mismo universo en gráfico, tarjetas y tabla).
+- **Won** = solo Cerrado ganado.
+- Conversión: Closed Amount / Total Amount.
+- Tabla: rankings `rankCreated` (más deals totales) y `rankWon` (más deals won), más Total / Won.
+
+## Gestión Comercial Mensual
+
+Gráfico único (líneas) **después de Pipeline by Commercial**: creados vs cerrados (won) por mes, filtro por comercial, **target 20**. Payload charts: `monthlyManagement`.
+
+## Deals Created / Won Deals
+
+- **Deals Created:** todos los deals creados en el rango (cualquier stage). Summary: barras totales + % compliance vs target 80. Detail: por comercial vs target 20. Ejes alineados (80↔100% / 20↔100%), estilo Outbound On-Time.
+- **Won Deals:** solo Cerrado ganado; misma gráfica (Summary/Detail).
 
 ## Verificación
 
