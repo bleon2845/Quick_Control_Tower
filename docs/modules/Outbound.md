@@ -36,7 +36,7 @@ Este módulo outbound está implementado en **Next.js** (`/platform/customer-kpi
 - Analizar **volúmenes, canales y tendencias** por mes, día de la semana y punto de venta.
 - Para **BENECASA**, ver **volumen de pallets** (`NUMBEROFPARCELS`) por día o por mes (tab Volume Pallets).
 - Revisar **tiempos de proceso** del flujo de salida (creación → picking → staging → despacho).
-- Consultar **tablas detalladas** de pedidos tardíos y el detalle completo de órdenes.
+- Consultar **tablas detalladas** de pedidos tardíos, detalle de órdenes y novedades **IN FULL**.
 
 ## ¿Qué información procesa?
 
@@ -1411,6 +1411,32 @@ Porcentaje = `(on_time_orders / total_orders) * 100`, redondeo 1 decimal
 
 ---
 
+## KPI Card: In Full
+
+### Descripción visual
+Misma familia que On Time / Late: porcentaje grande, sublabel `órdenes sin novedad / total`, delta vs mes anterior (`Prior: x%`, `vs. prior month`). Subir el % es positivo (verde).
+
+### Objetivo
+Porcentaje de órdenes DESPATCHED del periodo **sin novedad IN FULL Approved**: `(total_orders - órdenes con novedad APROVED) / total_orders`. El sublabel es `órdenes in full / total`. Subir el % es positivo (verde).
+
+### Join
+No se denormaliza `mintsoft_orders_analytics`. El indicador se calcula en el summary:
+
+1. Líneas: `kpi_in_full_novedad` con status Approved / APROVED
+2. Grano orden: `(UPPER(customer), ORDER sin sufijo Mintsoft)`
+3. Join a `mintsoft_orders_analytics` por cliente + número de orden **normalizado**: se quita el sufijo `-SO-#####` / `-ST-#####` de `ORDERNUMBER` (ej. `26001743-SO-00011` = `26001743`)
+4. Filtro de mes/año/cliente: el mismo de Outbound (`DESPATCHDATE` / `CLIENTSHORTNAME`) sobre las órdenes. Solo entran órdenes DESPATCHED del periodo.
+
+### JSON
+```json
+{ "summary": { "in_full_orders": 12, "in_full_pct": 3.4, "total_orders": 350 } }
+```
+
+### Mapeo Frontend
+`KpiCard label="In Full"` + `formatPct(in_full_pct)` + sublabel counts + `summaryDeltas.in_full_pct`
+
+---
+
 ## KPI Cards: Cutoff On Time / Late (LANDERS)
 
 ### Condición de visibilidad
@@ -1634,6 +1660,20 @@ GROUP BY COMPANYNAME en DESPATCHED
 
 ---
 
+## Sección: REPORTS
+
+Agrupa las tablas operativas del dashboard, colapsadas por defecto.
+
+### Tablas
+- **Late On-Time Orders** — `GET /api/kpi/outbound/tables?table=late_ontime`
+- **Late Cutoff Orders** (LANDERS) — `table=late_cutoff`
+- **Orders Detail** — `GET /api/kpi/outbound/detail`
+
+### Mapeo Frontend
+`KpiSectionTitle` REPORTS → `LazyLateTable` / `LazyDetailTable` → `KpiAgGridTablePanel`
+
+---
+
 ## Tabla: Late On-Time Orders
 
 ### Endpoint
@@ -1646,7 +1686,7 @@ GROUP BY COMPANYNAME en DESPATCHED
 ORDERNUMBER, COMPANYNAME, CHANNEL_NAME, ORDERDATE, PICKINGFINISHTIME, REQUIREDDESPATCHDATE, DESPATCHDATE
 
 ### Mapeo Frontend
-`LazyLateTable` — 100 filas/página, CSV export, carga al expandir
+`LazyLateTable` → `KpiAgGridTablePanel` (AG Grid, fondo blanco, colapsada por defecto; mismo patrón que Priority Work)
 
 ---
 
@@ -1660,6 +1700,25 @@ CUTOFFTIMECOMPLIANCE = LATE
 
 ---
 
+## Sección: DETAIL IN FULL
+
+### Layout
+1. Filtros **MONTH** (el mismo de la barra principal; cambiarlo aquí o arriba actualiza toda la página), **TYPE / RESPONSIBLE / STATUS**. **Approved, Denied y Pending** siempre están disponibles aunque el mes actual no tenga esos status, para que Monthly muestre el histórico.
+2. Una fila de altura estable: tarjetas **Faltantes** y **Sobrantes** a **220px fijos** | gráfica **MONTHLY** (predeterminada, combo histórico del año), **RESPONSIBLE** y **STATUS**. El ancho de las tarjetas no cambia con cliente ni filtros.
+3. Tabla AG Grid colapsada, con ORDER DATE y DESPATCH DATE resueltos desde analytics
+
+La tarjeta **In Full** de Orders Compliance usa verde ≥ 99%, amarillo 95–99% y rojo < 95%.
+
+Faltantes = Missing Part / Shortage. Sobrantes = Excess / Overage. Denominador = órdenes DESPATCHED del periodo.
+
+### Datos
+Viaja en el SSE `charts` (`inFull`) junto al resto de gráficas Outbound, reutilizando el mismo dataframe en cache. No hay una segunda carga de analytics.
+
+### Mapeo Frontend
+`InFullAnalysisSection` → `data.inFull` del dashboard progresivo
+
+---
+
 ## Tabla: Orders Detail
 
 ### Endpoint
@@ -1669,7 +1728,7 @@ CUTOFFTIMECOMPLIANCE = LATE
 Todas las filas filtradas de analytics con fechas formateadas MM/DD/YYYY HH:MM
 
 ### Mapeo Frontend
-`LazyDetailTable` — paginación server-side, export CSV multi-página
+`LazyDetailTable` → `KpiAgGridTablePanel` (AG Grid, fondo blanco, colapsada por defecto)
 
 ---
 

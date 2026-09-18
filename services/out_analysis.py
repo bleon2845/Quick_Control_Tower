@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from services.kpi_in_full import in_full_order_key, normalize_in_full_order_number
+
 # Summary for dispatched orders on time
 def calculate_despatched_ontime_summary(
     df: pd.DataFrame,
@@ -13,6 +15,7 @@ def calculate_despatched_ontime_summary(
     cutoff_compliance_column: str = "CUTOFFTIMECOMPLIANCE",
     quantity_column: str = "ITEM_QUANTITY",
     despatched_value: str = "DESPATCHED",
+    in_full_keys: set[tuple[str, str]] | None = None,
 ) -> dict:
     """
     Build compliance + volume summary for DESPATCHED orders.
@@ -74,6 +77,14 @@ def calculate_despatched_ontime_summary(
         total_quantity = 0
         avg_quantity_per_order = 0
 
+    in_full_issue_orders = count_in_full_orders(
+        despatched_df,
+        in_full_keys=in_full_keys,
+        order_column=order_column,
+    )
+    in_full_orders = max(total_orders - in_full_issue_orders, 0)
+    in_full_pct = round((in_full_orders / total_orders) * 100, 1) if total_orders > 0 else 0
+
     return {
         "total_orders": total_orders,
         "on_time_orders": on_time_orders,
@@ -84,11 +95,48 @@ def calculate_despatched_ontime_summary(
         "cutoff_late_orders": cutoff_late_orders,
         "cutoff_on_time_pct": cutoff_on_time_pct,
         "cutoff_late_pct": cutoff_late_pct,
+        "in_full_issue_orders": in_full_issue_orders,
+        "in_full_orders": in_full_orders,
+        "in_full_pct": in_full_pct,
         "total_lines": total_lines,
         "avg_lines_per_order": avg_lines_per_order,
         "total_quantity": total_quantity,
         "avg_quantity_per_order": avg_quantity_per_order,
     }
+
+
+def despatched_order_pair_series(
+    df: pd.DataFrame,
+    *,
+    order_column: str = "ORDERNUMBER",
+) -> pd.Series:
+    """(CLIENTSHORTNAME, normalized ORDERNUMBER) aligned to ``df`` index."""
+    if df is None or df.empty:
+        return pd.Series(dtype="object")
+    order_values = df[order_column].map(normalize_in_full_order_number)
+    if "CLIENTSHORTNAME" in df.columns:
+        customer_values = df["CLIENTSHORTNAME"].astype("string").fillna("").str.upper().str.strip()
+    else:
+        customer_values = pd.Series([""] * len(df), index=df.index)
+    return pd.Series(
+        [
+            in_full_order_key(customer, order)
+            for customer, order in zip(customer_values.tolist(), order_values.tolist())
+        ],
+        index=df.index,
+    )
+
+
+def count_in_full_orders(
+    df: pd.DataFrame,
+    *,
+    in_full_keys: set[tuple[str, str]] | None,
+    order_column: str = "ORDERNUMBER",
+) -> int:
+    if df is None or df.empty or not in_full_keys or order_column not in df.columns:
+        return 0
+    pair_keys = despatched_order_pair_series(df, order_column=order_column)
+    return int(df.loc[pair_keys.isin(in_full_keys), order_column].nunique())
 
 
 LATE_ONTIME_ORDER_TABLE_COLUMNS = (

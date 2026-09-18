@@ -32,6 +32,8 @@ from services.kpi_chart_data import (
     outbound_weekday_series,
 )
 from services.kpi_help_text import outbound_cutoff_help, outbound_ontime_help
+from services.kpi_in_full import in_full_refresh_token, load_in_full_novedad_records, load_in_full_order_keys
+from services.kpi_in_full_analysis import build_in_full_dashboard, paginate_in_full_detail
 from services.kpi_json import dataframe_to_records, summary_dict
 from services.outbound_summary_deltas import build_outbound_summary_deltas
 
@@ -45,6 +47,9 @@ EMPTY_SUMMARY: dict[str, Any] = {
     "cutoff_late_orders": 0,
     "cutoff_on_time_pct": 0,
     "cutoff_late_pct": 0,
+    "in_full_issue_orders": 0,
+    "in_full_orders": 0,
+    "in_full_pct": 0,
     "total_lines": 0,
     "avg_lines_per_order": 0,
     "total_quantity": 0,
@@ -168,7 +173,11 @@ def build_outbound_meta(user: AppUser) -> dict[str, Any]:
 
 def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, Any]:
     refresh = get_analytics_refresh_token()
-    params_hash = _params_hash(params, section="summary")
+    try:
+        in_full_token = in_full_refresh_token()
+    except Exception:
+        in_full_token = "0"
+    params_hash = _params_hash(params, section="summary", in_full=in_full_token, join="clean-pct-v1")
 
     def _build() -> dict[str, Any]:
         params.client = enforce_client_for_user(params.client, user)
@@ -185,6 +194,10 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
             }
 
         df_complete, _, _, df_view = _finalize_views(df_raw, params)
+        try:
+            in_full_keys = load_in_full_order_keys(customer=params.client)
+        except Exception:
+            in_full_keys = set()
 
         def _calc_summary(frame: pd.DataFrame) -> dict[str, Any]:
             if frame.empty:
@@ -196,6 +209,7 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
                 ontime_column="ONTIME",
                 quantity_column="ITEM_QUANTITY",
                 despatched_value="DESPATCHED",
+                in_full_keys=in_full_keys,
             )
 
         summary = _calc_summary(df_complete) if not df_complete.empty else EMPTY_SUMMARY.copy()
@@ -266,7 +280,11 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
 
 def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, Any]:
     refresh = get_analytics_refresh_token()
-    params_hash = _params_hash(params, section="charts")
+    try:
+        in_full_token = in_full_refresh_token()
+    except Exception:
+        in_full_token = "0"
+    params_hash = _params_hash(params, section="charts", in_full=in_full_token, join="hist-filters-v1")
 
     def _build() -> dict[str, Any]:
         frames, err = _load_frames(user, params)
@@ -277,6 +295,20 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
         client_key = params.client.upper()
         is_landers = client_key == "LANDERS"
         is_benecasa = client_key == "BENECASA"
+        try:
+            records = load_in_full_novedad_records(customer=params.client)
+        except Exception:
+            records = []
+        in_full = build_in_full_dashboard(
+            df_complete=df_complete,
+            df_monthly=df_monthly,
+            df_raw=df_monthly,
+            records=records,
+            year=params.year,
+            month=params.month,
+            period=params.period,
+            client=params.client,
+        )
 
         return {
             "empty": False,
@@ -294,6 +326,7 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
             "channelPie": outbound_channel_pie(df_complete),
             "weekday": outbound_weekday_series(df_complete),
             "top10Clients": outbound_top10_clients_landers(df_complete) if is_landers else [],
+            "inFull": in_full,
         }
 
     return with_response_cache(
@@ -438,3 +471,110 @@ def build_outbound_detail_table(
         "pageSize": page_size,
         "totalPages": total_pages,
     }
+
+
+def _in_full_filter_value(value: str | None) -> str:
+    text = (value or "").strip()
+    return text or "All"
+
+
+def build_outbound_in_full_analysis(
+    user: AppUser,
+    params: KpiFilterParams,
+    *,
+    issue_type: str = "All",
+    responsible: str = "All",
+    status: str = "All",
+) -> dict[str, Any]:
+    try:
+        in_full_token = in_full_refresh_token()
+    except Exception:
+        in_full_token = "0"
+    refresh = f"{get_analytics_refresh_token()}|{in_full_token}"
+    issue_type = _in_full_filter_value(issue_type)
+    responsible = _in_full_filter_value(responsible)
+    status = _in_full_filter_value(status)
+    params_hash = _params_hash(
+        params,
+        section="in_full_analysis",
+        in_full=in_full_token,
+        type=issue_type,
+        responsible=responsible,
+        status=status,
+    )
+
+    def _build() -> dict[str, Any]:
+        frames, err = _load_frames(user, params)
+        if err:
+            return {
+                **err,
+                "shortage": {"orders": 0, "pct": 0, "totalOrders": 0},
+                "overage": {"orders": 0, "pct": 0, "totalOrders": 0},
+                "deltas": {},
+                "monthly": [],
+                "shareByType": [],
+                "shareByResponsible": [],
+                "shareByStatus": [],
+                "filterOptions": {"types": [], "responsibles": [], "statuses": []},
+                "totalRows": 0,
+            }
+        assert frames is not None
+        df_complete, df_monthly, _, _ = frames
+        try:
+            records = load_in_full_novedad_records(customer=params.client)
+        except Exception:
+            records = []
+        df_raw = _load_raw_df(params)
+        return build_in_full_dashboard(
+            df_complete=df_complete,
+            df_monthly=df_monthly,
+            df_raw=df_raw,
+            records=records,
+            year=params.year,
+            month=params.month,
+            period=params.period,
+            client=params.client,
+            issue_type=issue_type,
+            responsible=responsible,
+            status=status,
+        )
+
+    return with_response_cache(
+        dataset="outbound",
+        section="in_full_analysis",
+        params_hash=params_hash,
+        refresh_token=refresh,
+        builder=_build,
+    )
+
+
+def build_outbound_in_full_detail(
+    user: AppUser,
+    params: KpiFilterParams,
+    *,
+    issue_type: str = "All",
+    responsible: str = "All",
+    status: str = "All",
+    page: int = 1,
+    page_size: int = 100,
+) -> dict[str, Any]:
+    page = max(1, page)
+    page_size = min(max(1, page_size), 500)
+    frames, err = _load_frames(user, params)
+    if err:
+        return {**err, "rows": [], "totalRows": 0, "page": page, "pageSize": page_size, "totalPages": 0}
+    assert frames is not None
+    df_complete, _, _, _ = frames
+    try:
+        records = load_in_full_novedad_records(customer=params.client)
+    except Exception:
+        records = []
+    return paginate_in_full_detail(
+        df_complete=df_complete,
+        records=records,
+        issue_type=_in_full_filter_value(issue_type),
+        responsible=_in_full_filter_value(responsible),
+        status=_in_full_filter_value(status),
+        page=page,
+        page_size=page_size,
+    )

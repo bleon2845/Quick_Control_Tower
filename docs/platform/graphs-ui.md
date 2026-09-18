@@ -18,7 +18,7 @@ Tablas AG Grid: [tables-ui.md](tables-ui.md).
 | Serie temporal de un valor (conteo, unidades, pallets) | **bar** vertical | `volumeTrendOption`, `weekdayBarOption`, `newClientsOption` |
 | Dos series superpuestas (expected vs received) | **bar** overlap (`barGap: "-100%"`) | `expectedReceivedOption` |
 | Mix / share de un total | **pie** donut | `channelPieOption` |
-| Valor + % en el mismo eje X | **combo** bar + line (2 yAxis) | `ytdMonthlyTotalOption`, `quotesWonHistoryOption`, `ordersOnTimeOption`, `monthlyDespatchedOption` |
+| Valor + % en el mismo eje X | **combo** bar + line (2 yAxis) | `ytdMonthlyTotalOption`, `quotesWonHistoryOption`, `ordersOnTimeOption`, `monthlyDespatchedOption`, `monthlyInFullOption` |
 | Ranking / top N | **bar** horizontal | `top10BarOption` |
 | Comparar categorías lado a lado (BDM × mes, LTL vs FTL) | **bar** agrupado | `bdmGroupedBarOption`, `monthlyServicesOption` |
 | Matriz categoría × mes (monto + %) | **heatmap** | `ytdBlHeatmapOption` |

@@ -42,9 +42,14 @@ const LazyEChart = forwardRef<ChartExportHandle, LazyEChartProps>(function LazyE
   }, [rootMargin]);
 
   const heightValue = typeof height === "number" ? `${height}px` : height;
+  const fillParent = typeof height === "string";
 
   return (
-    <div ref={containerRef} style={{ minHeight: heightValue, width: "100%" }}>
+    <div
+      ref={containerRef}
+      className={fillParent ? "h-full min-h-0 w-full" : undefined}
+      style={fillParent ? { height: "100%", width: "100%" } : { minHeight: heightValue, width: "100%" }}
+    >
       {visible ? (
         <EChart
           ref={ref}

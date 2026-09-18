@@ -6,7 +6,7 @@ import {
   apiGetOutboundTable,
   apiInvalidateKpiCache,
 } from "@/lib/api";
-import { formatDecimal, formatNumber, formatPct } from "@/lib/kpiFormat";
+import { formatDecimal, formatNumber, formatPct, inFullComplianceAccent } from "@/lib/kpiFormat";
 import {
   defaultOutboundKpiFilters,
   useKpiProgressiveDashboard,
@@ -18,6 +18,7 @@ import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import LazyDetailTable from "@/components/kpi/LazyDetailTable";
 import LazyLateTable from "@/components/kpi/LazyLateTable";
+import InFullAnalysisSection from "@/components/kpi/InFullAnalysisSection";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
 import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
 import {
@@ -28,6 +29,7 @@ import {
   weekdayBarOption,
 } from "@/components/kpi/charts/options";
 import { useAuth } from "@/context/AuthContext";
+import { useTranslation } from "@/i18n/LanguageProvider";
 import ValueStreamMap from "@/components/kpi/ValueStreamMap";
 import type { KpiFilterState, KpiSummary, OutboundDashboard, SummaryDelta } from "@/types/kpi";
 
@@ -71,6 +73,7 @@ function mergeOutboundPayload(
 
 export default function OutboundDashboardView() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
+  const { t } = useTranslation();
   const [chartSection, setChartSection] = useState<ChartSection>("monthly");
   const [volumeMetric, setVolumeMetric] = useState<VolumeMetric>("units");
   const [palletGranularity, setPalletGranularity] = useState<PalletGranularity>("daily");
@@ -249,7 +252,7 @@ export default function OutboundDashboardView() {
             onRefresh={() => refreshZone("summary")}
             refreshing={zoneRefreshing === "summary"}
           />
-          <KpiGrid cols={isLanders ? 5 : 3}>
+          <KpiGrid cols={isLanders ? 6 : 4}>
             <KpiCard
               label="Total Orders"
               value={formatNumber(summary.total_orders)}
@@ -273,6 +276,13 @@ export default function OutboundDashboardView() {
               accent="red"
               delta={summaryDelta(summaryDeltas, "late_pct")}
               deltaDrivesAccent
+            />
+            <KpiCard
+              label="In Full"
+              value={formatPct(summary.in_full_pct)}
+              sublabel={`${formatNumber(summary.in_full_orders)} / ${formatNumber(summary.total_orders)}`}
+              accent={inFullComplianceAccent(summary.in_full_pct)}
+              delta={summaryDelta(summaryDeltas, "in_full_pct")}
             />
             {isLanders && (
               <>
@@ -336,7 +346,7 @@ export default function OutboundDashboardView() {
           )}
 
           {chartsReady && (
-            <>
+            <div className="relative z-0 isolate overflow-hidden">
               <KpiSectionTitle
                 title="Analytics Charts"
                 updatedAt={zoneTimestamps.charts}
@@ -525,47 +535,49 @@ export default function OutboundDashboardView() {
                   </ChartCard>
                 </div>
               )}
-            </>
+            </div>
           )}
 
+          {chartsReady ? (
+            <InFullAnalysisSection
+              data={data.inFull}
+              month={filters.month}
+              onMonthChange={(value) => handleFilterChange({ month: value })}
+            />
+          ) : null}
+
+          <div className="relative z-10">
+          <KpiSectionTitle title={t("kpi.outbound.reports")} />
           {(data.lateOnTimeMeta?.totalRows ?? 0) > 0 && (
-            <>
-              <SectionTitle>Late On-Time Orders</SectionTitle>
-              <LazyLateTable
-                title="Late On-Time Orders"
-                downloadFilename="late_ontime_orders.csv"
-                totalRows={data.lateOnTimeMeta!.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchLateOnTimePage}
-              />
-            </>
+            <LazyLateTable
+              title={t("kpi.outbound.lateOnTime")}
+              downloadFilename="late_ontime_orders.csv"
+              totalRows={data.lateOnTimeMeta!.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchLateOnTimePage}
+            />
           )}
 
           {isLanders && (data.lateCutoffMeta?.totalRows ?? 0) > 0 && (
-            <>
-              <SectionTitle>Late Cutoff Orders</SectionTitle>
-              <LazyLateTable
-                title="Late Cutoff Orders"
-                downloadFilename="late_cutoff_orders.csv"
-                totalRows={data.lateCutoffMeta!.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchLateCutoffPage}
-              />
-            </>
+            <LazyLateTable
+              title={t("kpi.outbound.lateCutoff")}
+              downloadFilename="late_cutoff_orders.csv"
+              totalRows={data.lateCutoffMeta!.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchLateCutoffPage}
+            />
           )}
 
           {data.detailTableMeta && data.detailTableMeta.totalRows > 0 && (
-            <>
-              <SectionTitle>Orders Detail</SectionTitle>
-              <LazyDetailTable
-                title="Orders Detail"
-                downloadFilename="orders_detail_report.csv"
-                totalRows={data.detailTableMeta.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchDetailPage}
-              />
-            </>
+            <LazyDetailTable
+              title={t("kpi.outbound.ordersDetail")}
+              downloadFilename="orders_detail_report.csv"
+              totalRows={data.detailTableMeta.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchDetailPage}
+            />
           )}
+          </div>
         </div>
       )}
     </KpiModuleFrame>

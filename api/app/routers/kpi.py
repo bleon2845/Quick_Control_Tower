@@ -30,6 +30,8 @@ from api.app.services.kpi.outbound_service import (
     build_outbound_charts,
     build_outbound_dashboard,
     build_outbound_detail_table,
+    build_outbound_in_full_analysis,
+    build_outbound_in_full_detail,
     build_outbound_meta,
     build_outbound_summary,
     build_outbound_table,
@@ -318,6 +320,44 @@ def outbound_detail(
     page_size: int = Query(100, ge=1, le=200, alias="pageSize"),
 ) -> dict:
     return build_outbound_detail_table(auth.user, params, page=page, page_size=page_size)
+
+
+@router.get("/outbound/in-full/analysis")
+def outbound_in_full_analysis(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    params: Annotated[KpiFilterParams, Depends(_filter_params)],
+    issue_type: str = Query("All", alias="type"),
+    responsible: str = Query("All"),
+    status: str = Query("All"),
+) -> dict:
+    return build_outbound_in_full_analysis(
+        auth.user,
+        params,
+        issue_type=issue_type,
+        responsible=responsible,
+        status=status,
+    )
+
+
+@router.get("/outbound/in-full/detail")
+def outbound_in_full_detail(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    params: Annotated[KpiFilterParams, Depends(_filter_params)],
+    issue_type: str = Query("All", alias="type"),
+    responsible: str = Query("All"),
+    status: str = Query("All"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(100, ge=1, le=500, alias="pageSize"),
+) -> dict:
+    return build_outbound_in_full_detail(
+        auth.user,
+        params,
+        issue_type=issue_type,
+        responsible=responsible,
+        status=status,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/outbound/stream")

@@ -586,6 +586,47 @@ export async function apiGetOutboundDetail(
   return res.json();
 }
 
+export async function apiGetOutboundInFullAnalysis(
+  token: string | null,
+  filters: { year: string; month: string; period: string; client: string },
+  section: { type?: string; responsible?: string; status?: string },
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi").OutboundInFullAnalysis> {
+  const extra: Record<string, string> = {};
+  if (section.type && section.type !== "All") extra.type = section.type;
+  if (section.responsible && section.responsible !== "All") extra.responsible = section.responsible;
+  if (section.status && section.status !== "All") extra.status = section.status;
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/kpi/outbound/in-full/analysis?${kpiQuery(filters, extra)}`,
+    { headers: authHeaders(token), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetOutboundInFullDetail(
+  token: string | null,
+  filters: { year: string; month: string; period: string; client: string },
+  section: { type?: string; responsible?: string; status?: string },
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi").KpiDetailPage> {
+  const extra: Record<string, string> = {
+    page: String(page),
+    pageSize: String(pageSize),
+  };
+  if (section.type && section.type !== "All") extra.type = section.type;
+  if (section.responsible && section.responsible !== "All") extra.responsible = section.responsible;
+  if (section.status && section.status !== "All") extra.status = section.status;
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/kpi/outbound/in-full/detail?${kpiQuery(filters, extra)}`,
+    { headers: authHeaders(token), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export async function apiInvalidateFinanceCache(token?: string | null): Promise<void> {
   await apiFetch(`${resolveApiBaseUrl()}/api/finance/cache/invalidate`, {
     method: "POST",

@@ -23,6 +23,7 @@ Convención de ficha (por archivo):
 | `api/app/services/kpi/outbound_service.py` | Dashboard outbound (API) | FastAPI / Next.js |
 | `api/app/routers/kpi_in_full.py` | Settings IN FULL (upload/form/list/edit; delete admin; listado Outbound) | FastAPI / Next.js |
 | `services/kpi_in_full.py` | Parse Excel + upsert/patch/delete ORDER+SKU; filtro CUSTOMER; join keys Approved | `kpi_in_full` router, outbound |
+| `services/kpi_in_full_analysis.py` | Cards Faltantes/Sobrantes, pie por Type y combo mensual IN FULL | `outbound_service` |
 | `api/app/services/finance/*` | Dashboard y settings Finances | FastAPI / Next.js |
 | `api/app/services/commercial/*` | Commercial KPIs | FastAPI / Next.js |
 | `scripts/check_database.py` | Test conexión PostgreSQL | CLI |

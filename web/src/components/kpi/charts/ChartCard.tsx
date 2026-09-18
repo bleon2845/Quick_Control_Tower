@@ -42,6 +42,8 @@ type ChartCardProps = {
   exportRef?: React.RefObject<ChartExportHandle | null>;
   /** Extra controls in the header (e.g. Day/Week/Month grain). */
   headerExtra?: ReactNode;
+  className?: string;
+  fillHeight?: boolean;
 };
 
 export function ChartCard({
@@ -56,6 +58,8 @@ export function ChartCard({
   exportFilename,
   exportRef: externalExportRef,
   headerExtra,
+  className = "",
+  fillHeight = false,
 }: ChartCardProps) {
   const internalExportRef = useRef<ChartExportHandle>(null);
   const exportRef = externalExportRef ?? internalExportRef;
@@ -67,8 +71,14 @@ export function ChartCard({
   };
 
   return (
-    <div className="glass-card overflow-hidden transition-all duration-300 ease-out">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/5 px-4 py-3">
+    <div
+      className={`glass-card flex flex-col overflow-hidden transition-all duration-300 ease-out ${fillHeight ? "h-full" : ""} ${className}`}
+    >
+      <div
+        className={`flex flex-wrap items-start justify-between gap-2 border-b border-white/5 px-4 ${
+          fillHeight ? "py-2" : "py-3"
+        }`}
+      >
         <div className="min-w-0">
           <h4 className="text-sm font-semibold text-white">{title}</h4>
           {subtitle && <p className="mt-0.5 text-xs text-quick-gray-light">{subtitle}</p>}
@@ -88,15 +98,20 @@ export function ChartCard({
           )}
         </div>
       </div>
-      <div className="p-4 transition-opacity duration-300" style={{ minHeight: height }}>
+      <div
+        className={`p-3 transition-opacity duration-300 ${fillHeight ? "flex min-h-0 flex-1 flex-col" : ""}`}
+        style={fillHeight ? undefined : { minHeight: height }}
+      >
         {empty ? (
           <ChartEmptyState message={emptyMessage} hint={emptyHint} onResetFilters={onResetFilters} />
-        ) : canExport && isValidElement(children) ? (
-          cloneElement(children as ReactElement<{ ref?: React.Ref<ChartExportHandle> }>, {
-            ref: exportRef,
-          })
         ) : (
-          children
+          <div className={fillHeight ? "h-full min-h-0 flex-1" : undefined}>
+            {canExport && isValidElement(children)
+              ? cloneElement(children as ReactElement<{ ref?: React.Ref<ChartExportHandle> }>, {
+                  ref: exportRef,
+                })
+              : children}
+          </div>
         )}
       </div>
     </div>

@@ -16,6 +16,13 @@ export function formatPct(value: number | null | undefined): string {
   return `${formatDecimal(value, 1)}%`;
 }
 
+export function inFullComplianceAccent(pct: number | null | undefined): "green" | "yellow" | "red" {
+  const value = Number(pct);
+  if (!Number.isFinite(value) || value < 95) return "red";
+  if (value >= 99) return "green";
+  return "yellow";
+}
+
 export const MONTHS = [
   "All",
   "January",

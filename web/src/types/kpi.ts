@@ -23,6 +23,9 @@ export type KpiSummary = {
   cutoff_late_orders?: number;
   cutoff_on_time_pct?: number;
   cutoff_late_pct?: number;
+  in_full_orders?: number;
+  in_full_issue_orders?: number;
+  in_full_pct?: number;
   avg_lines_per_order?: number;
   total_quantity?: number;
   avg_quantity_per_order?: number;
@@ -110,6 +113,7 @@ export type OutboundDashboard = {
     despatched: Array<{ day: string; orders: number }>;
   };
   top10Clients?: Array<{ name: string; orders: number; items: number }>;
+  inFull?: OutboundInFullAnalysis;
   lateOnTimeOrders?: Record<string, unknown>[];
   lateCutoffOrders?: Record<string, unknown>[];
   detailTableMeta?: { totalRows: number };
@@ -125,6 +129,55 @@ export type KpiDetailPage = {
   pageSize: number;
   totalPages: number;
   error?: string;
+};
+
+export type InFullShareRow = {
+  name: string;
+  orders: number;
+  pct: number;
+};
+
+export type InFullFamilyCard = {
+  orders: number;
+  pct: number;
+  totalOrders: number;
+};
+
+export type InFullMonthlyPoint = {
+  label: string;
+  issueOrders: number;
+  inFullOrders: number;
+  inFullPct: number;
+  totalOrders: number;
+};
+
+export type OutboundInFullAnalysis = {
+  shortage: InFullFamilyCard;
+  overage: InFullFamilyCard;
+  deltas: {
+    shortage_pct?: SummaryDelta;
+    overage_pct?: SummaryDelta;
+  };
+  monthly: InFullMonthlyPoint[];
+  shareByType: InFullShareRow[];
+  shareByResponsible: InFullShareRow[];
+  shareByStatus: InFullShareRow[];
+  filterOptions: {
+    types: string[];
+    responsibles: string[];
+    statuses: string[];
+  };
+  totalRows: number;
+  rows: Array<Record<string, unknown>>;
+  yearRows?: Array<Record<string, unknown>>;
+  empty?: boolean;
+  error?: string;
+};
+
+export type InFullSectionFilters = {
+  type: string;
+  responsible: string;
+  status: string;
 };
 
 export type KpiMeta = {

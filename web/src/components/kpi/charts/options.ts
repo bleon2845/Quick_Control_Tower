@@ -159,6 +159,54 @@ export function monthlyDespatchedOption(
   };
 }
 
+export function monthlyInFullOption(
+  data: Array<{ label: string; issueOrders: number; inFullPct: number }>,
+): EChartsOption {
+  const labels = data.map((d) => d.label);
+  return {
+    ...ECHART_BASE,
+    grid: { ...ECHART_BASE.grid, bottom: 48, top: 48 },
+    tooltip: { trigger: "axis", ...tooltipStyle() },
+    legend: { ...legendStyle(), data: ["Orders with issue", "In Full %"] },
+    xAxis: { type: "category", data: labels, ...axisStyle() },
+    yAxis: [
+      { type: "value", name: "Orders", ...axisStyle() },
+      { type: "value", name: "In Full %", min: 0, max: 100, ...axisStyle() },
+    ],
+    series: [
+      {
+        name: "Orders with issue",
+        type: "bar",
+        data: data.map((d) => d.issueOrders),
+        itemStyle: { color: QCT_COLORS.yellow },
+        label: barBottomLabel("#111111"),
+        yAxisIndex: 0,
+      },
+      {
+        name: "In Full %",
+        type: "line",
+        data: data.map((d) => d.inFullPct),
+        itemStyle: {
+          color: QCT_COLORS.green,
+          borderColor: QCT_COLORS.green,
+          borderWidth: 2,
+        },
+        lineStyle: { color: QCT_COLORS.green, width: 2 },
+        symbolSize: 8,
+        label: {
+          show: true,
+          position: "top",
+          distance: 6,
+          formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
+          fontSize: 11,
+          color: QCT_COLORS.textLight,
+        },
+        yAxisIndex: 1,
+      },
+    ],
+  };
+}
+
 export function volumeTrendOption(
   title: string,
   data: Array<{ label: string; value: number; highlight: boolean }>,

@@ -14,6 +14,7 @@ type KpiCardProps = {
   delta?: SummaryDelta;
   deltaDrivesAccent?: boolean;
   reserveSublabelSpace?: boolean;
+  reserveDeltaSpace?: boolean;
 };
 
 const accentStyles = {
@@ -89,10 +90,16 @@ function SublabelRow({
   );
 }
 
-function DeltaIndicator({ delta }: { delta: SummaryDelta }) {
+function DeltaIndicator({
+  delta,
+  accent,
+}: {
+  delta: SummaryDelta;
+  accent?: KpiCardProps["accent"];
+}) {
   const Icon =
     delta.direction === "up" ? TrendingUp : delta.direction === "down" ? TrendingDown : Minus;
-  const colorClass = deltaTextStyles[delta.sentiment];
+  const colorClass = accent ? accentStyles[accent].value : deltaTextStyles[delta.sentiment];
   const priorText = formatPriorValue(delta);
 
   return (
@@ -109,6 +116,20 @@ function DeltaIndicator({ delta }: { delta: SummaryDelta }) {
   );
 }
 
+function DeltaSlot({
+  delta,
+  reserveSpace,
+  accent,
+}: {
+  delta?: SummaryDelta;
+  reserveSpace?: boolean;
+  accent?: KpiCardProps["accent"];
+}) {
+  if (delta) return <DeltaIndicator delta={delta} accent={accent} />;
+  if (reserveSpace) return <div className="mt-2 min-h-[3.25rem]" aria-hidden />;
+  return null;
+}
+
 export default memo(function KpiCard({
   label,
   value,
@@ -118,6 +139,7 @@ export default memo(function KpiCard({
   delta,
   deltaDrivesAccent = false,
   reserveSublabelSpace = false,
+  reserveDeltaSpace = false,
 }: KpiCardProps) {
   const resolvedAccent =
     (deltaDrivesAccent && delta ? sentimentToAccent(delta.sentiment) : accent) ?? "neutral";
@@ -130,7 +152,7 @@ export default memo(function KpiCard({
         <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
         <p className="mt-2 font-display text-2xl font-bold leading-none text-white sm:text-3xl">{value}</p>
         <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
-        {delta && <DeltaIndicator delta={delta} />}
+        <DeltaSlot delta={delta} reserveSpace={reserveDeltaSpace} accent={resolvedAccent} />
       </div>
     );
   }
@@ -141,7 +163,7 @@ export default memo(function KpiCard({
       <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
       <p className={`mt-2 font-display text-2xl font-bold leading-none sm:text-3xl ${style.value}`}>{value}</p>
       <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
-      {delta && <DeltaIndicator delta={delta} />}
+      <DeltaSlot delta={delta} reserveSpace={reserveDeltaSpace} accent={resolvedAccent} />
     </div>
   );
 });
@@ -163,13 +185,15 @@ export function HelpPanel({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function KpiGrid({ children, cols = 3 }: { children: React.ReactNode; cols?: 3 | 4 | 5 }) {
+export function KpiGrid({ children, cols = 3 }: { children: React.ReactNode; cols?: 3 | 4 | 5 | 6 }) {
   const colClass =
-    cols === 5
-      ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-      : cols === 4
-        ? "sm:grid-cols-2 lg:grid-cols-4"
-        : "sm:grid-cols-2 lg:grid-cols-3";
+    cols === 6
+      ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+      : cols === 5
+        ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+        : cols === 4
+          ? "sm:grid-cols-2 lg:grid-cols-4"
+          : "sm:grid-cols-2 lg:grid-cols-3";
 
   return <div className={`grid gap-3 ${colClass}`}>{children}</div>;
 }
