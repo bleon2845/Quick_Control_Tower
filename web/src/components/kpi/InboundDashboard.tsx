@@ -235,45 +235,37 @@ export default function InboundDashboardView() {
           )}
 
           {(data.lateAsnsMeta?.totalRows ?? 0) > 0 && (
-            <>
-              <SectionTitle>Late ASNs</SectionTitle>
-              <LazyLateTable
-                title="Late ASNs"
-                downloadFilename="late_asns.csv"
-                totalRows={data.lateAsnsMeta!.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchLateAsnsPage}
-              />
-            </>
+            <LazyLateTable
+              title="Late ASNs"
+              downloadFilename="late_asns.csv"
+              totalRows={data.lateAsnsMeta!.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchLateAsnsPage}
+            />
           )}
 
           {(data.topProductsMeta?.totalRows ?? 0) > 0 && (
-            <>
-              <SectionTitle>
-                Top Received Products
-                {appliedFilters.client !== "All" ? ` — ${appliedFilters.client}` : ""}
-              </SectionTitle>
-              <LazyLateTable
-                title="Top Products"
-                downloadFilename="top_products.csv"
-                totalRows={data.topProductsMeta!.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchTopProductsPage}
-              />
-            </>
+            <LazyLateTable
+              title={
+                appliedFilters.client !== "All"
+                  ? `Top Received Products — ${appliedFilters.client}`
+                  : "Top Received Products"
+              }
+              downloadFilename="top_products.csv"
+              totalRows={data.topProductsMeta!.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchTopProductsPage}
+            />
           )}
 
           {data.detailTableMeta && data.detailTableMeta.totalRows > 0 && (
-            <>
-              <SectionTitle>ASN Detail</SectionTitle>
-              <LazyDetailTable
-                title="ASN Detail"
-                downloadFilename="asn_detail_report.csv"
-                totalRows={data.detailTableMeta.totalRows}
-                filters={appliedFilters}
-                fetchPage={fetchDetailPage}
-              />
-            </>
+            <LazyDetailTable
+              title="ASN Detail"
+              downloadFilename="asn_detail_report.csv"
+              totalRows={data.detailTableMeta.totalRows}
+              filters={appliedFilters}
+              fetchPage={fetchDetailPage}
+            />
           )}
         </div>
       )}
