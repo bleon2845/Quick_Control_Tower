@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Download, Loader2, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Loader2, Upload, X } from "lucide-react";
 import FinanceAnalysisProgress from "@/components/finance/FinanceAnalysisProgress";
 import {
+  apiCloseFinanceMonth,
   apiCommitFinanceBudget,
   apiCommitFinanceCustomer,
   apiCommitFinanceNewCustomer,
@@ -167,6 +168,8 @@ export default function FinancesSettingsPage() {
   const [committing, setCommitting] = useState<
     "budget" | "customer" | "newcustomer" | "qb-analytics" | null
   >(null);
+  const [closeMonthOpen, setCloseMonthOpen] = useState(false);
+  const [closingMonth, setClosingMonth] = useState(false);
 
   const metaQuery = useQuery({
     queryKey: ["finance", "meta"],
@@ -183,6 +186,9 @@ export default function FinancesSettingsPage() {
 
   const meta = metaQuery.data as FinanceMeta | undefined;
   const status = statusQuery.data as FinanceUploadStatus | undefined;
+  const selectedPeriod = (meta?.periods ?? []).find((p) => p.year === year && p.month === month);
+  const periodLabel = selectedPeriod?.label ?? `${month}/${year}`;
+  const monthClosed = (meta?.closedMonths ?? []).some((p) => p.year === year && p.month === month);
 
   useEffect(() => {
     if (meta?.defaultPeriod) {
@@ -375,6 +381,23 @@ export default function FinancesSettingsPage() {
     }
   }, [followJob, isAuthenticated, meta, month, syncFullFile, year]);
 
+  const handleCloseMonth = useCallback(async () => {
+    if (!isAuthenticated || closingMonth) return;
+    setClosingMonth(true);
+    setActionError(null);
+    try {
+      await apiCloseFinanceMonth(null, { year, month });
+      await apiInvalidateFinanceCache();
+      await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      setCloseMonthOpen(false);
+      setActionSuccess(t("finance.closeMonthSuccess"));
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Close month failed");
+    } finally {
+      setClosingMonth(false);
+    }
+  }, [closingMonth, isAuthenticated, month, queryClient, t, year]);
+
   const downloadTemplate = useCallback(
     async (kind: string, filename: string) => {
       if (!isAuthenticated) return;
@@ -505,14 +528,27 @@ export default function FinancesSettingsPage() {
 
         <p className="mb-3 text-xs text-quick-gray-light">{t("finance.analysisDurationHint")}</p>
 
-        <button
-          type="button"
-          disabled={!status?.analysisInputsReady || running}
-          onClick={handleAnalysis}
-          className="rounded-lg bg-quick-yellow px-6 py-2 text-sm font-bold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-40"
-        >
-          {running ? (analysisMessage === "Queued" ? "Queued…" : "Running Analysis…") : "Analysis"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!status?.analysisInputsReady || running}
+            onClick={handleAnalysis}
+            className="rounded-lg bg-quick-yellow px-6 py-2 text-sm font-bold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-40"
+          >
+            {running ? (analysisMessage === "Queued" ? "Queued…" : "Running Analysis…") : "Analysis"}
+          </button>
+          <button
+            type="button"
+            disabled={running || closingMonth}
+            onClick={() => setCloseMonthOpen(true)}
+            className="rounded-lg border border-quick-yellow/40 px-6 py-2 text-sm font-semibold text-quick-yellow transition hover:bg-quick-yellow/10 disabled:opacity-40"
+          >
+            {t("finance.closeMonth")}
+          </button>
+        </div>
+        {monthClosed && (
+          <p className="mt-2 text-xs text-emerald-400">{t("finance.closeMonthAlreadyClosed")}</p>
+        )}
 
         {(running || analysisResult || analysisError) && (
           <div className="mt-4">
@@ -690,6 +726,61 @@ export default function FinancesSettingsPage() {
           {committing === "qb-analytics" ? "Rebuilding…" : "Refresh analytics from quickbooks"}
         </button>
       </section>
+
+      {closeMonthOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="close-month-title"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/70"
+            aria-label={t("finance.closeMonthDismiss")}
+            onClick={() => {
+              if (!closingMonth) setCloseMonthOpen(false);
+            }}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-xl border border-quick-yellow/20 bg-[#111111] p-5 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <h3 id="close-month-title" className="font-display text-lg font-bold text-white">
+                {t("finance.closeMonthTitle")}
+              </h3>
+              <button
+                type="button"
+                disabled={closingMonth}
+                onClick={() => setCloseMonthOpen(false)}
+                className="rounded-lg p-1 text-quick-gray-light transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm leading-relaxed text-quick-gray-light">
+              {t("finance.closeMonthBody").replace("{period}", periodLabel)}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={closingMonth}
+                onClick={() => setCloseMonthOpen(false)}
+                className="rounded-lg border border-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/5 disabled:opacity-40"
+              >
+                {t("finance.closeMonthDismiss")}
+              </button>
+              <button
+                type="button"
+                disabled={closingMonth}
+                onClick={() => void handleCloseMonth()}
+                className="inline-flex items-center gap-2 rounded-lg bg-quick-yellow px-4 py-2 text-sm font-bold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-40"
+              >
+                {closingMonth && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("finance.closeMonthConfirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -403,6 +403,14 @@ export const translations = {
         "El Analysis puede tardar varios minutos. Puede cerrar o recargar la página; el trabajo sigue en segundo plano.",
       databaseUpdates: "Actualizaciones de base de datos",
       qbAnalyticsRebuild: "QuickBooks analytics",
+      closeMonth: "Close Month",
+      closeMonthTitle: "Close Month",
+      closeMonthBody:
+        "Do you want to confirm closing {period}? After confirmation, this analysis month will have no IN PROGRESS records, and INVOICED, ACCUMULATED TOTAL, and CLOSING FORECAST will match.",
+      closeMonthConfirm: "Confirm",
+      closeMonthDismiss: "Close",
+      closeMonthSuccess: "Month closed. Budget Compliance now shows invoiced as the closed total.",
+      closeMonthAlreadyClosed: "This analysis month is already closed.",
     },
     adminUsers: {
       title: "Administración de usuarios",
@@ -1054,6 +1062,14 @@ export const translations = {
         "Analysis may take several minutes. You can close or reload this page; the job keeps running in the background.",
       databaseUpdates: "Database updates",
       qbAnalyticsRebuild: "QuickBooks analytics",
+      closeMonth: "Close Month",
+      closeMonthTitle: "Close Month",
+      closeMonthBody:
+        "Do you want to confirm closing {period}? After confirmation, this analysis month will have no IN PROGRESS records, and INVOICED, ACCUMULATED TOTAL, and CLOSING FORECAST will match.",
+      closeMonthConfirm: "Confirm",
+      closeMonthDismiss: "Close",
+      closeMonthSuccess: "Month closed. Budget Compliance now shows invoiced as the closed total.",
+      closeMonthAlreadyClosed: "This analysis month is already closed.",
     },
     adminUsers: {
       title: "User administration",

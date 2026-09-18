@@ -6,6 +6,7 @@ import calendar
 
 from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.response_cache import with_finance_cache
+from services.finance_closed_month import list_closed_finance_months
 from services.finance_customer_summary import business_line_filter_options, load_customer_summary_source
 from services.finance_services_summary import available_month_options
 from services.finance_view_context import (
@@ -46,6 +47,7 @@ def build_finance_meta() -> dict:
             "defaultPeriod": default,
             "businessLines": bl_options,
             "dataStatus": build_finance_data_status(),
+            "closedMonths": list_closed_finance_months(),
             "refreshToken": refresh_token,
         }
 

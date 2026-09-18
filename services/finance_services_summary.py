@@ -756,9 +756,21 @@ def _format_cumplimiento_display(value: Any) -> str:
     return f"{format_number(_coerce_display_amount(value) * 100, decimals=2)}%"
 
 
-def _bl_row_card_metrics(row: pd.Series, *, bl: str) -> dict[str, float]:
+def _bl_row_card_metrics(
+    row: pd.Series,
+    *,
+    bl: str,
+    month_closed: bool = False,
+) -> dict[str, float]:
     budget = _numeric_cell(row.get(COL_BUDGET))
     invoiced = _numeric_cell(row.get(COL_FACTURADO))
+    if month_closed:
+        return {
+            "budget": budget,
+            "invoiced": invoiced,
+            "in_progress": 0.0,
+            "executed": invoiced,
+        }
     if bl == BL_WH_QUICK:
         # Remaining budget only; never report negative IN PROGRESS when
         # invoiced already exceeds budget (over-compliance).
@@ -820,7 +832,10 @@ def _closing_forecast_for_bl(
     metrics: dict[str, float],
     cutoff_days: int,
     remaining_work_days: int,
+    month_closed: bool = False,
 ) -> float:
+    if month_closed:
+        return metrics["invoiced"]
     if bl == BL_WH_QUICK:
         return metrics["invoiced"] + metrics["in_progress"]
     return _closing_forecast(
@@ -835,6 +850,7 @@ def build_bl_compliance_summary(
     *,
     work_days: int,
     cutoff_days: int,
+    month_closed: bool = False,
 ) -> pd.DataFrame:
     """Resumen por BL con cierre proyectado; incluye fila TOTAL."""
     if matrix is None or matrix.empty:
@@ -844,7 +860,7 @@ def build_bl_compliance_summary(
     for bl in INCOME_ROWS:
         if bl not in matrix.index:
             continue
-        metrics = _bl_row_card_metrics(matrix.loc[bl], bl=bl)
+        metrics = _bl_row_card_metrics(matrix.loc[bl], bl=bl, month_closed=month_closed)
         budget = metrics["budget"]
         executed = metrics["executed"]
         remaining_days = _remaining_work_days_for_bl(
@@ -857,6 +873,7 @@ def build_bl_compliance_summary(
             metrics=metrics,
             cutoff_days=cutoff_days,
             remaining_work_days=remaining_days,
+            month_closed=month_closed,
         )
         rows.append(
             {
@@ -893,12 +910,14 @@ def bl_compliance_summary_for_display(
     *,
     work_days: int,
     cutoff_days: int,
+    month_closed: bool = False,
 ) -> pd.DataFrame:
     """Tabla por BL con etiquetas en inglés y formato de montos / %."""
     summary = build_bl_compliance_summary(
         matrix,
         work_days=work_days,
         cutoff_days=cutoff_days,
+        month_closed=month_closed,
     )
     if summary.empty:
         return summary
@@ -948,12 +967,14 @@ def bl_closing_forecast_by_bl(
     *,
     work_days: int,
     cutoff_days: int,
+    month_closed: bool = False,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """CLOSING FORECAST y % compliance forecast (0–100) por BL (sin fila TOTAL)."""
     summary = build_bl_compliance_summary(
         matrix,
         work_days=work_days,
         cutoff_days=cutoff_days,
+        month_closed=month_closed,
     )
     if summary.empty:
         return {}, {}
@@ -972,12 +993,14 @@ def bl_compliance_forecast_totals(
     *,
     work_days: int,
     cutoff_days: int,
+    month_closed: bool = False,
 ) -> dict[str, float]:
     """Totales ejecutado / cierre proyectado para el mes de análisis."""
     summary = build_bl_compliance_summary(
         matrix,
         work_days=work_days,
         cutoff_days=cutoff_days,
+        month_closed=month_closed,
     )
     if summary.empty:
         return {
@@ -1008,7 +1031,11 @@ def parse_compliance_pct_label(value: str) -> float | None:
         return None
 
 
-def budget_compliance_summary_totals(matrix: pd.DataFrame) -> dict[str, float]:
+def budget_compliance_summary_totals(
+    matrix: pd.DataFrame,
+    *,
+    month_closed: bool = False,
+) -> dict[str, float]:
     """Valores agregados para tarjetas resumen (respeta reglas por BL)."""
     empty = {
         "total_budget": 0.0,
@@ -1024,7 +1051,7 @@ def budget_compliance_summary_totals(matrix: pd.DataFrame) -> dict[str, float]:
     for bl in INCOME_ROWS:
         if bl not in body.index:
             continue
-        metrics = _bl_row_card_metrics(body.loc[bl], bl=bl)
+        metrics = _bl_row_card_metrics(body.loc[bl], bl=bl, month_closed=month_closed)
         totals["total_budget"] += metrics["budget"]
         totals["total_invoiced"] += metrics["invoiced"]
         totals["total_in_progress"] += metrics["in_progress"]

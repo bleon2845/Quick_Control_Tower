@@ -687,6 +687,20 @@ export async function apiRunFinanceAnalysis(
   return res.json();
 }
 
+export async function apiCloseFinanceMonth(
+  token: string | null,
+  body: { year: number; month: number },
+): Promise<{ ok: boolean; year: number; month: number }> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/close-month`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export { jobErrorMessage };
 
 // --- Commercial KPIs ---

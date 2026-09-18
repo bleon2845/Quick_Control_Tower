@@ -134,3 +134,47 @@ def test_bl_compliance_forecast_totals() -> None:
     assert totals["total_executed"] == 450.0
     assert totals["closing_forecast"] > 0
     assert totals["compliance_forecast_pct"] > 0
+
+
+def test_closed_month_zeros_in_progress_and_matches_invoiced() -> None:
+    summary = build_bl_compliance_summary(
+        _sample_matrix(),
+        work_days=20,
+        cutoff_days=8,
+        month_closed=True,
+    )
+    ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
+    assert ltl["IN_PROGRESS"] == 0.0
+    assert ltl[COL_TOTAL_ACUM] == 200.0
+    assert ltl[COL_CLOSING_FORECAST] == 200.0
+    total = summary.loc[summary["BL"] == "TOTAL"].iloc[0]
+    assert total["IN_PROGRESS"] == 0.0
+    assert total[COL_TOTAL_ACUM] == 300.0
+    assert total[COL_CLOSING_FORECAST] == 300.0
+
+
+def test_closed_month_wh_quick_does_not_keep_remaining_budget() -> None:
+    matrix = pd.DataFrame.from_dict(
+        {
+            "WH QUICK": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 400.0,
+                "APROBADO NO FACTURADO": 50.0,
+                "FINALIZADO NO APROBADO": 25.0,
+                "EN EJECUCIÓN": 75.0,
+                "TOTAL ACUMULADO": 550.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=20,
+        cutoff_days=10,
+        month_closed=True,
+    )
+    wh = summary.loc[summary["BL"] == "WH QUICK"].iloc[0]
+    assert wh["IN_PROGRESS"] == 0.0
+    assert wh[COL_TOTAL_ACUM] == 400.0
+    assert wh[COL_CLOSING_FORECAST] == 400.0

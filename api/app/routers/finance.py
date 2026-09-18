@@ -44,6 +44,7 @@ from api.app.services.finance.upload_service import (
     build_uploads_status,
     get_template_bytes,
 )
+from services.finance_closed_month import close_finance_month
 from api.app.services.kpi.observability import record_latency_ms
 
 router = APIRouter(prefix="/finance", tags=["finance"])
@@ -97,6 +98,11 @@ class FinanceAnalysisRequest(BaseModel):
     month: int = Field(..., ge=1, le=12)
     periodLabel: str = ""
     syncFullFile: bool = False
+
+
+class FinanceCloseMonthRequest(BaseModel):
+    year: int = Field(..., ge=2000, le=2100)
+    month: int = Field(..., ge=1, le=12)
 
 
 @router.post("/cache/invalidate")
@@ -295,7 +301,18 @@ def finance_run_analysis(
     return _accepted_job(record, reused=reused)
 
 
-@router.get("/stream")
+@router.post("/close-month")
+def finance_close_month(
+    body: FinanceCloseMonthRequest,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    closed = close_finance_month(
+        body.year,
+        body.month,
+        closed_by=auth.user.email,
+    )
+    invalidate_finance_response_cache()
+    return {"ok": True, **closed}
 async def finance_stream(
     auth: Annotated[AuthContext, Depends(require_company_user)],
     params: Annotated[FinanceFilterParams, Depends(_filter_params)],

@@ -64,10 +64,15 @@ def ensure_quickapp_quotes_schema(eng: Engine | None = None) -> None:
         for s in body.split(";")
         if s.strip() and not s.strip().startswith("--")
     ]
+    table_stmts = [s for s in statements if s.lstrip().upper().startswith("CREATE TABLE")]
+    other_stmts = [s for s in statements if not s.lstrip().upper().startswith("CREATE TABLE")]
     with db.begin() as conn:
-        for stmt in statements:
+        for stmt in table_stmts:
             conn.execute(text(stmt))
+        # Existing tables predate ``bl``; add it before CREATE INDEX ON (bl).
         _migrate_quickapp_quotes_bl_column(conn)
+        for stmt in other_stmts:
+            conn.execute(text(stmt))
         _drop_legacy_quote_tables(conn)
 
 
@@ -86,14 +91,6 @@ def _migrate_quickapp_quotes_bl_column(conn) -> None:
     ).scalar()
     if not exists:
         conn.execute(text("ALTER TABLE quickapp_quotes ADD COLUMN bl TEXT"))
-        conn.execute(
-            text(
-                """
-                CREATE INDEX IF NOT EXISTS idx_quickapp_quotes_bl
-                    ON quickapp_quotes (bl)
-                """
-            )
-        )
 
 
 def _drop_legacy_quote_tables(conn) -> None:

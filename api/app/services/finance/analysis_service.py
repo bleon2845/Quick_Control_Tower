@@ -37,6 +37,7 @@ from services.finance_primus_parser import (
     summarize_primus_for_income_matrix,
     summarize_primus_ftl_for_income_matrix,
 )
+from services.etl.sync_run_log import PIPELINE_FINANCE_PRIMUS_FILE, register_etl_sync
 from services.finance_primus_from_api import (
     load_finance_primus_dataframe_from_open,
     sync_finance_primus_from_open,
@@ -296,10 +297,20 @@ def run_finance_analysis_pipeline(
             synced = sync_primus_snapshot(session.primus)
             primus_raw = session.primus
             pipeline_tracker.complete("primus", rows=synced)
-        else:
-            # Fuente preferida: tabla de abiertos (API).
             try:
-                synced = sync_finance_primus_from_open()
+                register_etl_sync(
+                    PIPELINE_FINANCE_PRIMUS_FILE,
+                    status="success",
+                    rows_upserted=int(synced or 0),
+                    triggered_by="api_analysis",
+                    batch_id=pipeline_tracker.batch_id,
+                )
+            except Exception:
+                pass
+        else:
+            # Fuente preferida: tabla de abiertos (API). No cuenta como update Primus.
+            try:
+                sync_finance_primus_from_open()
                 primus_raw = load_finance_primus_dataframe_from_open(
                     fallback_year=year,
                     fallback_month=month,
@@ -307,16 +318,16 @@ def run_finance_analysis_pipeline(
                 if primus_raw.empty:
                     pipeline_tracker.skip(
                         "primus",
-                        reason="No open Primus rows (optional)",
+                        reason="No Primus file uploaded; no open Primus rows",
                     )
                     pipeline_tracker.skip(
                         "primus_analytics",
                         reason="Skipped — no Primus rows",
                     )
                 else:
-                    pipeline_tracker.complete(
+                    pipeline_tracker.skip(
                         "primus",
-                        rows=synced if synced else len(primus_raw),
+                        reason="No Primus file uploaded; snapshot comes from scheduler/API",
                     )
             except Exception as api_error:
                 # Fallback: snapshot finance previo si existe.
@@ -324,14 +335,20 @@ def run_finance_analysis_pipeline(
                 if primus_raw.empty:
                     pipeline_tracker.skip(
                         "primus",
-                        reason=f"Primus open sync unavailable ({api_error}); optional",
+                        reason=f"No Primus file uploaded; open sync unavailable ({api_error})",
                     )
                     pipeline_tracker.skip(
                         "primus_analytics",
                         reason="Skipped — no Primus rows",
                     )
                 else:
-                    pipeline_tracker.complete("primus", rows=len(primus_raw))
+                    pipeline_tracker.skip(
+                        "primus",
+                        reason=(
+                            "No Primus file uploaded; using existing snapshot "
+                            f"({api_error})"
+                        ),
+                    )
     except Exception as db_error:
         pipeline_tracker.fail("primus", _finance_db_error_message(db_error))
         pipeline_tracker.skip(

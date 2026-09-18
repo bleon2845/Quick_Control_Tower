@@ -50,6 +50,7 @@ export type FinanceCompliance = {
   totalExecuted: number;
   closingForecast: number;
   complianceForecastPct: number;
+  monthClosed?: boolean;
 };
 
 export type FinanceComplianceGauges = {
@@ -81,6 +82,7 @@ export type FinanceMeta = {
   defaultPeriod: FinancePeriod | null;
   businessLines: string[];
   dataStatus: string;
+  closedMonths?: { year: number; month: number }[];
 };
 
 export type FinanceDashboard = {

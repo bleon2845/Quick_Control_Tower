@@ -30,6 +30,7 @@ from services.finance_quickbooks_commercial_ytd import (
 from services.finance_quickbooks_newcustomer_summary import newcustomer_summary_long_for_chart
 from services.finance_services_summary import bl_closing_forecast_by_bl, bl_compliance_forecast_totals
 from services.finance_business_days import compute_month_business_metrics
+from services.finance_closed_month import is_finance_month_closed
 from services.finance_view_context import get_finance_refresh_token
 
 _COMMERCIAL_PALETTE = (
@@ -61,10 +62,12 @@ def _ytd_forecast_overlay(
         if validation and validation.matrix is not None and not validation.matrix.empty:
             pivot = validation.matrix
             metrics = compute_month_business_metrics(year, month)
+            month_closed = is_finance_month_closed(year, month)
             closing_by_bl, compliance_pct_by_bl = bl_closing_forecast_by_bl(
                 pivot,
                 work_days=metrics.work_days,
                 cutoff_days=metrics.cutoff_days,
+                month_closed=month_closed,
             )
             ytd, ytd_pct = apply_analysis_month_ytd_overlay(
                 ytd,
@@ -76,6 +79,7 @@ def _ytd_forecast_overlay(
                 pivot,
                 work_days=metrics.work_days,
                 cutoff_days=metrics.cutoff_days,
+                month_closed=month_closed,
             )
             forecast_closing = forecast.get("closing_forecast")
             forecast_pct = forecast.get("compliance_forecast_pct")

@@ -13,6 +13,7 @@ from services.database import engine
 from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     PIPELINE_FINANCE_ANALYSIS,
+    PIPELINE_FINANCE_PRIMUS_FILE,
     PIPELINE_PRIMUS_API_EXTRACT,
     PIPELINE_PRIMUS_FINANCE_DAILY,
     PIPELINE_QUICKAPP_QUOTES,
@@ -200,6 +201,7 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
         FROM etl_sync_run
         WHERE pipeline LIKE 'finance_analysis_%'
            OR pipeline = 'bi_smart_services_report_all'
+           OR pipeline = 'finance_primus_file'
         """
     )
     try:
@@ -210,17 +212,25 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
     except Exception:
         pass
 
+    try:
+        from services.finance_closed_month import closed_months_refresh_stamp
+
+        closed_stamp = closed_months_refresh_stamp(eng=db)
+        if closed_stamp:
+            parts.append(f"closed:{closed_stamp}")
+    except Exception:
+        pass
+
     return "|".join(parts) if parts else "empty"
 
 
 PIPELINE_FINANCE_QUICKBOOKS = f"{PIPELINE_FINANCE_ANALYSIS}_quickbooks"
-PIPELINE_FINANCE_PRIMUS = f"{PIPELINE_FINANCE_ANALYSIS}_primus"
 
 _QUICKBOOKS_PIPELINES = (PIPELINE_FINANCE_QUICKBOOKS,)
 _PRIMUS_PIPELINES = (
     PIPELINE_PRIMUS_FINANCE_DAILY,
     PIPELINE_PRIMUS_API_EXTRACT,
-    PIPELINE_FINANCE_PRIMUS,
+    PIPELINE_FINANCE_PRIMUS_FILE,
 )
 _QUICKAPP_PIPELINES = (
     PIPELINE_BI_SMART_SERVICES_REPORT,
@@ -343,17 +353,6 @@ def build_finance_data_status(*, eng: Engine | None = None) -> str:
     primus_run = _safe_latest_etl_run(_PRIMUS_PIPELINES, eng=db)
     if primus_run is not None:
         segments.append(_source_status_from_run("Primus", primus_run))
-    else:
-        primus_meta = snapshot_meta.get("primus") or {}
-        if primus_meta.get("synced_at") is not None:
-            segments.append(
-                _format_source_status(
-                    "Primus",
-                    mode="Automatically Update",
-                    stamp=_format_timestamp(primus_meta.get("synced_at")),
-                    status="success",
-                )
-            )
 
     quickapp_run = _safe_latest_etl_run(_QUICKAPP_PIPELINES, eng=db)
     if quickapp_run is not None:

@@ -241,9 +241,9 @@ def test_build_finance_data_status_primus_file_upload_is_manual(
     def _latest(pipelines, *, eng=None):
         del eng
         names = set(pipelines)
-        if "finance_analysis_primus" in names:
+        if "finance_primus_file" in names:
             return {
-                "pipeline": "finance_analysis_primus",
+                "pipeline": "finance_primus_file",
                 "started_at": stamp,
                 "finished_at": stamp,
                 "status": "success",
@@ -260,3 +260,48 @@ def test_build_finance_data_status_primus_file_upload_is_manual(
     status = build_finance_data_status()
 
     assert status == "Primus: Manual Update (2026-08-26 13:23) (success)"
+
+
+def test_build_finance_data_status_ignores_analysis_primus_without_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_finance_data_status
+
+    analysis_at = datetime(2026, 9, 9, 13, 47, tzinfo=timezone.utc)
+    scheduler_at = datetime(2026, 9, 9, 1, 3, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "finance_analysis_quickbooks" in names:
+            return {
+                "pipeline": "finance_analysis_quickbooks",
+                "started_at": analysis_at,
+                "finished_at": analysis_at,
+                "status": "success",
+                "triggered_by": "api_analysis",
+            }
+        if "primus_finance_daily" in names:
+            return {
+                "pipeline": "primus_finance_daily",
+                "started_at": scheduler_at,
+                "finished_at": scheduler_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+    monkeypatch.setattr(
+        "services.finance_view_context.load_finance_snapshot_meta",
+        lambda *, eng=None: {
+            "primus": {"row_count": 10, "synced_at": analysis_at},
+        },
+    )
+
+    status = build_finance_data_status()
+
+    assert status == (
+        "QuickBooks: Manual Update (2026-09-09 13:47) (success) · "
+        "Primus: Automatically Update (2026-09-09 01:03) (success)"
+    )

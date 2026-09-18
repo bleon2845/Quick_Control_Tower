@@ -10,6 +10,7 @@ from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.response_cache import with_finance_cache
 from services.finance_business_days import compute_month_business_metrics
+from services.finance_closed_month import is_finance_month_closed
 from services.finance_compliance_history import (
     build_ytd_executed_by_bl,
     ytd_bl_card_metrics,
@@ -86,11 +87,13 @@ def _compliance_summary(year: int, month: int) -> dict[str, Any]:
     validation = attach_quickapp_details(validation, year=year, month=month)
     pivot = validation.matrix
     metrics = compute_month_business_metrics(year, month)
-    totals = budget_compliance_summary_totals(pivot)
+    month_closed = is_finance_month_closed(year, month)
+    totals = budget_compliance_summary_totals(pivot, month_closed=month_closed)
     forecast = bl_compliance_forecast_totals(
         pivot,
         work_days=metrics.work_days,
         cutoff_days=metrics.cutoff_days,
+        month_closed=month_closed,
     )
 
     return {
@@ -101,6 +104,7 @@ def _compliance_summary(year: int, month: int) -> dict[str, Any]:
             "totalExecuted": float(totals["total_executed"]),
             "closingForecast": float(forecast["closing_forecast"]),
             "complianceForecastPct": float(forecast["compliance_forecast_pct"]),
+            "monthClosed": month_closed,
         },
         "complianceGauges": {
             "workDays": metrics.work_days,
@@ -112,6 +116,7 @@ def _compliance_summary(year: int, month: int) -> dict[str, Any]:
             pivot,
             work_days=metrics.work_days,
             cutoff_days=metrics.cutoff_days,
+            month_closed=month_closed,
         ),
     }
 
@@ -121,11 +126,13 @@ def _compliance_bl_table_payload(
     *,
     work_days: int,
     cutoff_days: int,
+    month_closed: bool = False,
 ) -> dict[str, Any]:
     display = bl_compliance_summary_for_display(
         pivot,
         work_days=work_days,
         cutoff_days=cutoff_days,
+        month_closed=month_closed,
     )
     if display.empty:
         return {"columns": [], "rows": []}

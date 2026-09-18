@@ -26,7 +26,7 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 | **A** | Filtros (mes análisis + BL), KPI cards YTD, Budget Compliance, gauges de ejecución |
 | **B** | Charts mensuales (YTD total, heatmap BL), tablas lazy paginadas (quotes, customers) |
 | **C** | SSE progresivo, TanStack Query SWR, ChartCard, export PNG, caché Redis/memoria |
-| **D** | Settings: cargue secuencial de archivos, Analysis pipeline, updates Budget/Customer/New customer |
+| **D** | Settings: cargue secuencial de archivos, Analysis pipeline, Close Month, updates Budget/Customer/New customer |
 
 **Rutas en la aplicación:**
 
@@ -49,6 +49,7 @@ GET  /tables/meta?year=&month=&businessLine=&bdm=&customer=
 GET  /tables?table=quotes|customers&page=&pageSize=
 GET  /stream          → SSE summary → charts → tables_meta → done
 POST /cache/invalidate
+POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
 ```
 
 ---
@@ -259,7 +260,8 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
-- Banner del filtro (`dataStatus`): `QuickBooks: Manual Update (YYYY-MM-DD HH:MM) (success|failed)` si el último cargue fue Analysis/archivos; `Primus` y `QuickApp` (ETL, antes “BI Smart ETL”) como `Automatically Update` con el mismo formato de fecha y estado. Primus pasa a Manual si el último run es `finance_analysis_primus` (archivo en Analysis).
+- Banner del filtro (`dataStatus`): `QuickBooks: Manual Update (YYYY-MM-DD HH:MM) (success|failed)` si el último cargue fue Analysis/archivos. **Primus** usa la última carga **manual de archivo Primus** (`finance_primus_file`) o la última corrida del scheduler (`primus_finance_daily` / `primus_api_extract`). Un Analysis de Blue Jay + Quick Logistics **no** actualiza la hora de Primus. **QuickApp** (ETL) como `Automatically Update`.
+- Cierre de mes (`POST /api/finance/close-month`): el administrador confirma el mes del filtro Analysis en Settings. Para ese mes, Budget Compliance deja IN PROGRESS en 0 e iguala INVOICED = ACCUMULATED TOTAL = CLOSING FORECAST. Tabla `finance_closed_month` (`scripts/076_finance_closed_month.sql`).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
