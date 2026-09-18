@@ -157,6 +157,32 @@ def user_has_permission(user_id: int, permission: str, *, eng: Engine | None = N
     return permission in profile.permissions
 
 
+def user_is_company_admin(user_id: int, *, eng: Engine | None = None) -> bool:
+    """True when the active user has the ``company_admin`` profile."""
+    db = eng or engine
+    with db.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT u.user_type, u.profile_id
+                FROM app_users u
+                WHERE u.id = :id AND u.is_active = TRUE
+                """
+            ),
+            {"id": user_id},
+        ).first()
+    if row is None:
+        return False
+    user_type = str(row.user_type)
+    profile = ensure_user_profile(
+        user_id,
+        user_type,  # type: ignore[arg-type]
+        int(row.profile_id) if row.profile_id else None,
+        eng=eng,
+    )
+    return profile.name == "company_admin"
+
+
 def _fetch_profile_by_id(profile_id: int, *, eng: Engine | None = None) -> Profile | None:
     db = eng or engine
     with db.connect() as conn:

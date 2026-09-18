@@ -275,10 +275,108 @@ export async function apiInvalidateKpiCache(
   });
 }
 
+export async function apiListKpiInFull(
+  token: string | null,
+  params?: { limit?: number; offset?: number; q?: string; customer?: string },
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi-in-full").InFullListResponse> {
+  const search = new URLSearchParams();
+  search.set("limit", String(params?.limit ?? 200));
+  search.set("offset", String(params?.offset ?? 0));
+  if (params?.q) search.set("q", params.q);
+  if (params?.customer && params.customer !== "All") search.set("customer", params.customer);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full?${search.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCreateKpiInFull(
+  token: string | null,
+  payload: import("@/types/kpi-in-full").InFullNovedadPayload,
+): Promise<import("@/types/kpi-in-full").InFullWriteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiPatchKpiInFullBulk(
+  token: string | null,
+  payload: import("@/types/kpi-in-full").InFullBulkPatch,
+): Promise<import("@/types/kpi-in-full").InFullWriteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full/bulk`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDeleteKpiInFull(
+  token: string | null,
+  keys: import("@/types/kpi-in-full").InFullRowKey[],
+): Promise<import("@/types/kpi-in-full").InFullDeleteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full/delete`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify({ keys }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiUploadKpiInFullExcel(
+  token: string | null,
+  file: File,
+): Promise<import("@/types/kpi-in-full").InFullWriteResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full/upload`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDownloadKpiInFullTemplate(token: string | null): Promise<Blob> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full/template`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
 export async function apiGetKpiMetrics(token?: string | null): Promise<Record<string, unknown>> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/metrics`, {
     headers: authHeaders(token),
     credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetInboundMeta(
+  token?: string | null,
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi").KpiMeta> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/inbound/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();

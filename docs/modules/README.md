@@ -6,6 +6,7 @@ Un archivo por módulo (UI, API y backend juntos).
 |--------|-----------|---------|
 | Inbound (ASN / recepciones) | [Inbound.md](Inbound.md) | `/platform/customer-kpi/inbound` |
 | Outbound (pedidos / despachos) | [Outbound.md](Outbound.md) | `/platform/customer-kpi/outbound` |
+| Customer KPI — Settings (IN FULL) | [CustomerKpiSettings.md](CustomerKpiSettings.md) | `/platform/customer-kpi/settings` |
 | Warehouse (Operational Overview) | [Warehouse.md](Warehouse.md) | `/platform/operational-overview` |
 | Finances | [Finances.md](Finances.md) | `/platform/finances` |
 | Commercial | [Commercial.md](Commercial.md) | `/platform/commercial` |

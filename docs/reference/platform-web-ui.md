@@ -9,6 +9,7 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 | Home | `/platform` | — |
 | Customer KPI — Inbound | `/platform/customer-kpi/inbound` | `/api/kpi/*` |
 | Customer KPI — Outbound | `/platform/customer-kpi/outbound` | `/api/kpi/*` |
+| Customer KPI — Settings (IN FULL) | `/platform/customer-kpi/settings` | `/api/kpi/in-full/*` |
 | Finances — Dashboard | `/platform/finances/dashboard` | `/api/finance/*` |
 | Finances — Settings | `/platform/finances/settings` | `/api/finance/*` |
 | Commercial KPIs | `/platform/commercial` | `/api/commercial/*` |
@@ -19,8 +20,8 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 - Login y 2FA: modal en la landing (`LoginModal`) → `POST /api/auth/login` + `/verify-2fa`
 - Activación de cuenta: `/auth/setup-password` → `POST /api/auth/setup-password` (correo + código de invitación + contraseña)
 - Administración de usuarios: `/platform/settings/users` (permiso `users`)
-- Rol **company**: acceso a todos los módulos anteriores
-- Rol **client**: solo Customer KPI (Inbound/Outbound filtrado por cliente)
+- Rol **company**: acceso a todos los módulos anteriores, incluido Customer KPI Settings
+- Rol **client**: solo Customer KPI (Inbound/Outbound filtrado por cliente; sin Settings)
 
 ## Desarrollo local
 

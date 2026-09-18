@@ -21,6 +21,8 @@ Convención de ficha (por archivo):
 | `generate_refresh_token.py` | OAuth authorization_code → tokens | Manual / CI |
 | `api/app/services/kpi/inbound_service.py` | Dashboard inbound ASN (API) | FastAPI / Next.js |
 | `api/app/services/kpi/outbound_service.py` | Dashboard outbound (API) | FastAPI / Next.js |
+| `api/app/routers/kpi_in_full.py` | Settings IN FULL (upload/form/list/edit; delete admin; listado Outbound) | FastAPI / Next.js |
+| `services/kpi_in_full.py` | Parse Excel + upsert/patch/delete ORDER+SKU; filtro CUSTOMER; join keys Approved | `kpi_in_full` router, outbound |
 | `api/app/services/finance/*` | Dashboard y settings Finances | FastAPI / Next.js |
 | `api/app/services/commercial/*` | Commercial KPIs | FastAPI / Next.js |
 | `scripts/check_database.py` | Test conexión PostgreSQL | CLI |

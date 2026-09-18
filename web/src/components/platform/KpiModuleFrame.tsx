@@ -5,8 +5,8 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
 
 type KpiModuleFrameProps = {
-  titleKey: "kpi.inbound.title" | "kpi.outbound.title";
-  subtitleKey: "kpi.inbound.subtitle" | "kpi.outbound.subtitle";
+  titleKey: "kpi.inbound.title" | "kpi.outbound.title" | "kpi.settings.title";
+  subtitleKey: "kpi.inbound.subtitle" | "kpi.outbound.subtitle" | "kpi.settings.subtitle";
   children?: React.ReactNode;
 };
 

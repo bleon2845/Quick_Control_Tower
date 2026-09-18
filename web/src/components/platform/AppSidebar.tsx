@@ -44,6 +44,11 @@ const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/outbound`, labelKey: "sidebar.outbound", icon: Truck },
 ];
 
+const customerKpiCompanyItems: NavItem[] = [
+  ...customerKpiItems,
+  { href: `${CUSTOMER_KPI_PATH}/settings`, labelKey: "sidebar.customerKpiSettings", icon: Settings },
+];
+
 const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/dashboard`, labelKey: "sidebar.financesDashboard", icon: LayoutDashboard },
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
@@ -197,7 +202,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         kpiOpen,
         setKpiOpen,
         kpiActive,
-        customerKpiItems,
+        customerKpiCompanyItems,
       )}
 
       {renderExpandableSection(
