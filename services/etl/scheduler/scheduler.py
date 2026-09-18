@@ -17,11 +17,12 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
     → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
     → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
-  - sync_bigin_deals: 04:00, 11:00, 18:30, 23:00 UTC
-    = 23:00 (día ant.), 06:00, 13:30, 18:00 Colombia
+  - sync_bigin_deals: 04:00, 10:00, 18:30, 23:30 UTC
+    = 23:00 (día ant.), 05:00, 13:30, 18:30 Colombia
+    (no comparte :00 con mintsoft_orders 11:00–23:00 UTC)
   - sync_bigin_activities: +5 min respecto a deals
-    = 04:05, 11:05, 18:35, 23:05 UTC
-    = 23:05 (día ant.), 06:05, 13:35, 18:05 Colombia
+    = 04:05, 10:05, 18:35, 23:35 UTC
+    = 23:05 (día ant.), 05:05, 13:35, 18:35 Colombia
   - sync_easypost_weekly_rates: PAUSADO
 
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
@@ -270,12 +271,13 @@ def main() -> None:
     #     replace_existing=True,
     # )
 
-    # Bigin deals: 06:00 / 13:30 / 18:00 / 23:00 Colombia
-    # = 11:00 / 18:30 / 23:00 / 04:00 UTC (minuto distinto en 13:30 → dos jobs).
+    # Bigin: fuera de mintsoft_orders (11:00–23:00 UTC en punto).
+    # Antes 11:00 y 23:00 UTC coincidían con el primer y último orders → pico RAM 06:00/18:00 Colombia.
+    # 05:00 / 13:30 / 18:30 / 23:00 Colombia = 10:00 / 18:30 / 23:30 / 04:00 UTC.
     scheduler.add_job(
         lambda: _run_deals_job(logger),
         trigger="cron",
-        hour="4,11,23",
+        hour="4,10",
         minute=0,
         id="bigin_sync_deals",
         max_instances=1,
@@ -285,9 +287,9 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_deals_job(logger),
         trigger="cron",
-        hour=18,
+        hour="18,23",
         minute=30,
-        id="bigin_sync_deals_1330",
+        id="bigin_sync_deals_hh30",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -296,7 +298,7 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_activities_job(logger),
         trigger="cron",
-        hour="4,11,23",
+        hour="4,10",
         minute=5,
         id="bigin_sync_activities",
         max_instances=1,
@@ -306,9 +308,9 @@ def main() -> None:
     scheduler.add_job(
         lambda: _run_activities_job(logger),
         trigger="cron",
-        hour=18,
+        hour="18,23",
         minute=35,
-        id="bigin_sync_activities_1335",
+        id="bigin_sync_activities_hh35",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -320,8 +322,8 @@ def main() -> None:
         "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new si OK); "
         "primus finance daily 02:00 UTC (21:00 Colombia día anterior); "
         "bi_smart services 01:00 UTC (20:00 Colombia día anterior, → quickapp_quotes si OK); "
-        "bigin deals 04:00/11:00/18:30/23:00 UTC "
-        "(23:00 día ant./06:00/13:30/18:00 Colombia); "
+        "bigin deals 04:00/10:00/18:30/23:30 UTC "
+        "(23:00 día ant./05:00/13:30/18:30 Colombia, fuera de orders :00); "
         "bigin activities +5 min; "
         "easypost rates PAUSADO "
         "(Ctrl+C). Logs en %s",

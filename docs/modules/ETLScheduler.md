@@ -27,11 +27,13 @@ Ejemplos:
 | 01:00 | 20:00 **del día anterior** |
 | 02:00 | 21:00 **del día anterior** |
 | 03:00 | 22:00 **del día anterior** |
+| 10:00 | 05:00 |
 | 11:00 | 06:00 |
 | 12:30 | 07:30 |
 | 17:30 | 12:30 |
 | 22:30 | 17:30 |
 | 23:00 | 18:00 |
+| 23:30 | 18:30 |
 
 `finished_at` en `etl_sync_run` queda en **UTC** (`+00:00`). Restar 5 horas para interpretarlo en Colombia.
 
@@ -52,9 +54,9 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` si OK |
 | **Activo** | `sync_mintsoft_orders_new` | Tras orders (no tiene cron propio) | Tras orders | Solo si orders terminó OK |
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
+| **Activo** | `sync_bigin_deals` | **04:00, 10:00, 18:30, 23:30** | **23:00 (día ant.), 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
+| **Activo** | `sync_bigin_activities` | +5 min vs deals | **23:05, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
 | **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
-| **Inactivo** | `sync_bigin_deals` | *(comentado; era cada 15 min :00,:15,:30,:45)* | — | Pausado |
-| **Inactivo** | `sync_bigin_activities` | *(comentado; era cada 15 min :05,:20,:35,:50)* | — | Pausado |
 
 Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).
 
@@ -64,6 +66,8 @@ Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si 
 UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia día anterior
      02:00  Primus finance daily                         ← 21:00 Colombia día anterior
      03:00  clients (solo lunes 03:00 UTC = domingo 22:00 Colombia)
+     04:00  Bigin deals (+ activities 04:05)             ← 23:00 Colombia día anterior
+     10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
      11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
      12:00  orders → orders_new
      12:30  ASN                                          ← 07:30 Colombia
@@ -71,9 +75,11 @@ UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia dí
      17:00  orders → orders_new
      17:30  ASN                                          ← 12:30 Colombia
      18:00–21:00  orders cada :00
+     18:30  Bigin deals (+ activities 18:35)             ← 13:30 Colombia
      22:00  orders → orders_new
      22:30  ASN                                          ← 17:30 Colombia
      23:00  orders → orders_new                          ← 18:00 Colombia (fin franja)
+     23:30  Bigin deals (+ activities 23:35)             ← 18:30 Colombia (después del último orders)
 ```
 
 Misma línea en **Colombia (UTC−5)**:
@@ -82,16 +88,22 @@ Misma línea en **Colombia (UTC−5)**:
 COL 20:00  BI Smart services → quickapp_quotes
      21:00  Primus
      22:00  clients (solo domingo 22:00)
+     23:00  Bigin deals → activities +5 min
+     05:00  Bigin deals → activities +5 min
      06:00  primer orders → orders_new
      07:00  orders → orders_new
      07:30  ASN
      …orders cada hora en punto hasta 18:00…
      12:30  ASN
+     13:30  Bigin deals → activities +5 min
      17:30  ASN
      18:00  último orders del día
+     18:30  Bigin deals → activities +5 min
 ```
 
 Primus quedó en **02:00 UTC / 21:00 Colombia del día anterior**, entre BI Smart (01:00 UTC) y clients (lunes 03:00 UTC). No comparte minuto de arranque con ningún otro job. Si Primus dura más de ~1 h, el lunes podría seguir corriendo cuando arranca clients.
+
+Bigin **no** arranca en el :00 de `mintsoft_orders` (11:00–23:00 UTC). Antes coincidía a las 06:00 y 18:00 Colombia y saturaba RAM en el host de 2 vCPU.
 
 ---
 
@@ -243,44 +255,46 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 
 ---
 
-## 4. Jobs inactivos (registrados en código, cron comentado)
-
-### 4.1 `sync_bigin_deals`
+### 3.8 `sync_bigin_deals`
 
 | | |
 |--|--|
-| **Estado** | **Pausado** (`# scheduler.add_job` en `scheduler.py`) |
+| **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_bigin_deals.py` |
-| **Cron previsto (no corre)** | Cada 15 min (`:00, :15, :30, :45`) hora servidor |
-| **Colombia si se reactivara** | Cada 15 min, 5 h menos que UTC |
-| **Pipeline** | `bigin_deals` |
-| **UI** | [Commercial](Commercial.md) |
+| **Cron** | `hour=4,10 minute=0` y `hour=18,23 minute=30` |
+| **Servidor (UTC)** | **04:00, 10:00, 18:30, 23:30** |
+| **Colombia (UTC−5)** | **23:00 (día ant.), 05:00, 13:30, 18:30** |
+| **Pipeline `etl_sync_run`** | `bigin_deals` |
+| **UI que alimenta** | [Commercial](Commercial.md) |
 
-**Qué actualizaría:** deals Zoho Bigin → `bigin_deals` + `bigin_deal_analytics`.
+**Qué actualiza:** deals Zoho Bigin → `bigin_deal`, historial de probabilidad/cierre, `bigin_deal_analytics` y `bigin_deal_lifecycle`.
 
-Motivo en código: *pausados mientras se definen cambios*.
+No comparte arranque con `mintsoft_orders` (cada hora :00 11:00–23:00 UTC). El slot 10:00 UTC (05:00 Colombia) queda **antes** del primer orders; el 23:30 UTC (18:30 Colombia) queda **después** del último.
 
-**Manual (sigue disponible):** `python -m services.etl.sync_bigin_deals`
+**Manual:** `python -m services.etl.sync_bigin_deals`
 
 ---
 
-### 4.2 `sync_bigin_activities`
+### 3.9 `sync_bigin_activities`
 
 | | |
 |--|--|
-| **Estado** | **Pausado** |
+| **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_bigin_activities.py` |
-| **Cron previsto (no corre)** | Cada 15 min offset 5 min (`:05, :20, :35, :50`) |
-| **Pipeline** | `bigin_activities` |
-| **UI** | Commercial (actividades) |
+| **Cron** | +5 min respecto a deals (`04:05, 10:05, 18:35, 23:35` UTC) |
+| **Colombia (UTC−5)** | **23:05, 05:05, 13:35, 18:35** |
+| **Pipeline `etl_sync_run`** | `bigin_activities` |
+| **UI que alimenta** | Commercial |
 
-**Qué actualizaría:** actividades Bigin → `bigin_activity`.
+**Qué actualiza:** actividades Bigin → `bigin_activity`.
 
 **Manual:** `python -m services.etl.sync_bigin_activities`
 
 ---
 
-### 4.3 `sync_easypost_weekly_rates`
+## 4. Jobs inactivos (registrados en código, cron comentado)
+
+### 4.1 `sync_easypost_weekly_rates`
 
 | | |
 |--|--|

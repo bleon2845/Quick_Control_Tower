@@ -57,7 +57,7 @@ cd web && npm run build
 - **Secrets fallback**: `services/secrets_env.py` checks env vars, then `.env`, then optional `config/secrets.toml`.
 - **DB connection**: `services/database.py` has lazy engine init. Auto-adds `sslmode=require` for AWS RDS hosts.
 - **ETL runs separately**: The scheduler container runs `python -m services.etl.scheduler.scheduler`. Never run ETL inside the API process in production.
-- **ETL schedule**: Bigin deals every 15min, activities every 15min (offset 5min), Mintsoft ASN every 30min, Mintsoft orders hourly, clients daily at 00:00, BI Smart services daily at 05:00, EasyPost Sundays 00:00. APScheduler runs on **local server time**.
+- **ETL schedule**: see `docs/modules/ETLScheduler.md` (server UTC). Bigin deals 04:00/10:00/18:30/23:30 UTC (not on mintsoft orders :00). APScheduler runs on **local server time**.
 - **Docker build arg for web**: `NEXT_PUBLIC_API_URL` is baked in at build time (see `web/Dockerfile`). Compose reads it from the host `.env` and passes it as a build arg.
 - **Deploy notes**: see `DEPLOY.md` (production setup, HTTPS, `QCT_COOKIE_SECURE`).
 
