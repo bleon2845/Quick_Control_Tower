@@ -479,7 +479,7 @@ flowchart LR
     E --> F[supplement analytics<br/>despacho hoy]
     F --> G[enrich tiempos + prioridad]
     G --> H[TRUNCATE/DELETE + INSERT]
-    H --> I[register_etl_sync]
+    H --> I[finish_etl_sync]
     I --> J[capture_operational_overview_snapshot]
 ```
 
@@ -525,15 +525,16 @@ flowchart LR
 - INSERT en chunks de 250 (`ETL_ORDERS_NEW_INSERT_CHUNK`).
 
 ### 11. Post-proceso
-- `register_etl_sync(pipeline="mintsoft_orders_new")`.
+- `begin_etl_sync` al arrancar; `finish_etl_sync(pipeline="mintsoft_orders_new")` al cerrar (success o error).
 - `capture_operational_overview_snapshot(etl_finished_at=...)`.
 
 ## Scheduler
 
 ```
 sync_mintsoft_orders (cada hora :00)
-  └─ si OK → sync_mintsoft_orders_new
+  └─ si OK → subprocess sync_mintsoft_orders_new
   └─ si falla → orders_new NO se ejecuta (logged)
+  └─ :15 follow-up si orders OK y orders_new no cerró success
 ```
 
 ## Ejecución manual

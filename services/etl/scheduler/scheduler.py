@@ -14,7 +14,7 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
   - sync_primus_finance_daily: 02:00 UTC (diario) = 21:00 Colombia día anterior
   - sync_mintsoft_asn: 12:30, 17:30, 22:30 UTC = 07:30, 12:30, 17:30 Colombia
   - sync_mintsoft_orders: cada hora :00 entre 11:00 y 23:00 UTC = 06:00–18:00 Colombia
-    → sync_mintsoft_orders_new: inmediatamente después, solo si sync_mintsoft_orders terminó OK
+    → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
     → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
   - sync_bigin_deals: 04:00, 10:00, 18:30, 23:30 UTC
@@ -32,6 +32,8 @@ Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -54,7 +56,6 @@ from services.etl.sync_bigin_deals import run_sync as sync_deals
 from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
-from services.etl.sync_mintsoft_orders_new import run_sync as sync_mintsoft_orders_new
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
 from services.etl.sync_primus_finance_daily import run_sync as sync_primus_finance_daily
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
@@ -85,6 +86,89 @@ def _setup_logging() -> logging.Logger:
     root.addHandler(stream_handler)
 
     return logging.getLogger("qct.scheduler")
+
+
+_ORDERS_NEW_SUBPROCESS_TIMEOUT_S = 15 * 60
+
+
+def _run_mintsoft_orders_new_job(logger: logging.Logger) -> None:
+    """Lanza orders_new en otro proceso para que un OOM no mate al scheduler."""
+    from services.etl.sync_run_log import (
+        PIPELINE_MINTSOFT_ORDERS_NEW,
+        record_unfinished_etl_failure,
+    )
+
+    logger.info("Iniciando job dependiente: sync_mintsoft_orders_new (subprocess)")
+    env = {**os.environ, "ETL_TRIGGERED_BY": "scheduler"}
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "services.etl.sync_mintsoft_orders_new"],
+            cwd=str(_PROJECT_ROOT),
+            env=env,
+            timeout=_ORDERS_NEW_SUBPROCESS_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        logger.error(
+            "Job fallido: sync_mintsoft_orders_new timeout after %ss",
+            _ORDERS_NEW_SUBPROCESS_TIMEOUT_S,
+        )
+        record_unfinished_etl_failure(
+            PIPELINE_MINTSOFT_ORDERS_NEW,
+            error_message=(
+                f"Interrupted: subprocess timeout after {_ORDERS_NEW_SUBPROCESS_TIMEOUT_S}s"
+            ),
+            triggered_by="scheduler",
+        )
+        return
+    except Exception:
+        logger.exception("Job fallido: sync_mintsoft_orders_new (no se pudo lanzar)")
+        record_unfinished_etl_failure(
+            PIPELINE_MINTSOFT_ORDERS_NEW,
+            error_message="Interrupted: scheduler could not start subprocess",
+            triggered_by="scheduler",
+        )
+        return
+
+    if completed.returncode != 0:
+        logger.error(
+            "Job fallido: sync_mintsoft_orders_new exit=%s",
+            completed.returncode,
+        )
+        record_unfinished_etl_failure(
+            PIPELINE_MINTSOFT_ORDERS_NEW,
+            error_message=(
+                f"Interrupted: subprocess exited with code {completed.returncode}"
+            ),
+            triggered_by="scheduler",
+        )
+        return
+    logger.info("Job finalizado OK: sync_mintsoft_orders_new")
+
+
+def _run_mintsoft_orders_new_follow_up_job(logger: logging.Logger) -> None:
+    """Reintenta orders_new si orders cerró OK y el hijo no dejó success."""
+    from services.etl.sync_run_log import (
+        PIPELINE_MINTSOFT_ORDERS,
+        PIPELINE_MINTSOFT_ORDERS_NEW,
+        fetch_recent_runs,
+        orders_new_follow_up_needed,
+    )
+
+    latest_orders = fetch_recent_runs(limit=1, pipeline=PIPELINE_MINTSOFT_ORDERS)
+    latest_new = fetch_recent_runs(limit=1, pipeline=PIPELINE_MINTSOFT_ORDERS_NEW)
+    if not orders_new_follow_up_needed(
+        latest_orders=latest_orders[0] if latest_orders else None,
+        latest_orders_new=latest_new[0] if latest_new else None,
+    ):
+        logger.info(
+            "orders_new follow-up omitido: cadena ya completa o mintsoft_orders no OK"
+        )
+        return
+    logger.warning(
+        "orders_new follow-up: mintsoft_orders OK sin orders_new success posterior"
+    )
+    _run_mintsoft_orders_new_job(logger)
 
 
 def _run_deals_job(logger: logging.Logger) -> None:
@@ -139,15 +223,6 @@ def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_easypost_weekly_rates")
     except Exception:
         logger.exception("Job fallido: sync_easypost_weekly_rates")
-
-
-def _run_mintsoft_orders_new_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job dependiente: sync_mintsoft_orders_new")
-    try:
-        sync_mintsoft_orders_new(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_mintsoft_orders_new")
-    except Exception:
-        logger.exception("Job fallido: sync_mintsoft_orders_new")
 
 
 def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
@@ -234,6 +309,19 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
+    )
+    # Si el hijo murió tras orders OK, reintenta a :15 sin doble pull si ya hay success.
+    scheduler.add_job(
+        lambda: _run_mintsoft_orders_new_follow_up_job(logger),
+        trigger="cron",
+        hour="11-23",
+        minute=15,
+        id="mintsoft_sync_orders_new_follow_up",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+        misfire_grace_time=300,
     )
     # 20:00 Colombia = 01:00 UTC del día siguiente. Al terminar OK → quickapp_quotes.
     scheduler.add_job(
@@ -319,7 +407,7 @@ def main() -> None:
     logger.info(
         "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "
         "ASN 12:30,17:30,22:30 UTC (07:30,12:30,17:30 Colombia); "
-        "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new si OK); "
+        "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15); "
         "primus finance daily 02:00 UTC (21:00 Colombia día anterior); "
         "bi_smart services 01:00 UTC (20:00 Colombia día anterior, → quickapp_quotes si OK); "
         "bigin deals 04:00/10:00/18:30/23:30 UTC "

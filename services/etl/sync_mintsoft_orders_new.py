@@ -53,7 +53,8 @@ from services.etl.schema_bootstrap import (
 )
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS_NEW,
-    register_etl_sync,
+    begin_etl_sync,
+    finish_etl_sync,
 )
 from services.operational_overview_metrics import (
     enrich_orders_new_records,
@@ -788,6 +789,12 @@ def summarize_by_client_shortname(params: list[dict[str, Any]]) -> dict[str, int
 def run_sync(*, triggered_by: str = "manual") -> int:
     batch_id = uuid4()
     timings: dict[str, float] = {}
+    error_rows = 0
+    begin_etl_sync(
+        PIPELINE_MINTSOFT_ORDERS_NEW,
+        triggered_by=triggered_by,
+        batch_id=batch_id,
+    )
     try:
         t0 = time.perf_counter()
 
@@ -800,7 +807,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         client_ids = get_operational_overview_client_ids()
         if not client_ids:
             _log("No hay clientes configurados para Operational Overview.")
-            register_etl_sync(
+            finish_etl_sync(
                 PIPELINE_MINTSOFT_ORDERS_NEW,
                 status="success",
                 rows_upserted=0,
@@ -916,19 +923,12 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         try:
             rows_inserted = insert_orders_new_rows(params_to_insert, eng=engine)
         except PartialOrdersNewInsertError as partial_exc:
-            register_etl_sync(
-                PIPELINE_MINTSOFT_ORDERS_NEW,
-                status="error",
-                rows_upserted=partial_exc.rows_committed,
-                error_message=str(partial_exc),
-                triggered_by=triggered_by,
-                batch_id=batch_id,
-            )
+            error_rows = partial_exc.rows_committed
             raise
 
         timings["db"] = time.perf_counter() - t_db
         timings["total"] = time.perf_counter() - t0
-        register_etl_sync(
+        finish_etl_sync(
             PIPELINE_MINTSOFT_ORDERS_NEW,
             status="success",
             rows_upserted=rows_inserted,
@@ -948,9 +948,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         )
         return rows_inserted
     except Exception as exc:
-        register_etl_sync(
+        finish_etl_sync(
             PIPELINE_MINTSOFT_ORDERS_NEW,
             status="error",
+            rows_upserted=error_rows,
             error_message=str(exc),
             triggered_by=triggered_by,
             batch_id=batch_id,
@@ -959,4 +960,5 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
 
 if __name__ == "__main__":
-    run_sync()
+    triggered_by = os.environ.get("ETL_TRIGGERED_BY", "manual").strip() or "manual"
+    run_sync(triggered_by=triggered_by)

@@ -238,7 +238,7 @@ Ver [platform-web-ui.md](platform-web-ui.md) para rutas y módulos. La UI no usa
 
 ### `services/etl/sync_run_log.py`
 
-- **Propósito:** `register_etl_sync`, constantes `PIPELINE_*` para `etl_sync_run`.
+- **Propósito:** `begin_etl_sync` / `finish_etl_sync` / `register_etl_sync`, constantes `PIPELINE_*` para `etl_sync_run`.
 
 ### `services/etl/sync_bigin_deals.py`
 

@@ -4,6 +4,7 @@ Registro unificado de ejecuciones ETL en ``etl_sync_run``.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -11,6 +12,8 @@ from uuid import UUID
 from sqlalchemy import Engine, text
 
 from services.database import engine
+
+_FOLLOW_UP_STALE_RUNNING_S = 12 * 60
 
 PIPELINE_BIGIN_DEALS = "bigin_deals"
 PIPELINE_BIGIN_ACTIVITIES = "bigin_activities"
@@ -59,6 +62,191 @@ def ensure_etl_log_schema(eng: Engine | None = None) -> None:
     with db.begin() as conn:
         for stmt in _sql_statements(body):
             conn.execute(text(stmt))
+
+
+def _as_utc(value: Any) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def begin_etl_sync(
+    pipeline: str,
+    *,
+    triggered_by: str = "manual",
+    batch_id: UUID | str | None = None,
+    eng: Engine | None = None,
+) -> None:
+    """Inserta ``running`` y cierra corridas ``running`` previas como interrumpidas."""
+    db = eng or engine
+    batch = str(batch_id) if batch_id is not None else None
+    with db.begin() as conn:
+        conn.execute(
+            text(
+                """
+                UPDATE etl_sync_run
+                SET status = 'error',
+                    finished_at = now(),
+                    error_message = COALESCE(
+                        error_message,
+                        'Interrupted: process exited before completion'
+                    )
+                WHERE pipeline = :pipeline
+                  AND status = 'running'
+                  AND finished_at IS NULL
+                """
+            ),
+            {"pipeline": pipeline},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO etl_sync_run (
+                    pipeline,
+                    batch_id,
+                    status,
+                    triggered_by
+                )
+                VALUES (
+                    :pipeline,
+                    :batch_id,
+                    'running',
+                    :triggered_by
+                )
+                """
+            ),
+            {
+                "pipeline": pipeline,
+                "batch_id": batch,
+                "triggered_by": triggered_by,
+            },
+        )
+
+
+def finish_etl_sync(
+    pipeline: str,
+    *,
+    status: str,
+    rows_upserted: int = 0,
+    error_message: str | None = None,
+    triggered_by: str = "manual",
+    batch_id: UUID | str | None = None,
+    eng: Engine | None = None,
+) -> None:
+    """Cierra la fila ``running`` de ``batch_id``; si no existe, inserta el cierre."""
+    db = eng or engine
+    batch = str(batch_id) if batch_id is not None else None
+    with db.begin() as conn:
+        result = conn.execute(
+            text(
+                """
+                UPDATE etl_sync_run
+                SET finished_at = now(),
+                    status = :status,
+                    rows_upserted = :rows_upserted,
+                    error_message = :error_message
+                WHERE pipeline = :pipeline
+                  AND status = 'running'
+                  AND (
+                    (:batch_id IS NOT NULL AND batch_id::text = :batch_id)
+                    OR (:batch_id IS NULL AND finished_at IS NULL)
+                  )
+                """
+            ),
+            {
+                "pipeline": pipeline,
+                "batch_id": batch,
+                "status": status,
+                "rows_upserted": rows_upserted,
+                "error_message": error_message,
+            },
+        )
+        if result.rowcount:
+            return
+    register_etl_sync(
+        pipeline,
+        status=status,
+        rows_upserted=rows_upserted,
+        error_message=error_message,
+        triggered_by=triggered_by,
+        batch_id=batch_id,
+        eng=eng,
+    )
+
+
+def record_unfinished_etl_failure(
+    pipeline: str,
+    *,
+    error_message: str,
+    triggered_by: str = "scheduler",
+    eng: Engine | None = None,
+) -> None:
+    """Cierra ``running`` huérfano; si no hay fila reciente de error, inserta una."""
+    db = eng or engine
+    with db.begin() as conn:
+        result = conn.execute(
+            text(
+                """
+                UPDATE etl_sync_run
+                SET status = 'error',
+                    finished_at = now(),
+                    error_message = COALESCE(error_message, :error_message)
+                WHERE pipeline = :pipeline
+                  AND status = 'running'
+                  AND finished_at IS NULL
+                """
+            ),
+            {"pipeline": pipeline, "error_message": error_message},
+        )
+        if result.rowcount:
+            return
+    latest = fetch_recent_runs(limit=1, pipeline=pipeline, eng=eng)
+    if latest and latest[0].get("status") == "error" and latest[0].get("finished_at") is not None:
+        return
+    register_etl_sync(
+        pipeline,
+        status="error",
+        error_message=error_message,
+        triggered_by=triggered_by,
+        eng=eng,
+    )
+
+
+def orders_new_follow_up_needed(
+    *,
+    latest_orders: dict[str, Any] | None,
+    latest_orders_new: dict[str, Any] | None,
+    now: datetime | None = None,
+    stale_running_seconds: int = _FOLLOW_UP_STALE_RUNNING_S,
+) -> bool:
+    """True si ``mintsoft_orders`` OK y ``orders_new`` no cerró success después."""
+    if not latest_orders or latest_orders.get("status") != "success":
+        return False
+    orders_finished = _as_utc(latest_orders.get("finished_at"))
+    if orders_finished is None:
+        return False
+    if latest_orders_new is None:
+        return True
+    new_status = latest_orders_new.get("status")
+    new_started = _as_utc(latest_orders_new.get("started_at"))
+    new_finished = _as_utc(latest_orders_new.get("finished_at"))
+    clock = now or datetime.now(timezone.utc)
+    if clock.tzinfo is None:
+        clock = clock.replace(tzinfo=timezone.utc)
+    else:
+        clock = clock.astimezone(timezone.utc)
+    if new_status == "running" and new_finished is None and new_started is not None:
+        age_s = (clock - new_started).total_seconds()
+        return age_s >= stale_running_seconds
+    if (
+        new_status == "success"
+        and new_finished is not None
+        and new_finished >= orders_finished
+    ):
+        return False
+    return True
 
 
 def register_etl_sync(

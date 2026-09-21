@@ -51,8 +51,8 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_quickapp_quotes` | Tras BI Smart (no tiene cron propio) | Tras BI Smart | Solo si services_report_all OK |
 | **Activo** | `sync_primus_finance_daily` | Diario **02:00** | **21:00 del día anterior** | Hueco entre BI Smart 01:00 y clients lun 03:00 |
 | **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | 1 h después de Primus 02:00 UTC |
-| **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` si OK |
-| **Activo** | `sync_mintsoft_orders_new` | Tras orders (no tiene cron propio) | Tras orders | Solo si orders terminó OK |
+| **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK |
+| **Activo** | `sync_mintsoft_orders_new` | Tras orders + cron **:15** UTC de respaldo | Tras orders; reintento **06:15–18:15** | Solo si orders OK y no hay success posterior |
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
 | **Activo** | `sync_bigin_deals` | **04:00, 10:00, 18:30, 23:30** | **23:00 (día ant.), 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **23:05, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
@@ -158,13 +158,15 @@ Domingo 22:00 Colombia ya es **lunes** en UTC (`+5 h` cruza medianoche). Por eso
 
 | | |
 |--|--|
-| **Estado** | Activo (sin cron; lo lanza orders si terminó OK) |
+| **Estado** | Activo (subprocess tras orders OK; cron :15 de respaldo) |
 | **Módulo Python** | `services/etl/sync_mintsoft_orders_new.py` |
-| **Servidor / Colombia** | Inmediatamente después de cada `sync_mintsoft_orders` OK |
+| **Servidor / Colombia** | Tras cada `sync_mintsoft_orders` OK; reintento :15 UTC si no cerró |
 | **Pipeline `etl_sync_run`** | `mintsoft_orders_new` |
 | **UI que alimenta** | [Operational Overview](Warehouse.md) |
 
 **Qué actualiza:** `mintsoft_orders_new` (clientes operativos 42, 45, 49, 52, 57; ventana ~15 días). Si orders falla, **este job no corre**.
+
+Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync` escribe `etl_sync_run` al **inicio** (`running`) y al **cierre** (`success`/`error`). Si el proceso muere, el padre cierra la fila `running` como `error`. Cron de respaldo **:15** UTC (11–23): reintenta solo si `mintsoft_orders` cerró OK y no hay `orders_new` success posterior (omite si el hijo sigue `running` < 12 min).
 
 **Manual:** `python -m services.etl.sync_mintsoft_orders_new`
 
