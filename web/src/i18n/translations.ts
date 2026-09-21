@@ -373,6 +373,7 @@ export const translations = {
       migrationNote:
         "Los datos provienen de PostgreSQL (analytics Mintsoft).",
       clientScope: "Datos filtrados para el cliente",
+      lastSync: "Última sincronización ETL",
     },
     operationalOverview: {
       title: "Warehouse",
@@ -1231,6 +1232,7 @@ export const translations = {
       migrationNote:
         "Data is sourced from PostgreSQL (Mintsoft analytics).",
       clientScope: "Data filtered for client",
+      lastSync: "Last ETL sync",
     },
     operationalOverview: {
       title: "Warehouse",

@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from api.app.dependencies import AuthContext, require_auth_context
 from api.app.services.kpi.observability import record_latency_ms, snapshot_metrics
 from api.app.services.snapshot.observability import snapshot_metrics as dashboard_snapshot_metrics
-from api.app.services.kpi.common import KpiFilterParams
+from api.app.services.kpi.common import KpiFilterParams, with_kpi_last_sync
 from api.app.services.kpi.data_cache import invalidate_analytics_cache
 from api.app.services.kpi.inbound_service import (
     build_inbound_charts,
@@ -40,6 +40,7 @@ from api.app.services.kpi.outbound_service import (
 from api.app.services.kpi.inbound_snapshot_service import read_inbound_snapshot_stream
 from api.app.services.kpi.outbound_snapshot_service import read_outbound_snapshot_stream
 from api.app.services.kpi.response_cache import invalidate_response_cache
+from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, PIPELINE_MINTSOFT_ORDERS
 
 router = APIRouter(prefix="/kpi", tags=["kpi"])
 
@@ -219,6 +220,8 @@ async def inbound_snapshot_stream(
         summary = cached.get("summary") or await _kpi_section(
             "summary", build_inbound_summary, user, params
         )
+        if isinstance(summary, dict):
+            summary = with_kpi_last_sync(summary, PIPELINE_MINTSOFT_ASN)
         if cached.get("summary"):
             summary = {**summary, "snapshot": True}
             record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
@@ -407,6 +410,8 @@ async def outbound_snapshot_stream(
         summary = cached.get("summary") or await _kpi_section(
             "summary", build_outbound_summary, user, params
         )
+        if isinstance(summary, dict):
+            summary = with_kpi_last_sync(summary, PIPELINE_MINTSOFT_ORDERS)
         if cached.get("summary"):
             summary = {**summary, "snapshot": True}
             record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")

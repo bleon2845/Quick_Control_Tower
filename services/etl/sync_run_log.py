@@ -4,14 +4,17 @@ Registro unificado de ejecuciones ETL en ``etl_sync_run``.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 from uuid import UUID
 
 from sqlalchemy import Engine, text
 
 from services.database import engine
+
+logger = logging.getLogger("qct.etl.sync_run")
 
 _FOLLOW_UP_STALE_RUNNING_S = 12 * 60
 
@@ -36,6 +39,49 @@ PIPELINE_PRIMUS_API_EXTRACT = "primus_api_extract"
 PIPELINE_PRIMUS_FINANCE_DAILY = "primus_finance_daily"
 PIPELINE_FINANCE_PRIMUS_FILE = "finance_primus_file"
 PIPELINE_QUICKBOOKS_QBO_EXTRACT_TEST = "quickbooks_qbo_extract_test"
+
+
+def serialize_etl_last_sync(row: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize an ``etl_sync_run`` row for UI ``lastSync`` payloads."""
+    if row is None:
+        return None
+    finished = row.get("finished_at")
+    if finished is None:
+        finished_iso = None
+    elif isinstance(finished, datetime):
+        if finished.tzinfo is None:
+            finished = finished.replace(tzinfo=timezone.utc)
+        finished_iso = finished.isoformat()
+    else:
+        finished_iso = str(finished)
+    return {
+        "finishedAt": finished_iso,
+        "rowsUpserted": int(row.get("rows_upserted") or 0),
+        "status": str(row.get("status") or ""),
+    }
+
+
+def get_pipeline_last_sync(pipeline: str, *, eng: Engine | None = None) -> dict[str, Any] | None:
+    """Latest ETL run for a pipeline (date/time for Inbound, Outbound, Commercial)."""
+    db = eng or engine
+    try:
+        with db.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT finished_at, rows_upserted, status
+                    FROM etl_sync_run
+                    WHERE pipeline = :pipeline
+                    ORDER BY finished_at DESC NULLS LAST
+                    LIMIT 1
+                    """
+                ),
+                {"pipeline": pipeline},
+            ).mappings().first()
+    except Exception:
+        logger.exception("Failed to read last sync for pipeline %s", pipeline)
+        return None
+    return serialize_etl_last_sync(dict(row) if row is not None else None)
 
 
 def _project_root() -> Path:

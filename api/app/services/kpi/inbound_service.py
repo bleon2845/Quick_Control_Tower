@@ -11,6 +11,7 @@ from api.app.services.kpi.common import (
     KpiFilterParams,
     enforce_client_for_user,
     resolve_client_options,
+    with_kpi_last_sync,
 )
 from api.app.services.kpi.data_cache import get_cached_analytics
 from api.app.services.kpi.response_cache import with_response_cache
@@ -23,6 +24,7 @@ from services.etl.mintsoft_asn_analytics_transform import (
     get_analytics_refresh_token,
     load_analytics_dataframe,
 )
+from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, get_pipeline_last_sync
 from services.inbound_asn_pipeline import HISTORICAL_DATE_COLUMN
 from services.inbound_summary_deltas import build_inbound_summary_deltas
 from services.kpi_chart_data import inbound_historical_chart_data
@@ -184,6 +186,7 @@ def build_inbound_meta(user: AppUser) -> dict[str, Any]:
         "clients": options,
         "canSelectDataSource": False,
         "defaultDataSource": "postgresql",
+        "lastSync": get_pipeline_last_sync(PIPELINE_MINTSOFT_ASN),
     }
 
 
@@ -235,12 +238,15 @@ def build_inbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, A
             "measurementHelp": help_panel,
         }
 
-    return with_response_cache(
-        dataset="inbound",
-        section="summary",
-        params_hash=params_hash,
-        refresh_token=refresh,
-        builder=_build,
+    return with_kpi_last_sync(
+        with_response_cache(
+            dataset="inbound",
+            section="summary",
+            params_hash=params_hash,
+            refresh_token=refresh,
+            builder=_build,
+        ),
+        PIPELINE_MINTSOFT_ASN,
     )
 
 

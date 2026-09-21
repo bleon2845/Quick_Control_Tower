@@ -2,7 +2,9 @@
 
 import { Database, RefreshCw } from "lucide-react";
 import { MONTHS, yearOptions } from "@/lib/kpiFormat";
+import { formatLastSyncDateTime } from "@/lib/formatLastSync";
 import { formatRelativeTime } from "@/lib/formatRelativeTime";
+import { useTranslation } from "@/i18n/LanguageProvider";
 import type { KpiFilterState, KpiMeta } from "@/types/kpi";
 
 type KpiFiltersProps = {
@@ -24,8 +26,10 @@ export default function KpiFiltersBar({
   showDataSourceBadge = false,
   updatedAt,
 }: KpiFiltersProps) {
+  const { t, locale } = useTranslation();
   const clients = meta?.clients ?? ["All"];
   const singleClient = clients.length === 1;
+  const lastSyncLabel = formatLastSyncDateTime(meta?.lastSync?.finishedAt, locale);
 
   return (
     <div className="glass-card mb-6 p-4">
@@ -40,6 +44,11 @@ export default function KpiFiltersBar({
           )}
         </div>
         <div className="flex items-center gap-3">
+          {lastSyncLabel ? (
+            <span className="text-[10px] tabular-nums text-quick-gray-light">
+              {t("kpi.lastSync")}: {lastSyncLabel}
+            </span>
+          ) : null}
           {updatedAt != null && (
             <span className="text-[10px] tabular-nums text-quick-gray-light">
               Updated {formatRelativeTime(updatedAt)}

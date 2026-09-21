@@ -183,11 +183,18 @@ export type InFullSectionFilters = {
   status: string;
 };
 
+export type KpiLastSync = {
+  finishedAt: string | null;
+  rowsUpserted: number;
+  status: string;
+};
+
 export type KpiMeta = {
   refreshToken: string;
   clients: string[];
   canSelectDataSource: boolean;
   defaultDataSource: "postgresql" | "api";
+  lastSync?: KpiLastSync | null;
 };
 
 export type KpiFilters = {

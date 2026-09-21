@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from services.app_auth_store import AppUser
+from services.etl.sync_run_log import get_pipeline_last_sync
 
 DataSource = Literal["postgresql", "api"]
 
@@ -34,3 +35,10 @@ def resolve_client_options(all_options: list[str], user: AppUser) -> list[str]:
         return all_options
     assigned = (user.client_shortname or "").strip().upper()
     return [assigned] if assigned else all_options
+
+
+def with_kpi_last_sync(payload: dict[str, Any], pipeline: str) -> dict[str, Any]:
+    """Attach a fresh ETL ``lastSync`` onto a KPI dashboard payload ``meta`` block."""
+    meta = dict(payload.get("meta") or {})
+    meta["lastSync"] = get_pipeline_last_sync(pipeline)
+    return {**payload, "meta": meta}
