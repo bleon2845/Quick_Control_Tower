@@ -732,7 +732,7 @@ sequenceDiagram
 2. `sync_mintsoft_orders_new` reemplaza `mintsoft_orders_new`.
 3. `capture_operational_overview_snapshot` guarda nuevo corte.
 4. Usuario refresca o espera `staleTime` (60s) + refetch.
-5. Overview muestra deltas vs corte anterior; `lastSync` actualizado en header.
+5. Overview muestra deltas vs corte anterior; `lastSync` actualizado en el panel de filtros.
 
 ---
 
@@ -832,7 +832,7 @@ Las tarjetas siguen `OPERATIONAL_OVERVIEW_STATUS_ORDER`; estados sin datos devue
     ],
     "previousSnapshotAt": "2026-07-13T17:00:02Z"
   },
-  "clients": ["All", "LANDERS", "BENECASA"],
+  "clients": ["All", "BENECASA", "KERAMER", "LANDERS", "SALONIN"],
   "selectedClient": "All",
   "totalOrders": 250,
   "lastSync": { "finishedAt": "...", "rowsUpserted": 250, "status": "success" }
@@ -857,26 +857,26 @@ Las tarjetas siguen `OPERATIONAL_OVERVIEW_STATUS_ORDER`; estados sin datos devue
 ## Module Frame (`OperationalOverviewModuleFrame`)
 
 ### Descripción visual
-Encabezado con título "Operational Overview", badge y etiqueta de última sincronización ETL.
+Encabezado con título "Warehouse" y badge de módulo.
 
 ### Objetivo
-Contextualizar frescura de datos (`lastSync.finishedAt` formateado con `toLocaleString`).
+Identificar el módulo operativo del almacén.
 
 ### Endpoint Backend
-`GET /api/operational-overview/dashboard` → campo `lastSync`
+`GET /api/operational-overview/dashboard`
 
 ---
 
 ## Filtro de cliente (`OperationalOverviewClientFilter`)
 
 ### Descripción visual
-`<select>` con opción `All` y lista de clientes distintos en datos.
+Panel de filtros (mismo patrón que Commercial/Brokerage): título **Filtros**, etiqueta de última sincronización ETL a la derecha, y `<select>` de cliente con `All` más `mintsoft_client` activos (`active = 'Y'`).
 
 ### Objetivo
-Acotar dashboard a un cliente específico.
+Acotar dashboard a un cliente activo y contextualizar frescura de datos (`lastSync.finishedAt`).
 
 ### Endpoint Backend
-`GET /api/operational-overview/dashboard?client=LANDERS`
+`GET /api/operational-overview/dashboard?client=LANDERS` → campos `clients`, `lastSync`
 
 ### Efecto secundario
 Desactiva deltas de overview; opacidad 70% mientras `isFetching`.
@@ -1066,7 +1066,8 @@ flowchart TB
 
 | Módulo | Clientes |
 |--------|----------|
-| Operational Overview | Fijo: 42, 45, 49, 52, 57 (override `ETL_ORDERS_NEW_CLIENT_IDS`) |
+| Operational Overview (ETL) | Pedidos recientes de clientes operativos (`sync_mintsoft_orders_new`) |
+| Operational Overview (filtro UI) | `mintsoft_client` con `active = 'Y'` (mismos que Settings / clientes activos) |
 | Outbound KPI | Clientes activos en BD o `ETL_ORDERS_CLIENT_IDS` / outbound subset |
 
 ## Dependencias de infraestructura

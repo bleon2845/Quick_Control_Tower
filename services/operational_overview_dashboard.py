@@ -8,6 +8,7 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from services.admin_users import list_active_clients
 from services.database import engine
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_ORDERS_NEW
 from services.operational_overview_charts import (
@@ -99,16 +100,6 @@ _LAST_SYNC_SQL = text(
 )
 
 _ROW_COUNT_SQL = text("SELECT COUNT(*)::bigint FROM mintsoft_orders_new")
-
-_CLIENTS_SQL = text(
-    """
-    SELECT DISTINCT TRIM("CLIENTSHORTNAME") AS client
-    FROM mintsoft_orders_new
-    WHERE "CLIENTSHORTNAME" IS NOT NULL
-      AND TRIM("CLIENTSHORTNAME") <> ''
-    ORDER BY client
-    """
-)
 
 
 def operational_overview_status_accents(
@@ -348,7 +339,7 @@ def _normalize_client_filter(client: str | None) -> str | None:
     normalized = str(client).strip()
     if not normalized or normalized.upper() == "ALL":
         return None
-    return normalized
+    return normalized.upper()
 
 
 def build_operational_overview_dashboard(
@@ -360,20 +351,19 @@ def build_operational_overview_dashboard(
     client_filter = _normalize_client_filter(client)
     with db.connect() as conn:
         raw_rows = [dict(row) for row in conn.execute(_ORDERS_SQL).mappings().all()]
-        client_rows = conn.execute(_CLIENTS_SQL).mappings().all()
         row_count = int(conn.execute(_ROW_COUNT_SQL).scalar() or 0)
         last_sync = conn.execute(
             _LAST_SYNC_SQL,
             {"pipeline": PIPELINE_MINTSOFT_ORDERS_NEW},
         ).mappings().first()
 
-    clients = ["All"] + [str(row["client"]) for row in client_rows if row.get("client")]
+    clients = ["All"] + [c.short_name for c in list_active_clients(eng=db)]
 
     if client_filter:
         raw_rows = [
             row
             for row in raw_rows
-            if str(row.get("client_shortname") or "").strip() == client_filter
+            if str(row.get("client_shortname") or "").strip().upper() == client_filter
         ]
 
     grouped_by_status: dict[str, list[dict[str, Any]]] = {}

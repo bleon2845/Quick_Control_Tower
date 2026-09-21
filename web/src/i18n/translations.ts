@@ -390,6 +390,7 @@ export const translations = {
       invalidPickingTitle: "INVALID PICKING",
       avgPickingPerOrderTitle: "AVERAGE PICKING / ORDER",
       clientFilterLabel: "Cliente",
+      filters: "Filtros",
       methodologyTitle: "Prioridades y tiempos operativos",
       methodologyPriorityTitle: "Prioridad de órdenes",
       methodologyPriorityIntro:
@@ -1247,6 +1248,7 @@ export const translations = {
       invalidPickingTitle: "INVALID PICKING",
       avgPickingPerOrderTitle: "AVERAGE PICKING / ORDER",
       clientFilterLabel: "Client",
+      filters: "Filters",
       methodologyTitle: "Priorities and operational times",
       methodologyPriorityTitle: "Order priority",
       methodologyPriorityIntro:

@@ -10,12 +10,11 @@ import OperationalOverviewSummarySection from "@/components/operational-overview
 import { apiGetOperationalOverviewDashboard } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { formatLastSyncDateTime } from "@/lib/formatLastSync";
 
 export default function OperationalOverviewDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const [client, setClient] = useState("All");
 
   const dashboardQuery = useQuery({
@@ -67,15 +66,14 @@ export default function OperationalOverviewDashboard() {
   const data = dashboardQuery.data;
   if (!data) return null;
 
-  const lastSyncLabel = formatLastSyncDateTime(data.lastSync?.finishedAt, locale);
-
   return (
-    <OperationalOverviewModuleFrame lastSyncLabel={lastSyncLabel}>
+    <OperationalOverviewModuleFrame>
       <OperationalOverviewClientFilter
         clients={data.clients ?? ["All"]}
         value={data.selectedClient ?? client}
         onChange={setClient}
         disabled={dashboardQuery.isFetching}
+        lastSyncAt={data.lastSync?.finishedAt}
       />
       <div
         className={

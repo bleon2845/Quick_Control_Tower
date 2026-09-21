@@ -63,6 +63,7 @@ def test_normalize_client_filter() -> None:
     assert _normalize_client_filter(None) is None
     assert _normalize_client_filter("All") is None
     assert _normalize_client_filter("  ACME ") == "ACME"
+    assert _normalize_client_filter("  acme ") == "ACME"
 
 
 def test_format_average_hours_prefix() -> None:
