@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 from typing import Any, Callable, Literal
 
+from api.app.services.bounded_ttl_memory import BoundedTtlMemory
 from api.app.services.kpi.cache_keys import response_cache_key
 from api.app.services.kpi.observability import record_cache_access
 
@@ -16,7 +16,7 @@ logger = logging.getLogger("qct.kpi.cache")
 
 DEFAULT_TTL_SECONDS = 300
 
-_memory: dict[str, tuple[float, str]] = {}
+_memory = BoundedTtlMemory()
 _redis_client: Any | None = None
 _redis_checked = False
 
@@ -55,12 +55,8 @@ def get_cached_json(key: str) -> dict[str, Any] | list[Any] | None:
             logger.exception("Redis get failed for %s", key)
             return None
 
-    entry = _memory.get(key)
-    if entry is None:
-        return None
-    expires_at, raw = entry
-    if time.monotonic() > expires_at:
-        _memory.pop(key, None)
+    raw = _memory.get(key)
+    if raw is None:
         return None
     return json.loads(raw)
 
@@ -75,7 +71,7 @@ def set_cached_json(key: str, payload: Any, *, ttl: int = DEFAULT_TTL_SECONDS) -
         except Exception:
             logger.exception("Redis set failed for %s", key)
 
-    _memory[key] = (time.monotonic() + ttl, raw)
+    _memory.set(key, raw, ttl=ttl)
 
 
 def invalidate_response_cache(dataset: DatasetKey | None = None) -> None:
@@ -89,13 +85,7 @@ def invalidate_response_cache(dataset: DatasetKey | None = None) -> None:
         except Exception:
             logger.exception("Redis invalidate failed")
 
-    if dataset is None:
-        _memory.clear()
-        return
-
-    for key in list(_memory):
-        if key.startswith(prefix):
-            _memory.pop(key, None)
+    _memory.clear(prefix=None if dataset is None else prefix)
 
 
 def with_response_cache(
