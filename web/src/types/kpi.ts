@@ -146,6 +146,9 @@ export type InFullFamilyCard = {
 export type InFullMonthlyPoint = {
   label: string;
   issueOrders: number;
+  approvedOrders?: number;
+  deniedOrders?: number;
+  pendingOrders?: number;
   inFullOrders: number;
   inFullPct: number;
   totalOrders: number;

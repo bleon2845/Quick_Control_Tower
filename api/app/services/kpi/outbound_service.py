@@ -284,7 +284,7 @@ def build_outbound_charts(user: AppUser, params: KpiFilterParams) -> dict[str, A
         in_full_token = in_full_refresh_token()
     except Exception:
         in_full_token = "0"
-    params_hash = _params_hash(params, section="charts", in_full=in_full_token, join="hist-filters-v1")
+    params_hash = _params_hash(params, section="charts", in_full=in_full_token, join="monthly-status-v1")
 
     def _build() -> dict[str, Any]:
         frames, err = _load_frames(user, params)

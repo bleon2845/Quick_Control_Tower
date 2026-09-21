@@ -84,8 +84,15 @@ def test_dashboard_counts_shortage_and_overage_against_despatched() -> None:
     assert "Aug 2026" in labels
     august = next(row for row in payload["monthly"] if row["label"] == "Aug 2026")
     assert august["issueOrders"] == 1
+    assert august["approvedOrders"] == 1
+    assert august["deniedOrders"] == 0
+    assert august["pendingOrders"] == 0
     assert august["inFullOrders"] == 1
     assert august["inFullPct"] == round(1 / 2 * 100, 1)
+    july = next(row for row in payload["monthly"] if row["label"] == "Jul 2026")
+    assert july["issueOrders"] == 1
+    assert july["deniedOrders"] == 1
+    assert july["approvedOrders"] == 0
 
 
 def test_dashboard_status_filter_hides_denied() -> None:
@@ -104,6 +111,44 @@ def test_dashboard_status_filter_hides_denied() -> None:
     assert payload["shortage"]["orders"] == 1
     assert payload["overage"]["orders"] == 0
     assert payload["totalRows"] == 1
+    august = next(row for row in payload["monthly"] if row["label"] == "Aug 2026")
+    assert august["issueOrders"] == 1
+    assert august["deniedOrders"] == 0
+    assert august["inFullPct"] == round(1 / 2 * 100, 1)
+
+
+def test_monthly_series_ignores_status_filter() -> None:
+    df = _analytics_frame()
+    kwargs = {
+        "df_complete": df,
+        "df_monthly": df,
+        "df_raw": df,
+        "records": _records(),
+        "year": "2026",
+        "month": "All",
+        "period": "All",
+        "client": "LANDERS",
+    }
+    all_payload = build_in_full_dashboard(**kwargs)
+    denied = build_in_full_dashboard(**kwargs, status="Denied")
+
+    def monthly_snapshot(payload: dict) -> list[tuple]:
+        return [
+            (
+                row["label"],
+                row["issueOrders"],
+                row["approvedOrders"],
+                row["deniedOrders"],
+                row["pendingOrders"],
+                row["inFullPct"],
+            )
+            for row in payload["monthly"]
+        ]
+
+    assert monthly_snapshot(denied) == monthly_snapshot(all_payload)
+    assert denied["totalRows"] == 1
+    assert denied["overage"]["orders"] == 1
+    assert denied["shortage"]["orders"] == 0
 
 
 def test_detail_pagination_returns_matched_rows_only() -> None:

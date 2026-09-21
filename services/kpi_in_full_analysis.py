@@ -226,11 +226,19 @@ def _filter_options(records: list[dict[str, Any]]) -> dict[str, list[str]]:
     return {"types": types, "responsibles": responsibles, "statuses": statuses}
 
 
+def _status_keys(records: list[dict[str, Any]], status: str) -> set[tuple[str, str]]:
+    return _keys_from_records(
+        [row for row in records if canonical_status_label(row.get("status")) == status]
+    )
+
+
 def _monthly_series(
     df_monthly: pd.DataFrame,
     *,
     issue_keys: set[tuple[str, str]],
     approved_keys: set[tuple[str, str]],
+    denied_keys: set[tuple[str, str]],
+    pending_keys: set[tuple[str, str]],
 ) -> list[dict[str, Any]]:
     despatched = _despatched_frame(df_monthly)
     if despatched.empty or "DESPATCHDATE" not in despatched.columns:
@@ -246,13 +254,18 @@ def _monthly_series(
         sub = work[work["period"] == period]
         total_orders = int(sub["ORDERNUMBER"].nunique())
         issue_orders = count_in_full_orders(sub, in_full_keys=issue_keys)
-        approved_issues = count_in_full_orders(sub, in_full_keys=approved_keys)
-        in_full_orders = max(total_orders - approved_issues, 0)
+        approved_orders = count_in_full_orders(sub, in_full_keys=approved_keys)
+        denied_orders = count_in_full_orders(sub, in_full_keys=denied_keys)
+        pending_orders = count_in_full_orders(sub, in_full_keys=pending_keys)
+        in_full_orders = max(total_orders - approved_orders, 0)
         in_full_pct = round((in_full_orders / total_orders) * 100, 1) if total_orders else 0.0
         rows.append(
             {
                 "label": period.to_timestamp().strftime("%b %Y"),
                 "issueOrders": issue_orders,
+                "approvedOrders": approved_orders,
+                "deniedOrders": denied_orders,
+                "pendingOrders": pending_orders,
                 "inFullOrders": in_full_orders,
                 "inFullPct": in_full_pct,
                 "totalOrders": total_orders,
@@ -325,14 +338,12 @@ def build_in_full_dashboard(
         responsible=responsible,
         status=status,
     )
-    filtered_year = filter_in_full_records(
-        matched_year,
-        issue_type=issue_type,
-        responsible=responsible,
-        status=status,
+    approved_keys = _keys_from_records(
+        [row for row in matched_year if is_approved_status(row.get("status"))]
     )
-    approved_keys = _keys_from_records([row for row in records if is_approved_status(row.get("status"))])
-    issue_keys = _keys_from_records(filtered_year)
+    denied_keys = _status_keys(matched_year, "Denied")
+    pending_keys = _status_keys(matched_year, "Pending")
+    issue_keys = _keys_from_records(matched_year)
 
     shortage = _family_card(df_complete, filtered, "shortage")
     overage = _family_card(df_complete, filtered, "overage")
@@ -364,7 +375,13 @@ def build_in_full_dashboard(
         "shortage": shortage,
         "overage": overage,
         "deltas": deltas,
-        "monthly": _monthly_series(df_monthly, issue_keys=issue_keys, approved_keys=approved_keys),
+        "monthly": _monthly_series(
+            df_monthly,
+            issue_keys=issue_keys,
+            approved_keys=approved_keys,
+            denied_keys=denied_keys,
+            pending_keys=pending_keys,
+        ),
         "shareByType": _share_rows(filtered, "type"),
         "shareByResponsible": _share_rows(filtered, "responsible"),
         "shareByStatus": _share_rows(filtered, "status"),

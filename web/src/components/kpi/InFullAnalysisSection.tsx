@@ -100,46 +100,6 @@ function uniqueOrderCount(rows: Record<string, unknown>[]): number {
   return new Set(rows.map((row) => `${String(row.customer ?? "").toUpperCase()}::${String(row.orderNumber ?? "")}`)).size;
 }
 
-function orderKey(row: Record<string, unknown>): string {
-  return `${String(row.customer ?? "").toUpperCase()}::${String(row.orderNumber ?? "")}`;
-}
-
-function monthLabelFromDate(value: unknown): string | null {
-  const text = String(value ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  const date = new Date(`${text}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("en-US", { month: "short", year: "numeric" });
-}
-
-function monthlyFromFilteredRows(
-  monthly: Array<{
-    label: string;
-    issueOrders: number;
-    inFullOrders: number;
-    inFullPct: number;
-    totalOrders: number;
-  }>,
-  rows: Record<string, unknown>[],
-) {
-  const issuesByMonth = new Map<string, Set<string>>();
-  for (const row of rows) {
-    const label = monthLabelFromDate(row.despatchDate);
-    const key = orderKey(row);
-    if (!label || !String(row.orderNumber ?? "").trim()) continue;
-    const bucket = issuesByMonth.get(label) ?? new Set<string>();
-    bucket.add(key);
-    issuesByMonth.set(label, bucket);
-  }
-  return monthly.map((point) => {
-    const issueOrders = issuesByMonth.get(point.label)?.size ?? 0;
-    const totalOrders = point.totalOrders;
-    const inFullOrders = Math.max(totalOrders - issueOrders, 0);
-    const inFullPct = totalOrders ? Math.round((inFullOrders / totalOrders) * 1000) / 10 : 0;
-    return { ...point, issueOrders, inFullOrders, inFullPct };
-  });
-}
-
 function shareFromRows(rows: Record<string, unknown>[], dimension: "responsible" | "status"): InFullShareRow[] {
   const buckets = new Map<string, Set<string>>();
   const totalKeys = new Set<string>();
@@ -232,11 +192,6 @@ export default function InFullAnalysisSection({ data, month, onMonthChange }: Pr
     return rows.filter((row) => matchesSection(row, section));
   }, [data?.rows, section]);
 
-  const monthlyRows = useMemo(() => {
-    const rows = data?.yearRows ?? data?.rows ?? [];
-    return rows.filter((row) => matchesSection(row, section));
-  }, [data?.yearRows, data?.rows, section]);
-
   const filtersAreDefault =
     section.type === "All" && section.responsible === "All" && section.status === "All";
 
@@ -271,19 +226,31 @@ export default function InFullAnalysisSection({ data, month, onMonthChange }: Pr
         : null,
     [shareRows],
   );
-  const monthlySeries = useMemo(
-    () => monthlyFromFilteredRows(data?.monthly ?? [], monthlyRows),
-    [data?.monthly, monthlyRows],
-  );
+  const showInFullPct =
+    section.status === "All" || canonicalStatus(section.status) === "Approved";
   const monthlyChart = useMemo(
-    () => (monthlySeries.length ? monthlyInFullOption(monthlySeries) : null),
-    [monthlySeries],
+    () =>
+      data?.monthly?.length
+        ? monthlyInFullOption(data.monthly, {
+            showInFullPct,
+            labels: {
+              issues: t("kpi.outbound.inFullIssues"),
+              approved: t("kpi.inFull.status.approved"),
+              denied: t("kpi.inFull.status.denied"),
+              pending: t("kpi.inFull.status.pending"),
+              inFullPct: t("kpi.outbound.inFullPctLine"),
+            },
+          })
+        : null,
+    [data?.monthly, showInFullPct, t],
   );
 
   const showingMonthly = chartView === "monthly";
   const activeChart = showingMonthly ? monthlyChart : detailsChart;
   const chartTitle = showingMonthly
-    ? t("kpi.outbound.inFullMonthly")
+    ? showInFullPct
+      ? t("kpi.outbound.inFullMonthly")
+      : t("kpi.outbound.inFullMonthlyIssues")
     : chartView === "status"
       ? t("kpi.outbound.inFullShareStatus")
       : t("kpi.outbound.inFullShareResponsible");
@@ -388,7 +355,7 @@ export default function InFullAnalysisSection({ data, month, onMonthChange }: Pr
                 option={monthlyChart}
                 height="100%"
                 className="h-full min-h-0"
-                dataPointCount={monthlySeries.length}
+                dataPointCount={data?.monthly?.length ?? 0}
                 skeletonVariant="combo"
               />
             ) : null}

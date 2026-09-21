@@ -160,50 +160,99 @@ export function monthlyDespatchedOption(
 }
 
 export function monthlyInFullOption(
-  data: Array<{ label: string; issueOrders: number; inFullPct: number }>,
+  data: Array<{
+    label: string;
+    issueOrders: number;
+    inFullPct: number;
+    approvedOrders?: number;
+    deniedOrders?: number;
+    pendingOrders?: number;
+  }>,
+  opts?: {
+    showInFullPct?: boolean;
+    labels?: {
+      issues: string;
+      approved: string;
+      denied: string;
+      pending: string;
+      inFullPct: string;
+    };
+  },
 ): EChartsOption {
-  const labels = data.map((d) => d.label);
+  const showInFullPct = opts?.showInFullPct !== false;
+  const labels = {
+    issues: opts?.labels?.issues ?? "Issues",
+    approved: opts?.labels?.approved ?? "Approved",
+    denied: opts?.labels?.denied ?? "Denied",
+    pending: opts?.labels?.pending ?? "Pending",
+    inFullPct: opts?.labels?.inFullPct ?? "In Full %",
+  };
+  const axisLabels = data.map((d) => d.label);
+  const issueSeries = {
+    name: labels.issues,
+    type: "bar" as const,
+    data: data.map((d) => d.issueOrders),
+    itemStyle: { color: QCT_COLORS.yellow },
+    label: barBottomLabel("#111111"),
+    yAxisIndex: 0,
+  };
+  const inFullSeries = {
+    name: labels.inFullPct,
+    type: "line" as const,
+    data: data.map((d) => d.inFullPct),
+    itemStyle: {
+      color: QCT_COLORS.green,
+      borderColor: QCT_COLORS.green,
+      borderWidth: 2,
+    },
+    lineStyle: { color: QCT_COLORS.green, width: 2 },
+    symbolSize: 8,
+    label: {
+      show: true,
+      position: "top" as const,
+      distance: 6,
+      formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
+      fontSize: 11,
+      color: QCT_COLORS.textLight,
+    },
+    yAxisIndex: 1,
+  };
   return {
     ...ECHART_BASE,
-    grid: { ...ECHART_BASE.grid, bottom: 48, top: 48 },
-    tooltip: { trigger: "axis", ...tooltipStyle() },
-    legend: { ...legendStyle(), data: ["Orders with issue", "In Full %"] },
-    xAxis: { type: "category", data: labels, ...axisStyle() },
-    yAxis: [
-      { type: "value", name: "Orders", ...axisStyle() },
-      { type: "value", name: "In Full %", min: 0, max: 100, ...axisStyle() },
-    ],
-    series: [
-      {
-        name: "Orders with issue",
-        type: "bar",
-        data: data.map((d) => d.issueOrders),
-        itemStyle: { color: QCT_COLORS.yellow },
-        label: barBottomLabel("#111111"),
-        yAxisIndex: 0,
+    grid: { ...ECHART_BASE.grid, bottom: 48, top: 48, right: showInFullPct ? 48 : 24 },
+    tooltip: {
+      trigger: "axis",
+      ...tooltipStyle(),
+      formatter: (params: unknown) => {
+        const items = Array.isArray(params) ? params : [params];
+        const first = (items[0] ?? {}) as { dataIndex?: number; axisValue?: string; marker?: string };
+        const point = data[first.dataIndex ?? 0];
+        if (!point) return "";
+        const rows = [
+          `<div>${String(first.axisValue ?? point.label)}</div>`,
+          `${first.marker ?? ""} ${labels.issues}: ${formatNumber(point.issueOrders)}`,
+          `${labels.approved}: ${formatNumber(point.approvedOrders ?? 0)}`,
+          `${labels.denied}: ${formatNumber(point.deniedOrders ?? 0)}`,
+          `${labels.pending}: ${formatNumber(point.pendingOrders ?? 0)}`,
+        ];
+        if (showInFullPct) {
+          rows.push(`${labels.inFullPct}: ${formatPct(point.inFullPct)}`);
+        }
+        return rows.join("<br/>");
       },
-      {
-        name: "In Full %",
-        type: "line",
-        data: data.map((d) => d.inFullPct),
-        itemStyle: {
-          color: QCT_COLORS.green,
-          borderColor: QCT_COLORS.green,
-          borderWidth: 2,
-        },
-        lineStyle: { color: QCT_COLORS.green, width: 2 },
-        symbolSize: 8,
-        label: {
-          show: true,
-          position: "top",
-          distance: 6,
-          formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
-          fontSize: 11,
-          color: QCT_COLORS.textLight,
-        },
-        yAxisIndex: 1,
-      },
-    ],
+    },
+    legend: {
+      ...legendStyle(),
+      data: showInFullPct ? [labels.issues, labels.inFullPct] : [labels.issues],
+    },
+    xAxis: { type: "category", data: axisLabels, ...axisStyle() },
+    yAxis: showInFullPct
+      ? [
+          { type: "value", name: "Orders", ...axisStyle() },
+          { type: "value", name: labels.inFullPct, min: 0, max: 100, ...axisStyle() },
+        ]
+      : [{ type: "value", name: "Orders", ...axisStyle() }],
+    series: showInFullPct ? [issueSeries, inFullSeries] : [issueSeries],
   };
 }
 
