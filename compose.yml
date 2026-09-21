@@ -34,11 +34,15 @@ services:
       - quickus
     volumes:
       - ./scheduler-logs:/app/logs
+    # memswap_limit = mem_limit → sin swap extra en el host (si no, Docker pone 2× RAM).
+    mem_limit: ${SCHEDULER_MEMORY_LIMIT:-1G}
+    memswap_limit: ${SCHEDULER_MEMORY_LIMIT:-1G}
+    mem_swappiness: 0
     deploy:
       resources:
         limits:
           cpus: ${SCHEDULER_CPU_LIMIT:-1}
-          memory: ${SCHEDULER_MEMORY_LIMIT:-2G}
+          memory: ${SCHEDULER_MEMORY_LIMIT:-1G}
 
   api:
     build:
@@ -77,11 +81,14 @@ services:
     restart: always
     networks:
       - quickus
+    mem_limit: ${API_MEMORY_LIMIT:-1G}
+    memswap_limit: ${API_MEMORY_LIMIT:-1G}
+    mem_swappiness: 0
     deploy:
       resources:
         limits:
           cpus: ${API_CPU_LIMIT:-1}
-          memory: ${API_MEMORY_LIMIT:-2G}
+          memory: ${API_MEMORY_LIMIT:-1G}
 
   worker:
     build:
@@ -107,11 +114,14 @@ services:
       - quickus
     healthcheck:
       disable: true
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1G}
+    memswap_limit: ${WORKER_MEMORY_LIMIT:-1G}
+    mem_swappiness: 0
     deploy:
       resources:
         limits:
           cpus: "1"
-          memory: 2G
+          memory: ${WORKER_MEMORY_LIMIT:-1G}
 
   web:
     build:
@@ -128,6 +138,13 @@ services:
     restart: always
     networks:
       - quickus
+    mem_limit: ${WEB_MEMORY_LIMIT:-512M}
+    memswap_limit: ${WEB_MEMORY_LIMIT:-512M}
+    mem_swappiness: 0
+    deploy:
+      resources:
+        limits:
+          memory: ${WEB_MEMORY_LIMIT:-512M}
 
 volumes:
   job-uploads:
