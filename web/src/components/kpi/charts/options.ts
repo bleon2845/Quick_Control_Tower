@@ -164,6 +164,7 @@ export function monthlyInFullOption(
     label: string;
     issueOrders: number;
     inFullPct: number;
+    totalOrders?: number;
     approvedOrders?: number;
     deniedOrders?: number;
     pendingOrders?: number;
@@ -171,6 +172,7 @@ export function monthlyInFullOption(
   opts?: {
     showInFullPct?: boolean;
     labels?: {
+      totalOrders: string;
       issues: string;
       approved: string;
       denied: string;
@@ -181,6 +183,7 @@ export function monthlyInFullOption(
 ): EChartsOption {
   const showInFullPct = opts?.showInFullPct !== false;
   const labels = {
+    totalOrders: opts?.labels?.totalOrders ?? "Total Orders",
     issues: opts?.labels?.issues ?? "Issues",
     approved: opts?.labels?.approved ?? "Approved",
     denied: opts?.labels?.denied ?? "Denied",
@@ -230,6 +233,7 @@ export function monthlyInFullOption(
         if (!point) return "";
         const rows = [
           `<div>${String(first.axisValue ?? point.label)}</div>`,
+          `${labels.totalOrders}: ${formatNumber(point.totalOrders ?? 0)}`,
           `${first.marker ?? ""} ${labels.issues}: ${formatNumber(point.issueOrders)}`,
           `${labels.approved}: ${formatNumber(point.approvedOrders ?? 0)}`,
           `${labels.denied}: ${formatNumber(point.deniedOrders ?? 0)}`,

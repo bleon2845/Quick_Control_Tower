@@ -541,6 +541,7 @@ export default function OutboundDashboardView() {
           {chartsReady ? (
             <InFullAnalysisSection
               data={data.inFull}
+              monthlyDespatched={data.monthlyDespatched}
               month={filters.month}
               onMonthChange={(value) => handleFilterChange({ month: value })}
             />

@@ -1707,7 +1707,7 @@ CUTOFFTIMECOMPLIANCE = LATE
 2. Una fila de altura estable: tarjetas **Faltantes** y **Sobrantes** a **220px fijos** | gráfica **MONTHLY** (predeterminada, combo histórico del año), **RESPONSIBLE** y **STATUS**. El ancho de las tarjetas no cambia con cliente ni filtros.
 3. Tabla AG Grid colapsada, con ORDER DATE y DESPATCH DATE resueltos desde analytics
 
-La gráfica **MONTHLY** es fija: barras = total de novedades del año (no cambian con TYPE / RESPONSIBLE / STATUS). El tooltip de cada barra muestra Approved / Denied / Pending. La línea verde **In Full %** solo aparece con STATUS = All o Approved (In Full usa solo novedades Approved). Denied y Pending ocultan esa línea.
+La gráfica **MONTHLY** responde a los filtros de la sección: **All** muestra el total de novedades; **Approved / Denied / Pending** muestran solo esas novedades. TYPE y RESPONSIBLE también recortan las barras. El tooltip abre con **Total Orders** del mes (el mismo dato que Monthly Despatched Orders & On-Time %), luego Issues, Approved, Denied y Pending. La línea verde **In Full %** solo aparece con STATUS = All o Approved.
 
 La tarjeta **In Full** de Orders Compliance usa verde ≥ 99%, amarillo 95–99% y rojo < 95%.
 
