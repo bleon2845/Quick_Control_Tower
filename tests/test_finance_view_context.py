@@ -194,9 +194,9 @@ def test_build_finance_data_status_manual_quickbooks_and_automatic_sources(
     status = build_finance_data_status()
 
     assert status == (
-        "QuickBooks: Manual Update (2026-08-26 13:23) (success) · "
-        "Primus: Automatically Update (2026-08-26 13:23) (success) · "
-        "QuickApp: Automatically Update (2026-08-26 01:04) (success)"
+        "QuickBooks: Manual Update (2026-08-26 08:23) (success) · "
+        "Primus: Automatically Update (2026-08-26 08:23) (success) · "
+        "QuickApp: Automatically Update (2026-08-25 20:04) (success)"
     )
 
 
@@ -228,7 +228,7 @@ def test_build_finance_data_status_maps_error_to_failed(
 
     status = build_finance_data_status()
 
-    assert status == "QuickApp: Automatically Update (2026-08-26 09:00) (failed)"
+    assert status == "QuickApp: Automatically Update (2026-08-26 04:00) (failed)"
 
 
 def test_build_finance_data_status_primus_file_upload_is_manual(
@@ -259,7 +259,7 @@ def test_build_finance_data_status_primus_file_upload_is_manual(
 
     status = build_finance_data_status()
 
-    assert status == "Primus: Manual Update (2026-08-26 13:23) (success)"
+    assert status == "Primus: Manual Update (2026-08-26 08:23) (success)"
 
 
 def test_build_finance_data_status_ignores_analysis_primus_without_file(
@@ -302,6 +302,6 @@ def test_build_finance_data_status_ignores_analysis_primus_without_file(
     status = build_finance_data_status()
 
     assert status == (
-        "QuickBooks: Manual Update (2026-09-09 13:47) (success) · "
-        "Primus: Automatically Update (2026-09-09 01:03) (success)"
+        "QuickBooks: Manual Update (2026-09-09 08:47) (success) · "
+        "Primus: Automatically Update (2026-09-08 20:03) (success)"
     )

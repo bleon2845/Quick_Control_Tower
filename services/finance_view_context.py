@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import calendar
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
@@ -19,6 +20,8 @@ from services.etl.sync_run_log import (
     PIPELINE_QUICKAPP_QUOTES,
 )
 from services.finance_db import load_finance_snapshot_meta
+
+_CO_TZ = ZoneInfo("America/Bogota")
 
 
 def finance_db_has_view_data(*, eng: Engine | None = None) -> bool:
@@ -250,7 +253,10 @@ def _format_timestamp(value: Any) -> str:
     if value is None:
         return "?"
     if hasattr(value, "strftime"):
-        return value.strftime("%Y-%m-%d %H:%M")
+        dt = value
+        if getattr(dt, "tzinfo", None) is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_CO_TZ).strftime("%Y-%m-%d %H:%M")
     text_value = str(value).strip()
     if "T" in text_value:
         text_value = text_value.replace("T", " ", 1)

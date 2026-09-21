@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { formatLastSyncDateTime } from "@/lib/formatLastSync";
 import type { BrokerageFilterState, BrokerageMeta, BrokerageMode } from "@/types/brokerage";
 
 type BrokerageFiltersPanelProps = {
@@ -24,18 +25,6 @@ const MONTH_OPTIONS = [
   { value: 11, label: "November" },
   { value: 12, label: "December" },
 ] as const;
-
-function formatLastSync(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return iso;
-  const diffMin = Math.floor((Date.now() - ms) / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin} min ago`;
-  const hours = Math.floor(diffMin / 60);
-  if (hours < 48) return `${hours} hr ago`;
-  return new Date(ms).toLocaleString();
-}
 
 function FilterSelect({
   label,
@@ -74,7 +63,7 @@ export default function BrokerageFiltersPanel({
   onChange,
   transitStatuses = [],
 }: BrokerageFiltersPanelProps) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
 
   const modeOptions: Array<{ value: BrokerageMode; label: string }> = [
     { value: "ALL", label: t("brokerage.filters.allModes") },
@@ -112,7 +101,8 @@ export default function BrokerageFiltersPanel({
     label: m.label,
   }));
 
-  const lastSyncLabel = formatLastSync(meta?.lastSync ?? meta?.generatedAt ?? null);
+  const lastSyncLabel =
+    formatLastSyncDateTime(meta?.lastSync ?? meta?.generatedAt ?? null, locale) ?? "—";
 
   return (
     <div className="glass-card mb-6 p-4">
