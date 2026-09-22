@@ -313,6 +313,9 @@ def finance_close_month(
     )
     invalidate_finance_response_cache()
     return {"ok": True, **closed}
+
+
+@router.get("/stream")
 async def finance_stream(
     auth: Annotated[AuthContext, Depends(require_company_user)],
     params: Annotated[FinanceFilterParams, Depends(_filter_params)],
