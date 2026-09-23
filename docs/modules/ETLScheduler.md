@@ -322,6 +322,7 @@ No tienen cron. Solo corrida manual / one-shot:
 | `python -m services.etl.sync_primus_quotes` | Quotes Primus (ventana rolling) |
 | `python -m services.etl.sync_primus_shipments` | Shipments + analytics (legacy / ventana corta) |
 | `python -m services.etl.sync_primus_ytd_backfill` | Backfill YTD quotes+shipments |
+| `python scripts/backfill_quickapp_quotes_history.py --from YYYY-MM --to YYYY-MM` | Backfill histórico `quickapp_quotes` (el diario solo pisa el mes en curso) |
 | `python -m services.etl.sync_primus_api_extract` | Historial append-only `primus_api_extract` |
 | `python -m services.etl.sync_quickbooks_qbo_extract_test` | P&L QuickBooks → tabla de prueba |
 
