@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import logging
 from typing import Any
 
@@ -50,10 +51,16 @@ def _load_invoiced_by_customer_month(eng: Engine | None = None) -> pd.DataFrame:
 def build_won_vs_invoiced_rows(
     deals_df: pd.DataFrame,
     *,
+    year: str = "Todos",
+    month: str = "Todos",
+    day: str = "Todos",
     eng: Engine | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Filas: mes/año del deal, cliente, comercial, Amount CRM, Invoiced (mismo mes), % vs proyectado.
+    Filas: mes/año del **cierre**, cliente, comercial, Amount CRM, Invoiced (mismo mes), % vs proyectado.
+
+    El calendario (year/month/day) filtra por fecha de cierre — no por ``created_time`` —
+    para alinear el filtro UI con la columna Month/Year y con QuickBooks del mes facturado.
     ``highlightNotInvoiced`` cuando no hay facturación en el mes del cierre.
     """
     if deals_df is None or deals_df.empty:
@@ -82,6 +89,23 @@ def build_won_vs_invoiced_rows(
         closing = closing.fillna(sm).fillna(ct)
     won = won.loc[closing.notna()].copy()
     closing = closing.loc[won.index]
+    if won.empty:
+        return []
+
+    # Calendar filter on close date (matches displayed Month/Year + invoicing month).
+    if year != "Todos":
+        mask = closing.dt.year == int(year)
+        won = won.loc[mask]
+        closing = closing.loc[mask]
+    if month != "Todos" and not won.empty:
+        month_num = list(calendar.month_name).index(month)
+        mask = closing.dt.month == month_num
+        won = won.loc[mask]
+        closing = closing.loc[mask]
+    if day != "Todos" and not won.empty:
+        mask = closing.dt.day == int(day)
+        won = won.loc[mask]
+        closing = closing.loc[mask]
     if won.empty:
         return []
 

@@ -21,6 +21,7 @@ from services.commercial_kpi_matrix import (
     build_prospecting_probability_cards,
     build_sales_ranking_by_owner,
     build_summary_deals_cards,
+    closed_won_lost_in_calendar,
     prepare_closed_won_lost_pool,
     prepare_open_funnel_pool,
     split_open_closed,
@@ -127,7 +128,7 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
         ranking = build_sales_ranking_by_owner(open_part)
         sync_stats = build_prospecting_sync_stats()
         to_bucket = {int(k): int(v) for k, v in (sync_stats.get("toBucket") or {}).items()}
-        # Prospecting: mismos filtros de calendario, sin filtro de probabilidad.
+        # Prospecting open (50/75/90): created_time. Won/Lost: closing date.
         open_cal = apply_calendar_filters(
             raw,
             year=block.year,
@@ -135,12 +136,17 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
             day=block.day,
             stages=None,
         )
-        open_for_prob, closed_for_prob = split_open_closed(open_cal)
+        open_for_prob, _ = split_open_closed(open_cal)
         prospecting_cards = build_prospecting_probability_cards(
             open_for_prob,
             sync_deltas=to_bucket,
         )
-        closed_pool = prepare_closed_won_lost_pool(closed_for_prob)
+        closed_pool = closed_won_lost_in_calendar(
+            raw,
+            year=block.year,
+            month=block.month,
+            day=block.day,
+        )
         won_lost_cards = build_closed_won_lost_cards(closed_pool)
         won_lost_cards = _attach_closed_sync_deltas(
             won_lost_cards,
@@ -148,7 +154,13 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
             closed_lost=int(sync_stats.get("closedLost") or 0),
         )
         prospecting_cards = list(prospecting_cards) + list(won_lost_cards)
-        won_vs_invoiced = build_won_vs_invoiced_rows(closed_pool)
+        # Won vs Invoiced: same close-date calendar as Won cards.
+        won_vs_invoiced = build_won_vs_invoiced_rows(
+            closed_pool,
+            year=block.year,
+            month=block.month,
+            day=block.day,
+        )
         return {
             "openFunnelCards": _serialize_funnel_cards(funnel_cards),
             "openRanking": _serialize_ranking(ranking),
@@ -159,13 +171,19 @@ def _build_block_summary(raw: pd.DataFrame, block: BlockFilterParams, *, mode: s
             "wonVsInvoiced": won_vs_invoiced,
         }
 
-    pool = prepare_closed_won_lost_pool(closed_part)
-    ranking = build_sales_ranking_by_owner(closed_part)
+    # Closed block: ranking / counts by closing date (aligned with Won cards).
+    closed_pool = closed_won_lost_in_calendar(
+        raw,
+        year=block.year,
+        month=block.month,
+        day=block.day,
+    )
+    ranking = build_sales_ranking_by_owner(closed_pool)
     return {
         "closedRanking": _serialize_ranking(ranking),
-        "closedDealCount": int(len(closed_part)),
-        "closedPoolDealCount": int(len(pool)),
-        "closedPoolWarning": bool(closed_part.shape[0] > 0 and pool.empty),
+        "closedDealCount": int(len(closed_pool)),
+        "closedPoolDealCount": int(len(closed_pool)),
+        "closedPoolWarning": False,
     }
 
 
@@ -208,24 +226,27 @@ def build_commercial_summary(params: CommercialFilterParams) -> dict[str, Any]:
 
         open_summary = _build_block_summary(raw, params.open_block, mode="open")
         closed_summary = _build_block_summary(raw, params.closed_block, mode="closed")
-        # Pipeline: Total Amount (open + won + lost) vs Won.
+        # Pipeline: open by created_time; won/lost by closing date (same calendar as Prospecting).
         open_filtered = _block_filtered_df(raw, params.open_block, mode="open")
         open_part, _ = split_open_closed(open_filtered)
-        closed_filtered = _block_filtered_df(raw, params.closed_block, mode="closed")
-        _, closed_part = split_open_closed(closed_filtered)
-        won_pool = prepare_closed_won_lost_pool(closed_part)
+        closed_pool = closed_won_lost_in_calendar(
+            raw,
+            year=params.closed_block.year,
+            month=params.closed_block.month,
+            day=params.closed_block.day,
+        )
         won_only = (
-            won_pool.loc[won_pool["_bucket"] == "Cerrado ganado"].copy()
-            if not won_pool.empty and "_bucket" in won_pool.columns
-            else won_pool.iloc[0:0].copy()
+            closed_pool.loc[closed_pool["_bucket"] == "Cerrado ganado"].copy()
+            if not closed_pool.empty and "_bucket" in closed_pool.columns
+            else closed_pool.iloc[0:0].copy()
         )
         lost_only = (
-            won_pool.loc[won_pool["_bucket"] == "Cerrado perdido"].copy()
-            if not won_pool.empty and "_bucket" in won_pool.columns
-            else won_pool.iloc[0:0].copy()
+            closed_pool.loc[closed_pool["_bucket"] == "Cerrado perdido"].copy()
+            if not closed_pool.empty and "_bucket" in closed_pool.columns
+            else closed_pool.iloc[0:0].copy()
         )
         pipeline = build_pipeline_by_owner(open_part, won_only, lost_only)
-        # SUMMARY DEALS: calendario Open Operation sobre todos los deals (open + closed).
+        # SUMMARY DEALS: created_time calendar (open + closed created in period).
         summary_pool = apply_calendar_filters(
             raw,
             year=params.open_block.year,

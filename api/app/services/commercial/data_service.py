@@ -165,7 +165,13 @@ def load_commercial_analytics(
         if starts and ends:
             start = min(starts)
             end = max(ends)
-            where_sql = "WHERE created_time >= :start AND created_time <= :end"
+            where_sql = (
+                "WHERE ("
+                "(created_time >= :start AND created_time <= :end)"
+                " OR (closing_date >= :start AND closing_date <= :end)"
+                " OR (stage_modified_time >= :start AND stage_modified_time <= :end)"
+                ")"
+            )
             params = {"start": start, "end": end}
             use_sql_filter = True
 

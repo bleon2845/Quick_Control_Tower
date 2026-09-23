@@ -837,13 +837,62 @@ _MONTH_LABELS_ES: tuple[str, ...] = (
 
 
 def _close_time_series(df: pd.DataFrame) -> pd.Series:
-    """Prefer stage_modified_time → closing_date → created_time."""
-    sm = pd.to_datetime(df.get("stage_modified_time"), utc=True, errors="coerce")
+    """Prefer closing_date → stage_modified_time → created_time (UTC)."""
+    if df.empty:
+        return pd.Series(dtype="datetime64[ns, UTC]")
     if "closing_date" in df.columns:
         cd = pd.to_datetime(df["closing_date"], utc=True, errors="coerce")
-        sm = sm.fillna(cd)
+    else:
+        cd = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
+    sm = pd.to_datetime(df.get("stage_modified_time"), utc=True, errors="coerce")
     ct = pd.to_datetime(df.get("created_time"), utc=True, errors="coerce")
-    return sm.fillna(ct)
+    return cd.fillna(sm).fillna(ct)
+
+
+def apply_close_calendar_filters(
+    df: pd.DataFrame,
+    *,
+    year: str,
+    month: str,
+    day: str,
+) -> pd.DataFrame:
+    """Filtra por fecha de cierre (no ``created_time``)."""
+    if df.empty:
+        return df
+    return _filter_by_datetime(df, _close_time_series(df), year=year, month=month, day=day)
+
+
+def closed_won_lost_in_calendar(
+    raw: pd.DataFrame,
+    *,
+    year: str,
+    month: str,
+    day: str,
+) -> pd.DataFrame:
+    """
+    Pool Won/Lost cuyo **cierre** cae en el calendario (year/month/day).
+    Usar para tarjetas Won/Lost, Pipeline won, Deals Monthly % Won, tablas won/lost.
+    """
+    if raw.empty:
+        return raw.iloc[0:0].copy()
+    _, closed = split_open_closed(raw)
+    if closed.empty:
+        return closed
+    closed = apply_close_calendar_filters(closed, year=year, month=month, day=day)
+    return prepare_closed_won_lost_pool(closed)
+
+
+def build_deals_rollup_by_close(
+    df: pd.DataFrame,
+    *,
+    freq: Literal["D", "W", "M", "Y"] = "M",
+) -> pd.DataFrame:
+    """Como ``build_deals_created_rollup`` pero agrupando por fecha de cierre."""
+    if df.empty:
+        return pd.DataFrame(columns=["period_start", "period_label", "owner_name", "deal_count"])
+    d = df.copy()
+    d["created_time"] = _close_time_series(d)
+    return build_deals_created_rollup(d, freq=freq)
 
 
 def _filter_by_datetime(
@@ -933,6 +982,12 @@ def build_monthly_gestion_by_owner(
             + ([] if closed_totals.empty else closed_totals["period_start"].tolist())
         )
     )
+    # Year-fixed histórico: always Jan–Dec of the selected year (zeros where no activity).
+    if year != "Todos" and month == "Todos":
+        y = int(year)
+        period_starts = [
+            pd.Timestamp(year=y, month=m, day=1, tz="UTC") for m in range(1, 13)
+        ]
     if not period_starts:
         return empty
 
@@ -943,11 +998,13 @@ def build_monthly_gestion_by_owner(
         for _, r in totals.iterrows():
             label_map[r["period_start"]] = str(r["period_label"])
 
-    period_labels_raw = [label_map.get(p, "") for p in period_starts]
+    period_labels_raw: list[str] = []
     period_labels_short: list[str] = []
-    for lab in period_labels_raw:
+    for ps in period_starts:
+        lab = label_map.get(ps) or pd.Timestamp(ps).strftime("%Y-%m")
+        period_labels_raw.append(str(lab))
         try:
-            ts = pd.Timestamp(f"{lab}-01", tz="UTC")
+            ts = pd.Timestamp(ps)
             period_labels_short.append(_MONTH_LABELS_ES[int(ts.month)])
         except Exception:
             period_labels_short.append(str(lab)[-3:] if lab else "")
@@ -1283,7 +1340,7 @@ def build_probability_by_date_chart(
 
     open_f = apply_calendar_filters(open_df, year=year, month=month, day=day, stages=None)
     closed_f = (
-        apply_calendar_filters(closed_df, year=year, month=month, day=day, stages=None)
+        apply_close_calendar_filters(closed_df, year=year, month=month, day=day)
         if closed_df is not None and not closed_df.empty
         else pd.DataFrame()
     )
@@ -1302,13 +1359,7 @@ def build_probability_by_date_chart(
 
     if not closed_f.empty:
         c = closed_f.copy()
-        # Prefer close time; then Closing_Date; fallback created_time.
-        sm = pd.to_datetime(c.get("stage_modified_time"), utc=True, errors="coerce")
-        if "closing_date" in c.columns:
-            cd = pd.to_datetime(c["closing_date"], utc=True, errors="coerce")
-            sm = sm.fillna(cd)
-        ct = pd.to_datetime(c.get("created_time"), utc=True, errors="coerce")
-        c["ct"] = sm.fillna(ct)
+        c["ct"] = _close_time_series(c)
         sk = c["stage"].map(lambda v: _fold_accents(_norm_stage_str(v).casefold()))
         c["_series"] = None
         c.loc[sk.isin(_WON_KEYS_FOLD), "_series"] = "Won"

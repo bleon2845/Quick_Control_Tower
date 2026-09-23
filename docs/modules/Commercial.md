@@ -28,7 +28,9 @@ POST /cache/invalidate
 
 **Stages del embudo (open):** `LEADS` · `RFQ` · `LOGISTICS COMPANIES QUOTES` · `SHIPPER QUOTES`.  
 **Closed:** `Cerrado ganado` · `Cerrado perdido` (alias EN: Closed Won / Closed Lost).  
-**Business Prospecting:** tarjetas 50% / 75% / 90% + **Won Deals** / **Lost Deals** (últimas columnas) + chart por fecha (Día/Semana/Mes); historial de eventos en `bigin_deal_probability_history`; duraciones por probabilidad y tiempo a cierre en `bigin_deal_lifecycle`. Tabla **Won Deals · CRM vs Invoiced** (AG Grid estilo Operational Overview) cruza `account_name` con `quickbooks_customer_analytics` (mes del cierre).
+**Calendario unificado (Open Operation):**
+- **Creados / Open / Funnel / 50·75·90 / Priority Work / Deals Monthly (barras):** `created_time`
+- **Won / Lost / % Won / Pipeline won·lost / Won vs Invoiced / tablas won·lost / Business Line closed:** fecha de **cierre** (`closing_date` → `stage_modified_time` → `created_time`)
 
 **Summary Deals:** primera sección del dashboard — conteo, valor total y promedio de días de deals ganados (calendario Open Operation).
 
@@ -75,7 +77,8 @@ Orden Open Operation: Ranking → Priority Work → Won vs Invoiced → Business
 
 ## Gestión Comercial Mensual
 
-Gráfico único (líneas) **después de Pipeline by Commercial**: creados vs cerrados (won) por mes, filtro por comercial, **target 20**. Payload charts: `monthlyManagement`.
+Gráfico único (líneas) **después de Pipeline by Commercial**: creados vs cerrados (won) por mes, filtro por comercial, **target 20**.  
+**Solo responde al filtro de año** (serie Jan–Dec; el mes del panel no la afecta). Payload charts: `monthlyManagement`.
 
 ## Deals Created / Won Deals
 
@@ -101,6 +104,7 @@ psql $DATABASE_URL -f scripts/046_bigin_commercial_perf.sql
 - No confundir con **Commercial Performance YTD** en Finances (`quickbooks_commercial_ytd`).
 - La UI lee `bigin_deal_analytics` (no API Bigin live en runtime).
 - Funciones no migradas: `build_owner_line_matrix`, `style_commercial_matrix`.
+- Deals abiertos al **90%** (mismo universo que las tarjetas Business Prospecting, por `created_time` del mes) alimentan **PROSP. 90%**, **CLOSING + DEALS** y **% COMPL. + (DEALS 90%)** en Budget Compliance de Finances.
 
 ## Referencias
 

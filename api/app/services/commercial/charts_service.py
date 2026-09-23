@@ -14,8 +14,10 @@ from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
     build_deals_created_rollup,
+    build_deals_rollup_by_close,
     build_monthly_gestion_by_owner,
     build_probability_by_date_chart,
+    closed_won_lost_in_calendar,
     deals_created_pivot_and_totals,
     prepare_closed_won_lost_pool,
     split_open_closed,
@@ -88,7 +90,8 @@ def _serialize_deals_created(
 
     won_by_period: dict[str, int] = {}
     if won_df is not None and not won_df.empty:
-        won_rollup = build_deals_created_rollup(won_df, freq=freq)  # type: ignore[arg-type]
+        # Won counts by closing date (aligned with Prospecting Won / Won vs Invoiced).
+        won_rollup = build_deals_rollup_by_close(won_df, freq=freq)  # type: ignore[arg-type]
         if not won_rollup.empty:
             _, won_totals = deals_created_pivot_and_totals(won_rollup)
             if not won_totals.empty:
@@ -158,7 +161,7 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
                 },
             }
 
-        # Won: mismo calendario Open (created month) filtrando stage ganado.
+        # Created deals: created_time calendar. Won %: closed-won by closing date.
         calendar_scope = apply_calendar_filters(
             raw,
             year=params.open_block.year,
@@ -167,14 +170,21 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
             stages=None,
         )
         created_freq = "M"
-        closed_pool = prepare_closed_won_lost_pool(calendar_scope)
+        closed_pool = closed_won_lost_in_calendar(
+            raw,
+            year=params.open_block.year,
+            month=params.open_block.month,
+            day=params.open_block.day,
+        )
         won_only = (
             closed_pool.loc[closed_pool["_bucket"] == "Cerrado ganado"].copy()
             if not closed_pool.empty and "_bucket" in closed_pool.columns
             else closed_pool.iloc[0:0].copy()
         )
 
-        open_for_prob, closed_for_prob = split_open_closed(calendar_scope)
+        open_for_prob, _ = split_open_closed(calendar_scope)
+        # Closed for prospecting chart: all closed in raw, chart filters by close date.
+        _, closed_all = split_open_closed(raw)
         prospecting_freq = params.prospecting_freq if params.prospecting_freq in {"D", "W", "M"} else "D"
         return {
             "openDealsCreated": _serialize_deals_created(
@@ -184,16 +194,31 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
             ),
             "prospectingByDate": build_probability_by_date_chart(
                 open_for_prob,
-                closed_for_prob,
+                closed_all,
                 year=params.open_block.year,
                 month=params.open_block.month,
                 day=params.open_block.day,
                 freq=prospecting_freq,  # type: ignore[arg-type]
             ),
+            # Year-only load: month/day filters must NOT shrink this histórico chart.
             "monthlyManagement": build_monthly_gestion_by_owner(
-                raw,
+                load_commercial_analytics(
+                    BlockFilterParams(
+                        year=params.open_block.year,
+                        month="Todos",
+                        day="Todos",
+                        freq="M",
+                        probability="Todos",
+                    ),
+                    BlockFilterParams(
+                        year=params.open_block.year,
+                        month="Todos",
+                        day="Todos",
+                        freq="M",
+                        probability="Todos",
+                    ),
+                ),
                 year=params.open_block.year,
-                # Year-scoped only: always monthly series for the full year.
                 month="Todos",
                 day="Todos",
                 target_per_owner=DEALS_CREATED_TARGET_PER_OWNER,

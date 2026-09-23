@@ -15,6 +15,7 @@ from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
     build_owner_line_count_pivot,
+    closed_won_lost_in_calendar,
     enrich_deals_for_display,
     prepare_closed_deals_ranked,
     prepare_closed_won_lost_pool,
@@ -72,11 +73,15 @@ def _block_filtered(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -
 
 
 def _open_closed_parts(raw: pd.DataFrame, params: CommercialFilterParams) -> tuple[pd.DataFrame, pd.DataFrame]:
-    # Open funnel / business line / ranking: respetan probabilidad.
+    # Open: created_time (+ probability). Closed/Won/Lost: closing date.
     open_filtered = _block_filtered(raw, params.open_block, mode="open")
-    closed_filtered = _block_filtered(raw, params.closed_block, mode="closed")
     open_part, _ = split_open_closed(open_filtered)
-    _, closed_part = split_open_closed(closed_filtered)
+    closed_part = closed_won_lost_in_calendar(
+        raw,
+        year=params.closed_block.year,
+        month=params.closed_block.month,
+        day=params.closed_block.day,
+    )
     return open_part, closed_part
 
 
@@ -112,7 +117,8 @@ def _priority_work_source(raw: pd.DataFrame, params: CommercialFilterParams) -> 
 
 
 def _won_lost_df(closed_part: pd.DataFrame, *, won: bool) -> pd.DataFrame:
-    pool = prepare_closed_won_lost_pool(closed_part)
+    # closed_part already comes from closed_won_lost_in_calendar (has _bucket).
+    pool = closed_part if "_bucket" in closed_part.columns else prepare_closed_won_lost_pool(closed_part)
     df = prepare_closed_deals_ranked(pool, won=won)
     if df.empty:
         return df
@@ -148,8 +154,7 @@ def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
         pool = prepare_open_funnel_pool(open_part)
         return build_owner_line_count_pivot(pool)
     if table == "business_line_closed":
-        pool = prepare_closed_won_lost_pool(closed_part)
-        return build_owner_line_count_pivot(pool)
+        return build_owner_line_count_pivot(closed_part)
     if table == "won_accounts":
         return _won_lost_df(closed_part, won=True)
     if table == "lost_accounts":
