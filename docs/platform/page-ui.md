@@ -151,6 +151,8 @@ Ver [tables-ui.md](tables-ui.md). Resumen de **copy del panel**:
 
 En **Month-over-Month Invoiced Customers** y **Customers Not Yet Invoiced vs Previous Month** (también Customer Summary), la columna **ASSIGNED BDM** va inmediatamente después de **BDM**. **BDM** es el comercial de la transacción; **ASSIGNED BDM** es el dueño de cuenta del catálogo `customer_quickbooks`.
 
+En **Month-over-Month Invoiced Customers**, el mes abierto muestra tres columnas: **Invoiced**, **In Progress** y **Total** (Invoiced + In Progress). Close Month mueve ese bloque al mes siguiente.
+
 Excepción HTML `fin-table` (`FinanceDataTable`): título **no** uppercase — Inter `font-semibold text-white` (Title Case). Ejemplo: `YTD invoiced by business line`.
 
 ---
@@ -201,6 +203,8 @@ Labels de gauge: `text-[10px]` semibold UPPERCASE gray.
 | Upload OK | `Loaded: {n} rows` | `text-xs` semibold `text-emerald-400` |
 | Upload in progress | `Uploading…` | `text-xs` gray + spinner yellow |
 | Analysis hint | `Analysis may take several minutes. You can close or reload this page; the job keeps running in the background.` | `text-xs` gray |
+
+Tras **Analysis** OK o al salir de Settings, los loaders de SYSTEM FILES (Blue Jay, Quick Logistics, Primus) vuelven a *Choose file*.
 
 Refetch: el bloque de datos baja a `opacity: 0.85`.
 

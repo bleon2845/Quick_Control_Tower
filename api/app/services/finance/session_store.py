@@ -170,6 +170,13 @@ def clear_analysis_outputs(session: FinanceUploadSession) -> None:
     session.last_pipeline = None
 
 
+def clear_system_file_uploads(session: FinanceUploadSession) -> None:
+    """Quita Blue Jay / Quick Logistics / Primus de la sesión (Settings loaders)."""
+    session.blue_jay = None
+    session.quick_logistics = None
+    session.primus = None
+
+
 def session_files_ready(session: FinanceUploadSession) -> bool:
     """Blue Jay + Quick Logistics are required; Primus upload is optional (API/ETL)."""
     return (

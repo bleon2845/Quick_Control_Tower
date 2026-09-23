@@ -60,6 +60,9 @@ COL_TOTAL_ACUM = "TOTAL ACUMULADO"
 COL_PROMEDIO_DIA = "PROMEDIO DIA"
 COL_CLOSING_FORECAST = "CLOSING FORECAST"
 COL_COMPLIANCE_FORECAST = "% COMPLIANCE FORECAST"
+COL_PROSP_90 = "PROSP. 90%"
+COL_CLOSING_PLUS_DEALS = "CLOSING + DEALS"
+COL_COMPL_PLUS_DEALS = "% COMPL. + (DEALS 90%)"
 
 BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
     COL_FACTURADO: "INVOICED",
@@ -70,6 +73,9 @@ BUDGET_COMPLIANCE_DISPLAY_NAMES: dict[str, str] = {
     COL_PROMEDIO_DIA: "AVG DAY",
     COL_CLOSING_FORECAST: "CLOSING FORECAST",
     COL_COMPLIANCE_FORECAST: "% COMPL. FORECAST",
+    COL_PROSP_90: "PROSP. 90%",
+    COL_CLOSING_PLUS_DEALS: "CLOSING + DEALS",
+    COL_COMPL_PLUS_DEALS: "% COMPL. + (DEALS 90%)",
 }
 
 _COLS_FOR_TOTAL_ACUM: tuple[str, ...] = (
@@ -268,6 +274,7 @@ def _snapshot_rows_to_dataframe(rows: list[Any]) -> pd.DataFrame:
                 "Precio Total": _coerce_precio_total(
                     _payload_value(payload, PAYLOAD_PRECIO_TOTAL)
                 ),
+                "Empresa": str(_payload_value(payload, "Empresa") or "").strip(),
             }
         )
     return pd.DataFrame(records)
@@ -851,11 +858,13 @@ def build_bl_compliance_summary(
     work_days: int,
     cutoff_days: int,
     month_closed: bool = False,
+    prosp_90_by_bl: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Resumen por BL con cierre proyectado; incluye fila TOTAL."""
     if matrix is None or matrix.empty:
         return pd.DataFrame()
 
+    prosp_lookup = prosp_90_by_bl or {}
     rows: list[dict[str, object]] = []
     for bl in INCOME_ROWS:
         if bl not in matrix.index:
@@ -875,6 +884,8 @@ def build_bl_compliance_summary(
             remaining_work_days=remaining_days,
             month_closed=month_closed,
         )
+        prosp_90 = 0.0 if month_closed else float(prosp_lookup.get(bl, 0.0) or 0.0)
+        closing_plus = closing + prosp_90
         rows.append(
             {
                 "BL": bl,
@@ -884,6 +895,9 @@ def build_bl_compliance_summary(
                 COL_TOTAL_ACUM: executed,
                 COL_CLOSING_FORECAST: closing,
                 COL_COMPLIANCE_FORECAST: _compliance_forecast(closing, budget),
+                COL_PROSP_90: prosp_90,
+                COL_CLOSING_PLUS_DEALS: closing_plus,
+                COL_COMPL_PLUS_DEALS: _compliance_forecast(closing_plus, budget),
             }
         )
     if not rows:
@@ -893,6 +907,8 @@ def build_bl_compliance_summary(
     total_budget = float(summary[COL_BUDGET].sum())
     total_executed = float(summary[COL_TOTAL_ACUM].sum())
     total_closing = float(summary[COL_CLOSING_FORECAST].sum())
+    total_prosp = float(summary[COL_PROSP_90].sum())
+    total_closing_plus = float(summary[COL_CLOSING_PLUS_DEALS].sum())
     total_row = {
         "BL": "TOTAL",
         COL_BUDGET: total_budget,
@@ -901,6 +917,9 @@ def build_bl_compliance_summary(
         COL_TOTAL_ACUM: total_executed,
         COL_CLOSING_FORECAST: total_closing,
         COL_COMPLIANCE_FORECAST: _compliance_forecast(total_closing, total_budget),
+        COL_PROSP_90: total_prosp,
+        COL_CLOSING_PLUS_DEALS: total_closing_plus,
+        COL_COMPL_PLUS_DEALS: _compliance_forecast(total_closing_plus, total_budget),
     }
     return pd.concat([summary, pd.DataFrame([total_row])], ignore_index=True)
 
@@ -911,13 +930,25 @@ def bl_compliance_summary_for_display(
     work_days: int,
     cutoff_days: int,
     month_closed: bool = False,
+    year: int | None = None,
+    month: int | None = None,
+    prosp_90_by_bl: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Tabla por BL con etiquetas en inglés y formato de montos / %."""
+    prosp = prosp_90_by_bl
+    if prosp is None and year is not None and month is not None and not month_closed:
+        try:
+            from services.finance_prospecting_90 import prospecting_90_amounts_by_finance_bl
+
+            prosp = prospecting_90_amounts_by_finance_bl(year, month)
+        except Exception:
+            prosp = {}
     summary = build_bl_compliance_summary(
         matrix,
         work_days=work_days,
         cutoff_days=cutoff_days,
         month_closed=month_closed,
+        prosp_90_by_bl=prosp,
     )
     if summary.empty:
         return summary
@@ -929,15 +960,16 @@ def bl_compliance_summary_for_display(
         "IN_PROGRESS",
         COL_TOTAL_ACUM,
         COL_CLOSING_FORECAST,
+        COL_PROSP_90,
+        COL_CLOSING_PLUS_DEALS,
     )
     for col in amount_cols:
         if col in display.columns:
             display[col] = display[col].map(_coerce_display_amount).map(_format_amount_display)
 
-    if COL_COMPLIANCE_FORECAST in display.columns:
-        display[COL_COMPLIANCE_FORECAST] = display[COL_COMPLIANCE_FORECAST].map(
-            _coerce_display_amount
-        ).map(_format_cumplimiento_display)
+    for col in (COL_COMPLIANCE_FORECAST, COL_COMPL_PLUS_DEALS):
+        if col in display.columns:
+            display[col] = display[col].map(_coerce_display_amount).map(_format_cumplimiento_display)
 
     rename = {
         COL_BUDGET: "BUDGET",
@@ -946,6 +978,9 @@ def bl_compliance_summary_for_display(
         COL_TOTAL_ACUM: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
         COL_CLOSING_FORECAST: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_FORECAST],
         COL_COMPLIANCE_FORECAST: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPLIANCE_FORECAST],
+        COL_PROSP_90: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROSP_90],
+        COL_CLOSING_PLUS_DEALS: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_PLUS_DEALS],
+        COL_COMPL_PLUS_DEALS: BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPL_PLUS_DEALS],
     }
     display = display.rename(
         columns={k: v for k, v in rename.items() if k in display.columns}
@@ -958,6 +993,9 @@ def bl_compliance_summary_for_display(
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_TOTAL_ACUM],
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_FORECAST],
         BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPLIANCE_FORECAST],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_PROSP_90],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_CLOSING_PLUS_DEALS],
+        BUDGET_COMPLIANCE_DISPLAY_NAMES[COL_COMPL_PLUS_DEALS],
     ]
     return display[[c for c in ordered if c in display.columns]]
 

@@ -715,6 +715,16 @@ export async function apiGetFinanceUploadStatus(token?: string | null): Promise<
   return res.json();
 }
 
+export async function apiClearFinanceSystemFiles(token?: string | null): Promise<void> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/clear-system-files`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    keepalive: true,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+}
+
 export async function apiGetJob(jobId: string, token?: string | null): Promise<JobStatus> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/jobs/${jobId}`, {
     headers: authHeaders(token),

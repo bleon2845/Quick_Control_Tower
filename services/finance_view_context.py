@@ -205,6 +205,7 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
         WHERE pipeline LIKE 'finance_analysis_%'
            OR pipeline = 'bi_smart_services_report_all'
            OR pipeline = 'finance_primus_file'
+           OR pipeline = 'bigin_deals'
         """
     )
     try:

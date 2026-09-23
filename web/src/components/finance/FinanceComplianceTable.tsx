@@ -16,14 +16,16 @@ export default function FinanceComplianceTable({ columns, rows }: FinanceComplia
 
   return (
     <div className="fin-table-wrap mb-6 rounded-lg border border-white/5 shadow-lg shadow-black/20">
-      <table className="fin-table min-w-[720px]">
+      <table className="fin-table fin-table-compliance">
+        <colgroup>
+          {columns.map((col) => (
+            <col key={col} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
             {columns.map((col) => (
-              <th
-                key={col}
-                className={isLabelColumn(col) ? "fin-left" : "fin-right"}
-              >
+              <th key={col} title={col}>
                 {col}
               </th>
             ))}

@@ -44,11 +44,13 @@ export default function FinanceMetricCard({
       : "text-[10px]";
   const valueClass = largeValue
     ? "text-4xl sm:text-5xl"
-    : prominent || splitDetails
+    : prominent
       ? "text-2xl sm:text-3xl"
-      : compact
-        ? "text-lg"
-        : "mt-2 text-2xl sm:text-3xl";
+      : splitDetails
+        ? "text-xl sm:text-2xl 2xl:text-3xl"
+        : compact
+          ? "text-lg"
+          : "mt-2 text-2xl sm:text-3xl";
   const lineClass = splitDetails
     ? "text-xs sm:text-sm leading-snug"
     : compact
@@ -81,22 +83,22 @@ export default function FinanceMetricCard({
       </p>
 
       {splitDetails ? (
-        <div className="mt-1 flex items-end justify-between gap-3">
+        <div className="mt-2 flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
           <p
-            className={`min-w-0 flex-1 font-display font-bold leading-none ${valueClass}`}
+            className={`max-w-full shrink-0 font-display font-bold leading-tight ${valueClass}`}
             style={{ color: isWhite ? "#FFFFFF" : accentColor }}
           >
             {value}
           </p>
           {(lines.length > 0 || subtitle) && (
-            <div className="shrink-0 space-y-0.5 text-right">
+            <div className="min-w-[8.5rem] max-w-full grow space-y-0.5 text-right">
               {subtitle && (
-                <p className={lineClass} style={{ color: lineColor }}>
+                <p className={`${lineClass} break-words`} style={{ color: lineColor }}>
                   {subtitle}
                 </p>
               )}
               {lines.map((line) => (
-                <p key={line} className={`${lineClass} whitespace-nowrap`} style={{ color: lineColor }}>
+                <p key={line} className={`${lineClass} break-words`} style={{ color: lineColor }}>
                   {line}
                 </p>
               ))}
@@ -147,7 +149,7 @@ export function FinanceMetricCardRow({
   prominent?: boolean;
   splitDetails?: boolean;
 }) {
-  const minCol = splitDetails ? "minmax(200px,1fr)" : "minmax(120px,1fr)";
+  const minCol = splitDetails ? "minmax(min(100%, 16.5rem), 1fr)" : "minmax(120px,1fr)";
 
   return (
     <div

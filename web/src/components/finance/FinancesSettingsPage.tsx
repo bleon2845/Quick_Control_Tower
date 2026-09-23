@@ -10,6 +10,7 @@ import {
   apiCommitFinanceBudget,
   apiCommitFinanceCustomer,
   apiCommitFinanceNewCustomer,
+  apiClearFinanceSystemFiles,
   apiDownloadFinanceTemplate,
   apiGetActiveJobs,
   apiGetFinanceMeta,
@@ -170,6 +171,8 @@ export default function FinancesSettingsPage() {
   >(null);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
   const [closingMonth, setClosingMonth] = useState(false);
+  const uploadingRef = useRef<string | null>(null);
+  const runningRef = useRef(false);
 
   const metaQuery = useQuery({
     queryKey: ["finance", "meta"],
@@ -200,6 +203,32 @@ export default function FinancesSettingsPage() {
   const refreshStatus = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["finance", "uploads"] });
   }, [queryClient]);
+
+  const clearSystemFileLoaders = useCallback(() => {
+    setUploadedRows((prev) => {
+      const next = { ...prev };
+      delete next.blue_jay;
+      delete next.quick_logistics;
+      delete next.primus;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    uploadingRef.current = uploading;
+  }, [uploading]);
+
+  useEffect(() => {
+    runningRef.current = running;
+  }, [running]);
+
+  useEffect(() => {
+    return () => {
+      if (uploadingRef.current || runningRef.current) return;
+      clearSystemFileLoaders();
+      void apiClearFinanceSystemFiles().catch(() => undefined);
+    };
+  }, [clearSystemFileLoaders]);
 
   const analysisFromJob = useCallback((job: JobStatus) => {
     const pipeline =
@@ -279,6 +308,7 @@ export default function FinancesSettingsPage() {
       if (job.kind === "finance.analysis") {
         analysisFromJob(job);
         if (job.status === "succeeded") {
+          clearSystemFileLoaders();
           await apiInvalidateFinanceCache();
           await queryClient.invalidateQueries({ queryKey: ["finance"] });
           await refreshStatus();
@@ -321,7 +351,7 @@ export default function FinancesSettingsPage() {
         trackedJobs.current.delete(accepted.id);
       }
     },
-    [analysisFromJob, queryClient, refreshStatus],
+    [analysisFromJob, clearSystemFileLoaders, queryClient, refreshStatus],
   );
 
   useEffect(() => {

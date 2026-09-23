@@ -100,7 +100,7 @@ Para **otra página:** importar `FinanceMetricCard` (o `KpiCard` si hay delta vs
 | `prominent` | `text-[10px]` | `text-2xl sm:text-3xl` | `px-3 py-5` | — | Budget Compliance (6 KPIs) |
 | default | `text-[10px]` | `mt-2 text-2xl sm:text-3xl` | `p-4 sm:p-5` | `mt-1 text-xs` | — |
 | `compact` | `text-[9px]` | `text-lg` | `p-3` | `mt-0.5 text-[10px]` | YTD BL, Quotes, Customers |
-| `splitDetails` | `text-[10px]` | `text-2xl sm:text-3xl` | `p-4 sm:p-5` | a la **derecha**, `text-xs sm:text-sm`, `text-right` | Commercial / New Customers |
+| `splitDetails` | `text-[10px]` | `text-xl sm:text-2xl 2xl:text-3xl` | `p-4 sm:p-5` | a la **derecha** si cabe; si no, debajo. `text-xs sm:text-sm`, `break-words`, **sin** `whitespace-nowrap` | Commercial / New Customers |
 
 Una sola variante por fila. No mezclar `prominent` y `compact` en el mismo `FinanceMetricCardRow`.
 
@@ -109,9 +109,11 @@ Una sola variante por fila. No mezclar `prominent` y `compact` en el mismo `Fina
 | Prop | Grid | Gap | Margin |
 |------|------|-----|--------|
 | default / `prominent` | `repeat(auto-fit, minmax(120px, 1fr))` | `gap-2` | `mb-6` |
-| `splitDetails` | `repeat(auto-fit, minmax(200px, 1fr))` | `gap-2` | `mb-6` |
+| `splitDetails` | `repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr))` | `gap-2` | `mb-6` |
 
 Clases: `grid w-full`. Las cards no tienen `min-height` fijo: el contenido define la altura.
+
+`splitDetails` usa `flex-wrap`: el monto **no se encoge** (`shrink-0`); si Avg. monthly / growth no caben a la derecha, bajan a la siguiente línea. No usar `whitespace-nowrap` en esas lines (con zoom se superponían al monto).
 
 ### 5.2 `KpiGrid` (Inbound / Outbound)
 
@@ -378,6 +380,7 @@ Misma `KpiCard`. Primera fila: Total Orders / On Time / Late (igual que Outbound
 - Label Outfit o valor Inter.
 - Label sin `uppercase` / `tracking-widest`.
 - Hover, scale, glow o `cursor-pointer` en metric cards no clickeables.
+- `whitespace-nowrap` en lines de `splitDetails` (el monto se superpone a Avg. monthly / growth con zoom).
 - Colores fuera de la paleta §6.4 (p. ej. azul primario, purple).
 - Recalcular ranking o highlights de color en el cliente.
 - Mezclar `KpiCard` y `FinanceMetricCard` en la misma fila.

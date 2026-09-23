@@ -8,6 +8,7 @@ import pandas as pd
 
 from api.app.services.finance.session_store import (
     FinanceUploadSession,
+    clear_system_file_uploads,
     get_session,
     reset_session_store_for_tests,
     save_session,
@@ -94,3 +95,17 @@ def test_save_session_round_trip_via_redis(monkeypatch) -> None:
     loaded = get_session(3)
     assert loaded.blue_jay is not None
     assert len(loaded.blue_jay) == 2
+
+
+def test_clear_system_file_uploads_drops_register_files() -> None:
+    session = FinanceUploadSession(
+        blue_jay=pd.DataFrame({"Amount": [1.0]}),
+        quick_logistics=pd.DataFrame({"Amount": [2.0]}),
+        primus=pd.DataFrame({"BOL#": ["1"]}),
+        last_pipeline={"ok": True},
+    )
+    clear_system_file_uploads(session)
+    assert session.blue_jay is None
+    assert session.quick_logistics is None
+    assert session.primus is None
+    assert session.last_pipeline == {"ok": True}

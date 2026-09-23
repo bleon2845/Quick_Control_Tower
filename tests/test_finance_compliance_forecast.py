@@ -178,3 +178,40 @@ def test_closed_month_wh_quick_does_not_keep_remaining_budget() -> None:
     assert wh["IN_PROGRESS"] == 0.0
     assert wh[COL_TOTAL_ACUM] == 400.0
     assert wh[COL_CLOSING_FORECAST] == 400.0
+
+
+def test_prosp_90_adds_closing_plus_deals_and_compliance() -> None:
+    from services.finance_services_summary import (
+        COL_CLOSING_PLUS_DEALS,
+        COL_COMPL_PLUS_DEALS,
+        COL_PROSP_90,
+    )
+
+    summary = build_bl_compliance_summary(
+        _sample_matrix(),
+        work_days=20,
+        cutoff_days=8,
+        prosp_90_by_bl={"LTL": 100.0, "FTL": 50.0},
+    )
+    ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
+    assert ltl[COL_PROSP_90] == 100.0
+    assert ltl[COL_CLOSING_PLUS_DEALS] == ltl[COL_CLOSING_FORECAST] + 100.0
+    assert ltl[COL_COMPL_PLUS_DEALS] == ltl[COL_CLOSING_PLUS_DEALS] / 1000.0
+    total = summary.loc[summary["BL"] == "TOTAL"].iloc[0]
+    assert total[COL_PROSP_90] == 150.0
+    assert total[COL_CLOSING_PLUS_DEALS] == total[COL_CLOSING_FORECAST] + 150.0
+
+
+def test_closed_month_zeros_prosp_90() -> None:
+    from services.finance_services_summary import COL_CLOSING_PLUS_DEALS, COL_PROSP_90
+
+    summary = build_bl_compliance_summary(
+        _sample_matrix(),
+        work_days=20,
+        cutoff_days=8,
+        month_closed=True,
+        prosp_90_by_bl={"LTL": 100.0},
+    )
+    ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
+    assert ltl[COL_PROSP_90] == 0.0
+    assert ltl[COL_CLOSING_PLUS_DEALS] == ltl[COL_CLOSING_FORECAST]

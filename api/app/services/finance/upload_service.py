@@ -12,6 +12,7 @@ from api.app.services.finance.session_store import (
     clear_analysis_outputs,
     clear_downstream_from_blue_jay,
     clear_downstream_from_quick,
+    clear_system_file_uploads,
     dedupe_session_messages,
     get_session,
     save_session,
@@ -88,6 +89,12 @@ def _upload_status(session: FinanceUploadSession) -> dict[str, Any]:
 def _persist_upload_status(user_id: int, session: FinanceUploadSession) -> dict[str, Any]:
     save_session(user_id)
     return _upload_status(session)
+
+
+def clear_system_uploads(user_id: int) -> dict[str, Any]:
+    session = get_session(user_id)
+    clear_system_file_uploads(session)
+    return {"ok": True, **_persist_upload_status(user_id, session)}
 
 
 def build_uploads_status(user_id: int) -> dict[str, Any]:

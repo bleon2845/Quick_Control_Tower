@@ -104,6 +104,31 @@
   .fin-table thead th.fin-right {
     text-align: right !important;
   }
+
+  .fin-table.fin-table-compliance {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 1120px;
+  }
+
+  .fin-table.fin-table-compliance col {
+    width: 10%;
+  }
+
+  .fin-table.fin-table-compliance thead th {
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    line-height: 1.2;
+    vertical-align: middle;
+    padding: 8px 6px;
+    text-align: center !important;
+  }
+
+  .fin-table.fin-table-compliance tbody td {
+    padding: 8px 6px;
+    overflow-wrap: break-word;
+  }
 }
 
 @layer utilities {

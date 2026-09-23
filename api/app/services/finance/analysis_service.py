@@ -13,7 +13,12 @@ from api.app.services.finance.analysis_errors import (
 )
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
 from api.app.services.finance.snapshot_service import build_finance_snapshots_for_period
-from api.app.services.finance.session_store import get_session, save_session, session_files_ready
+from api.app.services.finance.session_store import (
+    clear_system_file_uploads,
+    get_session,
+    save_session,
+    session_files_ready,
+)
 from services.finance_analysis_pipeline import (
     STATUS_RUNNING,
     FinanceAnalysisPipelineTracker,
@@ -452,6 +457,7 @@ def run_finance_analysis_pipeline(
     pipeline_tracker.finalize()
     payload = pipeline_tracker.to_session_payload()
     session.last_pipeline = payload
+    clear_system_file_uploads(session)
     save_session(user_id)
     invalidate_finance_response_cache()
 

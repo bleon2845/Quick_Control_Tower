@@ -17,11 +17,16 @@ from services.finance_customer_inactive_bl import (
     load_customer_inactive_bl_snapshot,
     refresh_customer_inactive_bl_snapshot,
 )
+from services.finance_closed_month import open_finance_month
 from services.finance_customer_summary import (
     build_customer_summary_pivot_df,
     customer_summary_pivot_for_display,
     filter_customer_bl_analytics,
     load_customer_summary_source,
+)
+from services.finance_mom_customers import (
+    build_mom_customers_table_df,
+    load_open_month_customer_in_progress,
 )
 from services.finance_multisuser import build_services_summary_from_database
 from services.finance_quickapp_quotes_analytics import load_quickapp_quotes_analytics_dataframe
@@ -133,7 +138,22 @@ def _assigned_bdm_after_bdm(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _mom_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
-    return _assigned_bdm_after_bdm(_customers_table_df(params))
+    filtered = _filtered_customer_source(params)
+    open_year, open_month = open_finance_month()
+    in_progress = pd.DataFrame()
+    try:
+        in_progress = load_open_month_customer_in_progress(open_year, open_month)
+    except Exception:
+        logger.exception("Failed to load open-month in-progress for MoM customers")
+    overlay = build_mom_customers_table_df(
+        filtered,
+        year=open_year,
+        month=open_month,
+        in_progress=in_progress,
+    )
+    if overlay.empty:
+        return overlay
+    return _assigned_bdm_after_bdm(customer_summary_pivot_for_display(overlay))
 
 
 def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:

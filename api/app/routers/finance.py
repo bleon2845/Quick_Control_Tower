@@ -42,6 +42,7 @@ from api.app.services.finance.upload_service import (
     TemplateKind,
     UploadKind,
     build_uploads_status,
+    clear_system_uploads,
     get_template_bytes,
 )
 from services.finance_closed_month import close_finance_month
@@ -166,6 +167,13 @@ def finance_uploads_status(
     auth: Annotated[AuthContext, Depends(require_company_user)],
 ) -> dict:
     return build_uploads_status(auth.user.id)
+
+
+@router.post("/uploads/clear-system-files")
+def finance_clear_system_uploads(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    return clear_system_uploads(auth.user.id)
 
 
 @router.post("/uploads/{kind}")

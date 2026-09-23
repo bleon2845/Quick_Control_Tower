@@ -117,6 +117,8 @@ def _compliance_summary(year: int, month: int) -> dict[str, Any]:
             work_days=metrics.work_days,
             cutoff_days=metrics.cutoff_days,
             month_closed=month_closed,
+            year=year,
+            month=month,
         ),
     }
 
@@ -127,12 +129,16 @@ def _compliance_bl_table_payload(
     work_days: int,
     cutoff_days: int,
     month_closed: bool = False,
+    year: int | None = None,
+    month: int | None = None,
 ) -> dict[str, Any]:
     display = bl_compliance_summary_for_display(
         pivot,
         work_days=work_days,
         cutoff_days=cutoff_days,
         month_closed=month_closed,
+        year=year,
+        month=month,
     )
     if display.empty:
         return {"columns": [], "rows": []}

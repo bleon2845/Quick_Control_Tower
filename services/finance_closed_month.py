@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import text
@@ -119,6 +120,27 @@ def list_closed_finance_months(*, eng: Engine | None = None) -> list[dict[str, i
     except Exception:
         return []
     return [{"year": int(row["year"]), "month": int(row["month"])} for row in rows]
+
+
+def next_calendar_month(year: int, month: int) -> tuple[int, int]:
+    year_val, month_val = _validate_period(year, month)
+    if month_val == 12:
+        return year_val + 1, 1
+    return year_val, month_val + 1
+
+
+def open_finance_month(
+    *,
+    today: date | None = None,
+    eng: Engine | None = None,
+) -> tuple[int, int]:
+    """Mes abierto de Finances: el siguiente al último Close Month, o el calendario."""
+    closed = list_closed_finance_months(eng=eng)
+    if closed:
+        latest = max(closed, key=lambda row: (int(row["year"]), int(row["month"])))
+        return next_calendar_month(int(latest["year"]), int(latest["month"]))
+    current = today or date.today()
+    return int(current.year), int(current.month)
 
 
 def closed_months_refresh_stamp(*, eng: Engine | None = None) -> str:
