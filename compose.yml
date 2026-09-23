@@ -79,6 +79,8 @@ services:
       redis:
         condition: service_healthy
     restart: always
+    labels:
+      autoheal: "true"
     networks:
       - quickus
     mem_limit: ${API_MEMORY_LIMIT:-1G}
@@ -136,6 +138,20 @@ services:
     depends_on:
       - api
     restart: always
+    labels:
+      autoheal: "true"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://127.0.0.1:3000/',(r)=>process.exit(r.statusCode&&r.statusCode<500?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s
     networks:
       - quickus
     mem_limit: ${WEB_MEMORY_LIMIT:-512M}
@@ -145,6 +161,24 @@ services:
       resources:
         limits:
           memory: ${WEB_MEMORY_LIMIT:-512M}
+
+  # Restarts web/api when healthcheck stays failed (hung process, not just OOM).
+  # Scheduler is not labeled: a restart would kill a running ETL.
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: always
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: 15
+      AUTOHEAL_START_PERIOD: 40
+      AUTOHEAL_DEFAULT_STOP_TIMEOUT: 10
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - quickus
+    mem_limit: 64m
+    memswap_limit: 64m
+    mem_swappiness: 0
 
 volumes:
   job-uploads:
