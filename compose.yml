@@ -1,3 +1,9 @@
+# Cap json-file logs so containers cannot fill the host disk (was ~38G unbounded).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   redis:
@@ -7,6 +13,7 @@ services:
     volumes:
       - ./redis-data:/data
     restart: always
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -30,6 +37,7 @@ services:
       BI_SMART_DB_PASSWORD: ${BI_SMART_DB_PASSWORD:-}
       BI_SMART_DB_NAME: ${BI_SMART_DB_NAME:-bi_smart}
     restart: always
+    logging: *default-logging
     networks:
       - quickus
     volumes:
@@ -79,6 +87,7 @@ services:
       redis:
         condition: service_healthy
     restart: always
+    logging: *default-logging
     labels:
       autoheal: "true"
     networks:
@@ -112,6 +121,7 @@ services:
       redis:
         condition: service_healthy
     restart: always
+    logging: *default-logging
     networks:
       - quickus
     healthcheck:
@@ -138,6 +148,7 @@ services:
     depends_on:
       - api
     restart: always
+    logging: *default-logging
     labels:
       autoheal: "true"
     healthcheck:
@@ -167,6 +178,7 @@ services:
   autoheal:
     image: willfarrell/autoheal:1.2.0
     restart: always
+    logging: *default-logging
     environment:
       AUTOHEAL_CONTAINER_LABEL: autoheal
       AUTOHEAL_INTERVAL: 15
