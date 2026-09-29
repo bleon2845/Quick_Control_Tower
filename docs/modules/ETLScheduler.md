@@ -49,13 +49,14 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 |--------|-----|----------------|------------------|------------|
 | **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | → `quickapp_quotes` si OK |
 | **Activo** | `sync_quickapp_quotes` | Tras BI Smart (no tiene cron propio) | Tras BI Smart | Solo si services_report_all OK |
-| **Activo** | `sync_primus_finance_daily` | Diario **02:00** | **21:00 del día anterior** | Hueco entre BI Smart 01:00 y clients lun 03:00 |
-| **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | 1 h después de Primus 02:00 UTC |
+| **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
+| **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de Bigin 06:30 |
+| **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | Independiente del lote Finances 06:00 UTC |
 | **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK |
 | **Activo** | `sync_mintsoft_orders_new` | Tras orders + cron **:15** UTC de respaldo | Tras orders; reintento **06:15–18:15** | Solo si orders OK y no hay success posterior |
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
-| **Activo** | `sync_bigin_deals` | **04:00, 10:00, 18:30, 23:30** | **23:00 (día ant.), 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
-| **Activo** | `sync_bigin_activities` | +5 min vs deals | **23:05, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
+| **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
+| **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
 | **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
 
 Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).
@@ -64,9 +65,10 @@ Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si 
 
 ```text
 UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia día anterior
-     02:00  Primus finance daily                         ← 21:00 Colombia día anterior
      03:00  clients (solo lunes 03:00 UTC = domingo 22:00 Colombia)
-     04:00  Bigin deals (+ activities 04:05)             ← 23:00 Colombia día anterior
+     06:00  QuickBooks QBO P&L → quickbooks              ← 01:00 Colombia
+     06:15  Primus finance daily                         ← 01:15 Colombia
+     06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
      11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
      12:00  orders → orders_new
@@ -86,9 +88,10 @@ Misma línea en **Colombia (UTC−5)**:
 
 ```text
 COL 20:00  BI Smart services → quickapp_quotes
-     21:00  Primus
      22:00  clients (solo domingo 22:00)
-     23:00  Bigin deals → activities +5 min
+     01:00  QuickBooks QBO P&L
+     01:15  Primus
+     01:30  Bigin deals → activities +5 min
      05:00  Bigin deals → activities +5 min
      06:00  primer orders → orders_new
      07:00  orders → orders_new
@@ -101,9 +104,7 @@ COL 20:00  BI Smart services → quickapp_quotes
      18:30  Bigin deals → activities +5 min
 ```
 
-Primus quedó en **02:00 UTC / 21:00 Colombia del día anterior**, entre BI Smart (01:00 UTC) y clients (lunes 03:00 UTC). No comparte minuto de arranque con ningún otro job. Si Primus dura más de ~1 h, el lunes podría seguir corriendo cuando arranca clients.
-
-Bigin **no** arranca en el :00 de `mintsoft_orders` (11:00–23:00 UTC). Antes coincidía a las 06:00 y 18:00 Colombia y saturaba RAM en el host de 2 vCPU.
+Primus, QBO y el slot Bigin de Finances arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:30 UTC**). No comparten minuto de arranque. Bigin **no** arranca en el :00 de `mintsoft_orders` (11:00–23:00 UTC).
 
 ---
 
@@ -123,7 +124,7 @@ Bigin **no** arranca en el :00 de `mintsoft_orders` (11:00–23:00 UTC). Antes c
 
 **Qué actualiza:** catálogo Mintsoft `GET /api/Client` → tabla `mintsoft_client` (`active` Y/N). Los demás ETL Mintsoft solo procesan clientes `active='Y'`.
 
-Domingo 22:00 Colombia ya es **lunes** en UTC (`+5 h` cruza medianoche). Por eso el cron no es `day_of_week=sun`. Arranca 1 h después de Primus (02:00 UTC).
+Domingo 22:00 Colombia ya es **lunes** en UTC (`+5 h` cruza medianoche). Por eso el cron no es `day_of_week=sun`.
 
 **Manual:** `python -m services.etl.sync_mintsoft_clients`
 
@@ -178,9 +179,9 @@ Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync
 |--|--|
 | **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_primus_finance_daily.py` |
-| **Cron** | `hour=2, minute=0` (diario) |
-| **Servidor (UTC)** | **02:00** |
-| **Colombia (UTC−5)** | **21:00 del día anterior** |
+| **Cron** | `hour=6, minute=15` (diario) |
+| **Servidor (UTC)** | **06:15** |
+| **Colombia (UTC−5)** | **01:15** |
 | **Pipeline `etl_sync_run`** | `primus_finance_daily` (también escribe `primus_shipments` / `primus_shipments_analytics`) |
 | **UI que alimenta** | [Transport](Transport.md) · [Finances](Finances.md) |
 
@@ -192,7 +193,7 @@ Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync
 4. Partición open/closed: `primus_shipments_open` vs `primus_shipments_closed` (`INVOICED` / `CANCELED` / `CANCELED BY CARRIER`).
 5. Proyecta el **mes actual** a Finances `primus` + `primus_analytics`.
 
-**Nota:** arranca a las **02:00 UTC** (21:00 Colombia del día anterior). No coincide con el start de otro cron: BI Smart es 01:00 UTC, clients lunes 03:00 UTC, orders desde 11:00 UTC. Si la corrida Primus dura más de ~1 h, el lunes puede solaparse en runtime con clients.
+**Nota:** arranca a las **06:15 UTC** (01:15 Colombia), 15 min después de QBO P&L y 15 min antes de Bigin Finances. No coincide con orders (11:00 UTC).
 
 **Variables:** `PRIMUS_USER`, `PRIMUS_PASSWORD`, opcional `PRIMUS_BASE_URL`, `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`.
 
@@ -257,15 +258,37 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 
 ---
 
-### 3.8 `sync_bigin_deals`
+### 3.8 `sync_quickbooks_qbo`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_quickbooks_qbo.py` |
+| **Cron** | `hour=6, minute=0` (diario) |
+| **Servidor (UTC)** | **06:00** |
+| **Colombia (UTC−5)** | **01:00** |
+| **Pipeline `etl_sync_run`** | `quickbooks_qbo` |
+| **UI que alimenta** | [Finances](Finances.md) |
+
+**Qué actualiza:** P&L Detail de QBO (Blue Jay + Quick Logistics) → `quickbooks` con las mismas transformaciones que Analysis (Business Line, Name Customer). Incluye costos y gastos. FACTURADO / clientes siguen usando solo Invoice, Credit Memo y Sales Receipt.
+
+**Ventana:** mes actual (día 1 → hoy). Hasta el día 10 inclusive también reescribe el mes anterior completo.
+
+**Manual:** `python -m services.etl.sync_quickbooks_qbo`
+
+El cargue Excel en Settings sigue como emergencia: mismos transforms; un archivo solo de ingresos no borra Bills/Expenses del ETL.
+
+---
+
+### 3.9 `sync_bigin_deals`
 
 | | |
 |--|--|
 | **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_bigin_deals.py` |
-| **Cron** | `hour=4,10 minute=0` y `hour=18,23 minute=30` |
-| **Servidor (UTC)** | **04:00, 10:00, 18:30, 23:30** |
-| **Colombia (UTC−5)** | **23:00 (día ant.), 05:00, 13:30, 18:30** |
+| **Cron** | `hour=6 minute=30`, `hour=10 minute=0` y `hour=18,23 minute=30` |
+| **Servidor (UTC)** | **06:30, 10:00, 18:30, 23:30** |
+| **Colombia (UTC−5)** | **01:30, 05:00, 13:30, 18:30** |
 | **Pipeline `etl_sync_run`** | `bigin_deals` |
 | **UI que alimenta** | [Commercial](Commercial.md) |
 
@@ -277,14 +300,14 @@ No comparte arranque con `mintsoft_orders` (cada hora :00 11:00–23:00 UTC). El
 
 ---
 
-### 3.9 `sync_bigin_activities`
+### 3.10 `sync_bigin_activities`
 
 | | |
 |--|--|
 | **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_bigin_activities.py` |
-| **Cron** | +5 min respecto a deals (`04:05, 10:05, 18:35, 23:35` UTC) |
-| **Colombia (UTC−5)** | **23:05, 05:05, 13:35, 18:35** |
+| **Cron** | +5 min respecto a deals (`06:35, 10:05, 18:35, 23:35` UTC) |
+| **Colombia (UTC−5)** | **01:35, 05:05, 13:35, 18:35** |
 | **Pipeline `etl_sync_run`** | `bigin_activities` |
 | **UI que alimenta** | Commercial |
 
@@ -324,7 +347,9 @@ No tienen cron. Solo corrida manual / one-shot:
 | `python -m services.etl.sync_primus_ytd_backfill` | Backfill YTD quotes+shipments |
 | `python scripts/backfill_quickapp_quotes_history.py --from YYYY-MM --to YYYY-MM` | Backfill histórico `quickapp_quotes` (el diario solo pisa el mes en curso) |
 | `python -m services.etl.sync_primus_api_extract` | Historial append-only `primus_api_extract` |
-| `python -m services.etl.sync_quickbooks_qbo_extract_test` | P&L QuickBooks → tabla de prueba |
+| `python -m services.etl.sync_quickbooks_qbo` | P&L QBO diario → `quickbooks` (manual) |
+| `python -m services.etl.sync_quickbooks_qbo_extract_test --start YYYY-MM-DD --full-month` | P&L QuickBooks → `quickbooks_qbo_extract_test` |
+| `python scripts/compare_qbo_extract_vs_upload.py --year YYYY --month M` | Compara P&L Detail vs `quickbooks` y exporta CSV |
 
 El job diario de Transport + Finances es **`sync_primus_finance_daily`**, no estos CLI.
 

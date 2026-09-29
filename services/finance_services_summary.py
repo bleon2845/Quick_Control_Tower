@@ -1166,13 +1166,16 @@ def run_services_summary(
         from services.finance_register_income import (
             apply_register_facturado_to_matrix,
             build_register_facturado_detail,
+            filter_income_register_rows,
             filter_register_for_period,
         )
 
-        register_period = filter_register_for_period(
-            consolidated_register,
-            year=year,
-            month=month,
+        register_period = filter_income_register_rows(
+            filter_register_for_period(
+                consolidated_register,
+                year=year,
+                month=month,
+            )
         )
         register_facturado_detail = build_register_facturado_detail(register_period)
         matrix = apply_register_facturado_to_matrix(matrix, register_period)

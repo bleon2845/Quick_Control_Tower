@@ -10,6 +10,7 @@ import pytest
 from services.finance_db import (
     QuickbooksSyncResult,
     _quickbooks_record,
+    _records_are_income_only,
     find_bol_column,
     insert_new_primus,
     sync_quickbooks_register,
@@ -21,16 +22,20 @@ def test_find_bol_column_accepts_hash_suffix() -> None:
     assert find_bol_column(df) == "BOL#"
 
 
-def test_quickbooks_record_skips_empty_num() -> None:
+def test_quickbooks_record_allows_empty_num() -> None:
     row = pd.Series(
         {
             "Num": "",
             "Entity": "Blue Jay Trucking",
             "Date": "2026-01-01",
+            "Transaction Type": "Expense",
             "Amount": 10,
         }
     )
-    assert _quickbooks_record(row) is None
+    record = _quickbooks_record(row)
+    assert record is not None
+    assert record["num"] is None
+    assert record["transaction_type"] == "Expense"
 
 
 def test_quickbooks_record_skips_missing_date() -> None:
@@ -67,6 +72,50 @@ def test_quickbooks_record_normalizes_float_num() -> None:
     assert record["entity"] == "Quick Logistics"
     assert record["business_line"] == "LTL"
     assert record["date"] == date(2026, 1, 2)
+
+
+def test_records_are_income_only() -> None:
+    assert _records_are_income_only([{"transaction_type": "Invoice"}]) is True
+    assert _records_are_income_only(
+        [{"transaction_type": "Invoice"}, {"transaction_type": "Credit Memo"}]
+    ) is True
+    assert _records_are_income_only(
+        [{"transaction_type": "Invoice"}, {"transaction_type": "Expense"}]
+    ) is False
+    assert _records_are_income_only([]) is False
+
+
+class _FakeResult:
+    def scalar(self) -> int:
+        return 0
+
+
+class _FakeConn:
+    def __init__(self, executed: list[tuple[object, object | None]]) -> None:
+        self._executed = executed
+
+    def execute(self, sql, params=None):
+        self._executed.append((sql, params))
+        return _FakeResult()
+
+
+class _FakeBegin:
+    def __init__(self, executed: list[tuple[object, object | None]]) -> None:
+        self._executed = executed
+
+    def __enter__(self):
+        return _FakeConn(self._executed)
+
+    def __exit__(self, *args):
+        return False
+
+
+class _FakeEngine:
+    def __init__(self, executed: list[tuple[object, object | None]]) -> None:
+        self._executed = executed
+
+    def begin(self):
+        return _FakeBegin(self._executed)
 
 
 def test_sync_quickbooks_register_replaces_by_date_entity(
@@ -117,30 +166,13 @@ def test_sync_quickbooks_register_replaces_by_date_entity(
     )
 
     executed: list[tuple[object, object | None]] = []
-
-    class FakeConn:
-        def execute(self, sql, params=None):
-            executed.append((sql, params))
-            return None
-
-    class FakeBegin:
-        def __enter__(self):
-            return FakeConn()
-
-        def __exit__(self, *args):
-            return False
-
-    class FakeEngine:
-        def begin(self):
-            return FakeBegin()
-
     monkeypatch.setattr(
         "services.finance_db.ensure_finance_registers_schema",
         lambda *_a, **_k: None,
     )
-    monkeypatch.setattr("services.finance_db.engine", FakeEngine())
+    monkeypatch.setattr("services.finance_db.engine", _FakeEngine(executed))
 
-    result = sync_quickbooks_register(consolidated, eng=FakeEngine())
+    result = sync_quickbooks_register(consolidated, eng=_FakeEngine(executed))
     assert isinstance(result, QuickbooksSyncResult)
     assert result.inserted == 3
     assert result.deleted_pairs == 2
@@ -152,6 +184,56 @@ def test_sync_quickbooks_register_replaces_by_date_entity(
     assert len(inserted_rows) == 3
     assert inserted_rows[0]["num"] == "N-1"
     assert inserted_rows[1]["num"] == "N-1"
+    income_deletes = [
+        p for _, p in executed if isinstance(p, dict) and "income_types" in p
+    ]
+    assert income_deletes
+
+
+def test_sync_mixed_register_deletes_all_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    consolidated = pd.DataFrame(
+        [
+            {
+                "Date": "2026-06-05",
+                "Transaction Type": "Invoice",
+                "Num": "N-1",
+                "Name": "Client",
+                "Memo/Description": "",
+                "Account": "Income",
+                "Split": "",
+                "Amount": 50,
+                "Balance": 0,
+                "Entity": "Blue Jay Trucking",
+                "Business Line": "LTL",
+            },
+            {
+                "Date": "2026-06-05",
+                "Transaction Type": "Expense",
+                "Num": "",
+                "Name": "Vendor",
+                "Memo/Description": "Fuel",
+                "Account": "5031",
+                "Split": "",
+                "Amount": 12,
+                "Balance": 0,
+                "Entity": "Blue Jay Trucking",
+                "Business Line": "LTL",
+            },
+        ]
+    )
+    executed: list[tuple[object, object | None]] = []
+    monkeypatch.setattr(
+        "services.finance_db.ensure_finance_registers_schema",
+        lambda *_a, **_k: None,
+    )
+    result = sync_quickbooks_register(consolidated, eng=_FakeEngine(executed))
+    assert result.inserted == 2
+    income_deletes = [
+        p for _, p in executed if isinstance(p, dict) and "income_types" in p
+    ]
+    assert not income_deletes
 
 
 def test_insert_new_primus_requires_bol() -> None:

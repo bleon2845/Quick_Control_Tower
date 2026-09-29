@@ -11,18 +11,19 @@ Ejecución desde la raíz del repositorio:
 
 Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC−5):
   - sync_mintsoft_clients: lunes 03:00 UTC = domingo 22:00 Colombia
-  - sync_primus_finance_daily: 02:00 UTC (diario) = 21:00 Colombia día anterior
+  - sync_primus_finance_daily: 06:15 UTC (diario) = 01:15 Colombia
+  - sync_quickbooks_qbo: 06:00 UTC (diario) = 01:00 Colombia
   - sync_mintsoft_asn: 12:30, 17:30, 22:30 UTC = 07:30, 12:30, 17:30 Colombia
   - sync_mintsoft_orders: cada hora :00 entre 11:00 y 23:00 UTC = 06:00–18:00 Colombia
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
     → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
-  - sync_bigin_deals: 04:00, 10:00, 18:30, 23:30 UTC
-    = 23:00 (día ant.), 05:00, 13:30, 18:30 Colombia
+  - sync_bigin_deals: 06:30, 10:00, 18:30, 23:30 UTC
+    = 01:30, 05:00, 13:30, 18:30 Colombia
     (no comparte :00 con mintsoft_orders 11:00–23:00 UTC)
   - sync_bigin_activities: +5 min respecto a deals
-    = 04:05, 10:05, 18:35, 23:35 UTC
-    = 23:05 (día ant.), 05:05, 13:35, 18:35 Colombia
+    = 06:35, 10:05, 18:35, 23:35 UTC
+    = 01:35, 05:05, 13:35, 18:35 Colombia
   - sync_easypost_weekly_rates: PAUSADO
 
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
@@ -60,6 +61,7 @@ from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_we
 from services.etl.sync_primus_finance_daily import run_sync as sync_primus_finance_daily
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
+from services.etl.sync_quickbooks_qbo import run_sync as sync_quickbooks_qbo
 
 
 def _setup_logging() -> logging.Logger:
@@ -216,6 +218,15 @@ def _run_primus_finance_daily_job(logger: logging.Logger) -> None:
         logger.exception("Job fallido: sync_primus_finance_daily")
 
 
+def _run_quickbooks_qbo_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_quickbooks_qbo")
+    try:
+        sync_quickbooks_qbo(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_quickbooks_qbo")
+    except Exception:
+        logger.exception("Job fallido: sync_quickbooks_qbo")
+
+
 def _run_easypost_weekly_rates_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_easypost_weekly_rates")
     try:
@@ -334,13 +345,23 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
-    # 02:00 UTC = 21:00 America/Bogota (UTC−5) del día anterior.
-    # Hueco: después de BI Smart 01:00 UTC; antes de clients lun 03:00 y orders 11:00 UTC.
+    # 01:00 Colombia = 06:00 UTC. QBO P&L, luego Primus 06:15, Bigin 06:30.
+    scheduler.add_job(
+        lambda: _run_quickbooks_qbo_job(logger),
+        trigger="cron",
+        hour=6,
+        minute=0,
+        id="quickbooks_qbo",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    # 01:15 Colombia = 06:15 UTC.
     scheduler.add_job(
         lambda: _run_primus_finance_daily_job(logger),
         trigger="cron",
-        hour=2,
-        minute=0,
+        hour=6,
+        minute=15,
         id="primus_finance_daily",
         max_instances=1,
         coalesce=True,
@@ -360,12 +381,21 @@ def main() -> None:
     # )
 
     # Bigin: fuera de mintsoft_orders (11:00–23:00 UTC en punto).
-    # Antes 11:00 y 23:00 UTC coincidían con el primer y último orders → pico RAM 06:00/18:00 Colombia.
-    # 05:00 / 13:30 / 18:30 / 23:00 Colombia = 10:00 / 18:30 / 23:30 / 04:00 UTC.
+    # Slot Finances 01:30 Colombia = 06:30 UTC (antes 23:00 Colombia / 04:00 UTC).
     scheduler.add_job(
         lambda: _run_deals_job(logger),
         trigger="cron",
-        hour="4,10",
+        hour=6,
+        minute=30,
+        id="bigin_sync_deals_finance_morning",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        lambda: _run_deals_job(logger),
+        trigger="cron",
+        hour=10,
         minute=0,
         id="bigin_sync_deals",
         max_instances=1,
@@ -382,11 +412,20 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
-    # Bigin activities: +5 min respecto a deals.
     scheduler.add_job(
         lambda: _run_activities_job(logger),
         trigger="cron",
-        hour="4,10",
+        hour=6,
+        minute=35,
+        id="bigin_sync_activities_finance_morning",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        lambda: _run_activities_job(logger),
+        trigger="cron",
+        hour=10,
         minute=5,
         id="bigin_sync_activities",
         max_instances=1,
@@ -408,10 +447,11 @@ def main() -> None:
         "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "
         "ASN 12:30,17:30,22:30 UTC (07:30,12:30,17:30 Colombia); "
         "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15); "
-        "primus finance daily 02:00 UTC (21:00 Colombia día anterior); "
+        "primus finance daily 06:15 UTC (01:15 Colombia); "
+        "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
         "bi_smart services 01:00 UTC (20:00 Colombia día anterior, → quickapp_quotes si OK); "
-        "bigin deals 04:00/10:00/18:30/23:30 UTC "
-        "(23:00 día ant./05:00/13:30/18:30 Colombia, fuera de orders :00); "
+        "bigin deals 06:30/10:00/18:30/23:30 UTC "
+        "(01:30/05:00/13:30/18:30 Colombia, fuera de orders :00); "
         "bigin activities +5 min; "
         "easypost rates PAUSADO "
         "(Ctrl+C). Logs en %s",

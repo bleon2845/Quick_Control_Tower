@@ -39,3 +39,21 @@ def test_pending_review_for_period() -> None:
     assert len(pending) == 1
     assert pending.iloc[0]["Num"] == "2"
     assert float(pending.iloc[0]["Amount"]) == 200
+
+
+def test_pending_review_ignores_expense_rows() -> None:
+    df = pd.DataFrame(
+        {
+            "Date": ["2026-03-01", "2026-03-02"],
+            "Num": ["1", ""],
+            "Name": ["A", "Vendor"],
+            "Memo/Description": ["m1", "fuel"],
+            "Amount": [100, 40],
+            "Entity": ["Blue Jay Trucking", "Blue Jay Trucking"],
+            "Business Line": [BUSINESS_LINE_PENDING, BUSINESS_LINE_PENDING],
+            "Transaction Type": ["Invoice", "Expense"],
+        }
+    )
+    pending = pending_review_for_period(df, year=2026, month=3)
+    assert len(pending) == 1
+    assert pending.iloc[0]["Num"] == "1"

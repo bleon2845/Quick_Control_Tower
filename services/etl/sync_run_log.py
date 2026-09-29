@@ -39,6 +39,7 @@ PIPELINE_PRIMUS_API_EXTRACT = "primus_api_extract"
 PIPELINE_PRIMUS_FINANCE_DAILY = "primus_finance_daily"
 PIPELINE_FINANCE_PRIMUS_FILE = "finance_primus_file"
 PIPELINE_QUICKBOOKS_QBO_EXTRACT_TEST = "quickbooks_qbo_extract_test"
+PIPELINE_QUICKBOOKS_QBO = "quickbooks_qbo"
 
 
 def serialize_etl_last_sync(row: Mapping[str, Any] | None) -> dict[str, Any] | None:

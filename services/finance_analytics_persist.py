@@ -122,6 +122,18 @@ def quickbooks_period_filter_sql(*, date_column: str = "date") -> str:
     """
 
 
+def quickbooks_income_transaction_filter_sql(
+    *,
+    type_column: str = "transaction_type",
+) -> str:
+    """Solo Invoice / Credit Memo / Sales Receipt (FACTURADO y clientes)."""
+    return f"""
+      AND BTRIM(COALESCE({type_column}, '')) IN (
+        'Invoice', 'Credit Memo', 'Sales Receipt'
+      )
+    """
+
+
 def periods_to_arrays(
     periods: Iterable[tuple[int, int]],
 ) -> tuple[list[int], list[int]]:

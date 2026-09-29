@@ -307,3 +307,32 @@ def _base_row(
         "qbo_txn_id": qbo_txn_id,
         "raw_row": raw_row or {},
     }
+
+
+def qbo_detail_to_register_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convierte filas P&L Detail al mismo shape que el Excel de Analysis."""
+    register_rows: list[dict[str, Any]] = []
+    for row in rows:
+        if str(row.get("row_type") or "").strip() != "Data":
+            continue
+        txn_date = row.get("txn_date")
+        if txn_date is None:
+            continue
+        num = row.get("num")
+        if isinstance(num, str):
+            num = num.strip() or None
+        register_rows.append(
+            {
+                "Date": txn_date,
+                "Transaction Type": row.get("transaction_type"),
+                "Num": num,
+                "Name": row.get("name"),
+                "Memo/Description": row.get("memo_description"),
+                "Account": row.get("account"),
+                "Split": row.get("split"),
+                "Amount": row.get("amount"),
+                "Balance": row.get("balance"),
+                "Entity": row.get("entity"),
+            }
+        )
+    return register_rows

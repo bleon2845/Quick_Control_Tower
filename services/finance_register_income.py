@@ -25,6 +25,29 @@ from services.finance_services_summary import COL_FACTURADO, _append_total_row
 
 COL_AMOUNT = "Amount"
 COL_BUSINESS_LINE = "Business Line"
+COL_TRANSACTION_TYPE = "Transaction Type"
+
+INCOME_TRANSACTION_TYPES = frozenset(
+    {
+        "Invoice",
+        "Credit Memo",
+        "Sales Receipt",
+    }
+)
+
+
+def is_income_transaction_type(value: object) -> bool:
+    return str(value or "").strip() in INCOME_TRANSACTION_TYPES
+
+
+def filter_income_register_rows(consolidated: pd.DataFrame) -> pd.DataFrame:
+    """Deja solo tipos de ingreso (el P&L QBO también trae costos y gastos)."""
+    if consolidated is None or consolidated.empty:
+        return consolidated
+    if COL_TRANSACTION_TYPE not in consolidated.columns:
+        return consolidated
+    types = consolidated[COL_TRANSACTION_TYPE].map(lambda value: str(value or "").strip())
+    return consolidated.loc[types.isin(INCOME_TRANSACTION_TYPES)].copy()
 
 # Business Line del registro → fila de la matriz de ingresos (columna FACTURADO).
 BUSINESS_LINE_TO_INCOME_ROW: dict[str, str] = {
@@ -125,8 +148,10 @@ def pending_review_for_period(
     year: int,
     month: int,
 ) -> pd.DataFrame:
-    """Filas del mes con Business Line = Pending Review."""
-    period_df = filter_register_for_period(consolidated, year=year, month=month)
+    """Filas de ingreso del mes con Business Line = Pending Review."""
+    period_df = filter_income_register_rows(
+        filter_register_for_period(consolidated, year=year, month=month)
+    )
     if period_df.empty or COL_BUSINESS_LINE not in period_df.columns:
         return pd.DataFrame(columns=list(PENDING_REVIEW_DISPLAY_COLUMNS))
 

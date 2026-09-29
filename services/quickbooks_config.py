@@ -19,7 +19,7 @@ _DEFAULT_MINOR_VERSION = "75"
 _DEFAULT_ACCOUNTING_METHOD = "Accrual"
 _PRODUCTION_API_BASE = "https://quickbooks.api.intuit.com"
 _SANDBOX_API_BASE = "https://sandbox-quickbooks.api.intuit.com"
-_TOKEN_URL = "https://oauth.platform.intuit.com/oauth2/v1/tokens/token"
+_TOKEN_URL = "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer"
 
 
 @dataclass(frozen=True)

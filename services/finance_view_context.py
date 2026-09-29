@@ -18,6 +18,7 @@ from services.etl.sync_run_log import (
     PIPELINE_PRIMUS_API_EXTRACT,
     PIPELINE_PRIMUS_FINANCE_DAILY,
     PIPELINE_QUICKAPP_QUOTES,
+    PIPELINE_QUICKBOOKS_QBO,
 )
 from services.finance_db import load_finance_snapshot_meta
 
@@ -206,6 +207,8 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
            OR pipeline = 'bi_smart_services_report_all'
            OR pipeline = 'finance_primus_file'
            OR pipeline = 'bigin_deals'
+           OR pipeline = 'quickbooks_qbo'
+           OR pipeline = 'primus_finance_daily'
         """
     )
     try:
@@ -230,7 +233,10 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
 
 PIPELINE_FINANCE_QUICKBOOKS = f"{PIPELINE_FINANCE_ANALYSIS}_quickbooks"
 
-_QUICKBOOKS_PIPELINES = (PIPELINE_FINANCE_QUICKBOOKS,)
+_QUICKBOOKS_PIPELINES = (
+    PIPELINE_QUICKBOOKS_QBO,
+    PIPELINE_FINANCE_QUICKBOOKS,
+)
 _PRIMUS_PIPELINES = (
     PIPELINE_PRIMUS_FINANCE_DAILY,
     PIPELINE_PRIMUS_API_EXTRACT,
@@ -242,6 +248,7 @@ _QUICKAPP_PIPELINES = (
 )
 _AUTOMATIC_PIPELINES = frozenset(
     {
+        PIPELINE_QUICKBOOKS_QBO,
         PIPELINE_PRIMUS_FINANCE_DAILY,
         PIPELINE_PRIMUS_API_EXTRACT,
         PIPELINE_BI_SMART_SERVICES_REPORT,

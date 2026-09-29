@@ -305,3 +305,33 @@ def test_build_finance_data_status_ignores_analysis_primus_without_file(
         "QuickBooks: Manual Update (2026-09-09 08:47) (success) · "
         "Primus: Automatically Update (2026-09-08 20:03) (success)"
     )
+
+
+def test_build_finance_data_status_qbo_etl_is_automatic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_finance_data_status
+
+    qbo_at = datetime(2026, 9, 28, 6, 0, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "quickbooks_qbo" in names:
+            return {
+                "pipeline": "quickbooks_qbo",
+                "started_at": qbo_at,
+                "finished_at": qbo_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+    monkeypatch.setattr(
+        "services.finance_view_context.load_finance_snapshot_meta",
+        lambda *, eng=None: {},
+    )
+
+    status = build_finance_data_status()
+    assert status == "QuickBooks: Automatically Update (2026-09-28 01:00) (success)"

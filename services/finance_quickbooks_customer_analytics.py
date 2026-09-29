@@ -26,6 +26,7 @@ from services.finance_analytics_persist import (
     finance_db_operational_hint,
     periods_to_arrays,
     quickbooks_period_filter_sql,
+    quickbooks_income_transaction_filter_sql,
 )
 from services.finance_budget import (
     _apply_year_month_filters,
@@ -70,7 +71,7 @@ def _quickbooks_register_dataframe(
         SELECT date, amount, name
         FROM quickbooks
         WHERE date IS NOT NULL
-    """
+    """ + quickbooks_income_transaction_filter_sql()
     params: dict[str, object] = {}
     if periods:
         years, months = periods_to_arrays(periods)

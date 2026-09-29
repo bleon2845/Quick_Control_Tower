@@ -28,6 +28,7 @@ reports/mintsoft_orders_validation/*.json
 # Datos locales / exportaciones (no versionar)
 *.xlsx
 *.xls
+data/qbo-extract-review/
 
 # Volúmenes Docker locales (runtime; no versionar)
 mailpit-data/

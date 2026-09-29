@@ -13,7 +13,11 @@ from services.finance_customer_quickbooks import (
     lookup_catalog_value,
 )
 from services.finance_customer_name_normalize import customer_name_lookup_key
-from services.finance_register_income import COL_BUSINESS_LINE, filter_register_for_period
+from services.finance_register_income import (
+    COL_BUSINESS_LINE,
+    filter_income_register_rows,
+    filter_register_for_period,
+)
 
 COL_BDM = "BDM"
 COL_ASSIGNED_BDM = "ASSIGNED BDM"
@@ -49,16 +53,17 @@ def enrich_consolidated_with_customers(
         lambda value: lookup_catalog_value(assigned_lookup, value)
     )
 
-    unique_names = {
-        str(name).strip()
-        for name in enriched[COL_NAME_CUSTOMER].dropna().unique()
-        if str(name).strip()
-    }
-    missing = sorted(
-        name for name in unique_names if customer_name_lookup_key(name) not in lookup
+    period_df = filter_income_register_rows(
+        filter_register_for_period(enriched, year=year, month=month)
     )
-
-    period_df = filter_register_for_period(enriched, year=year, month=month)
+    income_names = {
+        str(name).strip()
+        for name in period_df[COL_NAME_CUSTOMER].dropna().unique()
+        if str(name).strip()
+    } if COL_NAME_CUSTOMER in period_df.columns else set()
+    missing = sorted(
+        name for name in income_names if customer_name_lookup_key(name) not in lookup
+    )
     summary = build_customer_month_summary(period_df, year=year, month=month)
     bl_summary = build_customer_bl_month_summary(period_df, year=year, month=month)
     return enriched, missing, summary, bl_summary

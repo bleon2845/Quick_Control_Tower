@@ -358,6 +358,12 @@ def ensure_quickbooks_qbo_extract_test_schema(engine: Engine) -> None:
     with engine.begin() as conn:
         for stmt in _sql_statements(body):
             conn.execute(text(stmt))
+    compare_path = _project_root() / "scripts" / "080_quickbooks_qbo_extract_compare.sql"
+    if compare_path.is_file():
+        compare_body = compare_path.read_text(encoding="utf-8")
+        with engine.begin() as conn:
+            for stmt in _sql_statements(compare_body):
+                conn.execute(text(stmt))
 
 
 def _migrate_bi_smart_fecha_solicitud(conn) -> None:

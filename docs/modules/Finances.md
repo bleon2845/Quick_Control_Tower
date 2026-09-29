@@ -79,7 +79,7 @@ POST /analysis/run
 |--------------|---------------|-------------------|-------|
 | `blue_jay` | Blue Jay Trucking | `parse_finance_register` | 1 — siempre habilitado |
 | `quick_logistics` | Quick Logistics | `parse_finance_register` | 2 — requiere Blue Jay cargado |
-| `primus` | Primus (opcional) | `parse_primus_file` | Override manual; fuente preferida = API ETL 02:00 UTC / 21:00 CO día anterior |
+| `primus` | Primus (opcional) | `parse_primus_file` | Override manual; fuente preferida = API ETL 06:15 UTC / 01:15 Colombia |
 | `budget` | Budget file | `parse_budget_file` + commit | Independiente |
 | `customer` | Customer file | `parse_customer_file` + commit | Independiente |
 | `newcustomer` | New customer by BDM | `parse_newcustomer_by_bdm_file` + commit | Independiente |
@@ -263,7 +263,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
-- Banner del filtro (`dataStatus`): `QuickBooks: Manual Update (YYYY-MM-DD HH:MM) (success|failed)` si el último cargue fue Analysis/archivos. **Primus** usa la última carga **manual de archivo Primus** (`finance_primus_file`) o la última corrida del scheduler (`primus_finance_daily` / `primus_api_extract`). Un Analysis de Blue Jay + Quick Logistics **no** actualiza la hora de Primus. **QuickApp** (ETL) como `Automatically Update`.
+- Banner del filtro (`dataStatus`): **QuickBooks** usa el ETL diario `quickbooks_qbo` (`Automatically Update`) o el Analysis/Excel de emergencia (`finance_analysis_quickbooks`, `Manual Update`) — gana el más reciente. **Primus** usa la última carga **manual de archivo Primus** (`finance_primus_file`) o la última corrida del scheduler (`primus_finance_daily` / `primus_api_extract`). Un Analysis de Blue Jay + Quick Logistics **no** actualiza la hora de Primus. **QuickApp** (ETL) como `Automatically Update`.
 - Cierre de mes (`POST /api/finance/close-month`): el administrador confirma el mes del filtro Analysis en Settings. Para ese mes, Budget Compliance deja IN PROGRESS y **PROSP. 90%** en 0 e iguala INVOICED = ACCUMULATED TOTAL = CLOSING FORECAST = **CLOSING + DEALS**. En **Month-over-Month Invoiced Customers**, el bloque Invoiced / In Progress / Total pasa al mes siguiente. Tabla `finance_closed_month` (`scripts/076_finance_closed_month.sql`).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
@@ -302,7 +302,9 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 
 - Módulo: `services/finance_db.py` — script `scripts/026_quickbooks_primus.sql`.
 - Tras la consolidación y clasificación, al pulsar **Analysis** se sincroniza la tabla **`quickbooks`** y se ejecuta **`refresh_quickbooks_analytics()`**.
-- Sincronización: para cada par **(Date, Entity)** presente en el lote cargado, se **eliminan** las filas existentes de ese par y se **insertan** todas las del archivo (permite **`Num` repetidos**).
+- El ETL diario **`sync_quickbooks_qbo`** (01:00 Colombia / 06:00 UTC) escribe el mismo registro desde P&L Detail de QBO (ingresos + costos/gastos). `num` puede ser nulo (Expenses). FACTURADO y tablas de clientes usan solo Invoice / Credit Memo / Sales Receipt.
+- El Excel de Settings queda como **emergencia**: mismas transformaciones. Si el archivo es solo ingresos, no borra Bills/Expenses del ETL.
+- Sincronización Analysis: para cada par **(Date, Entity)** presente en el lote cargado, se **eliminan** las filas existentes de ese par (solo tipos ingreso si el archivo no trae costos) y se **insertan** todas las del archivo (permite **`Num` repetidos o nulos**).
 - Clave técnica: **`id`** (serial). **`Num`** ya no es único.
 - Columnas: Date, Transaction Type, Num, Name, Memo/Description, Account, Split, Amount, Balance, Entity, Business Line.
 - **`quickbooks_analytics`:** agregado `(bl, year, month, facturado)` para HISTORY BUDGET (`scripts/027_quickbooks_analytics.sql`).
@@ -325,7 +327,7 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 ### Fuente API (preferida) — opcional el upload
 
 - El upload de Primus en Settings es **opcional**. Analysis solo exige **Blue Jay + Quick Logistics** (o snapshot `quickbooks` en BD).
-- Job diario **02:00 UTC** (21:00 Colombia del día anterior; ver [ETLScheduler.md](ETLScheduler.md)) (`sync_primus_finance_daily`):
+- Job diario **06:15 UTC** (01:15 Colombia; ver [ETLScheduler.md](ETLScheduler.md)) (`sync_primus_finance_daily`):
   1. `bookDateFrom` = **MIN(book_date)** de ``primus_shipments_open`` (abiertos). Si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS` (default 90).
   2. Append ``primus_api_extract`` solo de BOLs **no** ya finalizados.
   3. Upsert ``primus_shipments`` + analytics (Transport) excluyendo ya cerrados.
@@ -446,6 +448,18 @@ Si **`quickbooks`** ya tiene histórico pero **`quickbooks_analytics`**, **`quic
 ```bash
 python scripts/refresh_quickbooks_analytics.py
 ```
+
+### Extracción de prueba QuickBooks Online (P&L)
+
+No sustituye Analysis ni la tabla `quickbooks`. Usa `QB_CLIENT_ID` / `QB_CLIENT_SECRET` y realm + refresh token por compañía.
+
+```bash
+python -m services.etl.sync_quickbooks_qbo_extract_test --start 2026-09-01 --full-month --report ProfitAndLossDetail
+python -m services.etl.sync_quickbooks_qbo_extract_test --start 2026-09-01 --full-month --report ProfitAndLoss
+python scripts/compare_qbo_extract_vs_upload.py --year 2026 --month 9
+```
+
+Tablas: `quickbooks_qbo_extract_test` (filas QBO) y `quickbooks_qbo_extract_compare` (MATCHED / ONLY_QBO / ONLY_UPLOAD vs el registro cargado). CSV locales: `data/qbo-extract-review/`.
 
 **Desde la UI:** sección **UPDATES** → expander **QuickBooks analytics rebuild** → **Refresh analytics from quickbooks**.
 

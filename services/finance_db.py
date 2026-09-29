@@ -24,6 +24,7 @@ COL_NUM = "Num"
 _SYNC_BATCH_SIZE = 500
 _DELETE_BATCH_SIZE = 200
 _SCHEMA_ADVISORY_LOCK_KEY = 7726805
+_INCOME_TRANSACTION_TYPES = ("Invoice", "Credit Memo", "Sales Receipt")
 
 _SCHEMA_INIT_LOCK = threading.Lock()
 _SCHEMA_READY = False
@@ -100,6 +101,7 @@ def ensure_finance_registers_schema(eng: Engine | None = None) -> None:
             for stmt in statements:
                 conn.execute(text(stmt))
             _migrate_quickbooks_entity_date_sync(conn)
+            _migrate_quickbooks_num_nullable(conn)
             _ensure_shipments_primus_table(conn)
 
         _SCHEMA_READY = True
@@ -148,6 +150,10 @@ def _migrate_quickbooks_entity_date_sync(conn) -> None:
     conn.execute(
         text("CREATE INDEX IF NOT EXISTS idx_quickbooks_num ON quickbooks (num)")
     )
+
+
+def _migrate_quickbooks_num_nullable(conn) -> None:
+    conn.execute(text("ALTER TABLE quickbooks ALTER COLUMN num DROP NOT NULL"))
 
 
 def _normalize_key(value: Any) -> str | None:
@@ -276,9 +282,6 @@ def _coerce_amount(value: Any) -> float | None:
 
 
 def _quickbooks_record(row: pd.Series) -> dict[str, Any] | None:
-    num = _normalize_key(row.get(COL_NUM))
-    if not num:
-        return None
     entity = _normalize_key(row.get("Entity"))
     if not entity:
         return None
@@ -286,7 +289,7 @@ def _quickbooks_record(row: pd.Series) -> dict[str, Any] | None:
     if row_date is None:
         return None
     return {
-        "num": num,
+        "num": _normalize_key(row.get(COL_NUM)),
         "date": row_date,
         "transaction_type": _normalize_key(row.get("Transaction Type")),
         "name": _normalize_key(row.get("Name")),
@@ -324,29 +327,67 @@ def _affected_periods_from_records(records: list[dict[str, Any]]) -> frozenset[t
     return frozenset(periods)
 
 
+def _records_are_income_only(records: list[dict[str, Any]]) -> bool:
+    types = {
+        str(record.get("transaction_type") or "").strip()
+        for record in records
+        if str(record.get("transaction_type") or "").strip()
+    }
+    return bool(types) and types <= set(_INCOME_TRANSACTION_TYPES)
+
+
 def _delete_date_entity_pairs(
     conn,
     pairs: list[tuple[date, str]],
     *,
     batch_size: int = _DELETE_BATCH_SIZE,
+    income_types_only: bool = False,
 ) -> None:
     if not pairs:
         return
     size = max(1, int(batch_size))
+    type_filter = ""
+    extra: dict[str, object] = {}
+    if income_types_only:
+        type_filter = """
+                AND BTRIM(COALESCE(q.transaction_type, '')) = ANY(:income_types)
+        """
+        extra["income_types"] = list(_INCOME_TRANSACTION_TYPES)
     for offset in range(0, len(pairs), size):
         chunk = pairs[offset : offset + size]
         dates = [pair[0] for pair in chunk]
         entities = [pair[1] for pair in chunk]
         conn.execute(
             text(
-                """
+                f"""
                 DELETE FROM quickbooks AS q
                 USING unnest(CAST(:dates AS date[]), CAST(:entities AS text[])) AS v(d, e)
                 WHERE q.date = v.d AND q.entity = v.e
+                {type_filter}
                 """
             ),
-            {"dates": dates, "entities": entities},
+            {"dates": dates, "entities": entities, **extra},
         )
+
+
+def _delete_entity_date_range(
+    conn,
+    *,
+    entity: str,
+    start_date: date,
+    end_date: date,
+) -> None:
+    conn.execute(
+        text(
+            """
+            DELETE FROM quickbooks
+            WHERE entity = :entity
+              AND date >= :start_date
+              AND date <= :end_date
+            """
+        ),
+        {"entity": entity, "start_date": start_date, "end_date": end_date},
+    )
 
 
 def _insert_quickbooks_records(
@@ -364,9 +405,15 @@ def _sync_quickbooks_in_transaction(
     delete_params: list[dict[str, str | date]],
     records: list[dict[str, Any]],
     batch_size: int,
+    income_types_only: bool = False,
 ) -> None:
     pair_list = sorted({(item["dt"], item["entity"]) for item in delete_params})
-    _delete_date_entity_pairs(conn, pair_list, batch_size=_DELETE_BATCH_SIZE)
+    _delete_date_entity_pairs(
+        conn,
+        pair_list,
+        batch_size=_DELETE_BATCH_SIZE,
+        income_types_only=income_types_only,
+    )
     _insert_quickbooks_records(conn, records, batch_size=batch_size)
 
 
@@ -386,6 +433,7 @@ def _sync_quickbooks_monthly_chunks(
     records: list[dict[str, Any]],
     batch_size: int,
     on_progress: ProgressCallback | None = None,
+    income_types_only: bool = False,
 ) -> None:
     """Sync por mes calendario (transacciones más cortas; mejor para sync full)."""
     by_month = _group_records_by_month(records)
@@ -404,7 +452,12 @@ def _sync_quickbooks_monthly_chunks(
 
         def _run_month(*, batch: int) -> None:
             with db.begin() as conn:
-                _delete_date_entity_pairs(conn, pairs, batch_size=_DELETE_BATCH_SIZE)
+                _delete_date_entity_pairs(
+                    conn,
+                    pairs,
+                    batch_size=_DELETE_BATCH_SIZE,
+                    income_types_only=income_types_only,
+                )
                 _insert_quickbooks_records(conn, month_records, batch_size=batch)
 
         try:
@@ -428,7 +481,9 @@ def sync_quickbooks_register(
 ) -> QuickbooksSyncResult:
     """
     Reemplaza en ``quickbooks`` las filas de cada par (date, entity) presente en el lote.
-    Permite ``Num`` repetidos. Usa lotes para cargas grandes (~20k+ filas).
+    Permite ``Num`` repetidos o nulo (Expenses). Si el lote es solo ingresos
+    (Invoice / Credit Memo / Sales Receipt), no borra costos ni gastos del ETL.
+    Usa lotes para cargas grandes (~20k+ filas).
     """
     if consolidated is None or consolidated.empty:
         return QuickbooksSyncResult(
@@ -447,6 +502,7 @@ def sync_quickbooks_register(
 
     pairs = _date_entity_pairs(records)
     affected_periods = _affected_periods_from_records(records)
+    income_types_only = _records_are_income_only(records)
 
     db = eng or engine
     ensure_finance_registers_schema(db)
@@ -465,6 +521,7 @@ def sync_quickbooks_register(
             records=records,
             batch_size=batch_size,
             on_progress=on_progress,
+            income_types_only=income_types_only,
         )
     else:
         delete_params = [{"dt": dt, "entity": entity} for dt, entity in sorted(pairs)]
@@ -476,6 +533,7 @@ def sync_quickbooks_register(
                     delete_params=delete_params,
                     records=records,
                     batch_size=batch,
+                    income_types_only=income_types_only,
                 )
 
         try:
@@ -501,6 +559,46 @@ def sync_quickbooks_register(
         inserted=len(records),
         deleted_pairs=len(pairs),
         affected_periods=affected_periods,
+    )
+
+
+def sync_quickbooks_entity_range(
+    consolidated: pd.DataFrame,
+    *,
+    entity: str,
+    start_date: date,
+    end_date: date,
+    eng: Engine | None = None,
+    batch_size: int = _SYNC_BATCH_SIZE,
+) -> QuickbooksSyncResult:
+    """Reemplaza todo el P&L de una compañía en ``[start_date, end_date]``."""
+    db = eng or engine
+    ensure_finance_registers_schema(db)
+    records = [
+        record
+        for record in _records_from_consolidated(consolidated)
+        if record["entity"] == entity
+        and start_date <= record["date"] <= end_date
+    ]
+    with db.begin() as conn:
+        _delete_entity_date_range(
+            conn,
+            entity=entity,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if records:
+            _insert_quickbooks_records(conn, records, batch_size=batch_size)
+        total_rows = conn.execute(text("SELECT COUNT(*) FROM quickbooks")).scalar()
+        _upsert_snapshot_meta(
+            conn,
+            source="quickbooks",
+            row_count=int(total_rows or 0),
+        )
+    return QuickbooksSyncResult(
+        inserted=len(records),
+        deleted_pairs=1,
+        affected_periods=frozenset({(start_date.year, start_date.month)}),
     )
 
 
@@ -559,6 +657,8 @@ def sync_primus_snapshot(
     batch_size: int = _SYNC_BATCH_SIZE,
 ) -> int:
     """Reemplaza por completo la tabla ``primus`` con el archivo cargado."""
+    if primus_df is not None and not primus_df.empty:
+        find_bol_column(primus_df)
     db = eng or engine
     ensure_finance_registers_schema(db)
 

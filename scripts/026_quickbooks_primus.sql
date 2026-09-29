@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS quickbooks (
     id BIGSERIAL PRIMARY KEY,
-    num TEXT NOT NULL,
+    num TEXT,
     date DATE,
     transaction_type TEXT,
     name TEXT,

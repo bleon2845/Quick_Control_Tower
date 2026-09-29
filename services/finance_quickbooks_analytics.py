@@ -15,6 +15,7 @@ from services.finance_analytics_persist import (
     bulk_upsert_records,
     delete_analytics_months,
     periods_to_arrays,
+    quickbooks_income_transaction_filter_sql,
     quickbooks_period_filter_sql,
 )
 from services.finance_bl_lines import migrate_legacy_bl_in_database, normalize_bl_name
@@ -160,6 +161,7 @@ def refresh_quickbooks_analytics(
                     SELECT date, amount, name, memo_description, business_line
                     FROM quickbooks
                     WHERE date IS NOT NULL
+                    {quickbooks_income_transaction_filter_sql()}
                     {period_filter}
                     """
                 ),
@@ -180,6 +182,7 @@ def refresh_quickbooks_analytics(
         FROM quickbooks
         WHERE date IS NOT NULL
         """
+        + quickbooks_income_transaction_filter_sql()
     )
     try:
         with db.connect() as conn:

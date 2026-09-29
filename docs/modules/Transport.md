@@ -126,8 +126,8 @@ Job diario activo: **`sync_primus_finance_daily`**
 
 | | |
 |--|--|
-| Cron | `02:00` UTC diario |
-| Colombia (UTC−5) | **21:00 del día anterior** |
+| Cron | `06:15` UTC diario |
+| Colombia (UTC−5) | **01:15** |
 | Pipeline | `primus_finance_daily` |
 
 Flujo diario:

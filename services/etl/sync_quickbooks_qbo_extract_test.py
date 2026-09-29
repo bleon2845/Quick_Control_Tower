@@ -143,7 +143,7 @@ def extract_company_report(
     start_date: date,
     end_date: date,
 ) -> int:
-    print(f"  → {company.entity} ({report_name} {start_date} → {end_date})")
+    print(f"  -> {company.entity} ({report_name} {start_date} -> {end_date})")
     payload = fetch_quickbooks_report(
         settings,
         company,
@@ -193,8 +193,8 @@ def run_sync(
     ensure_quickbooks_qbo_extract_test_schema(engine)
 
     print(
-        f"\nQBO extract test — env={settings.environment} "
-        f"report={report_name} {start_date} → {end_date}\n"
+        f"\nQBO extract test - env={settings.environment} "
+        f"report={report_name} {start_date} -> {end_date}\n"
     )
     t0 = time.perf_counter()
     total = 0
@@ -214,7 +214,7 @@ def run_sync(
             triggered_by=triggered_by,
         )
         print(
-            f"\nSYNC QBO EXTRACT TEST OK — filas={total:,}; "
+            f"\nSYNC QBO EXTRACT TEST OK - filas={total:,}; "
             f"total {time.perf_counter() - t0:.1f}s\n"
         )
         return total
