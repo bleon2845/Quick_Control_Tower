@@ -290,13 +290,13 @@ def transform_activities(df: pd.DataFrame) -> pd.DataFrame:
 
     start_src = _first_series(df, ("Call_Start_Time", "Start_DateTime"))
     end_src = _first_series(df, ("End_DateTime", "Call_End_Time", "Due_Date"))
-    df["start_time"] = pd.to_datetime(start_src, errors="coerce")
-    df["end_time"] = pd.to_datetime(end_src, errors="coerce")
+    df["start_time"] = pd.to_datetime(start_src, errors="coerce", utc=True)
+    df["end_time"] = pd.to_datetime(end_src, errors="coerce", utc=True)
 
     for col in ("created_time", "modified_time"):
         src = "Created_Time" if col == "created_time" else "Modified_Time"
         if src in df.columns:
-            df[col] = pd.to_datetime(df[src], errors="coerce")
+            df[col] = pd.to_datetime(df[src], errors="coerce", utc=True)
         else:
             df[col] = pd.NaT
 
