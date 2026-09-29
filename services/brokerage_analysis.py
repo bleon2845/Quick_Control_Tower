@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import text
 
+from services.database import engine
 from services.etl.primus_shipments_analytics_transform import (
     ETAPA_CANCELADO,
     ETAPA_EN_TRANSITO,
@@ -16,6 +17,7 @@ from services.etl.primus_shipments_analytics_transform import (
     ETAPA_PENDIENTE_BOOKING,
     ETAPA_SIN_CLASIFICAR,
     etapa_match_values,
+    normalize_linea,
 )
 
 FUNNEL_ETAPAS = [
@@ -1020,4 +1022,106 @@ def build_ranking(
         "reps": reps,
         "newClients": new_clients,
         "lastMonthWithData": last_month,
+    }
+
+
+_QUOTES_VS_BOOKED_SQL = text(
+    """
+    SELECT
+        q.quote_date,
+        q.quote_number,
+        q.cost_quote_id,
+        q.customer_quote_id,
+        q.origin_zipcode,
+        q.destination_zipcode,
+        q.total_pieces,
+        q.total_weight,
+        q.uom,
+        q.vendor_name,
+        q.vendor_scac,
+        q.total AS quote_total,
+        booked.bol_numbers,
+        booked.shipment_modes,
+        booked.sales_reps
+    FROM primus_quotes q
+    LEFT JOIN (
+        SELECT
+            cost_quote_id,
+            string_agg(DISTINCT bol_number, ', ' ORDER BY bol_number) AS bol_numbers,
+            string_agg(DISTINCT shipment_mode, ', ' ORDER BY shipment_mode) AS shipment_modes,
+            string_agg(DISTINCT user_name, ', ' ORDER BY user_name) AS sales_reps
+        FROM primus_shipments
+        WHERE cost_quote_id IS NOT NULL
+        GROUP BY cost_quote_id
+    ) booked ON booked.cost_quote_id = q.cost_quote_id
+    WHERE q.quote_date >= :date_from
+      AND q.quote_date <= :date_to
+    ORDER BY q.quote_date NULLS LAST, q.quote_number NULLS LAST, q.cost_quote_id
+    """
+)
+
+
+def build_quotes_vs_booked(*, year: int, month: int) -> dict[str, Any]:
+    """
+    Quotes of a calendar month crossed with Book.
+
+    Join key: ``primus_quotes.cost_quote_id`` = ``primus_shipments.cost_quote_id``
+    (Book field ``accountingInformation.costQuoteId``).
+
+    Cost-quote API does not send line or sales rep; those come from the matched booking.
+    """
+    import calendar
+
+    last_day = calendar.monthrange(year, month)[1]
+    date_from = date(year, month, 1)
+    date_to = date(year, month, last_day)
+    with engine.connect() as conn:
+        result = conn.execute(
+            _QUOTES_VS_BOOKED_SQL,
+            {"date_from": date_from, "date_to": date_to},
+        )
+        raw_rows = result.mappings().all()
+
+    rows: list[dict[str, Any]] = []
+    booked_n = 0
+    for row in raw_rows:
+        modes = str(row["shipment_modes"] or "")
+        line_parts = []
+        for part in modes.split(","):
+            linea = normalize_linea(part.strip()) if part.strip() else None
+            if linea and linea not in line_parts and linea != "OTRO":
+                line_parts.append(linea)
+        line = ", ".join(line_parts) if line_parts else (modes.strip() or None)
+        is_booked = bool(row["bol_numbers"])
+        if is_booked:
+            booked_n += 1
+        quote_date = row["quote_date"]
+        rows.append(
+            {
+                "quoteDate": quote_date.isoformat() if hasattr(quote_date, "isoformat") else quote_date,
+                "quoteNumber": None if row["quote_number"] is None else str(row["quote_number"]),
+                "costQuoteId": int(row["cost_quote_id"]) if row["cost_quote_id"] is not None else None,
+                "customerQuoteId": (
+                    int(row["customer_quote_id"]) if row["customer_quote_id"] is not None else None
+                ),
+                "originZip": row["origin_zipcode"],
+                "destinationZip": row["destination_zipcode"],
+                "pieces": row["total_pieces"],
+                "weight": float(row["total_weight"]) if row["total_weight"] is not None else None,
+                "uom": row["uom"],
+                "vendor": row["vendor_name"],
+                "scac": row["vendor_scac"],
+                "quoteTotal": float(row["quote_total"]) if row["quote_total"] is not None else None,
+                "line": line,
+                "salesRep": row["sales_reps"],
+                "booked": is_booked,
+                "bolNumbers": row["bol_numbers"],
+            }
+        )
+    return {
+        "rows": rows,
+        "quoted": len(rows),
+        "booked": booked_n,
+        "year": year,
+        "month": month,
     }

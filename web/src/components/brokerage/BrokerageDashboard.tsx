@@ -218,6 +218,26 @@ export default function BrokerageDashboard() {
     return pts?.length ? clientCumulativeOption(pts) : null;
   }, [data?.tables?.clients.detail?.cumulative]);
 
+  const quoteTableRows = useMemo(() => {
+    return (data?.tables?.quotes?.rows ?? []).map((row) => ({
+      Date: row.quoteDate || "—",
+      "Quote #": row.quoteNumber || "—",
+      "Cost Quote ID": row.costQuoteId ?? "—",
+      Origin: row.originZip || "—",
+      Destination: row.destinationZip || "—",
+      Pieces: row.pieces || "—",
+      Weight: row.weight == null ? "—" : count(row.weight),
+      UOM: row.uom || "—",
+      Vendor: row.vendor || "—",
+      SCAC: row.scac || "—",
+      "Quote Total": row.quoteTotal == null ? "—" : money(row.quoteTotal),
+      Line: row.line || "—",
+      "Sales Rep": row.salesRep || "—",
+      Booked: row.booked ? "Yes" : "No",
+      "BOL #": row.bolNumbers || "—",
+    }));
+  }, [data?.tables?.quotes?.rows]);
+
   const monthlyTableRows = useMemo(() => {
     const table = data?.charts?.monthlyServices.table ?? [];
     return table.map((row) => ({
@@ -434,6 +454,13 @@ export default function BrokerageDashboard() {
               title={t("brokerage.tables.monthly")}
               rows={monthlyTableRows}
               downloadFilename="transport-monthly-services.csv"
+            />
+
+            <TransportStaticTable
+              title={`${t("brokerage.tables.quotes")} (${data?.tables?.quotes?.booked ?? 0}/${data?.tables?.quotes?.quoted ?? 0} booked)`}
+              rows={quoteTableRows}
+              downloadFilename="transport-quotes-vs-booked.csv"
+              emptyLabel="No quotes for the selected month."
             />
 
             <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>

@@ -216,6 +216,30 @@ export type BrokerageTables = {
     }>;
     lastMonthWithData: string | null;
   };
+  quotes?: {
+    rows: Array<{
+      quoteDate: string | null;
+      quoteNumber: string | null;
+      costQuoteId: number | null;
+      customerQuoteId: number | null;
+      originZip: string | null;
+      destinationZip: string | null;
+      pieces: string | null;
+      weight: number | null;
+      uom: string | null;
+      vendor: string | null;
+      scac: string | null;
+      quoteTotal: number | null;
+      line: string | null;
+      salesRep: string | null;
+      booked: boolean;
+      bolNumbers: string | null;
+    }>;
+    quoted: number;
+    booked: number;
+    year: number;
+    month: number;
+  };
 };
 
 export type BrokerageDashboard = {

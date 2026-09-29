@@ -790,6 +790,7 @@ export const translations = {
         clients: "Concentración de clientes",
         clientByLine: "Cliente por línea",
         ranking: "Ranking comercial",
+        quotes: "Cotizaciones vs booked",
         topLanes: "Top lanes",
       },
       charts: {
@@ -1647,6 +1648,7 @@ export const translations = {
         clients: "Client concentration",
         clientByLine: "Client by mode",
         ranking: "Sales ranking",
+        quotes: "Quotes vs booked",
         topLanes: "Top lanes",
       },
       charts: {

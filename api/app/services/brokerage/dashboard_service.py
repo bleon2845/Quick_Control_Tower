@@ -16,6 +16,7 @@ from services.brokerage_analysis import (
     build_charts,
     build_clients,
     build_meta_from_frame,
+    build_quotes_vs_booked,
     build_ranking,
     build_summary,
     build_transit_rows,
@@ -97,4 +98,5 @@ def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
             date_from=date_from,
             date_to=date_to,
         ),
+        "quotes": build_quotes_vs_booked(year=year, month=month),
     }
