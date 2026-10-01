@@ -17,7 +17,7 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
   - sync_mintsoft_orders: cada hora :00 entre 11:00 y 23:00 UTC = 06:00–18:00 Colombia
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
-    → sync_quickapp_quotes: inmediatamente después, solo si sync_services_report_all terminó OK
+  - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
   - sync_bigin_deals: 06:30, 10:00, 18:30, 23:30 UTC
     = 01:30, 05:00, 13:30, 18:30 Colombia
     (no comparte :00 con mintsoft_orders 11:00–23:00 UTC)
@@ -274,12 +274,6 @@ def _run_services_report_all_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_services_report_all")
     except Exception:
         logger.exception("Job fallido: sync_services_report_all")
-        logger.warning(
-            "sync_quickapp_quotes NO se ejecuta: depende de sync_services_report_all (falló)."
-        )
-        return
-
-    _run_quickapp_quotes_job(logger)
 
 
 def main() -> None:
@@ -334,7 +328,7 @@ def main() -> None:
         replace_existing=True,
         misfire_grace_time=300,
     )
-    # 20:00 Colombia = 01:00 UTC del día siguiente. Al terminar OK → quickapp_quotes.
+    # 20:00 Colombia = 01:00 UTC del día siguiente (servicios BI Smart).
     scheduler.add_job(
         lambda: _run_services_report_all_job(logger),
         trigger="cron",
@@ -345,7 +339,7 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
-    # 01:00 Colombia = 06:00 UTC. QBO P&L, luego Primus 06:15, Bigin 06:30.
+    # 01:00 Colombia = 06:00 UTC. QBO P&L, luego Primus 06:15, QuickApp 06:20, Bigin 06:30.
     scheduler.add_job(
         lambda: _run_quickbooks_qbo_job(logger),
         trigger="cron",
@@ -363,6 +357,17 @@ def main() -> None:
         hour=6,
         minute=15,
         id="primus_finance_daily",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
+    # 01:20 Colombia = 06:20 UTC. Quotes QuickApp después de QBO y Primus.
+    scheduler.add_job(
+        lambda: _run_quickapp_quotes_job(logger),
+        trigger="cron",
+        hour=6,
+        minute=20,
+        id="quickapp_quotes",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -449,7 +454,8 @@ def main() -> None:
         "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15); "
         "primus finance daily 06:15 UTC (01:15 Colombia); "
         "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
-        "bi_smart services 01:00 UTC (20:00 Colombia día anterior, → quickapp_quotes si OK); "
+        "quickapp quotes 06:20 UTC (01:20 Colombia); "
+        "bi_smart services 01:00 UTC (20:00 Colombia día anterior); "
         "bigin deals 06:30/10:00/18:30/23:30 UTC "
         "(01:30/05:00/13:30/18:30 Colombia, fuera de orders :00); "
         "bigin activities +5 min; "

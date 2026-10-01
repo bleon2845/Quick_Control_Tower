@@ -47,10 +47,10 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 
 | Estado | Job | Servidor (UTC) | Colombia (UTC−5) | Encadenado |
 |--------|-----|----------------|------------------|------------|
-| **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | → `quickapp_quotes` si OK |
-| **Activo** | `sync_quickapp_quotes` | Tras BI Smart (no tiene cron propio) | Tras BI Smart | Solo si services_report_all OK |
+| **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | Independiente (ya no lanza QuickApp) |
+| **Activo** | `sync_quickapp_quotes` | Diario **06:20** | **01:20** | Tras Primus; independiente de BI Smart |
 | **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
-| **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de Bigin 06:30 |
+| **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de QuickApp 06:20 |
 | **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | Independiente del lote Finances 06:00 UTC |
 | **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK |
 | **Activo** | `sync_mintsoft_orders_new` | Tras orders + cron **:15** UTC de respaldo | Tras orders; reintento **06:15–18:15** | Solo si orders OK y no hay success posterior |
@@ -64,10 +64,11 @@ Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si 
 ### Línea de tiempo (un día laborable, UTC)
 
 ```text
-UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia día anterior
+UTC 01:00  BI Smart services                             ← 20:00 Colombia día anterior
      03:00  clients (solo lunes 03:00 UTC = domingo 22:00 Colombia)
      06:00  QuickBooks QBO P&L → quickbooks              ← 01:00 Colombia
      06:15  Primus finance daily                         ← 01:15 Colombia
+     06:20  QuickApp quotes                              ← 01:20 Colombia
      06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
      11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
@@ -87,10 +88,11 @@ UTC 01:00  BI Smart services → quickapp_quotes          ← 20:00 Colombia dí
 Misma línea en **Colombia (UTC−5)**:
 
 ```text
-COL 20:00  BI Smart services → quickapp_quotes
+COL 20:00  BI Smart services
      22:00  clients (solo domingo 22:00)
      01:00  QuickBooks QBO P&L
      01:15  Primus
+     01:20  QuickApp quotes
      01:30  Bigin deals → activities +5 min
      05:00  Bigin deals → activities +5 min
      06:00  primer orders → orders_new
@@ -104,7 +106,7 @@ COL 20:00  BI Smart services → quickapp_quotes
      18:30  Bigin deals → activities +5 min
 ```
 
-Primus, QBO y el slot Bigin de Finances arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:30 UTC**). No comparten minuto de arranque. Bigin **no** arranca en el :00 de `mintsoft_orders` (11:00–23:00 UTC).
+Primus, QBO y QuickApp arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:20 UTC**). Bigin Finances sigue a las **06:30 UTC**. No comparten minuto de arranque.
 
 ---
 
@@ -193,7 +195,7 @@ Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync
 4. Partición open/closed: `primus_shipments_open` vs `primus_shipments_closed` (`INVOICED` / `CANCELED` / `CANCELED BY CARRIER`).
 5. Proyecta el **mes actual** a Finances `primus` + `primus_analytics`.
 
-**Nota:** arranca a las **06:15 UTC** (01:15 Colombia), 15 min después de QBO P&L y 15 min antes de Bigin Finances. No coincide con orders (11:00 UTC).
+**Nota:** arranca a las **06:15 UTC** (01:15 Colombia), 15 min después de QBO P&L y 5 min antes de QuickApp. No coincide con orders (11:00 UTC).
 
 **Variables:** `PRIMUS_USER`, `PRIMUS_PASSWORD`, opcional `PRIMUS_BASE_URL`, `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`.
 
@@ -242,17 +244,19 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 
 ---
 
-### 3.7 `sync_quickapp_quotes` (encadenado)
+### 3.7 `sync_quickapp_quotes`
 
 | | |
 |--|--|
-| **Estado** | Activo (sin cron; lo lanza BI Smart si terminó OK) |
+| **Estado** | Activo |
 | **Módulo Python** | `services/etl/sync_quickapp_quotes.py` |
-| **Servidor / Colombia** | Tras `sync_services_report_all` OK (~01:00 UTC / 20:00 Colombia del día anterior) |
+| **Cron** | `hour=6, minute=20` (diario) |
+| **Servidor (UTC)** | **06:20** |
+| **Colombia (UTC−5)** | **01:20** |
 | **Pipeline `etl_sync_run`** | `quickapp_quotes` |
-| **UI que alimenta** | Finances (QuickApp quotes / clasificación) |
+| **UI que alimenta** | [Finances](Finances.md) (QuickApp quotes / clasificación) |
 
-**Qué actualiza:** BI Smart `quotations_report_all` → `quickapp_quotes` (mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`).
+**Qué actualiza:** BI Smart `quotations_report_all` → `quickapp_quotes` (mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`). Corre a primera hora, 5 min después de Primus. Ya no depende de `sync_services_report_all`.
 
 **Manual:** `python -m services.etl.sync_quickapp_quotes`
 
