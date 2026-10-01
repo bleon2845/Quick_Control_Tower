@@ -263,12 +263,13 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).
-- Banner del filtro (`dataStatus`): **QuickBooks** usa el ETL diario `quickbooks_qbo` (`Automatically Update`) o el Analysis/Excel de emergencia (`finance_analysis_quickbooks`, `Manual Update`) — gana el más reciente. **Primus** usa la última carga **manual de archivo Primus** (`finance_primus_file`) o la última corrida del scheduler (`primus_finance_daily` / `primus_api_extract`). Un Analysis de Blue Jay + Quick Logistics **no** actualiza la hora de Primus. **QuickApp** (ETL) como `Automatically Update`.
+- En el dashboard, debajo de Filtros, hay un panel desplegable **Cómo se actualizan los datos** (cerrado por defecto): horario Colombia, ventana por fuente y cuándo empieza el mes siguiente.
+- Banner del filtro (`dataStatus`): **QuickBooks** usa el ETL diario `quickbooks_qbo` (`Automatically Update`) o el Analysis/Excel de emergencia (`finance_analysis_quickbooks`, `Manual Update`) — gana el más reciente. **Primus** usa la última carga **manual de archivo Primus** (`finance_primus_file`) o la última corrida del scheduler (`primus_finance_daily` / `primus_api_extract`). Un Analysis de Blue Jay + Quick Logistics **no** actualiza la hora de Primus. **QuickApp** (ETL `quickapp_quotes` 01:20 Colombia) como `Automatically Update`.
 - Cierre de mes (`POST /api/finance/close-month`): el administrador confirma el mes del filtro Analysis en Settings. Para ese mes, Budget Compliance deja IN PROGRESS y **PROSP. 90%** en 0 e iguala INVOICED = ACCUMULATED TOTAL = CLOSING FORECAST = **CLOSING + DEALS**. En **Month-over-Month Invoiced Customers**, el bloque Invoiced / In Progress / Total pasa al mes siguiente. Tabla `finance_closed_month` (`scripts/076_finance_closed_month.sql`).
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
-- **QuickApp:** snapshot **`bi_smart_services_report_all`** del mes elegido (ETL 05:00).
+- **QuickApp:** tabla **`quickapp_quotes`** / **`quickapp_quotes_analytics`**. ETL diario **01:20 Colombia** (06:20 UTC), después de Primus.
 - Metadatos de última sync: **`finance_snapshot_meta`** (`quickbooks`, `primus`).
 - **Analysis pipeline:** checklist visual en pantalla (expander *Analysis pipeline — table updates*) y un registro por tabla en **`etl_sync_run`** (`pipeline` = `finance_analysis_*`, mismo `batch_id` por ejecución; resumen en `finance_analysis`).
 
@@ -368,7 +369,7 @@ Estos importes se **suman** al generar el resumen (no reemplazan otros orígenes
 
 ### Fuente BI Smart
 
-- Tabla local: `bi_smart_services_report_all` (ETL `services/etl/sync_services_report_all.py`, scheduler **05:00** diario).
+- Tabla local: `bi_smart_services_report_all` (ETL `services/etl/sync_services_report_all.py`, scheduler **01:00 UTC** = 20:00 Colombia del día anterior). Quotes: `quickapp_quotes` a las **06:20 UTC** / 01:20 Colombia.
 - Mes seleccionado en pantalla: filtro por **`fecha_solicitud`** (origen BI Smart: **Fecha de Solicitud**) en ese mes calendario.
 - Detalle fila a fila: **FILES → DETAIL TABLES → Show QuickApp Detail**.
 
@@ -424,13 +425,13 @@ Línea **INTERSTATE INLAND FREIGHT**:
 - Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
 - Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD.
 - Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
-- **PROSP. 90%** = monto de deals abiertos de Commercial KPIs con probabilidad 90% creados en el mes de análisis (`created_time` UTC, mismo universo que las tarjetas 50/75/90). Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan.
+- **PROSP. 90%** = monto de **todos** los deals abiertos de Commercial KPIs con probabilidad 90% (pipeline vivo; no filtra por mes de creación ni por mes de análisis). Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. Tras Close Month la columna queda en 0 para ese mes.
 - **CLOSING + DEALS** = CLOSING FORECAST + PROSP. 90%.
 - **% COMPL. + (DEALS 90%)** = CLOSING + DEALS / BUDGET. Tras Close Month, PROSP. 90% = 0 y las dos columnas nuevas coinciden con CLOSING FORECAST y % COMPL. FORECAST.
 
 ### ETL de servicios (referencia)
 
-Solo este job (manual o scheduler 05:00), desde la raíz del repo con venv y `.env`:
+Solo este job (manual o scheduler 01:00 UTC / 20:00 Colombia del día anterior), desde la raíz del repo con venv y `.env`:
 
 ```bash
 python -m services.etl.sync_services_report_all

@@ -18,7 +18,7 @@ def test_map_commercial_local_to_transfer() -> None:
     assert map_commercial_bl_to_finance("MULTILINEA") is None
 
 
-def test_prospecting_90_sums_open_deals_created_in_month() -> None:
+def test_prospecting_90_sums_all_open_deals_regardless_of_created_month() -> None:
     deals = pd.DataFrame(
         [
             {
@@ -56,9 +56,17 @@ def test_prospecting_90_sums_open_deals_created_in_month() -> None:
                 "stage": "LEADS",
                 "created_time": "2026-08-20T00:00:00Z",
             },
+            {
+                "business_line_normalized": "MULTILINEA",
+                "amount": 35000.0,
+                "probability": 90,
+                "stage": "SHIPPERS QUOTES",
+                "created_time": "2026-09-25T00:00:00Z",
+            },
         ]
     )
     amounts = prospecting_90_amounts_from_deals(deals, year=2026, month=9)
     assert amounts[BL_TRANSFER] == 100.0
-    assert amounts[BL_FTL] == 40.0
+    assert amounts[BL_FTL] == 120.0
     assert amounts[BL_DRAYAGE] == 0.0
+    assert amounts[BL_WH_QUICK] == 0.0

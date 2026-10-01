@@ -9,6 +9,7 @@ import { useFinanceProgressiveDashboard } from "@/hooks/useFinanceProgressiveDas
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import FinanceFiltersPanel from "@/components/finance/FinanceFiltersPanel";
+import FinanceUpdateGuide from "@/components/finance/FinanceUpdateGuide";
 import FinanceMetricCard, { avgGrowthLabel, formatUsd, FinanceMetricCardRow } from "@/components/finance/FinanceMetricCard";
 import FinanceComplianceTable from "@/components/finance/FinanceComplianceTable";
 import FinanceDataTable from "@/components/finance/FinanceDataTable";
@@ -21,7 +22,6 @@ import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import {
   bdmGroupedBarOption,
-  quotesWonHistoryOption,
   ytdBlHeatmapOption,
   ytdMonthlyTotalOption,
 } from "@/components/finance/charts/options";
@@ -73,11 +73,6 @@ export default function FinancesDashboard() {
       data?.ytdBlHeatmap?.blLabels.length ? ytdBlHeatmapOption(data.ytdBlHeatmap) : null,
     [data?.ytdBlHeatmap],
   );
-  const quotesOption = useMemo(
-    () =>
-      data?.quotesWonHistory?.periods.length ? quotesWonHistoryOption(data.quotesWonHistory) : null,
-    [data?.quotesWonHistory],
-  );
   const commercialOption = useMemo(
     () =>
       data?.commercialYtdGrouped?.series.length
@@ -112,6 +107,7 @@ export default function FinancesDashboard() {
         loading={loading || refreshing}
         updatedAt={dataUpdatedAt || zoneTimestamps.summary}
       />
+      <FinanceUpdateGuide />
 
       {(refreshing || (loading && data)) && (
         <KpiRefreshIndicator phase={phase} label="Recalculating finance analytics…" />
@@ -442,56 +438,6 @@ export default function FinancesDashboard() {
                 </div>
               ) : null}
             </>
-          )}
-
-          {((data.quotesCards?.length ?? 0) > 0 || quotesOption) && (
-            <>
-              <SectionTitle>{t("finance.quotes")}</SectionTitle>
-              {(data.quotesCards?.length ?? 0) > 0 && (
-                <FinanceMetricCardRow>
-                  {data.quotesCards!.map((card) => (
-                    <FinanceMetricCard
-                      key={card.label}
-                      compact
-                      title={card.label}
-                      value={card.value}
-                      accentColor={card.accentColor}
-                      subtitle={card.subtitle}
-                    />
-                  ))}
-                </FinanceMetricCardRow>
-              )}
-              {chartsReady ? (
-                <div className="mb-6">
-                  <ChartCard
-                    title="WON Quotes History"
-                    subtitle="Monthly WON count and invoice value (YTD)"
-                    height={380}
-                    exportFilename="finance-quotes-won"
-                    empty={!quotesOption}
-                    emptyMessage="No WON quotes history."
-                  >
-                    {quotesOption && (
-                      <LazyEChart option={quotesOption} height={380} skeletonVariant="combo" />
-                    )}
-                  </ChartCard>
-                </div>
-              ) : (
-                <div className="mb-6 flex h-48 items-center justify-center rounded-xl border border-white/10">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
-                </div>
-              )}
-            </>
-          )}
-
-          {(data.quotesMeta?.totalRows ?? 0) > 0 && (
-            <LazyFinanceTable
-              title="Quotes by BL (YTD growth)"
-              totalRows={data.quotesMeta!.totalRows}
-              filters={appliedFilters}
-              table="quotes"
-              fetchPage={fetchTablePage}
-            />
           )}
 
           {(data.customersMeta?.totalRows ?? 0) > 0 && (

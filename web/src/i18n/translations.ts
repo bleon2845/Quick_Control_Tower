@@ -505,6 +505,21 @@ export const translations = {
       title: "Análisis Financiero",
       subtitle: "Presupuesto, ingresos y cumplimiento por línea de negocio (Budget Compliance, YTD, Quotes, Customers)",
       filters: "Filtros",
+      updateGuide: {
+        title: "Cómo se actualizan los datos",
+        intro:
+          "Cada madrugada (hora Colombia) el scheduler actualiza Finances en este orden, escalonado para no saturar memoria: QuickBooks, Primus y QuickApp. El banner de Filtros muestra la última corrida exitosa o fallida de cada fuente.",
+        qboWindow:
+          "Mes en curso: día 1 hasta hoy. Hasta el día 10 inclusive también reescribe el mes anterior completo.",
+        primusWindow:
+          "Embarques abiertos desde la fecha de book más antigua en abiertos (rolling).",
+        quickappWindow: "Mes calendario en curso (día 1 hasta hoy).",
+        nextMonthTitle: "Cuándo empieza el mes siguiente",
+        nextMonthBody:
+          "El día 1 del mes nuevo, QuickBooks y QuickApp pasan a cargar ese mes (del 1 al día en curso). QuickBooks sigue reescribiendo el mes que acaba de cerrar hasta el día 10 inclusive, para capturar asientos tardíos. Desde el día 11 solo corre el mes actual.",
+        emergency:
+          "El Excel de Settings es de emergencia. Un archivo solo de facturas no borra costos ni gastos que dejó el ETL de QuickBooks.",
+      },
       analysisMonth: "Mes de análisis",
       businessLine: "Línea de negocio",
       budgetCompliance: "Budget Compliance",
@@ -1367,6 +1382,21 @@ export const translations = {
       title: "Financial Analysis",
       subtitle: "Budget, revenue and compliance by business line (Budget Compliance, YTD, Quotes, Customers)",
       filters: "Filters",
+      updateGuide: {
+        title: "How data is updated",
+        intro:
+          "Every morning (Colombia time) the scheduler refreshes Finances in this order, staggered to limit RAM: QuickBooks, Primus, then QuickApp. The Filters banner shows the latest success or failure for each source.",
+        qboWindow:
+          "Current month: day 1 through today. Through day 10 inclusive it also rewrites the previous calendar month in full.",
+        primusWindow:
+          "Open shipments from the oldest open book date (rolling window).",
+        quickappWindow: "Current calendar month (day 1 through today).",
+        nextMonthTitle: "When the next month starts",
+        nextMonthBody:
+          "On day 1 of the new month, QuickBooks and QuickApp begin loading that month (day 1 through today). QuickBooks keeps rewriting the month that just closed through day 10 inclusive, so late postings still land. From day 11 only the current month runs.",
+        emergency:
+          "The Settings Excel upload is an emergency path. An invoice-only file does not delete costs or expenses written by the QuickBooks ETL.",
+      },
       analysisMonth: "Analysis Month",
       businessLine: "Business line",
       budgetCompliance: "Budget Compliance",

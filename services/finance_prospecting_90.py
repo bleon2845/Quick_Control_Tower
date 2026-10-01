@@ -36,15 +36,6 @@ def map_commercial_bl_to_finance(value: object) -> str | None:
     return COMMERCIAL_BL_TO_FINANCE.get(key)
 
 
-def _month_bounds_utc(year: int, month: int) -> tuple[pd.Timestamp, pd.Timestamp]:
-    start = pd.Timestamp(year=int(year), month=int(month), day=1, tz="UTC")
-    if int(month) == 12:
-        end = pd.Timestamp(year=int(year) + 1, month=1, day=1, tz="UTC")
-    else:
-        end = pd.Timestamp(year=int(year), month=int(month) + 1, day=1, tz="UTC")
-    return start, end
-
-
 def _empty_amounts() -> dict[str, float]:
     return {bl: 0.0 for bl in INCOME_ROWS}
 
@@ -52,24 +43,21 @@ def _empty_amounts() -> dict[str, float]:
 def prospecting_90_amounts_from_deals(
     deals_df: pd.DataFrame,
     *,
-    year: int,
-    month: int,
+    year: int | None = None,
+    month: int | None = None,
 ) -> dict[str, float]:
-    """Suma amount de deals abiertos bucket 90% creados en el mes (UTC), por BL Finances."""
+    """
+    Suma amount de todos los deals abiertos bucket 90%, por BL Finances.
+
+    No filtra por mes de creación ni por mes de análisis. ``year`` / ``month``
+    se aceptan por compatibilidad y se ignoran.
+    """
+    del year, month
     amounts = _empty_amounts()
     if deals_df is None or deals_df.empty:
         return amounts
-    if "created_time" not in deals_df.columns:
-        return amounts
 
-    working = deals_df.copy()
-    created = pd.to_datetime(working["created_time"], utc=True, errors="coerce")
-    start, end = _month_bounds_utc(year, month)
-    working = working.loc[created.notna() & (created >= start) & (created < end)].copy()
-    if working.empty:
-        return amounts
-
-    open_part, _closed = split_open_closed(working)
+    open_part, _closed = split_open_closed(deals_df)
     if open_part.empty:
         return amounts
 
@@ -97,14 +85,8 @@ def prospecting_90_amounts_from_deals(
     return amounts
 
 
-def _load_deals_created_in_month(
-    year: int,
-    month: int,
-    *,
-    eng: Engine | None = None,
-) -> pd.DataFrame:
+def _load_open_pipeline_deals(*, eng: Engine | None = None) -> pd.DataFrame:
     db = eng or engine
-    start, end = _month_bounds_utc(year, month)
     sql = text(
         """
         SELECT
@@ -114,30 +96,26 @@ def _load_deals_created_in_month(
             stage,
             created_time
         FROM bigin_deal_analytics
-        WHERE created_time >= :start_at
-          AND created_time < :end_at
         """
     )
     with db.connect() as conn:
-        rows = conn.execute(
-            sql,
-            {"start_at": start.to_pydatetime(), "end_at": end.to_pydatetime()},
-        ).mappings().all()
+        rows = conn.execute(sql).mappings().all()
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame([dict(row) for row in rows])
 
 
 def prospecting_90_amounts_by_finance_bl(
-    year: int,
-    month: int,
+    year: int | None = None,
+    month: int | None = None,
     *,
     deals_df: pd.DataFrame | None = None,
     eng: Engine | None = None,
 ) -> dict[str, float]:
+    del year, month
     if deals_df is None:
         try:
-            deals_df = _load_deals_created_in_month(year, month, eng=eng)
+            deals_df = _load_open_pipeline_deals(eng=eng)
         except Exception:
             return _empty_amounts()
-    return prospecting_90_amounts_from_deals(deals_df, year=year, month=month)
+    return prospecting_90_amounts_from_deals(deals_df)
