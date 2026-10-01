@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -31,10 +32,13 @@ from api.app.routers.finance import router as finance_router
 from api.app.routers.kpi import router as kpi_router
 from api.app.routers.kpi_in_full import router as kpi_in_full_router
 from api.app.routers.operational_overview import router as operational_overview_router
+from api.app.routers.public_quotes import router as public_quotes_router
 from api.app.routers.rates import router as rates_router
 from api.app.routers.jobs import router as jobs_router
 from api.app.routers.snapshots import router as snapshots_router
+from services.public_freight_quotes import ensure_public_freight_quote_schema
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 app = FastAPI(
@@ -64,11 +68,16 @@ app.include_router(kpi_in_full_router, prefix=settings.api_prefix)
 app.include_router(operational_overview_router, prefix=settings.api_prefix)
 app.include_router(rates_router, prefix=settings.api_prefix)
 app.include_router(snapshots_router, prefix=settings.api_prefix)
+app.include_router(public_quotes_router, prefix=settings.api_prefix)
 
 
 @app.on_event("startup")
 def _security_startup_checks() -> None:
     warn_insecure_cookie_if_needed(settings)
+    try:
+        ensure_public_freight_quote_schema()
+    except Exception:
+        logger.exception("Public quote tables were not initialized")
 
 
 def _database_config_detail(exc: Exception) -> str | None:

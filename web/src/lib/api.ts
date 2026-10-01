@@ -52,6 +52,12 @@ import type {
   OperationalOverviewDashboard,
   OperationalOverviewSummary,
 } from "@/types/operational-overview";
+import type {
+  PublicQuoteCreated,
+  PublicQuotePayload,
+  PublicQuoteStateOption,
+} from "@/types/public-quotes";
+
 
 export {
   getApiBaseUrl,
@@ -1146,6 +1152,48 @@ export async function apiResendAdminInvite(
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
+}
+
+export async function apiListPublicQuoteStates(): Promise<PublicQuoteStateOption[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/public-quotes/locations/states`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { states: PublicQuoteStateOption[] };
+  return data.states;
+}
+
+export async function apiListPublicQuoteCities(state: string): Promise<string[]> {
+  const params = new URLSearchParams({ state });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/locations/cities?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { cities: string[] };
+  return data.cities;
+}
+
+export async function apiListPublicQuoteZips(state: string, city: string): Promise<string[]> {
+  const params = new URLSearchParams({ state, city });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/locations/zips?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { zips: string[] };
+  return data.zips;
+}
+
+export async function apiSubmitPublicQuote(payload: PublicQuotePayload): Promise<PublicQuoteCreated> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/public-quotes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<PublicQuoteCreated>;
 }
 
 export type { CarrierFilter };
