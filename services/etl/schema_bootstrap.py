@@ -474,6 +474,18 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     ensure_quickbooks_customer_analytics_schema(engine)
     ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)
+    ensure_quickbooks_oauth_token_schema(engine)
+
+
+def ensure_quickbooks_oauth_token_schema(engine: Engine) -> None:
+    """Refresh tokens QBO persistidos (rotación Intuit)."""
+    path = _project_root() / "scripts" / "082_quickbooks_oauth_token.sql"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing DDL file: {path}")
+    body = path.read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for stmt in _sql_statements(body):
+            conn.execute(text(stmt))
 
 
 def ensure_kpi_in_full_schema(engine: Engine) -> None:

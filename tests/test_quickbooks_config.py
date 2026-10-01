@@ -43,4 +43,6 @@ def test_load_quickbooks_settings_one_company(monkeypatch: pytest.MonkeyPatch) -
     assert "sandbox-quickbooks.api.intuit.com" in settings.api_base_url
     assert len(settings.companies) == 1
     assert settings.companies[0].entity == "Blue Jay Trucking"
+    assert settings.companies[0].refresh_token == "refresh-bj"
+    assert settings.companies[0].env_refresh_token == "refresh-bj"
     assert resolve_companies(settings, "blue_jay")[0].realm_id == "realm-bj"

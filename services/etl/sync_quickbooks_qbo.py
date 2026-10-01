@@ -162,4 +162,5 @@ def run_sync(
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_sync() or 0)
+    run_sync()
+    raise SystemExit(0)

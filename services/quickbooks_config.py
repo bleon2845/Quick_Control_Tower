@@ -28,6 +28,7 @@ class QuickbooksCompany:
     entity: str
     realm_id: str
     refresh_token: str
+    env_refresh_token: str = ""
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,7 @@ def _company_or_none(
         entity=entity,
         realm_id=realm_id,
         refresh_token=refresh_token,
+        env_refresh_token=refresh_token,
     )
 
 

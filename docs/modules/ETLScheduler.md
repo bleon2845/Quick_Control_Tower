@@ -272,6 +272,8 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 
 **Qué actualiza:** P&L Detail de QBO (Blue Jay + Quick Logistics) → `quickbooks` con las mismas transformaciones que Analysis (Business Line, Name Customer). Incluye costos y gastos. FACTURADO / clientes siguen usando solo Invoice, Credit Memo y Sales Receipt.
 
+**OAuth:** el access token vive solo en memoria (~1 h). Intuit rota el refresh token en cada renovación; la fila vigente se guarda en `quickbooks_oauth_token` (script `082_quickbooks_oauth_token.sql`). `.env` (`QB_*_REFRESH_TOKEN`) solo siembra la tabla si aún no hay fila (`ON CONFLICT DO NOTHING`). Un reconnect manual (token nuevo en `.env` distinto al de BD) se reintenta una vez tras `invalid_grant` y se persiste si Intuit lo acepta. Local y el scheduler de `od-quick-usa` leen la misma RDS: no hace falta copiar el refresh a mano.
+
 **Ventana:** mes actual (día 1 → hoy). Hasta el día 10 inclusive también reescribe el mes anterior completo.
 
 **Manual:** `python -m services.etl.sync_quickbooks_qbo`

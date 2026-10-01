@@ -451,7 +451,7 @@ python scripts/refresh_quickbooks_analytics.py
 
 ### Extracción de prueba QuickBooks Online (P&L)
 
-No sustituye Analysis ni la tabla `quickbooks`. Usa `QB_CLIENT_ID` / `QB_CLIENT_SECRET` y realm + refresh token por compañía.
+No sustituye Analysis ni la tabla `quickbooks`. Usa `QB_CLIENT_ID` / `QB_CLIENT_SECRET` y realm por compañía. El refresh token vigente está en `quickbooks_oauth_token`; `QB_*_REFRESH_TOKEN` en `.env` es solo bootstrap / reconnect.
 
 ```bash
 python -m services.etl.sync_quickbooks_qbo_extract_test --start 2026-09-01 --full-month --report ProfitAndLossDetail
