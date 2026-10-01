@@ -1025,7 +1025,23 @@ def build_ranking(
     }
 
 
-_QUOTES_VS_BOOKED_SQL = text(
+_QUOTES_VS_BOOKED_COUNT_SQL = text(
+    """
+    SELECT
+        COUNT(*) AS quoted,
+        COUNT(booked.cost_quote_id) AS booked
+    FROM primus_quotes q
+    LEFT JOIN (
+        SELECT DISTINCT cost_quote_id
+        FROM primus_shipments
+        WHERE cost_quote_id IS NOT NULL
+    ) booked ON booked.cost_quote_id = q.cost_quote_id
+    WHERE q.quote_date >= :date_from
+      AND q.quote_date <= :date_to
+    """
+)
+
+_QUOTES_VS_BOOKED_PAGE_SQL = text(
     """
     SELECT
         q.quote_date,
@@ -1044,46 +1060,56 @@ _QUOTES_VS_BOOKED_SQL = text(
         booked.shipment_modes,
         booked.sales_reps
     FROM primus_quotes q
-    LEFT JOIN (
+    LEFT JOIN LATERAL (
         SELECT
-            cost_quote_id,
-            string_agg(DISTINCT bol_number, ', ' ORDER BY bol_number) AS bol_numbers,
-            string_agg(DISTINCT shipment_mode, ', ' ORDER BY shipment_mode) AS shipment_modes,
-            string_agg(DISTINCT user_name, ', ' ORDER BY user_name) AS sales_reps
-        FROM primus_shipments
-        WHERE cost_quote_id IS NOT NULL
-        GROUP BY cost_quote_id
-    ) booked ON booked.cost_quote_id = q.cost_quote_id
+            string_agg(DISTINCT s.bol_number, ', ' ORDER BY s.bol_number) AS bol_numbers,
+            string_agg(DISTINCT s.shipment_mode, ', ' ORDER BY s.shipment_mode) AS shipment_modes,
+            string_agg(DISTINCT s.user_name, ', ' ORDER BY s.user_name) AS sales_reps
+        FROM primus_shipments s
+        WHERE s.cost_quote_id = q.cost_quote_id
+    ) booked ON TRUE
     WHERE q.quote_date >= :date_from
       AND q.quote_date <= :date_to
     ORDER BY q.quote_date NULLS LAST, q.quote_number NULLS LAST, q.cost_quote_id
+    LIMIT :limit OFFSET :offset
     """
 )
 
 
-def build_quotes_vs_booked(*, year: int, month: int) -> dict[str, Any]:
+def build_quotes_vs_booked(
+    *,
+    year: int,
+    month: int,
+    page: int = 1,
+    page_size: int = 100,
+) -> dict[str, Any]:
     """
-    Quotes of a calendar month crossed with Book.
+    Quotes of a calendar month crossed with Book, one page at a time.
 
     Join key: ``primus_quotes.cost_quote_id`` = ``primus_shipments.cost_quote_id``
     (Book field ``accountingInformation.costQuoteId``).
 
     Cost-quote API does not send line or sales rep; those come from the matched booking.
+    The page is paginated so Transport does not stream thousands of rows.
     """
     import calendar
 
     last_day = calendar.monthrange(year, month)[1]
     date_from = date(year, month, 1)
     date_to = date(year, month, last_day)
+    page = max(1, int(page))
+    page_size = min(200, max(1, int(page_size)))
+    offset = (page - 1) * page_size
+    params = {"date_from": date_from, "date_to": date_to}
     with engine.connect() as conn:
+        counts = conn.execute(_QUOTES_VS_BOOKED_COUNT_SQL, params).mappings().one()
         result = conn.execute(
-            _QUOTES_VS_BOOKED_SQL,
-            {"date_from": date_from, "date_to": date_to},
+            _QUOTES_VS_BOOKED_PAGE_SQL,
+            {**params, "limit": page_size, "offset": offset},
         )
         raw_rows = result.mappings().all()
 
     rows: list[dict[str, Any]] = []
-    booked_n = 0
     for row in raw_rows:
         modes = str(row["shipment_modes"] or "")
         line_parts = []
@@ -1093,8 +1119,6 @@ def build_quotes_vs_booked(*, year: int, month: int) -> dict[str, Any]:
                 line_parts.append(linea)
         line = ", ".join(line_parts) if line_parts else (modes.strip() or None)
         is_booked = bool(row["bol_numbers"])
-        if is_booked:
-            booked_n += 1
         quote_date = row["quote_date"]
         rows.append(
             {
@@ -1118,10 +1142,15 @@ def build_quotes_vs_booked(*, year: int, month: int) -> dict[str, Any]:
                 "bolNumbers": row["bol_numbers"],
             }
         )
+    quoted = int(counts["quoted"] or 0)
     return {
         "rows": rows,
-        "quoted": len(rows),
-        "booked": booked_n,
+        "quoted": quoted,
+        "booked": int(counts["booked"] or 0),
         "year": year,
         "month": month,
+        "page": page,
+        "pageSize": page_size,
+        "totalRows": quoted,
+        "totalPages": max(1, (quoted + page_size - 1) // page_size) if quoted else 0,
     }

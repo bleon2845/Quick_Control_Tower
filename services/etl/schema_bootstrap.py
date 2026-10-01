@@ -310,6 +310,7 @@ def ensure_primus_api_schema(engine: Engine) -> None:
     for fname in (
         "062_primus_quotes.sql",
         "063_primus_shipments.sql",
+        "074_primus_shipments_cost_quote_idx.sql",
         "064_primus_shipments_analytics.sql",
         "065_primus_shipments_analytics_brokerage.sql",
         "068_primus_api_extract.sql",

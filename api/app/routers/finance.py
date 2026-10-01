@@ -31,7 +31,7 @@ from api.app.services.finance.analysis_service import (
     analysis_inputs_ready,
     diagnose_budget_compliance_numeric_issues,
 )
-from api.app.services.finance.charts_service import build_finance_charts
+from api.app.services.finance.charts_service import build_finance_charts, build_finance_quotes_panel
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.meta_service import build_finance_meta
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
@@ -130,6 +130,15 @@ def finance_summary(
 ) -> dict:
     del auth
     return build_finance_summary(params)
+
+
+@router.get("/quotes-panel")
+def finance_quotes_panel(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[FinanceFilterParams, Depends(_filter_params)],
+) -> dict:
+    del auth
+    return build_finance_quotes_panel(params)
 
 
 @router.get("/charts")

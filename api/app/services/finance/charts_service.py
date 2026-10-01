@@ -269,3 +269,35 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
         refresh_token=refresh_token,
         builder=builder,
     )
+
+
+def build_finance_quotes_panel(params: FinanceFilterParams) -> dict[str, Any]:
+    """Cards, WON history chart, and quotes-table row count. Used by Transport."""
+    from api.app.services.finance.summary_service import _quotes_cards
+    from api.app.services.finance.tables_service import _quotes_table_df
+
+    refresh_token = get_finance_refresh_token()
+    params_hash = filters_hash(
+        section="quotes_panel",
+        year=str(params.year),
+        month=str(params.month),
+    )
+
+    def builder() -> dict[str, Any]:
+        try:
+            total_rows = len(_quotes_table_df(params))
+        except Exception:
+            total_rows = 0
+        return {
+            "quotesCards": _quotes_cards(params.year, params.month),
+            "quotesWonHistory": _quotes_won_chart(),
+            "quotesMeta": {"totalRows": total_rows},
+        }
+
+    return with_finance_cache(
+        section="quotes_panel",
+        params_hash=params_hash,
+        refresh_token=refresh_token,
+        builder=builder,
+        ttl=300,
+    )

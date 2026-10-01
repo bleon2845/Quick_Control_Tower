@@ -58,7 +58,6 @@ import type {
   PublicQuoteStateOption,
 } from "@/types/public-quotes";
 
-
 export {
   getApiBaseUrl,
   getApiHealthUrl,
@@ -979,6 +978,70 @@ export async function apiGetBrokerageCharts(
 ): Promise<BrokerageCharts> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/charts?${brokerageQuery(filters)}`, {
     headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export type QuotesVsBookedPage = {
+  rows: Array<{
+    quoteDate: string | null;
+    quoteNumber: string | null;
+    costQuoteId: number | null;
+    originZip: string | null;
+    destinationZip: string | null;
+    pieces: string | null;
+    weight: number | null;
+    uom: string | null;
+    vendor: string | null;
+    scac: string | null;
+    quoteTotal: number | null;
+    line: string | null;
+    salesRep: string | null;
+    booked: boolean;
+    bolNumbers: string | null;
+  }>;
+  quoted: number;
+  booked: number;
+  page: number;
+  pageSize: number;
+  totalRows: number;
+  totalPages: number;
+};
+
+export async function apiGetBrokerageQuotes(
+  filters: BrokerageFilterState,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<QuotesVsBookedPage> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/quotes?${brokerageQuery(filters, {
+      page: String(page),
+      pageSize: String(pageSize),
+    })}`,
+    { headers: authHeaders(null), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetFinanceQuotesPanel(
+  year: number,
+  month: number,
+  signal?: AbortSignal,
+): Promise<Pick<FinanceDashboard, "quotesCards" | "quotesWonHistory" | "quotesMeta">> {
+  const params = new URLSearchParams({
+    year: String(year),
+    month: String(month),
+    businessLine: "All",
+    bdm: "All",
+    customer: "All",
+  });
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/quotes-panel?${params}`, {
+    headers: authHeaders(null),
     credentials: "include",
     signal,
   });
