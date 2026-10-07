@@ -11,29 +11,16 @@ type OperationalOverviewDisclosureProps = {
   tone?: "sky" | "yellow";
 };
 
-const toneStyles = {
-  sky: {
-    panel: "border-sky-400/25 bg-sky-500/10",
-    icon: "text-sky-300",
-  },
-  yellow: {
-    panel: "border-quick-yellow/25 bg-quick-yellow/5",
-    icon: "text-quick-yellow",
-  },
-} as const;
-
 export default function OperationalOverviewDisclosure({
   title,
   icon,
   children,
   defaultOpen = false,
-  tone = "sky",
 }: OperationalOverviewDisclosureProps) {
   const [open, setOpen] = useState(defaultOpen);
-  const styles = toneStyles[tone];
 
   return (
-    <div className={`mb-8 overflow-hidden rounded-2xl border ${styles.panel}`}>
+    <div className="mb-8 overflow-hidden rounded-[6px] border border-ledger-rule border-l-[3px] border-l-ledger-ink bg-ledger-surface">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -41,17 +28,17 @@ export default function OperationalOverviewDisclosure({
         aria-expanded={open}
       >
         <span className="flex min-w-0 items-center gap-3">
-          {icon ? <span className={`shrink-0 ${styles.icon}`}>{icon}</span> : null}
-          <span className="font-semibold text-white">{title}</span>
+          {icon ? <span className="shrink-0 text-ledger-ink">{icon}</span> : null}
+          <span className="font-semibold text-ledger-ink">{title}</span>
         </span>
         {open ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-quick-gray-light" aria-hidden />
+          <ChevronUp className="h-4 w-4 shrink-0 text-ledger-ink-2" strokeWidth={1.75} aria-hidden />
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-quick-gray-light" aria-hidden />
+          <ChevronDown className="h-4 w-4 shrink-0 text-ledger-ink-2" strokeWidth={1.75} aria-hidden />
         )}
       </button>
       {open ? (
-        <div className="space-y-2 border-t border-white/10 px-4 pb-4 pt-3 text-sm text-quick-gray-light sm:px-5 sm:pb-5">
+        <div className="space-y-2 border-t border-ledger-rule-soft px-4 pb-4 pt-3 text-[13px] text-ledger-ink-2 sm:px-5 sm:pb-5">
           {children}
         </div>
       ) : null}

@@ -18,6 +18,7 @@
 14. [Posibles puntos críticos](#14-posibles-puntos-críticos)
 15. [Verificación ETL y herramientas de diagnóstico](#15-verificación-etl-y-herramientas-de-diagnóstico)
 16. [Resumen ejecutivo](#16-resumen-ejecutivo)
+17. [Diseño](#17-diseño)
 
 ---
 
@@ -1319,6 +1320,47 @@ flowchart TD
 | Scheduler | Encadenado tras `sync_mintsoft_orders` (horario) |
 
 El sistema está diseñado como **vista operativa complementaria** a los dashboards KPI históricos de Inbound/Outbound: menos filtros temporales, más foco en el estado actual del almacén y en la evolución entre cortes ETL consecutivos.
+
+---
+
+# 17. Diseño
+
+La página `/platform/operational-overview` usa el tema Ledger (`data-theme="ledger"`). La presentación no cambia datos, cálculos ni el orden de la página: filtro, OVERVIEW, UNPROCESSED, IN PROCESS, FINISHED.
+
+## Colores por estado
+
+Las series de llegada toman `LEDGER_COLORS.statusDistribution`:
+
+| Estado | Color |
+|--------|--------|
+| FRAUDRISK | `#A8332B` |
+| ONBACKORDER | `#C98A5A` |
+| NEW | `#D9A800` |
+| PRINTED | `#C9B458` |
+| AWAITINGPICKING | `#A9A498` |
+
+Picking start usa tinta `#1C1B19`. Picking finish usa oro `#D9A800`. En la gráfica "By date" de picking esas dos series van agrupadas, no apiladas, para no sumar dos conteos de las mismas órdenes. La gráfica de llegadas sigue apilada.
+
+## Regla de acento de las tarjetas
+
+Borde izquierdo de 3 px:
+
+| Tarjeta | Acento |
+|---------|--------|
+| OVERVIEW unprocessed | `#FDD402` |
+| OVERVIEW in process | neutro `#A9A498` |
+| OVERVIEW finished | positivo `#1F6F4A` |
+| Estado rojo | negativo `#A8332B` |
+| Estado amarillo | `#FDD402` |
+| Estado verde | positivo `#1F6F4A` |
+| Picking inválido | negativo `#A8332B` |
+| Promedio de picking | `#FDD402` |
+
+Prioridad en el reverso y en celdas: urgente y P1 fondo `#F6E3DF` / texto `#A8332B`; P2 fondo `#FBF3D0` / texto `#8A6400`; P3 fondo `#E6F0E8` / texto `#1F6F4A`. El giro, la agrupación de la tabla y el CSV no cambian.
+
+## Estilos de tabla
+
+Panel blanco, borde `#D9D4C8`, radio 6 px. Cabecera carbón `#2A2925`, texto `#F4F1E8`, línea inferior `#FDD402`. Al pasar el cursor la cabecera pasa a `#3D3A34` y el texto sigue claro. Filas blancas, hover `#F0EDE6`, fila seleccionada `#FBF3D0`. La hoja `operational-overview-grid.css` es el único juego de estilos de `ops-overview-grid` y también la usan Finances, Commercial y Customer KPI.
 
 ---
 

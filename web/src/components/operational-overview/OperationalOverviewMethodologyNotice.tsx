@@ -15,12 +15,12 @@ export default function OperationalOverviewMethodologyNotice() {
     >
       <div className="space-y-4">
         <div>
-          <p className="mb-1 font-medium text-white">{t("operationalOverview.timezoneNoticeTitle")}</p>
+          <p className="mb-1 font-semibold text-ledger-ink">{t("operationalOverview.timezoneNoticeTitle")}</p>
           <p>{t("operationalOverview.timezoneNoticeShort")}</p>
         </div>
 
         <div>
-          <p className="mb-1 font-medium text-white">{t("operationalOverview.methodologyPriorityTitle")}</p>
+          <p className="mb-1 font-semibold text-ledger-ink">{t("operationalOverview.methodologyPriorityTitle")}</p>
           <p>{t("operationalOverview.methodologyPriorityIntro")}</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>{t("operationalOverview.methodologyPriorityUrgent")}</li>
@@ -33,12 +33,12 @@ export default function OperationalOverviewMethodologyNotice() {
         </div>
 
         <div>
-          <p className="mb-1 font-medium text-white">{t("operationalOverview.methodologyWaitingTitle")}</p>
+          <p className="mb-1 font-semibold text-ledger-ink">{t("operationalOverview.methodologyWaitingTitle")}</p>
           <p>{t("operationalOverview.methodologyWaitingBody")}</p>
         </div>
 
         <div>
-          <p className="mb-1 font-medium text-white">{t("operationalOverview.methodologyPickingTitle")}</p>
+          <p className="mb-1 font-semibold text-ledger-ink">{t("operationalOverview.methodologyPickingTitle")}</p>
           <p>{t("operationalOverview.methodologyPickingBody")}</p>
         </div>
       </div>

@@ -36,7 +36,7 @@ export default function OperationalOverviewDashboard() {
     return (
       <OperationalOverviewModuleFrame>
         <div className="flex min-h-[40vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
         </div>
       </OperationalOverviewModuleFrame>
     );
@@ -45,8 +45,8 @@ export default function OperationalOverviewDashboard() {
   if (dashboardQuery.error && !dashboardQuery.data) {
     return (
       <OperationalOverviewModuleFrame>
-        <div className="glass-card p-6 text-center">
-          <p className="text-red-300">
+        <div className="rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-6 text-center">
+          <p className="text-sm text-ledger-neg">
             {dashboardQuery.error instanceof Error
               ? dashboardQuery.error.message
               : t("operationalOverview.loadError")}
@@ -54,7 +54,7 @@ export default function OperationalOverviewDashboard() {
           <button
             type="button"
             onClick={() => dashboardQuery.refetch()}
-            className="btn-primary mt-4 text-sm"
+            className="mt-4 rounded-[6px] bg-ledger-ink px-4 py-2 text-sm font-semibold text-[#F4F1E8]"
           >
             {t("operationalOverview.retry")}
           </button>

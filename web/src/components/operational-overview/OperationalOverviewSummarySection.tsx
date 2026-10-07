@@ -14,12 +14,17 @@ export default function OperationalOverviewSummarySection({
 }: OperationalOverviewSummarySectionProps) {
   const { t } = useTranslation();
 
+  const orderCount = overview.sections.reduce((sum, item) => sum + item.orderCount, 0);
+
   return (
     <section className="mb-10">
-      <div className="mb-4 border-b border-quick-yellow/20 pb-3">
-        <h2 className="font-display text-xl font-bold uppercase tracking-wide text-quick-yellow sm:text-2xl">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2 border-t-2 border-ledger-ink pt-3">
+        <h2 className="font-serif text-[20px] font-normal text-ledger-ink">
           {t("operationalOverview.sections.overview")}
         </h2>
+        <p className="text-[11.5px] text-ledger-ink-3">
+          {orderCount.toLocaleString()} {t("operationalOverview.orders")}
+        </p>
       </div>
 
       <OperationalOverviewMethodologyNotice />
