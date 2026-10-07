@@ -12,6 +12,7 @@ logs/
 web/node_modules/
 web/.next/
 web/out/
+web/tsconfig.tsbuildinfo
 
 # Informes de seguridad / SAST / ethical hacking (no versionar)
 reports/eh-*
