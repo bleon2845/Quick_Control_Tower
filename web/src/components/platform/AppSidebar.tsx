@@ -15,6 +15,7 @@ import {
   LineChart,
   Package,
   PackageOpen,
+  Receipt,
   Settings,
   Truck,
   Users,
@@ -51,6 +52,7 @@ const customerKpiCompanyItems: NavItem[] = [
 
 const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/dashboard`, labelKey: "sidebar.financesDashboard", icon: LayoutDashboard },
+  { href: `${FINANCES_PATH}/billing`, labelKey: "sidebar.financesBilling", icon: Receipt },
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
 ];
 

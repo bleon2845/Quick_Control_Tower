@@ -39,7 +39,6 @@ import {
   ytdBlHeatmapOption,
   ytdMonthlyTotalOption,
 } from "@/components/finance/charts/options";
-import WarehouseBillingSection from "@/components/finance/WarehouseBillingSection";
 import { formatPct } from "@/lib/kpiFormat";
 import { accentToStatus } from "@/lib/financeStatus";
 import type { FinanceFilterState, FinanceTableKey } from "@/types/finance";
@@ -363,18 +362,6 @@ export default function FinancesDashboard() {
               )}
             </div>
           </>
-
-          {data.warehouseBilling?.visible ? (
-            <WarehouseBillingSection
-              data={data}
-              filters={appliedFilters}
-              chartsReady={chartsReady}
-              updatedAt={zoneTimestamps.charts}
-              refreshing={zoneRefreshing === "charts"}
-              onRefresh={() => refreshZone("charts")}
-              fetchPage={fetchTablePage}
-            />
-          ) : null}
 
           {(data.commercialBdmCards?.length ?? 0) > 0 && (
             <>

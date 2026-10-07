@@ -1,10 +1,15 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { UiThemeProvider } from "@/context/UiThemeContext";
 
 export default function FinanceModuleFrame({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
+  const pathname = usePathname();
+  const isBilling = pathname?.startsWith("/platform/finances/billing") ?? false;
+  const title = isBilling ? t("finance.billingTitle") : t("finance.title");
+  const subtitle = isBilling ? t("finance.billingSubtitle") : t("finance.subtitle");
 
   return (
     <UiThemeProvider theme="ledger">
@@ -16,10 +21,8 @@ export default function FinanceModuleFrame({ children }: { children: React.React
           <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-ledger-ink-3">
             {t("sidebar.finances")}
           </p>
-          <h1 className="font-serif text-[30px] font-normal leading-tight text-ledger-ink">
-            {t("finance.title")}
-          </h1>
-          <p className="mt-2 max-w-3xl text-[13px] text-ledger-ink-2">{t("finance.subtitle")}</p>
+          <h1 className="font-serif text-[30px] font-normal leading-tight text-ledger-ink">{title}</h1>
+          <p className="mt-2 max-w-3xl text-[13px] text-ledger-ink-2">{subtitle}</p>
         </div>
         {children}
       </div>

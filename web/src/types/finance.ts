@@ -86,7 +86,16 @@ export type FinanceMeta = {
   defaultPeriod: FinancePeriod | null;
   businessLines: string[];
   dataStatus: string;
+  warehouseDataStatus?: string;
   closedMonths?: { year: number; month: number }[];
+};
+
+export type WarehouseSkuLocationAlert = {
+  client: string;
+  warehouse: string;
+  location: string;
+  type: string;
+  skuCount: number;
 };
 
 export type FinanceDashboard = {
@@ -131,6 +140,7 @@ export type FinanceDashboard = {
     clients?: string[];
     phaseNote: string;
     tariffLoaded: boolean;
+    skuLocationAlerts?: WarehouseSkuLocationAlert[];
     month: {
       pallets: number;
       billed: number;

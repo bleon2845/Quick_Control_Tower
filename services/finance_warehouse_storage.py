@@ -165,6 +165,65 @@ def _location_key(row: pd.Series | dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
+def _alert_text(value: Any) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return ""
+    text_value = str(value).strip()
+    if text_value.lower() == "nan":
+        return ""
+    return text_value
+
+
+def benecasa_non_quarantine_sku_alerts(locations_df: pd.DataFrame) -> list[dict[str, Any]]:
+    """Benecasa locations whose type is not Quarantine and that hold more than 2 SKUs."""
+    if locations_df is None or locations_df.empty:
+        return []
+    needed = {"client_shortname", "location", "type", "sku"}
+    if not needed.issubset(set(locations_df.columns)):
+        return []
+
+    frame = locations_df.copy()
+    frame["_client"] = frame["client_shortname"].map(lambda value: _alert_text(value).upper())
+    frame["_type"] = frame["type"].map(lambda value: _alert_text(value).upper())
+    frame["_sku"] = frame["sku"].map(lambda value: _alert_text(value).upper())
+    frame["_location"] = frame["location"].map(_alert_text)
+    if "warehouse" in frame.columns:
+        frame["_warehouse"] = frame["warehouse"].map(_alert_text)
+    else:
+        frame["_warehouse"] = ""
+
+    subset = frame[
+        (frame["_client"] == "BENECASA")
+        & (frame["_type"] != TYPE_QUARANTINE)
+        & (frame["_sku"] != "")
+        & (frame["_location"] != "")
+    ]
+    if subset.empty:
+        return []
+
+    grouped = (
+        subset.groupby(["_warehouse", "_location"], dropna=False)
+        .agg(skuCount=("_sku", "nunique"), type=("type", "first"))
+        .reset_index()
+    )
+    flagged = grouped[grouped["skuCount"] > 2].sort_values(
+        ["_warehouse", "_location"],
+        kind="stable",
+    )
+    alerts: list[dict[str, Any]] = []
+    for _, row in flagged.iterrows():
+        alerts.append(
+            {
+                "client": "BENECASA",
+                "warehouse": str(row["_warehouse"] or ""),
+                "location": str(row["_location"] or ""),
+                "type": _alert_text(row["type"]),
+                "skuCount": int(row["skuCount"]),
+            }
+        )
+    return alerts
+
+
 def compute_storage_lines(
     locations_df: pd.DataFrame,
     *,

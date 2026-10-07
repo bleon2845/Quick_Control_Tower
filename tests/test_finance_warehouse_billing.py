@@ -323,6 +323,103 @@ def test_outbound_missing_parcels_highlights_order() -> None:
     assert report.iloc[0]["Amount"] is None
 
 
+def test_benecasa_non_quarantine_locations_with_more_than_two_skus() -> None:
+    from services.finance_warehouse_storage import benecasa_non_quarantine_sku_alerts
+
+    locations = pd.DataFrame(
+        [
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-01-A1",
+                "type": "Allocation",
+                "sku": "BC-1",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-01-A1",
+                "type": "Allocation",
+                "sku": "BC-2",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-01-A1",
+                "type": "Allocation",
+                "sku": "BC-3",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-02-B1",
+                "type": "Quarantine",
+                "sku": "BC-Q1",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-02-B1",
+                "type": "quarantine",
+                "sku": "BC-Q2",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-02-B1",
+                "type": "QUARANTINE",
+                "sku": "BC-Q3",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-03",
+                "type": "Allocation",
+                "sku": "BC-A",
+            },
+            {
+                "client_shortname": "BENECASA",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-03",
+                "type": "Allocation",
+                "sku": "bc-a",
+            },
+            {
+                "client_shortname": "OTHER",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-99",
+                "type": "Allocation",
+                "sku": "X1",
+            },
+            {
+                "client_shortname": "OTHER",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-99",
+                "type": "Allocation",
+                "sku": "X2",
+            },
+            {
+                "client_shortname": "OTHER",
+                "warehouse": "QUICK MIAMI",
+                "location": "L-99",
+                "type": "Allocation",
+                "sku": "X3",
+            },
+        ]
+    )
+    alerts = benecasa_non_quarantine_sku_alerts(locations)
+    assert alerts == [
+        {
+            "client": "BENECASA",
+            "warehouse": "QUICK MIAMI",
+            "location": "L-01-A1",
+            "type": "Allocation",
+            "skuCount": 3,
+        }
+    ]
+    assert benecasa_non_quarantine_sku_alerts(pd.DataFrame()) == []
+
+
 def test_warehouse_change_pct_vs_prior_month() -> None:
     from services.finance_warehouse_billing import _change_pct, _prior_year_tail
 

@@ -15,10 +15,13 @@ from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     PIPELINE_FINANCE_ANALYSIS,
     PIPELINE_FINANCE_PRIMUS_FILE,
+    PIPELINE_MINTSOFT_ASN,
+    PIPELINE_MINTSOFT_ORDERS,
     PIPELINE_PRIMUS_API_EXTRACT,
     PIPELINE_PRIMUS_FINANCE_DAILY,
     PIPELINE_QUICKAPP_QUOTES,
     PIPELINE_QUICKBOOKS_QBO,
+    PIPELINE_WAREHOUSE_STORAGE,
 )
 from services.finance_db import load_finance_snapshot_meta
 
@@ -246,6 +249,9 @@ _QUICKAPP_PIPELINES = (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     PIPELINE_QUICKAPP_QUOTES,
 )
+_INBOUND_PIPELINES = (PIPELINE_MINTSOFT_ASN,)
+_OUTBOUND_PIPELINES = (PIPELINE_MINTSOFT_ORDERS,)
+_STORAGE_PIPELINES = (PIPELINE_WAREHOUSE_STORAGE,)
 _AUTOMATIC_PIPELINES = frozenset(
     {
         PIPELINE_QUICKBOOKS_QBO,
@@ -253,6 +259,9 @@ _AUTOMATIC_PIPELINES = frozenset(
         PIPELINE_PRIMUS_API_EXTRACT,
         PIPELINE_BI_SMART_SERVICES_REPORT,
         PIPELINE_QUICKAPP_QUOTES,
+        PIPELINE_MINTSOFT_ASN,
+        PIPELINE_MINTSOFT_ORDERS,
+        PIPELINE_WAREHOUSE_STORAGE,
     }
 )
 
@@ -372,4 +381,19 @@ def build_finance_data_status(*, eng: Engine | None = None) -> str:
     if quickapp_run is not None:
         segments.append(_source_status_from_run("QuickApp", quickapp_run))
 
+    return " · ".join(segments)
+
+
+def build_warehouse_data_status(*, eng: Engine | None = None) -> str:
+    """Banner de frescura de Billing: Inbound, Outbound y Storage."""
+    db = eng or engine
+    segments: list[str] = []
+    for label, pipelines in (
+        ("Inbound", _INBOUND_PIPELINES),
+        ("Outbound", _OUTBOUND_PIPELINES),
+        ("Storage", _STORAGE_PIPELINES),
+    ):
+        run = _safe_latest_etl_run(pipelines, eng=db)
+        if run is not None:
+            segments.append(_source_status_from_run(label, run))
     return " · ".join(segments)

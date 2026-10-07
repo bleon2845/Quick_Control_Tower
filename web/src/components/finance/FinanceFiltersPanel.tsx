@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Filter, Layers, RefreshCw, type LucideIcon } from "lucide-react";
+import { Calendar, Filter, Layers, RefreshCw, User, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { FinanceMeta, FinancePeriod } from "@/types/finance";
 
@@ -9,10 +9,20 @@ type FinanceFiltersProps = {
   year: number;
   month: number;
   businessLine: string;
-  onChange: (next: { year?: number; month?: number; businessLine?: string }) => void;
+  onChange: (next: {
+    year?: number;
+    month?: number;
+    businessLine?: string;
+    warehouseClient?: string;
+  }) => void;
   onRefresh: () => void;
   loading?: boolean;
   updatedAt?: number | null;
+  showBusinessLine?: boolean;
+  client?: string;
+  clientOptions?: string[];
+  /** When set, replaces the finance QuickBooks / Primus / QuickApp banner. */
+  statusText?: string;
 };
 
 export default function FinanceFiltersPanel({
@@ -24,10 +34,15 @@ export default function FinanceFiltersPanel({
   onRefresh,
   loading,
   updatedAt,
+  showBusinessLine = true,
+  client,
+  clientOptions,
+  statusText,
 }: FinanceFiltersProps) {
   const { t } = useTranslation();
   const periods = meta?.periods ?? [];
   const businessLines = meta?.businessLines ?? ["All"];
+  const status = statusText !== undefined ? statusText : meta?.dataStatus;
 
   const handlePeriodChange = (label: string) => {
     const match = periods.find((p) => p.label === label);
@@ -63,9 +78,9 @@ export default function FinanceFiltersPanel({
         </div>
       </div>
 
-      {meta?.dataStatus && (
-        <p className="mb-3 text-[11.5px] text-ledger-ink-2">{meta.dataStatus}</p>
-      )}
+      {status ? (
+        <p className="mb-3 text-[11.5px] text-ledger-ink-2">{status}</p>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <FilterSelect
@@ -75,13 +90,24 @@ export default function FinanceFiltersPanel({
           options={periods.map((p) => p.label)}
           onChange={handlePeriodChange}
         />
-        <FilterSelect
-          icon={Layers}
-          label={t("finance.businessLine")}
-          value={businessLine}
-          options={businessLines}
-          onChange={(v) => onChange({ businessLine: v })}
-        />
+        {showBusinessLine ? (
+          <FilterSelect
+            icon={Layers}
+            label={t("finance.businessLine")}
+            value={businessLine}
+            options={businessLines}
+            onChange={(v) => onChange({ businessLine: v })}
+          />
+        ) : null}
+        {clientOptions ? (
+          <FilterSelect
+            icon={User}
+            label={t("finance.warehouseClientFilter")}
+            value={client ?? "All"}
+            options={clientOptions}
+            onChange={(v) => onChange({ warehouseClient: v })}
+          />
+        ) : null}
       </div>
     </div>
   );

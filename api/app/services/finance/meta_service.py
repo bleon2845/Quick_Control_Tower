@@ -11,6 +11,7 @@ from services.finance_customer_summary import business_line_filter_options, load
 from services.finance_services_summary import available_month_options
 from services.finance_view_context import (
     build_finance_data_status,
+    build_warehouse_data_status,
     get_finance_refresh_token,
     resolve_default_analysis_period,
 )
@@ -47,6 +48,7 @@ def build_finance_meta() -> dict:
             "defaultPeriod": default,
             "businessLines": bl_options,
             "dataStatus": build_finance_data_status(),
+            "warehouseDataStatus": build_warehouse_data_status(),
             "closedMonths": list_closed_finance_months(),
             "refreshToken": refresh_token,
         }

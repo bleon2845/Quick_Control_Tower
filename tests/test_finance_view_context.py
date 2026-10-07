@@ -335,3 +335,51 @@ def test_build_finance_data_status_qbo_etl_is_automatic(
 
     status = build_finance_data_status()
     assert status == "QuickBooks: Automatically Update (2026-09-28 01:00) (success)"
+
+
+def test_build_warehouse_data_status_uses_inbound_outbound_storage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.finance_view_context import build_warehouse_data_status
+
+    inbound_at = datetime(2026, 10, 7, 12, 30, tzinfo=timezone.utc)
+    outbound_at = datetime(2026, 10, 7, 16, 0, tzinfo=timezone.utc)
+    storage_at = datetime(2026, 10, 7, 6, 25, tzinfo=timezone.utc)
+
+    def _latest(pipelines, *, eng=None):
+        del eng
+        names = set(pipelines)
+        if "mintsoft_asn" in names:
+            return {
+                "pipeline": "mintsoft_asn",
+                "started_at": inbound_at,
+                "finished_at": inbound_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        if "mintsoft_orders" in names:
+            return {
+                "pipeline": "mintsoft_orders",
+                "started_at": outbound_at,
+                "finished_at": outbound_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        if "warehouse_storage" in names:
+            return {
+                "pipeline": "warehouse_storage",
+                "started_at": storage_at,
+                "finished_at": storage_at,
+                "status": "success",
+                "triggered_by": "scheduler",
+            }
+        return None
+
+    monkeypatch.setattr("services.finance_view_context._latest_etl_run", _latest)
+
+    status = build_warehouse_data_status()
+    assert status == (
+        "Inbound: Automatically Update (2026-10-07 07:30) (success) · "
+        "Outbound: Automatically Update (2026-10-07 11:00) (success) · "
+        "Storage: Automatically Update (2026-10-07 01:25) (success)"
+    )

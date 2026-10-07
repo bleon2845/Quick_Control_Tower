@@ -15,6 +15,7 @@ from services.etl.mintsoft_asn_pallets import compute_qty_pallets, parse_pallet_
 from services.finance_warehouse_io import coerce_number, month_bounds, round_pallets
 from services.finance_warehouse_schema import ensure_warehouse_billing_schema
 from services.finance_warehouse_storage import (
+    benecasa_non_quarantine_sku_alerts,
     compute_storage_lines,
     ensure_storage_snapshot,
     list_warehouse_billing_clients,
@@ -393,6 +394,7 @@ def build_warehouse_billing_payload(
     month_report = pd.DataFrame()
     month_storage = pd.DataFrame()
     month_outbound = pd.DataFrame()
+    month_snapshot = pd.DataFrame()
     storage_captured: str | None = None
     for m in range(1, month + 1):
         asn = ytd_asn[ytd_asn["_booked_month"] == m].drop(columns=["_booked_month"], errors="ignore")
@@ -409,6 +411,7 @@ def build_warehouse_billing_payload(
             month_report = report
             month_storage = storage_report
             month_outbound = outbound_report
+            month_snapshot = snapshot
             storage_captured = captured
         rec_amt = round(float(report["_amount"].sum()) if not report.empty else 0.0, 2)
         rec_pal = round_pallets(float(report["_qty_pallets"].sum()) if not report.empty else 0.0) or 0.0
@@ -468,6 +471,17 @@ def build_warehouse_billing_payload(
         receiving_trend = receiving_billed[-6:]
         storage_trend = storage_billed[-6:]
         outbound_trend = outbound_billed[-6:]
+    if selected_client and selected_client != PHASE_I_CLIENT:
+        alert_snapshot, _ = ensure_storage_snapshot(
+            year,
+            month,
+            eng=eng,
+            capture_if_missing=False,
+            client_key=PHASE_I_CLIENT,
+        )
+    else:
+        alert_snapshot = month_snapshot
+    sku_location_alerts = benecasa_non_quarantine_sku_alerts(alert_snapshot)
     return {
         "visible": visible,
         "phase": "I",
@@ -475,6 +489,7 @@ def build_warehouse_billing_payload(
         "clients": clients,
         "phaseNote": "",
         "tariffLoaded": not tariff.empty,
+        "skuLocationAlerts": sku_location_alerts,
         "month": {
             **receiving_month,
             "receivingPallets": receiving_month["pallets"],

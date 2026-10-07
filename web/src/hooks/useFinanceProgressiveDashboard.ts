@@ -26,6 +26,7 @@ export function defaultFinanceFilters(meta?: FinanceMeta | null): FinanceFilterS
     businessLine: "All",
     bdm: "All",
     customer: "All",
+    warehouseClient: "All",
   };
 }
 

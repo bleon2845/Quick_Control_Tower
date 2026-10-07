@@ -27,13 +27,14 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 | **B** | Charts mensuales (YTD total, heatmap BL), tablas lazy paginadas (quotes, customers) |
 | **C** | SSE progresivo, TanStack Query SWR, ChartCard, export PNG, caché Redis/memoria |
 | **D** | Settings: cargue secuencial de archivos, Analysis pipeline, Close Month, updates Budget/Customer/New customer |
-| **E** | Billing Warehouse: tarifario (Settings), PalletSizes desde Mintsoft Product/List en el ETL ASN, Receiving + Storage por cliente, snapshot Storage diario (`etl_date`), charts y reportes desplegables |
+| **E** | Billing (`/platform/finances/billing`): tarifario (Settings), PalletSizes desde Mintsoft Product/List en el ETL ASN, Receiving + Storage + Outbound por cliente, snapshot Storage diario (`etl_date`), charts y reportes desplegables |
 
 **Rutas en la aplicación:**
 
 | Ruta | Componente | Descripción |
 |------|------------|-------------|
 | `/platform/finances` | `FinancesDashboard.tsx` | Dashboard principal (KPIs, charts, tablas) |
+| `/platform/finances/billing` | `FinancesBillingPage.tsx` | Billing Warehouse (Inbound, Storage, Outbound) |
 | `/platform/finances/settings` | `FinancesSettingsPage.tsx` | Cargue de archivos y ejecución de Analysis |
 
 **Auth:** solo usuarios `company` (`require_company_user`).
@@ -219,8 +220,16 @@ Tras cargar los tres archivos de sistema, el usuario ejecuta **Analysis** (`POST
 
 | Ruta | Componente |
 |------|------------|
-| `/platform/finances` | `FinancesDashboard.tsx` |
+| `/platform/finances` | redirect → `/platform/finances/dashboard` |
+| `/platform/finances/dashboard` | `FinancesDashboard.tsx` |
+| `/platform/finances/billing` | `FinancesBillingPage.tsx` (`WarehouseBillingSection`) |
 | `/platform/finances/settings` | `FinancesSettingsPage.tsx` |
+
+## Diseño
+
+Chrome Ledger: [page-ui.md](../platform/page-ui.md), tarjetas [cards-ui.md](../platform/cards-ui.md), gráficas `qct-ledger` / `LEDGER_COLORS`, tablas [tables-ui.md](../platform/tables-ui.md).
+
+En Settings, Analysis Month y el mes de Warehouse pallets no usan el `<select>` nativo (en Windows el listado se pintaba negro). Usan `LedgerSelect`: lista blanca en el primer clic.
 | Hook dashboard | `useFinanceProgressiveDashboard.ts` |
 | Charts | `finance/charts/options.ts` (ECharts + heatmap) |
 
@@ -494,7 +503,7 @@ Carga de catálogo: **Settings → Database updates → Customers**. Columnas `N
 
 ## Billing Warehouse
 
-Sección en `/platform/finances` (visible con BL **All** o **WH QUICK**) y tarifario en Settings.
+Página `/platform/finances/billing` (el payload sigue visible con BL **All** o **WH QUICK**; la página no muestra aún el filtro de Business Line) y tarifario en Settings.
 
 **Tablas:** `warehouse_tariff` (`scripts/085_warehouse_billing.sql`). Columnas ASN: `mintsoft_asn_analytics.pallet_sizes`, `qty_pallets`, `product_id` (`scripts/086_asn_pallet_sizes.sql`). Snapshot Storage: `warehouse_storage_location` (`scripts/087_warehouse_storage.sql`, `scripts/088_warehouse_storage_etl_date.sql`) con PK `(etl_date, client_id, product_in_location_id)`.
 
@@ -519,9 +528,13 @@ Sección en `/platform/finances` (visible con BL **All** o **WH QUICK**) y tarif
 - Si la orden tiene varios SKUs, el campo se cobra solo en la **primera línea**; el resto queda en 0 pallets.
 - Pallets a 1 decimal. Órdenes sin `NumberOfParcels` se marcan en rojo (`highlightMissingParcels`). Reporte `warehouse_outbound_orders`.
 
-**Filtro de cliente:** aplica solo a la sección Billing Warehouse (`warehouseClient` / `GET /api/finance/warehouse-billing`). No altera el resto de Finances.
+**Filtros de la página:** mes de análisis y **Client** (`warehouseClient`) en el mismo panel. No hay filtro de Business Line en Billing. El cliente aplica a `GET /api/finance/warehouse-billing` y a las tablas lazy. No altera el dashboard de Finances.
 
-**KPI cards:** tres tarjetas plateadas (Inbound / Storage / Outbound) con hover de Platform (`glass-card` + borde/sombra amarillo). Iconos: descarga (`ArrowDownToLine`), almacenamiento (`Warehouse`), cargue (`ArrowUpFromLine`). Mini gráfica de los últimos 6 meses de monto facturado (verde si sube, rojo si baja). El payload incluye `receivingTrend` / `storageTrend` / `outboundTrend`.
+**Banner de actualización:** Inbound (`mintsoft_asn`), Outbound (`mintsoft_orders`) y Storage (`warehouse_storage`), con el mismo formato Manual/Automatically Update. No muestra QuickBooks, Primus ni QuickApp.
+
+**Alerta Benecasa:** si una ubicación con `Type` distinto de Quarantine del cliente Benecasa tiene más de 2 SKU distintos, la página muestra un aviso con warehouse, location, type y cantidad de SKU (`skuLocationAlerts`). Quarantine no entra en la alerta.
+
+**KPI cards:** tres tarjetas Ledger (Inbound / Storage / Outbound), borde izquierdo de estado, valor en tinta, sin hover. Iconos: descarga (`ArrowDownToLine`), almacenamiento (`Warehouse`), cargue (`ArrowUpFromLine`). La variación dice `vs. Prior Month`. Mini gráfica de los últimos 6 meses de monto facturado (verde si sube, rojo si baja). El payload incluye `receivingTrend` / `storageTrend` / `outboundTrend`. La gráfica mensual no lleva subtítulo de fuentes.
 
 **API:** charts incluye `warehouseBilling` (cliente All); tablas lazy `warehouse_asn_pallets`, `warehouse_storage_locations` y `warehouse_outbound_orders` respetan `warehouseClient`.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { formatUsd, FinanceMetricCardRow } from "@/components/finance/FinanceMetricCard";
 import WarehouseBillingKpiCard from "@/components/finance/WarehouseBillingKpiCard";
 import { ArrowDownToLine, ArrowUpFromLine, Warehouse } from "lucide-react";
@@ -12,12 +12,17 @@ import {
   LEDGER_FINANCE_PALETTE,
   warehouseBillingMonthlyOption,
 } from "@/components/finance/charts/options";
-import { apiGetFinanceWarehouseBilling } from "@/lib/api";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { FinanceDashboard, FinanceFilterState, FinanceTableKey, FinanceTablePage } from "@/types/finance";
 
 type WarehouseBillingSectionProps = {
-  data: FinanceDashboard;
+  data: Pick<
+    FinanceDashboard,
+    | "warehouseBilling"
+    | "warehouseAsnPalletsMeta"
+    | "warehouseStorageLocationsMeta"
+    | "warehouseOutboundOrdersMeta"
+  >;
   filters: FinanceFilterState;
   chartsReady: boolean;
   updatedAt?: number;
@@ -30,6 +35,7 @@ type WarehouseBillingSectionProps = {
     pageSize: number,
     signal: AbortSignal,
   ) => Promise<FinanceTablePage>;
+  showTitle?: boolean;
 };
 
 function formatPallets(value: number): string {
@@ -56,32 +62,11 @@ export default function WarehouseBillingSection({
   refreshing = false,
   onRefresh,
   fetchPage,
+  showTitle = true,
 }: WarehouseBillingSectionProps) {
   const { t } = useTranslation();
-  const [warehouseClient, setWarehouseClient] = useState("All");
-  const [billingOverride, setBillingOverride] = useState<
-    NonNullable<FinanceDashboard["warehouseBilling"]> | null
-  >(null);
-
-  useEffect(() => {
-    if (warehouseClient === "All") {
-      setBillingOverride(null);
-      return;
-    }
-    const controller = new AbortController();
-    void apiGetFinanceWarehouseBilling(
-      null,
-      { ...filters, warehouseClient },
-      controller.signal,
-    )
-      .then((payload) => setBillingOverride(payload))
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      });
-    return () => controller.abort();
-  }, [warehouseClient, filters.year, filters.month, filters.businessLine]);
-
-  const billing = billingOverride ?? data.warehouseBilling;
+  const warehouseClient = filters.warehouseClient ?? "All";
+  const billing = data.warehouseBilling;
   const tableFilters = useMemo(
     () => ({ ...filters, warehouseClient }),
     [filters, warehouseClient],
@@ -125,34 +110,37 @@ export default function WarehouseBillingSection({
     (billing.ytdMonthly.storageBilled ?? []).some((v) => v > 0) ||
     (billing.ytdMonthly.outboundBilled ?? []).some((v) => v > 0);
   const storageCaptured = month.storageCapturedAt;
-  const clientOptions =
-    data.warehouseBilling?.clients?.length ? data.warehouseBilling.clients : ["All"];
+  const skuAlerts = billing.skuLocationAlerts ?? [];
 
   return (
     <>
-      <KpiSectionTitle
-        title={t("finance.warehouseBilling")}
-        updatedAt={updatedAt}
-        onRefresh={onRefresh}
-        refreshing={refreshing}
-      />
-      <div className="mb-3 max-w-xs">
-        <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
-          <Warehouse className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-          {t("finance.warehouseClientFilter")}
-        </label>
-        <select
-          value={warehouseClient}
-          onChange={(e) => setWarehouseClient(e.target.value)}
-          className="w-full rounded-[3px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink"
+      {showTitle ? (
+        <KpiSectionTitle
+          title={t("finance.warehouseBilling")}
+          updatedAt={updatedAt}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+        />
+      ) : null}
+      {skuAlerts.length > 0 ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-[6px] border border-amber-700/30 bg-amber-50 px-4 py-3 text-amber-950"
         >
-          {clientOptions.map((client) => (
-            <option key={client} value={client}>
-              {client}
-            </option>
-          ))}
-        </select>
-      </div>
+          <p className="text-sm font-semibold">{t("finance.warehouseBenecasaSkuAlert")}</p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {skuAlerts.map((alert) => (
+              <li key={`${alert.warehouse}-${alert.location}`}>
+                {t("finance.warehouseBenecasaSkuAlertItem")
+                  .replace("{warehouse}", alert.warehouse || "—")
+                  .replace("{location}", alert.location)
+                  .replace("{type}", alert.type || "—")
+                  .replace("{count}", String(alert.skuCount))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <FinanceMetricCardRow prominent>
         <WarehouseBillingKpiCard
           title={t("finance.warehouseInbound")}
@@ -200,7 +188,6 @@ export default function WarehouseBillingSection({
       <div className="mb-4">
         <ChartCard
           title={t("finance.warehouseBillingChart")}
-          subtitle={`${billing.client} · ${t("finance.warehouseReceivingChartHint")}`}
           height={360}
           exportFilename="finance-warehouse-billing"
           empty={!chartsReady || !hasSeries}
