@@ -215,3 +215,17 @@ def test_closed_month_zeros_prosp_90() -> None:
     ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
     assert ltl[COL_PROSP_90] == 0.0
     assert ltl[COL_CLOSING_PLUS_DEALS] == ltl[COL_CLOSING_FORECAST]
+
+
+def test_us_holidays_excludes_columbus_day_2026() -> None:
+    from services.constants.outbound_constants import US_HOLIDAYS
+
+    assert "10/12/2026" not in US_HOLIDAYS
+
+
+def test_october_2026_has_22_weekdays_as_business_days() -> None:
+    from services.finance_business_days import business_days_in_month
+
+    days = business_days_in_month(2026, 10, holidays=set())
+    assert len(days) == 22
+    assert pd.Timestamp("2026-10-12") in days
