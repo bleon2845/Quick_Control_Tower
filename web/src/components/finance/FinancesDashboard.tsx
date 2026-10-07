@@ -3,6 +3,18 @@
 import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
+  CircleCheck,
+  Clock,
+  Percent,
+  Receipt,
+  Sigma,
+  Target,
+  TrendingUp,
+  User,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import {
   apiGetFinanceTable,
 } from "@/lib/api";
 import { useFinanceProgressiveDashboard } from "@/hooks/useFinanceProgressiveDashboard";
@@ -15,6 +27,7 @@ import FinanceComplianceTable from "@/components/finance/FinanceComplianceTable"
 import FinanceDataTable from "@/components/finance/FinanceDataTable";
 import ComplianceGauges from "@/components/finance/ComplianceGauges";
 import LazyFinanceTable from "@/components/finance/LazyFinanceTable";
+import { blIcon } from "@/components/finance/financeIcons";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
 import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
 import { SectionTitle } from "@/components/kpi/KpiCard";
@@ -22,11 +35,30 @@ import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import {
   bdmGroupedBarOption,
+  LEDGER_FINANCE_PALETTE,
   ytdBlHeatmapOption,
   ytdMonthlyTotalOption,
 } from "@/components/finance/charts/options";
+import WarehouseBillingSection from "@/components/finance/WarehouseBillingSection";
 import { formatPct } from "@/lib/kpiFormat";
-import type { FinanceDashboard, FinanceFilterState, FinanceTableKey } from "@/types/finance";
+import { accentToStatus } from "@/lib/financeStatus";
+import type { FinanceFilterState, FinanceTableKey } from "@/types/finance";
+
+function rankingStatusLabel(
+  accentColor: string | undefined,
+  t: (key: string) => string,
+): string | undefined {
+  const status = accentToStatus(accentColor);
+  if (status === "pos") return t("finance.statusHighest");
+  if (status === "mid") return t("finance.statusMid");
+  if (status === "neg") return t("finance.statusLowest");
+  return undefined;
+}
+
+function isTotalCard(label: string): boolean {
+  const key = label.trim().toUpperCase();
+  return key === "TOTAL" || key.startsWith("TOTAL ");
+}
 
 export default function FinancesDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
@@ -65,25 +97,40 @@ export default function FinancesDashboard() {
   );
 
   const monthlyOption = useMemo(
-    () => (data?.ytdMonthlyTotal?.months.length ? ytdMonthlyTotalOption(data.ytdMonthlyTotal) : null),
+    () =>
+      data?.ytdMonthlyTotal?.months.length
+        ? ytdMonthlyTotalOption(data.ytdMonthlyTotal, LEDGER_FINANCE_PALETTE)
+        : null,
     [data?.ytdMonthlyTotal],
   );
   const heatmapOption = useMemo(
     () =>
-      data?.ytdBlHeatmap?.blLabels.length ? ytdBlHeatmapOption(data.ytdBlHeatmap) : null,
+      data?.ytdBlHeatmap?.blLabels.length
+        ? ytdBlHeatmapOption(data.ytdBlHeatmap, LEDGER_FINANCE_PALETTE)
+        : null,
     [data?.ytdBlHeatmap],
   );
   const commercialOption = useMemo(
     () =>
       data?.commercialYtdGrouped?.series.length
-        ? bdmGroupedBarOption(data.commercialYtdGrouped, "Commercial sales ($K)")
+        ? bdmGroupedBarOption(
+            data.commercialYtdGrouped,
+            "Commercial sales ($K)",
+            false,
+            LEDGER_FINANCE_PALETTE,
+          )
         : null,
     [data?.commercialYtdGrouped],
   );
   const newCustomerOption = useMemo(
     () =>
       data?.newCustomerYtdGrouped?.series.length
-        ? bdmGroupedBarOption(data.newCustomerYtdGrouped, "New sales ($K)", true)
+        ? bdmGroupedBarOption(
+            data.newCustomerYtdGrouped,
+            "New sales ($K)",
+            true,
+            LEDGER_FINANCE_PALETTE,
+          )
         : null,
     [data?.newCustomerYtdGrouped],
   );
@@ -115,14 +162,22 @@ export default function FinancesDashboard() {
 
       {loading && !data && (
         <div className="flex h-48 items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+          <div
+            className="h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
+            style={{
+              borderColor: "var(--finance-spinner-border, #FDD402)",
+              borderTopColor: "transparent",
+            }}
+          />
         </div>
       )}
 
-      {error && <div className="glass-card mb-4 border-red-400/30 p-4 text-red-300">{error}</div>}
+      {error && (
+        <div className="finance-error glass-card mb-4 border-red-400/30 p-4 text-red-300">{error}</div>
+      )}
 
       {data?.empty && !data.ytdBlCards?.length && (
-        <div className="glass-card p-6 text-quick-gray-light">
+        <div className="finance-empty glass-card p-6 text-quick-gray-light">
           {data.message ?? "No finance data for this period."}
         </div>
       )}
@@ -152,36 +207,42 @@ export default function FinancesDashboard() {
                   value={formatUsd(data.compliance.totalBudget)}
                   prominent
                   accentColor="#FDD402"
+                  icon={Target}
                 />
                 <FinanceMetricCard
                   title="Total Invoiced"
                   value={formatUsd(data.compliance.totalInvoiced)}
                   prominent
                   accentColor="#A5A5A5"
+                  icon={Receipt}
                 />
                 <FinanceMetricCard
                   title="In Progress"
                   value={formatUsd(data.compliance.totalInProgress)}
                   prominent
                   accentColor="#A5A5A5"
+                  icon={Clock}
                 />
                 <FinanceMetricCard
                   title="Total Executed"
                   value={formatUsd(data.compliance.totalExecuted)}
                   prominent
                   accentColor="#A5A5A5"
+                  icon={CircleCheck}
                 />
                 <FinanceMetricCard
                   title="Closing Forecast"
                   value={formatUsd(data.compliance.closingForecast)}
                   prominent
                   accentColor="#A5A5A5"
+                  icon={TrendingUp}
                 />
                 <FinanceMetricCard
                   title="% Compl. Forecast"
                   value={formatPct(data.compliance.complianceForecastPct)}
                   prominent
                   accentColor="#FDD402"
+                  icon={Percent}
                 />
               </FinanceMetricCardRow>
               {data.complianceBlTable && data.complianceBlTable.rows.length > 0 && (
@@ -232,6 +293,8 @@ export default function FinancesDashboard() {
                     title={card.bl}
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}
+                    icon={blIcon(card.bl)}
+                    statusLabel={rankingStatusLabel(card.accentColor, t)}
                     lines={[
                       `${card.sharePct.toFixed(1)}%`,
                       avgGrowthLabel(card.avgGrowthPct),
@@ -244,6 +307,7 @@ export default function FinancesDashboard() {
                     title="TOTAL"
                     value={formatUsd(data.ytdTotal.amount)}
                     accentColor="#FFFFFF"
+                    icon={Sigma}
                     lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
                   />
                 )}
@@ -287,12 +351,30 @@ export default function FinancesDashboard() {
                   )}
                 </>
               ) : (
-                <div className="flex h-48 items-center justify-center rounded-xl border border-white/10">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+                <div className="flex h-48 items-center justify-center rounded-[3px] border border-white/10">
+                  <div
+                    className="h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
+                    style={{
+                      borderColor: "var(--finance-spinner-border, #FDD402)",
+                      borderTopColor: "transparent",
+                    }}
+                  />
                 </div>
               )}
             </div>
           </>
+
+          {data.warehouseBilling?.visible ? (
+            <WarehouseBillingSection
+              data={data}
+              filters={appliedFilters}
+              chartsReady={chartsReady}
+              updatedAt={zoneTimestamps.charts}
+              refreshing={zoneRefreshing === "charts"}
+              onRefresh={() => refreshZone("charts")}
+              fetchPage={fetchTablePage}
+            />
+          ) : null}
 
           {(data.commercialBdmCards?.length ?? 0) > 0 && (
             <>
@@ -305,6 +387,8 @@ export default function FinancesDashboard() {
                     title={card.label}
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}
+                    icon={User}
+                    statusLabel={rankingStatusLabel(card.accentColor, t)}
                     lines={[
                       card.avgMonthly != null
                         ? `Avg. monthly: ${formatUsd(card.avgMonthly)}`
@@ -350,6 +434,8 @@ export default function FinancesDashboard() {
                     title={card.label}
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}
+                    icon={UserPlus}
+                    statusLabel={rankingStatusLabel(card.accentColor, t)}
                     lines={[
                       card.newCustomersCount != null
                         ? `New customers: ${card.newCustomersCount.toLocaleString()}`
@@ -411,6 +497,12 @@ export default function FinancesDashboard() {
                     title={card.label}
                     value={card.value}
                     accentColor={card.accentColor}
+                    icon={isTotalCard(card.label) ? Users : blIcon(card.label)}
+                    statusLabel={
+                      isTotalCard(card.label)
+                        ? undefined
+                        : rankingStatusLabel(card.accentColor, t)
+                    }
                   />
                 ))}
               </FinanceMetricCardRow>
