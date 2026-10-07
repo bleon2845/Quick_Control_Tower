@@ -9,7 +9,7 @@ export default function FinanceUpdateGuide() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="mb-6 overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/90 to-quick-black/80">
+    <div className="mb-6 overflow-hidden rounded-[3px] border border-ledger-rule bg-ledger-surface">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -17,44 +17,42 @@ export default function FinanceUpdateGuide() {
         aria-expanded={open}
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
-            <Info className="h-4 w-4 text-quick-yellow" aria-hidden />
-          </span>
-          <span className="font-display text-sm font-bold uppercase tracking-wider text-white">
+          <Info className="h-4 w-4 shrink-0 text-ledger-ink-2" strokeWidth={1.75} aria-hidden />
+          <span className="text-sm font-semibold tracking-wide text-ledger-ink">
             {t("finance.updateGuide.title")}
           </span>
         </span>
         {open ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-quick-yellow/80" aria-hidden />
+          <ChevronUp className="h-4 w-4 shrink-0 text-ledger-ink-3" strokeWidth={1.75} aria-hidden />
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-quick-yellow/80" aria-hidden />
+          <ChevronDown className="h-4 w-4 shrink-0 text-ledger-ink-3" strokeWidth={1.75} aria-hidden />
         )}
       </button>
       {open ? (
-        <div className="space-y-4 border-t border-white/10 px-4 py-4 text-sm leading-relaxed text-quick-gray-light sm:px-5">
+        <div className="space-y-4 border-t border-ledger-rule px-4 py-4 text-sm leading-relaxed text-ledger-ink-2 sm:px-5">
           <p>{t("finance.updateGuide.intro")}</p>
           <ul className="space-y-3">
             <li>
-              <p className="font-semibold text-white">
-                QuickBooks · <span className="tabular-nums text-quick-yellow">01:00</span>
+              <p className="font-semibold text-ledger-ink">
+                QuickBooks · <span className="font-bold tabular-nums text-ledger-ink">01:00</span>
               </p>
               <p>{t("finance.updateGuide.qboWindow")}</p>
             </li>
             <li>
-              <p className="font-semibold text-white">
-                Primus · <span className="tabular-nums text-quick-yellow">01:15</span>
+              <p className="font-semibold text-ledger-ink">
+                Primus · <span className="font-bold tabular-nums text-ledger-ink">01:15</span>
               </p>
               <p>{t("finance.updateGuide.primusWindow")}</p>
             </li>
             <li>
-              <p className="font-semibold text-white">
-                QuickApp · <span className="tabular-nums text-quick-yellow">01:20</span>
+              <p className="font-semibold text-ledger-ink">
+                QuickApp · <span className="font-bold tabular-nums text-ledger-ink">01:20</span>
               </p>
               <p>{t("finance.updateGuide.quickappWindow")}</p>
             </li>
           </ul>
           <div>
-            <p className="mb-1 font-semibold uppercase tracking-wide text-quick-yellow/90">
+            <p className="mb-1 font-semibold uppercase tracking-wide text-ledger-ink">
               {t("finance.updateGuide.nextMonthTitle")}
             </p>
             <p>{t("finance.updateGuide.nextMonthBody")}</p>

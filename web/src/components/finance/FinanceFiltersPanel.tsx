@@ -1,5 +1,6 @@
 "use client";
 
+import { Calendar, Filter, Layers, RefreshCw, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { FinanceMeta, FinancePeriod } from "@/types/finance";
 
@@ -26,7 +27,6 @@ export default function FinanceFiltersPanel({
 }: FinanceFiltersProps) {
   const { t } = useTranslation();
   const periods = meta?.periods ?? [];
-  const periodKey = `${year}-${month}`;
   const businessLines = meta?.businessLines ?? ["All"];
 
   const handlePeriodChange = (label: string) => {
@@ -39,14 +39,15 @@ export default function FinanceFiltersPanel({
     `${month}/${year}`;
 
   return (
-    <div className="glass-card mb-6 p-4">
+    <div className="mb-6 border-b border-ledger-rule border-t-[2px] border-t-ledger-ink py-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-ledger-ink">
+          <Filter className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           {t("finance.filters")}
         </h2>
         <div className="flex items-center gap-3">
           {updatedAt != null && (
-            <span className="text-[10px] tabular-nums text-quick-gray-light">
+            <span className="text-[10px] tabular-nums text-ledger-ink-3">
               Updated {formatRelative(updatedAt)}
             </span>
           )}
@@ -54,25 +55,28 @@ export default function FinanceFiltersPanel({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-quick-gray-light transition hover:border-quick-yellow/30 hover:text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-[3px] border border-ledger-rule px-3 py-1.5 text-xs font-medium text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:opacity-50"
           >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
             Refresh
           </button>
         </div>
       </div>
 
       {meta?.dataStatus && (
-        <p className="mb-3 text-xs text-quick-gray-light">{meta.dataStatus}</p>
+        <p className="mb-3 text-[11.5px] text-ledger-ink-2">{meta.dataStatus}</p>
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <FilterSelect
+          icon={Calendar}
           label={t("finance.analysisMonth")}
           value={currentLabel}
           options={periods.map((p) => p.label)}
           onChange={handlePeriodChange}
         />
         <FilterSelect
+          icon={Layers}
           label={t("finance.businessLine")}
           value={businessLine}
           options={businessLines}
@@ -91,11 +95,13 @@ function formatRelative(ms: number): string {
 }
 
 function FilterSelect({
+  icon: Icon,
   label,
   value,
   options,
   onChange,
 }: {
+  icon: LucideIcon;
   label: string;
   value: string;
   options: string[];
@@ -103,13 +109,14 @@ function FilterSelect({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+      <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+        <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
         {label}
       </label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-white/10 bg-quick-black/60 px-3 py-2 text-sm text-white"
+        className="w-full rounded-[3px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink"
       >
         {options.map((o) => (
           <option key={o} value={o}>
