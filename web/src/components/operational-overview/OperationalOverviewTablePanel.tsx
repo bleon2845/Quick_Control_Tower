@@ -58,17 +58,17 @@ function OperationalOverviewTablePanelInner({
   if (rows.length === 0) return null;
 
   return (
-    <div className="ops-table-panel overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/90 to-quick-black/80 shadow-lg shadow-black/30 backdrop-blur-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
+    <div className="ops-table-panel overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface shadow-[0_1px_2px_rgba(28,27,25,0.05)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ledger-rule px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
-            <Table2 className="h-4 w-4 text-quick-yellow" aria-hidden />
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-ledger-neutral-bg text-ledger-ink-2">
+            <Table2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           </span>
           <div className="min-w-0">
-            <h3 className="truncate font-display text-sm font-bold uppercase tracking-wide text-white sm:text-base">
+            <h3 className="truncate text-[13px] font-semibold text-ledger-ink">
               {t("operationalOverview.tableTitle")} · {sectionTitle}
             </h3>
-            <p className="text-xs text-quick-gray-light">
+            <p className="text-[11.5px] text-ledger-ink-3">
               {rows.length.toLocaleString()} {t("operationalOverview.orders")}
             </p>
           </div>
@@ -80,12 +80,12 @@ function OperationalOverviewTablePanelInner({
             columns={columns}
             totalRows={rows.length}
             downloadFilename={downloadFilename}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-quick-yellow/30 bg-quick-black/40 px-3 py-1.5 text-xs font-semibold text-quick-yellow transition hover:border-quick-yellow hover:bg-quick-yellow/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:cursor-not-allowed disabled:opacity-50"
           />
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-quick-yellow/30 hover:bg-quick-yellow/10 hover:text-quick-yellow"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink"
             aria-expanded={open}
           >
             {open ? (

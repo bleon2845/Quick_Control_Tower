@@ -86,9 +86,9 @@ export default function OperationalOverviewGrid({
               aria-expanded={!collapsed}
             >
               {collapsed ? (
-                <ChevronRight className="h-4 w-4 shrink-0 text-quick-yellow/80" aria-hidden />
+                <ChevronRight className="h-4 w-4 shrink-0 text-ledger-ink-2" aria-hidden />
               ) : (
-                <ChevronDown className="h-4 w-4 shrink-0 text-quick-yellow/80" aria-hidden />
+                <ChevronDown className="h-4 w-4 shrink-0 text-ledger-ink-2" aria-hidden />
               )}
               <span className="ops-table-group-label">
                 {groupStatusLabel}: {statusLabel}

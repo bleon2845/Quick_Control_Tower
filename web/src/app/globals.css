@@ -138,6 +138,26 @@
 }
 
 /* Ledger theme — Finances only. Dark defaults above stay unchanged. */
+/* Public site (landing and /quotes): Ledger tokens only, without the platform remaps. */
+.qct-public {
+  --ledger-paper: #faf8f4;
+  --ledger-surface: #ffffff;
+  --ledger-rule: #d9d4c8;
+  --ledger-rule-soft: #e8e4da;
+  --ledger-ink: #1c1b19;
+  --ledger-ink-2: #5c5850;
+  --ledger-ink-3: #8d887d;
+  --ledger-pos: #1f6f4a;
+  --ledger-pos-bg: #e6f0e8;
+  --ledger-mid: #8a6400;
+  --ledger-mid-bar: #fdd402;
+  --ledger-mid-bg: #fbf3d0;
+  --ledger-neg: #a8332b;
+  --ledger-neg-bg: #f6e3df;
+  --ledger-neutral: #a9a498;
+  --ledger-neutral-bg: #f0ede6;
+}
+
 [data-theme="ledger"] {
   --ledger-paper: #faf8f4;
   --ledger-surface: #ffffff;
@@ -195,7 +215,7 @@
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .text-quick-gray-light {
+[data-theme="ledger"] [class*="text-quick-gray-light"] {
   color: var(--ledger-ink-2);
 }
 
@@ -223,11 +243,12 @@
 }
 
 [data-theme="ledger"] .fin-table thead th {
-  background-color: var(--ledger-paper) !important;
-  color: var(--ledger-ink-2) !important;
+  background-color: #2a2925 !important;
+  color: #f4f1e8 !important;
   font-weight: 600 !important;
+  font-size: 10.5px !important;
   border: none !important;
-  border-bottom: 1px solid var(--ledger-ink) !important;
+  border-bottom: 2px solid #fdd402 !important;
 }
 
 [data-theme="ledger"] .fin-table tbody td {
@@ -241,7 +262,7 @@
 }
 
 [data-theme="ledger"] .fin-table tbody tr.fin-total-row td {
-  background-color: var(--ledger-paper) !important;
+  background-color: #f0ede6 !important;
   color: var(--ledger-ink) !important;
   font-weight: 700 !important;
   border-color: var(--ledger-rule-soft) !important;
@@ -292,3 +313,64 @@
   border-color: var(--ledger-ink);
   color: var(--ledger-ink);
 }
+
+/* Settings keeps dark utility classes. Remap the surfaces that would hide ink text. */
+[data-theme="ledger"] [class*="bg-quick-black"] {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] [class*="border-white/"] {
+  border-color: var(--ledger-rule);
+}
+
+[data-theme="ledger"] [class*="bg-quick-gray-dark"] {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] .btn-primary {
+  background-color: #1c1b19;
+  color: #f4f1e8;
+  box-shadow: none;
+}
+
+[data-theme="ledger"] .btn-primary:hover {
+  background-color: #34332e;
+  color: #f4f1e8;
+}
+
+/* Carbon table headers with the brand yellow rule. Beats yellow utilities and text remaps. */
+[data-theme="ledger"] thead,
+[data-theme="ledger"] thead tr,
+[data-theme="ledger"] thead th,
+[data-theme="ledger"] table.fin-table thead th,
+[data-theme="ledger"] table.fin-table.fin-table-compliance thead th,
+[data-theme="ledger"] thead th[class*="text-quick-yellow"],
+[data-theme="ledger"] thead th[class*="text-white"],
+[data-theme="ledger"] thead th[class*="text-quick-black"],
+[data-theme="ledger"] thead th[class*="bg-quick-yellow"] {
+  background: #2a2925 !important;
+  background-color: #2a2925 !important;
+  color: #f4f1e8 !important;
+  font-weight: 600 !important;
+  font-size: 10.5px !important;
+  border-bottom: 2px solid #fdd402 !important;
+}
+
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-row,
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-cell,
+[data-theme="ledger"] .ops-overview-grid .ag-header-cell-label,
+[data-theme="ledger"] .ops-overview-grid .ag-header-cell-text,
+[data-theme="ledger"] .ops-overview-grid .ag-header-icon,
+[data-theme="ledger"] .ops-overview-grid .ag-icon {
+  background-color: #2a2925 !important;
+  color: #f4f1e8 !important;
+}
+
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-cell {
+  border-bottom: 2px solid #fdd402 !important;
+}
+
