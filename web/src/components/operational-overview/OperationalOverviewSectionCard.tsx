@@ -13,12 +13,18 @@ type OperationalOverviewSectionCardProps = {
   section: OperationalOverviewSectionTotals;
 };
 
+const EDGE: Record<OperationalOverviewSectionKey, string> = {
+  unprocessed: "border-l-[#FDD402]",
+  in_process: "border-l-ledger-neutral",
+  finished: "border-l-ledger-pos",
+};
+
 function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) {
   const { t } = useTranslation();
 
   if (section.deltaOrders === null || section.deltaDirection === null) {
     return (
-      <p className="mt-3 text-xs text-quick-gray-light">
+      <p className="mt-3 border-t border-ledger-rule-soft pt-3 text-[11.5px] text-ledger-ink-3">
         {t("operationalOverview.noPreviousSnapshot")}
       </p>
     );
@@ -27,27 +33,27 @@ function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) 
   const isUp = section.deltaDirection === "up";
   const isDown = section.deltaDirection === "down";
   const Icon = isUp ? TrendingUp : isDown ? TrendingDown : Minus;
-  const toneClass = isUp
-    ? "text-emerald-400"
+  const badgeClass = isUp
+    ? "bg-ledger-pos-bg text-ledger-pos"
     : isDown
-      ? "text-red-400"
-      : "text-quick-gray-light";
+      ? "bg-ledger-neg-bg text-ledger-neg"
+      : "bg-ledger-neutral-bg text-ledger-ink-2";
 
   return (
-    <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${toneClass}`}>
-      <span className="inline-flex items-center gap-1 font-semibold">
-        <Icon className="h-3.5 w-3.5" aria-hidden />
+    <div className="mt-3 flex items-center justify-between gap-3 border-t border-ledger-rule-soft pt-3">
+      <span className={`inline-flex items-center gap-1.5 rounded-[4px] px-1.5 py-0.5 text-[11.5px] font-semibold ${badgeClass}`}>
+        <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
         {section.deltaOrders > 0 ? "+" : ""}
         {formatNumber(section.deltaOrders)} {t("operationalOverview.orders")}
+        {section.deltaSharePct !== null ? (
+          <span>
+            {section.deltaSharePct > 0 ? "+" : ""}
+            {section.deltaSharePct.toFixed(1)}%
+          </span>
+        ) : null}
       </span>
-      {section.deltaSharePct !== null ? (
-        <span>
-          {section.deltaSharePct > 0 ? "+" : ""}
-          {section.deltaSharePct.toFixed(1)}%
-        </span>
-      ) : null}
       {section.newOrdersSinceLastSync !== null && section.newOrdersSinceLastSync > 0 ? (
-        <span className="text-quick-gray-light">
+        <span className="text-[11.5px] text-ledger-ink-3">
           {t("operationalOverview.newOrders")}: {formatNumber(section.newOrdersSinceLastSync)}
         </span>
       ) : null}
@@ -57,31 +63,31 @@ function DeltaBadge({ section }: { section: OperationalOverviewSectionTotals }) 
 
 function OperationalOverviewSectionCardInner({ section }: OperationalOverviewSectionCardProps) {
   const { t } = useTranslation();
-  const isFinished = section.key === "finished";
+  const share = Math.min(100, Math.max(0, section.sharePct));
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#1c2030] via-[#151821] to-[#101218] p-5 shadow-xl shadow-black/30 sm:p-6">
-      <p className={`text-xs font-medium uppercase tracking-wider ${isFinished ? "text-white" : "text-quick-gray-light"}`}>
+    <article
+      className={`overflow-hidden rounded-[6px] border border-ledger-rule border-l-[3px] bg-ledger-surface p-4 shadow-[0_1px_2px_rgba(28,27,25,0.05)] ${EDGE[section.key]}`}
+    >
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-ledger-ink-2">
         {t(`operationalOverview.sections.${section.key as OperationalOverviewSectionKey}`)}
       </p>
+      <p className="mt-2 font-sans text-[34px] font-semibold tabular-nums leading-none text-ledger-ink">
+        {formatNumber(section.orderCount)}
+      </p>
       <div className="mt-2">
-        <p className="font-display text-4xl font-bold leading-none text-white sm:text-5xl">
-          {formatNumber(section.orderCount)}
-        </p>
-        <p className="mt-1 text-sm font-semibold text-quick-yellow">
-          {section.sharePct.toFixed(1)}%
-        </p>
+        <p className="text-[12px] font-semibold text-ledger-ink-2">{section.sharePct.toFixed(1)}%</p>
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ledger-rule-soft">
+          <div className="h-full bg-ledger-ink" style={{ width: `${share}%` }} />
+        </div>
       </div>
-      <div className={`mt-3 space-y-1 text-sm ${isFinished ? "text-white/80" : "text-quick-gray-light"}`}>
-        <p>
-          {t("operationalOverview.lines")}:{" "}
-          <span className="font-semibold text-white">{formatNumber(section.lineCount)}</span>
-        </p>
-        <p>
-          {t("operationalOverview.overviewUnits")}:{" "}
-          <span className="font-semibold text-white">{formatNumber(section.unitCount)}</span>
-        </p>
-      </div>
+      <p className="mt-3 text-[11.5px] text-ledger-ink-2">
+        {t("operationalOverview.lines")}{" "}
+        <span className="font-semibold text-ledger-ink">{formatNumber(section.lineCount)}</span>
+        <span className="mx-2 text-ledger-ink-3">·</span>
+        {t("operationalOverview.overviewUnits")}{" "}
+        <span className="font-semibold text-ledger-ink">{formatNumber(section.unitCount)}</span>
+      </p>
       <DeltaBadge section={section} />
     </article>
   );

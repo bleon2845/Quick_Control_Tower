@@ -1,5 +1,18 @@
 "use client";
 
+import {
+  ClipboardList,
+  Hourglass,
+  Inbox,
+  Package,
+  PackageCheck,
+  PackageX,
+  Play,
+  Printer,
+  ShieldAlert,
+  Truck,
+  type LucideIcon,
+} from "lucide-react";
 import OperationalOverviewAvgPickingCard from "@/components/operational-overview/OperationalOverviewAvgPickingCard";
 import OperationalOverviewInvalidPickingCard from "@/components/operational-overview/OperationalOverviewInvalidPickingCard";
 import OperationalOverviewOrderArrivalChart from "@/components/operational-overview/OperationalOverviewOrderArrivalChart";
@@ -8,6 +21,18 @@ import OperationalOverviewTablePanel from "@/components/operational-overview/Ope
 import OperationalStatusCard from "@/components/operational-overview/OperationalStatusCard";
 import type { OperationalOverviewSection } from "@/types/operational-overview";
 import { useTranslation } from "@/i18n/LanguageProvider";
+
+const STATUS_ICONS: Record<string, LucideIcon> = {
+  FRAUDRISK: ShieldAlert,
+  ONBACKORDER: PackageX,
+  NEW: Inbox,
+  PRINTED: Printer,
+  AWAITINGPICKING: Hourglass,
+  PICKINGSTARTED: Play,
+  PICKED: PackageCheck,
+  PACKED: Package,
+  DESPATCHED: Truck,
+};
 
 function formatStatusLabel(status: string): string {
   return status.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").trim();
@@ -86,6 +111,7 @@ export default function OperationalOverviewSectionView({ section }: OperationalO
               timeLabel={t("operationalOverview.cardTime")}
               linesLabel={t("operationalOverview.lines")}
               unitsLabel={t("operationalOverview.overviewUnits")}
+              icon={STATUS_ICONS[card.status] ?? ClipboardList}
             />
           );
         })}

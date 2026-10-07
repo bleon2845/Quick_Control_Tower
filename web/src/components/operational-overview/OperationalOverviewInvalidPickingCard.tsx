@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { TriangleAlert } from "lucide-react";
 import { formatNumber } from "@/lib/kpiFormat";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
@@ -14,12 +15,16 @@ function OperationalOverviewInvalidPickingCardInner({
   const { t } = useTranslation();
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-red-400/35 bg-gradient-to-br from-red-400/10 to-quick-black/60 p-4 sm:p-5">
-      <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-red-400 opacity-80" />
-      <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">
-        {t("operationalOverview.invalidPickingTitle")}
-      </p>
-      <p className="mt-3 font-display text-4xl font-bold leading-none text-white sm:text-5xl">
+    <div className="overflow-hidden rounded-[6px] border border-ledger-rule border-l-[3px] border-l-ledger-neg bg-ledger-surface p-4 shadow-[0_1px_2px_rgba(28,27,25,0.05)]">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-ledger-ink-2">
+          {t("operationalOverview.invalidPickingTitle")}
+        </p>
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-ledger-neg-bg text-ledger-neg">
+          <TriangleAlert className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+        </span>
+      </div>
+      <p className="mt-3 font-sans text-[30px] font-semibold tabular-nums leading-none text-ledger-ink">
         {formatNumber(orderCount)}
       </p>
     </div>
