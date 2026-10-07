@@ -1,15 +1,15 @@
 import type { EChartsOption } from "echarts";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
-import { ECHART_BASE, QCT_COLORS, axisStyle, legendStyle, tooltipStyle } from "./theme";
+import { ECHART_BASE, LEDGER_COLORS, axisStyle, legendStyle, tooltipStyle } from "./theme";
 
-const MAX_BAR_RED = "#EF4444";
+const MAX_BAR = LEDGER_COLORS.neg;
 
 function labelValue(params: { value?: unknown }): number {
   const raw = params.value;
   return typeof raw === "number" ? raw : 0;
 }
 
-function barBottomLabel(color = "#111111") {
+function barBottomLabel(color: string = LEDGER_COLORS.labelOnDark) {
   return {
     show: true,
     position: "insideBottom" as const,
@@ -21,7 +21,7 @@ function barBottomLabel(color = "#111111") {
   };
 }
 
-function barInsideEndLabel(color = "#111111") {
+function barInsideEndLabel(color: string = LEDGER_COLORS.labelOnDark) {
   return {
     show: true,
     position: "insideRight" as const,
@@ -47,15 +47,15 @@ export function expectedReceivedOption(
         name: "Expected",
         type: "bar",
         data: data.map((d) => d.expected),
-        itemStyle: { color: QCT_COLORS.brown, opacity: 0.55 },
+        itemStyle: { color: LEDGER_COLORS.series[3], opacity: 0.85 },
         barGap: "-100%",
       },
       {
         name: "Received",
         type: "bar",
         data: data.map((d) => d.received),
-        itemStyle: { color: QCT_COLORS.yellow },
-        label: barBottomLabel("#111111"),
+        itemStyle: { color: LEDGER_COLORS.ink },
+        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
       },
     ],
   };
@@ -86,16 +86,16 @@ export function ordersOnTimeOption(
         name: "Total Orders",
         type: "bar",
         data: data.map((d) => d.totalOrders),
-        itemStyle: { color: QCT_COLORS.yellow },
-        label: barBottomLabel("#111111"),
+        itemStyle: { color: LEDGER_COLORS.ink },
+        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
         yAxisIndex: 0,
       },
       {
         name: "On Time %",
         type: "line",
         data: data.map((d) => d.onTimePct),
-        itemStyle: { color: QCT_COLORS.green },
-        lineStyle: { color: QCT_COLORS.green, width: 2 },
+        itemStyle: { color: LEDGER_COLORS.gold },
+        lineStyle: { color: LEDGER_COLORS.gold, width: 2 },
         symbolSize: 8,
         label: {
           show: true,
@@ -103,7 +103,7 @@ export function ordersOnTimeOption(
           distance: 6,
           formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
           fontSize: 11,
-          color: QCT_COLORS.textLight,
+          color: LEDGER_COLORS.mid,
         },
         yAxisIndex: 1,
       },
@@ -130,8 +130,8 @@ export function monthlyDespatchedOption(
         name: "Despatched Orders",
         type: "bar",
         data: data.map((d) => d.totalOrders),
-        itemStyle: { color: QCT_COLORS.yellow },
-        label: barBottomLabel("#111111"),
+        itemStyle: { color: LEDGER_COLORS.ink },
+        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
         yAxisIndex: 0,
       },
       {
@@ -139,11 +139,11 @@ export function monthlyDespatchedOption(
         type: "line",
         data: data.map((d) => d.onTimePct),
         itemStyle: {
-          color: QCT_COLORS.green,
-          borderColor: QCT_COLORS.green,
+          color: LEDGER_COLORS.compliance,
+          borderColor: LEDGER_COLORS.compliance,
           borderWidth: 2,
         },
-        lineStyle: { color: QCT_COLORS.green, width: 2 },
+        lineStyle: { color: LEDGER_COLORS.compliance, width: 2 },
         symbolSize: 8,
         label: {
           show: true,
@@ -151,7 +151,7 @@ export function monthlyDespatchedOption(
           distance: 6,
           formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
           fontSize: 11,
-          color: QCT_COLORS.textLight,
+          color: LEDGER_COLORS.labelOutside,
         },
         yAxisIndex: 1,
       },
@@ -195,8 +195,8 @@ export function monthlyInFullOption(
     name: labels.issues,
     type: "bar" as const,
     data: data.map((d) => d.issueOrders),
-    itemStyle: { color: QCT_COLORS.yellow },
-    label: barBottomLabel("#111111"),
+    itemStyle: { color: LEDGER_COLORS.ink },
+    label: barBottomLabel(LEDGER_COLORS.labelOnDark),
     yAxisIndex: 0,
   };
   const inFullSeries = {
@@ -204,11 +204,11 @@ export function monthlyInFullOption(
     type: "line" as const,
     data: data.map((d) => d.inFullPct),
     itemStyle: {
-      color: QCT_COLORS.green,
-      borderColor: QCT_COLORS.green,
+      color: LEDGER_COLORS.compliance,
+      borderColor: LEDGER_COLORS.compliance,
       borderWidth: 2,
     },
-    lineStyle: { color: QCT_COLORS.green, width: 2 },
+    lineStyle: { color: LEDGER_COLORS.compliance, width: 2 },
     symbolSize: 8,
     label: {
       show: true,
@@ -216,7 +216,7 @@ export function monthlyInFullOption(
       distance: 6,
       formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
       fontSize: 11,
-      color: QCT_COLORS.textLight,
+      color: LEDGER_COLORS.labelOutside,
     },
     yAxisIndex: 1,
   };
@@ -270,14 +270,14 @@ export function volumeTrendOption(
   return {
     ...ECHART_BASE,
     grid: { ...ECHART_BASE.grid, bottom: rotateLabels ? 64 : 48 },
-    title: { text: title, textStyle: { color: QCT_COLORS.textLight, fontSize: 13 }, left: 0 },
+    title: { text: title, textStyle: { color: LEDGER_COLORS.ink, fontSize: 13 }, left: 0 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
     xAxis: {
       type: "category",
       data: data.map((d) => d.label),
       ...axisStyle(),
       axisLabel: {
-        color: QCT_COLORS.text,
+        color: LEDGER_COLORS.ink2,
         rotate: rotateLabels ? 45 : 0,
         hideOverlap: true,
       },
@@ -288,7 +288,7 @@ export function volumeTrendOption(
         type: "bar",
         data: data.map((d) => ({
           value: d.value,
-          itemStyle: { color: d.highlight ? MAX_BAR_RED : QCT_COLORS.yellow },
+          itemStyle: { color: d.highlight ? MAX_BAR : LEDGER_COLORS.ink },
         })),
         label: showBarLabels ? barBottomLabel() : { show: false },
       },
@@ -310,7 +310,7 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
         label: {
           show: true,
           position: "inside",
-          color: "#111111",
+          color: LEDGER_COLORS.labelOnDark,
           fontSize: 10,
           fontWeight: 600,
           formatter: (p) => {
@@ -324,7 +324,7 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
         labelLine: { show: false },
         itemStyle: {
           borderRadius: 4,
-          borderColor: QCT_COLORS.dark,
+          borderColor: LEDGER_COLORS.surface,
           borderWidth: 2,
         },
       },
@@ -347,7 +347,7 @@ export function weekdayBarOption(data: Array<{ day: string; orders: number }>): 
         data: data.map((d) => ({
           value: d.orders,
           itemStyle: {
-            color: d.orders === maxOrders && maxOrders > 0 ? MAX_BAR_RED : QCT_COLORS.yellow,
+            color: d.orders === maxOrders && maxOrders > 0 ? MAX_BAR : LEDGER_COLORS.ink,
           },
         })),
         label: barBottomLabel(),
@@ -376,7 +376,7 @@ export function top10BarOption(data: Array<{ name: string; orders: number; items
         data: ordersReversed.map((orders) => ({
           value: orders,
           itemStyle: {
-            color: orders === maxOrders && maxOrders > 0 ? MAX_BAR_RED : QCT_COLORS.yellow,
+            color: orders === maxOrders && maxOrders > 0 ? MAX_BAR : LEDGER_COLORS.ink,
           },
         })),
         label: barInsideEndLabel(),
@@ -385,8 +385,8 @@ export function top10BarOption(data: Array<{ name: string; orders: number; items
         name: "Items",
         type: "bar",
         data: itemsReversed,
-        itemStyle: { color: QCT_COLORS.brown },
-        label: barInsideEndLabel("#ffffff"),
+        itemStyle: { color: LEDGER_COLORS.series[2] },
+        label: barInsideEndLabel(LEDGER_COLORS.labelOnDark),
       },
     ],
   };

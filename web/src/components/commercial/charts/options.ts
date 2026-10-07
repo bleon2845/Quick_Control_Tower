@@ -6,17 +6,18 @@ import type {
   CommercialPipelineRow,
 } from "@/types/commercial";
 import {
-  QCT_COLORS,
+  LEDGER_COLORS,
   ECHART_BASE,
   axisStyle,
   tooltipStyle,
   legendStyle,
+  seriesColor,
 } from "@/components/kpi/charts/theme";
 import { chartMotion } from "@/components/kpi/charts/echartsCore";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
 
-const TOTAL_DOT = "#A5A5A5";
-const WON_DOT = QCT_COLORS.yellow;
+const TOTAL_DOT = LEDGER_COLORS.neutral;
+const WON_DOT = LEDGER_COLORS.gold;
 
 function moneyCompact(n: number): string {
   if (!Number.isFinite(n)) return "$0";
@@ -88,17 +89,17 @@ export function pipelineDumbbellOption(
       max: xMax,
       ...axisStyle(),
       axisLabel: {
-        color: QCT_COLORS.text,
+        color: LEDGER_COLORS.ink2,
         formatter: (v: number) => moneyCompact(v),
       },
-      splitLine: { lineStyle: { color: QCT_COLORS.grid, type: "dashed" } },
+      splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
     },
     yAxis: {
       type: "category",
       data: categories,
       ...axisStyle(),
       axisLabel: {
-        color: QCT_COLORS.textLight,
+        color: LEDGER_COLORS.ink,
         fontSize: 11,
         fontWeight: 600,
         width: 150,
@@ -109,8 +110,8 @@ export function pipelineDumbbellOption(
           return `{name|${name}}\n{sub|${rowTotalDeals(r)} total · ${rowWonDeals(r)} won · ${formatPct(r.conversionPct)}}`;
         },
         rich: {
-          name: { color: "#ffffff", fontWeight: 600, fontSize: 11, lineHeight: 16 },
-          sub: { color: QCT_COLORS.gray, fontSize: 10, lineHeight: 14, fontWeight: 400 },
+          name: { color: LEDGER_COLORS.ink, fontWeight: 600, fontSize: 11, lineHeight: 16 },
+          sub: { color: LEDGER_COLORS.ink3, fontSize: 10, lineHeight: 14, fontWeight: 400 },
         },
       },
     },
@@ -141,7 +142,7 @@ export function pipelineDumbbellOption(
                   x2: wonPt[0],
                   y2: wonPt[1],
                 },
-                style: { stroke: "rgba(255,255,255,0.28)", lineWidth: 2 },
+                style: { stroke: LEDGER_COLORS.rule, lineWidth: 2 },
                 silent: true,
               },
               {
@@ -160,7 +161,7 @@ export function pipelineDumbbellOption(
                   text: `$${formatNumber(Math.round(totalVal))}`,
                   x: totalPt[0],
                   y: totalPt[1] - 14,
-                  fill: "#ffffff",
+                  fill: LEDGER_COLORS.ink,
                   font: "10px Inter, sans-serif",
                   align: "center",
                   verticalAlign: "bottom",
@@ -215,8 +216,8 @@ export function dealsCreatedComboOption(
   const targetTotal = chart.target ?? 80;
   const targetPerOwner = chart.targetPerOwner ?? 20;
   const showBarLabels = chart.periods.length <= 24;
-  const TARGET_RED = "#EF4444";
-  const COMPLIANCE_SKY = "#38BDF8";
+  const targetColor = LEDGER_COLORS.neg;
+  const complianceColor = LEDGER_COLORS.compliance;
 
   const compliance =
     chart.compliancePct ??
@@ -266,7 +267,7 @@ export function dealsCreatedComboOption(
         data: chart.periods,
         ...axisStyle(),
         axisLabel: {
-          color: QCT_COLORS.text,
+          color: LEDGER_COLORS.ink2,
           rotate: chart.periods.length > 12 ? 45 : 0,
         },
       },
@@ -285,7 +286,7 @@ export function dealsCreatedComboOption(
           min: 0,
           max: rightMax,
           ...axisStyle(),
-          axisLabel: { color: QCT_COLORS.text, formatter: "{value}%" },
+          axisLabel: { color: LEDGER_COLORS.ink2, formatter: "{value}%" },
           splitLine: { show: false },
         },
       ],
@@ -300,8 +301,8 @@ export function dealsCreatedComboOption(
           yAxisIndex: 0,
           z: 2,
         })),
-        targetLineSeries(targetPerOwner, chart.periods.length, TARGET_RED),
-        complianceLineSeries(detailCompliance, COMPLIANCE_SKY),
+        targetLineSeries(targetPerOwner, chart.periods.length, targetColor),
+        complianceLineSeries(detailCompliance, complianceColor),
         wonLineSeries(wonPct),
       ],
     };
@@ -324,7 +325,7 @@ export function dealsCreatedComboOption(
       data: chart.periods,
       ...axisStyle(),
       axisLabel: {
-        color: QCT_COLORS.text,
+        color: LEDGER_COLORS.ink2,
         rotate: chart.periods.length > 12 ? 45 : 0,
       },
     },
@@ -343,7 +344,7 @@ export function dealsCreatedComboOption(
         min: 0,
         max: rightMax,
         ...axisStyle(),
-        axisLabel: { color: QCT_COLORS.text, formatter: "{value}%" },
+        axisLabel: { color: LEDGER_COLORS.ink2, formatter: "{value}%" },
         splitLine: { show: false },
       },
     ],
@@ -352,13 +353,13 @@ export function dealsCreatedComboOption(
         name: "Deals Created",
         type: "bar",
         data: chart.totalDeals,
-        itemStyle: { color: QCT_COLORS.yellow },
+        itemStyle: { color: LEDGER_COLORS.ink },
         label: showBarLabels ? barCountLabel() : { show: false },
         yAxisIndex: 0,
         z: 1,
       },
-      targetLineSeries(targetTotal, chart.periods.length, TARGET_RED),
-      complianceLineSeries(compliance, COMPLIANCE_SKY),
+      targetLineSeries(targetTotal, chart.periods.length, targetColor),
+      complianceLineSeries(compliance, complianceColor),
       wonLineSeries(wonPct),
     ],
   };
@@ -381,33 +382,33 @@ export function prospectingProbabilityBarOption(
     legend: {
       ...legendStyle(),
       bottom: 0,
-      textStyle: { color: QCT_COLORS.text },
+      textStyle: { color: LEDGER_COLORS.ink2 },
     },
     grid: { left: 48, right: 24, top: 32, bottom: 56, containLabel: true },
     xAxis: {
       type: "category",
       data: chart.periods,
       ...axis,
-      axisLabel: { color: QCT_COLORS.text, rotate: chart.periods.length > 12 ? 45 : 0 },
+      axisLabel: { color: LEDGER_COLORS.ink2, rotate: chart.periods.length > 12 ? 45 : 0 },
     },
     yAxis: {
       type: "value",
       minInterval: 1,
       name: "Deals",
-      nameTextStyle: { color: QCT_COLORS.gray },
-      axisLabel: { color: QCT_COLORS.text },
-      splitLine: { lineStyle: { color: QCT_COLORS.grid, type: "dashed" } },
+      nameTextStyle: { color: LEDGER_COLORS.ink3 },
+      axisLabel: { color: LEDGER_COLORS.ink2 },
+      splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
     },
-    series: chart.series.map((s) => ({
+    series: chart.series.map((s, idx) => ({
       name: s.name,
       type: "bar",
       data: s.data,
       barMaxWidth: 28,
-      itemStyle: { color: s.color },
+      itemStyle: { color: seriesColor(idx) },
       label: {
         show: chart.periods.length <= 24,
         position: "top",
-        color: "#ccc",
+        color: LEDGER_COLORS.labelOutside,
         fontSize: 10,
         fontFamily: "Inter",
       },
@@ -443,7 +444,7 @@ function barCountLabel() {
       return Number.isFinite(n) ? formatNumber(n) : "";
     },
     fontSize: 10,
-    color: "#111111",
+    color: LEDGER_COLORS.labelOnDark,
   };
 }
 
@@ -500,11 +501,11 @@ function wonLineSeries(wonPct: number[]) {
     symbol: "circle",
     symbolSize: 8,
     itemStyle: {
-      color: QCT_COLORS.green,
-      borderColor: QCT_COLORS.green,
+      color: LEDGER_COLORS.pos,
+      borderColor: LEDGER_COLORS.pos,
       borderWidth: 2,
     },
-    lineStyle: { color: QCT_COLORS.green, width: 2 },
+    lineStyle: { color: LEDGER_COLORS.pos, width: 2 },
     label: {
       show: true,
       position: "top",
@@ -515,33 +516,21 @@ function wonLineSeries(wonPct: number[]) {
         return Number.isFinite(n) ? formatPct(n) : "";
       },
       fontSize: 11,
-      color: QCT_COLORS.textLight,
+      color: LEDGER_COLORS.ink,
     },
     yAxisIndex: 1,
     z: 3,
   };
 }
 
-const OWNER_FALLBACK = [
-  QCT_COLORS.yellow,
-  QCT_COLORS.green,
-  QCT_COLORS.yellowLight,
-  QCT_COLORS.brown,
-  QCT_COLORS.gray,
-  "#5B9BD5",
-  "#ED7D31",
-  "#4472C4",
-];
-
-function ownerBarColor(preferred: string | undefined, idx: number): string {
-  if (preferred && /^#[0-9A-Fa-f]{6}$/.test(preferred)) return preferred;
-  return OWNER_FALLBACK[idx % OWNER_FALLBACK.length];
+function ownerBarColor(_preferred: string | undefined, idx: number): string {
+  return seriesColor(idx);
 }
 
-const CREATED_LINE = "#A5A5A5";
-const CLOSED_LINE = QCT_COLORS.yellow;
-const TARGET_RED = "#EF4444";
-const WON_PCT_GREEN = QCT_COLORS.green;
+const CREATED_LINE = LEDGER_COLORS.neutral;
+const CLOSED_LINE = LEDGER_COLORS.gold;
+const TARGET_RED = LEDGER_COLORS.neg;
+const WON_PCT_GREEN = LEDGER_COLORS.pos;
 
 /** Single commercial: monthly created vs closed (won) + target 20 + % Won. */
 export function monthlyManagementOption(
@@ -593,7 +582,7 @@ export function monthlyManagementOption(
           const isPct = name === wonPctLabel;
           const text = isPct ? formatPct(val) : formatNumber(val);
           lines.push(
-            `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${String(p.color ?? "#fff")};margin-right:6px"></span>${name}: ${text}`,
+            `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${String(p.color ?? LEDGER_COLORS.ink3)};margin-right:6px"></span>${name}: ${text}`,
           );
         }
         return lines.join("<br/>");
@@ -608,7 +597,7 @@ export function monthlyManagementOption(
       data: periodLabels,
       boundaryGap: false,
       ...axisStyle(),
-      axisLabel: { color: QCT_COLORS.textLight, fontWeight: 600 },
+      axisLabel: { color: LEDGER_COLORS.ink, fontWeight: 600 },
     },
     yAxis: [
       {
@@ -616,14 +605,14 @@ export function monthlyManagementOption(
         min: 0,
         max: leftMax,
         ...axisStyle(),
-        splitLine: { lineStyle: { color: QCT_COLORS.grid, type: "dashed" } },
+        splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
       },
       {
         type: "value",
         min: 0,
         max: rightMax,
         axisLabel: {
-          color: QCT_COLORS.text,
+          color: LEDGER_COLORS.ink2,
           formatter: (v: number) => `${formatNumber(v)}%`,
         },
         splitLine: { show: false },
@@ -643,7 +632,7 @@ export function monthlyManagementOption(
         label: {
           show: true,
           position: "right",
-          color: "#ffffff",
+          color: LEDGER_COLORS.ink,
           fontSize: 11,
           fontWeight: 600,
           formatter: (p: { dataIndex?: number; value?: number }) =>

@@ -10,14 +10,15 @@ import { pipelineDumbbellOption } from "@/components/commercial/charts/options";
 import PipelineByCommercialTablePanel from "@/components/commercial/PipelineByCommercialTablePanel";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import type { CommercialPipelineByCommercial } from "@/types/commercial";
 
 type Props = {
   data?: CommercialPipelineByCommercial | null;
 };
 
-const WHITE = "#FFFFFF";
-const YELLOW = "#FDD402";
+const WHITE = LEDGER_COLORS.surface;
+const YELLOW = LEDGER_COLORS.midBar;
 
 export default function PipelineByCommercialSection({ data }: Props) {
   const { t } = useTranslation();

@@ -12,7 +12,6 @@ type LazyEChartProps = {
   rootMargin?: string;
   dataPointCount?: number;
   skeletonVariant?: ChartSkeletonVariant;
-  theme?: "qct" | "qct-ledger";
 };
 
 const LazyEChart = forwardRef<ChartExportHandle, LazyEChartProps>(function LazyEChart(
@@ -23,7 +22,6 @@ const LazyEChart = forwardRef<ChartExportHandle, LazyEChartProps>(function LazyE
     rootMargin = "200px 0px",
     dataPointCount,
     skeletonVariant = "bar",
-    theme,
   },
   ref,
 ) {
@@ -59,7 +57,6 @@ const LazyEChart = forwardRef<ChartExportHandle, LazyEChartProps>(function LazyE
           height={height}
           className={className}
           dataPointCount={dataPointCount}
-          theme={theme}
         />
       ) : (
         <ChartSkeleton height={heightValue} variant={skeletonVariant} />

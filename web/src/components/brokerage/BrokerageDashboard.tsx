@@ -7,7 +7,7 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import { useBrokerageProgressiveDashboard } from "@/hooks/useBrokerageProgressiveDashboard";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
-import { QCT_COLORS } from "@/components/kpi/charts/theme";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import FinanceMetricCard, {
   formatUsd,
   FinanceMetricCardRow,
@@ -29,13 +29,13 @@ import {
 import { ensureUsaMapRegistered } from "@/components/brokerage/charts/registerUsaMap";
 import type { BrokerageMode, BrokerageShipmentRow, BrokerageTab } from "@/types/brokerage";
 
-/** cards-ui.md §9.3 Outbound accents (emerald-400 / red-400) + Transport tokens */
+/** Status accents understood by accentToStatus. */
 const ACCENT = {
-  yellow: QCT_COLORS.yellow,
+  yellow: "#FDD402",
   silver: "#A5A5A5",
-  green: "#34D399",
-  red: "#F87171",
-  amber: "#FBBF24",
+  green: "#4ADE80",
+  red: "#FF5C5C",
+  amber: "#FDD402",
   white: "#FFFFFF",
 } as const;
 
@@ -112,21 +112,9 @@ function shipmentRowsToTable(
   });
 }
 
-/** Accent per funnel stage (cards-ui Transport palette). */
-function funnelStageAccent(etapa: string): string {
-  const key = etapa.toLowerCase();
-  if (
-    key.includes("pending") ||
-    key.includes("pendiente") ||
-    key.includes("canceled") ||
-    key.includes("cancelado")
-  ) {
-    return ACCENT.red;
-  }
-  if (key.includes("transit") || key.includes("transito")) return ACCENT.yellow;
-  if (key.includes("delivered") || key.includes("entregado")) return ACCENT.silver;
-  if (key.includes("invoiced") || key.includes("facturado")) return ACCENT.green;
-  return ACCENT.yellow;
+function funnelStageAccent(index: number): string {
+  const colors = LEDGER_COLORS.funnel;
+  return colors[Math.min(index, colors.length - 1)];
 }
 
 function funnelStageTitle(etapa: string): string {
@@ -458,12 +446,12 @@ export default function BrokerageDashboard() {
             <SectionTitle>{t("brokerage.resumen.funnel")}</SectionTitle>
             {summary.funnel.length > 0 ? (
               <FinanceMetricCardRow splitDetails>
-                {summary.funnel.map((f) => (
+                {summary.funnel.map((f, index) => (
                   <FinanceMetricCard
                     key={f.etapa}
                     title={funnelStageTitle(f.etapa)}
                     value={count(f.count)}
-                    accentColor={funnelStageAccent(f.etapa)}
+                    accentColor={funnelStageAccent(index)}
                     splitDetails
                     largeValue
                     lines={[

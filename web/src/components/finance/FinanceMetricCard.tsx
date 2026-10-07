@@ -3,7 +3,12 @@
 import { ArrowDown, ArrowUp, Minus, type LucideIcon } from "lucide-react";
 import { useUiTheme } from "@/context/UiThemeContext";
 import { formatNumber } from "@/lib/kpiFormat";
-import { accentToStatus, STATUS_CLASSES } from "@/lib/financeStatus";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
+import { accentToStatus, STATUS_BAR_COLOR, STATUS_CLASSES, STATUS_EDGE_COLOR } from "@/lib/financeStatus";
+
+function funnelEdgeColor(accentColor: string): string | undefined {
+  return LEDGER_COLORS.funnel.find((color) => color.toUpperCase() === accentColor.toUpperCase());
+}
 
 type FinanceMetricCardProps = {
   title: string;
@@ -162,16 +167,47 @@ function DarkCard({
   );
 }
 
-function LedgerStatusMeta({ status, label }: { status: ReturnType<typeof accentToStatus>; label: string }) {
+const BARE_PCT = /^(-?\d+(?:\.\d+)?)%$/;
+
+function growthToneClass(text: string): string {
+  const match = /Avg\. growth:\s*([+-]?\d+(?:\.\d+)?)%/.exec(text);
+  if (!match) return "";
+  const value = Number(match[1]);
+  if (!Number.isFinite(value)) return "";
+  if (value > 0) return "font-semibold text-ledger-pos";
+  if (value < 0) return "font-semibold text-ledger-neg";
+  return "font-semibold text-ledger-mid";
+}
+
+function cardProgressPct(title: string, value: string, lines: string[]): number | null {
+  for (const line of lines) {
+    const match = BARE_PCT.exec(line.trim());
+    if (!match) continue;
+    const n = Number(match[1]);
+    if (Number.isFinite(n)) return Math.min(100, Math.max(0, n));
+  }
+  if (title.includes("%")) {
+    const match = BARE_PCT.exec(value.trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n)) return Math.min(100, Math.max(0, n));
+    }
+  }
+  return null;
+}
+
+function LedgerStatusBadge({
+  status,
+  label,
+}: {
+  status: ReturnType<typeof accentToStatus>;
+  label: string;
+}) {
   const Icon = status === "pos" ? ArrowUp : status === "neg" ? ArrowDown : Minus;
-  const color =
-    status === "pos"
-      ? "text-ledger-pos"
-      : status === "neg"
-        ? "text-ledger-neg"
-        : "text-ledger-mid";
   return (
-    <span className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold ${color}`}>
+    <span
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_CLASSES[status].badge}`}
+    >
       <Icon className="h-3 w-3" strokeWidth={1.75} aria-hidden />
       {label}
     </span>
@@ -185,9 +221,6 @@ function LedgerCard({
   lines = [],
   subtitle,
   compact = false,
-  prominent = false,
-  splitDetails = false,
-  largeValue = false,
   deltaPct,
   deltaHint = "",
   icon: Icon,
@@ -195,93 +228,89 @@ function LedgerCard({
 }: FinanceMetricCardProps) {
   const status = accentToStatus(accentColor);
   const styles = STATUS_CLASSES[status];
-  const valueSize = largeValue
-    ? "text-[25px] sm:text-[28px]"
-    : prominent
-      ? "text-[25px]"
-      : compact
-        ? "text-[21px]"
-        : splitDetails
-          ? "text-[21px] sm:text-[25px]"
-          : "text-[25px]";
-  const paddingClass = prominent || splitDetails ? "px-3.5 py-4" : compact ? "px-3 py-3" : "px-3.5 py-4";
-
-  const valueEl = (
-    <p className={`font-serif font-normal leading-none tabular-nums lining-nums ${valueSize} ${styles.value}`}>
-      {value}
-    </p>
-  );
-
-  const lineEls = (
-    <>
-      {subtitle && <p className="mt-1.5 text-[11.5px] leading-snug text-ledger-ink-2">{subtitle}</p>}
-      {lines.map((line) => (
-        <p key={line} className="mt-0.5 text-[11.5px] leading-snug text-ledger-ink-2">
-          {line}
-        </p>
-      ))}
-    </>
-  );
-
-  const deltaEl =
-    deltaPct === undefined ? null : (
-      <p
-        className={`mt-1 inline-flex items-center gap-0.5 text-[11.5px] font-semibold ${
-          deltaPct == null
-            ? "text-ledger-ink-3"
-            : deltaPct >= 0
-              ? "text-ledger-pos"
-              : "text-ledger-neg"
-        }`}
-      >
-        {deltaPct == null ? (
-          "—"
-        ) : (
-          <>
-            {deltaPct >= 0 ? (
-              <ArrowUp className="h-3 w-3" strokeWidth={1.75} aria-hidden />
-            ) : (
-              <ArrowDown className="h-3 w-3" strokeWidth={1.75} aria-hidden />
-            )}
-            {`${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%${deltaHint ? ` ${deltaHint}` : ""}`}
-          </>
-        )}
-      </p>
-    );
+  const showBadge = Boolean(statusLabel) && (status === "pos" || status === "mid" || status === "neg");
+  const detailParts = [subtitle, ...lines].filter((part): part is string => Boolean(part && part.trim()));
+  const growthParts = detailParts.filter((part) => /Avg\. growth:/.test(part));
+  const inlineParts = detailParts.filter((part) => !/Avg\. growth:/.test(part));
+  const progress = cardProgressPct(title, value, lines);
+  const valueSize = compact ? "text-[22px]" : "text-[25px]";
 
   return (
     <div
-      className={`relative w-full min-w-0 overflow-hidden rounded-[3px] border border-ledger-rule bg-ledger-surface ${styles.bar} ${paddingClass}`}
+      className={`relative flex w-full min-w-0 flex-col overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface shadow-[0_1px_2px_rgba(28,27,25,0.05)] ${
+        compact ? "px-3 py-3" : "px-3.5 py-3.5"
+      }`}
+      style={{ borderLeftWidth: 3, borderLeftColor: funnelEdgeColor(accentColor) ?? STATUS_EDGE_COLOR[status] }}
     >
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {Icon && (
-            <span
-              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] ${styles.chipBg} ${styles.chipIcon}`}
-            >
-              <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-            </span>
-          )}
-          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
-            {title}
-          </p>
-        </div>
-        {statusLabel ? <LedgerStatusMeta status={status} label={statusLabel} /> : null}
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+          {title}
+        </p>
+        {Icon ? (
+          <span
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${styles.chip}`}
+          >
+            <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+          </span>
+        ) : null}
       </div>
 
-      {splitDetails ? (
-        <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1.5">
-          <div className="min-w-0 shrink-0">{valueEl}</div>
-          {(lines.length > 0 || subtitle) && (
-            <div className="min-w-[8.5rem] max-w-full grow text-right">{lineEls}</div>
+      <p
+        className={`mt-2 font-sans font-semibold leading-none tracking-[-0.4px] text-ledger-ink tabular-nums ${valueSize}`}
+      >
+        {value}
+      </p>
+
+      {(showBadge || inlineParts.length > 0 || deltaPct !== undefined) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] leading-snug text-ledger-ink-2">
+          {showBadge && statusLabel ? <LedgerStatusBadge status={status} label={statusLabel} /> : null}
+          {showBadge && inlineParts.length > 0 ? <span aria-hidden>·</span> : null}
+          {inlineParts.map((part, index) => (
+            <span key={`${part}-${index}`} className="inline-flex items-center gap-1.5">
+              {index > 0 ? <span aria-hidden>·</span> : null}
+              {part}
+            </span>
+          ))}
+          {deltaPct !== undefined && (
+            <>
+              {(showBadge || inlineParts.length > 0) && <span aria-hidden>·</span>}
+              <span
+                className={`inline-flex items-center gap-0.5 font-semibold ${
+                  deltaPct == null ? "text-ledger-ink-3" : deltaPct >= 0 ? "text-ledger-pos" : "text-ledger-neg"
+                }`}
+              >
+                {deltaPct == null ? (
+                  "—"
+                ) : (
+                  <>
+                    {deltaPct >= 0 ? (
+                      <ArrowUp className="h-3 w-3" strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <ArrowDown className="h-3 w-3" strokeWidth={1.75} aria-hidden />
+                    )}
+                    {`${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%${deltaHint ? ` ${deltaHint}` : ""}`}
+                  </>
+                )}
+              </span>
+            </>
           )}
         </div>
-      ) : (
-        <>
-          {valueEl}
-          {lineEls}
-          {deltaEl}
-        </>
+      )}
+
+      {growthParts.map((part) => (
+        <p key={part} className="mt-1 flex items-center gap-1.5 text-[11.5px] leading-snug text-ledger-ink-2">
+          <span aria-hidden>·</span>
+          <span className={growthToneClass(part)}>{part}</span>
+        </p>
+      ))}
+
+      {progress != null && (
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-ledger-rule-soft" aria-hidden>
+          <div
+            className="h-full rounded-full"
+            style={{ width: `${progress}%`, backgroundColor: STATUS_BAR_COLOR[status] }}
+          />
+        </div>
       )}
     </div>
   );

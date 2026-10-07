@@ -1,6 +1,7 @@
 "use client";
 
 import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 type Props = {
@@ -12,13 +13,17 @@ type Props = {
   fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
 };
 
-function heatColor(value: number, max: number): string {
-  if (max <= 0 || value <= 0) return "rgba(27, 27, 27, 0.9)";
+function heatStyle(value: number, max: number): { backgroundColor: string; color: string } {
+  if (max <= 0 || value <= 0) {
+    return { backgroundColor: LEDGER_COLORS.paper, color: LEDGER_COLORS.ink2 };
+  }
   const intensity = Math.min(1, value / max);
-  const r = Math.round(27 + intensity * 180);
-  const g = Math.round(27 + intensity * 20);
-  const b = Math.round(27 + intensity * 20);
-  return `rgba(${r}, ${g}, ${b}, 0.95)`;
+  const stops = LEDGER_COLORS.map;
+  const index = Math.min(stops.length - 1, Math.round(intensity * (stops.length - 1)));
+  return {
+    backgroundColor: stops[index],
+    color: index >= 3 ? LEDGER_COLORS.labelOnDark : LEDGER_COLORS.ink,
+  };
 }
 
 export default function CommercialDataTable({
@@ -82,11 +87,11 @@ export default function CommercialDataTable({
                 return (
                   <td
                     key={col}
-                    className="border border-[#e5e7eb] px-3 py-2 text-center text-[0.75rem] font-normal"
+                    className="border border-ledger-rule-soft px-3 py-2 text-center text-[0.75rem] font-normal"
                     style={
                       isNum
-                        ? { backgroundColor: heatColor(num, maxVal), color: "#F5F5F5" }
-                        : { backgroundColor: "#ffffff", color: "#111111" }
+                        ? heatStyle(num, maxVal)
+                        : { backgroundColor: LEDGER_COLORS.surface, color: LEDGER_COLORS.ink }
                     }
                   >
                     {String(raw ?? "")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import type { CommercialRankingRow } from "@/types/commercial";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
@@ -10,10 +11,10 @@ type Props = {
 };
 
 function medalStyle(rank: number): { bg: string; border: string; text: string } {
-  if (rank === 1) return { bg: "linear-gradient(155deg,#f5e6a8,#c9a227)", border: "#7a6218", text: "#111" };
-  if (rank === 2) return { bg: "linear-gradient(155deg,#f2f2f2,#a8a8a8)", border: "#5a5a5a", text: "#111" };
-  if (rank === 3) return { bg: "linear-gradient(155deg,#e8b090,#a86a3a)", border: "#5c3d22", text: "#111" };
-  return { bg: "linear-gradient(155deg,#3a3a3a,#222)", border: "#444", text: "#F0F0F0" };
+  if (rank === 1) return { bg: LEDGER_COLORS.midBg, border: LEDGER_COLORS.mid, text: LEDGER_COLORS.ink };
+  if (rank === 2) return { bg: LEDGER_COLORS.neutralBg, border: LEDGER_COLORS.neutral, text: LEDGER_COLORS.ink };
+  if (rank === 3) return { bg: LEDGER_COLORS.paper, border: LEDGER_COLORS.rule, text: LEDGER_COLORS.ink };
+  return { bg: LEDGER_COLORS.surface, border: LEDGER_COLORS.rule, text: LEDGER_COLORS.ink2 };
 }
 
 export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Props) {

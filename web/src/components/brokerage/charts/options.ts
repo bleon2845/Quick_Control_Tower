@@ -2,24 +2,15 @@ import type { EChartsOption } from "echarts";
 import type { BrokerageCharts, BrokerageMode } from "@/types/brokerage";
 import {
   ECHART_BASE,
-  QCT_COLORS,
+  LEDGER_COLORS,
   axisStyle,
   legendStyle,
+  seriesColor,
   tooltipStyle,
 } from "@/components/kpi/charts/theme";
 
-/** Corporate palette (graphs-ui §5) — LTL yellow, FTL dark gold. */
-const LTL = QCT_COLORS.yellow;
-const FTL = "#473B01";
-const REP_PALETTE = [
-  QCT_COLORS.yellow,
-  QCT_COLORS.green,
-  QCT_COLORS.yellowLight,
-  QCT_COLORS.brown,
-  QCT_COLORS.gray,
-  "#FFFFFF",
-  "#EF4444",
-] as const;
+const LTL = LEDGER_COLORS.ink;
+const FTL = LEDGER_COLORS.gold;
 
 export type UsMapMetric = "count" | "revenue" | "profit";
 
@@ -64,7 +55,7 @@ export function monthlyServicesOption(
         verticalAlign: "bottom",
         fontSize: 10,
         fontFamily: "Inter, system-ui, sans-serif",
-        color: "#111111",
+        color: LEDGER_COLORS.labelOnDark,
         formatter: "{c}",
       },
     });
@@ -83,7 +74,7 @@ export function monthlyServicesOption(
         verticalAlign: "bottom",
         fontSize: 10,
         fontFamily: "Inter, system-ui, sans-serif",
-        color: "#FFFFFF",
+        color: LEDGER_COLORS.labelOnDark,
         formatter: "{c}",
       },
     });
@@ -130,11 +121,11 @@ export function monthlyServicesOption(
         data: revenue,
         yAxisIndex: 1,
         itemStyle: {
-          color: QCT_COLORS.green,
-          borderColor: QCT_COLORS.green,
+          color: LEDGER_COLORS.compliance,
+          borderColor: LEDGER_COLORS.compliance,
           borderWidth: 2,
         },
-        lineStyle: { color: QCT_COLORS.green, width: 2 },
+        lineStyle: { color: LEDGER_COLORS.compliance, width: 2 },
         symbolSize: 8,
         label: {
           show: charts.labels.length <= 18,
@@ -142,7 +133,7 @@ export function monthlyServicesOption(
           distance: 6,
           formatter: (p: { value?: unknown }) => moneyLabel(p.value),
           fontSize: 11,
-          color: QCT_COLORS.textLight,
+          color: LEDGER_COLORS.labelOutside,
         },
       },
     ],
@@ -199,9 +190,9 @@ export function usStateMapOption(
       calculable: false,
       itemWidth: 14,
       itemHeight: 120,
-      textStyle: { color: "#ccc", fontSize: 10 },
+      textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
       inRange: {
-        color: ["#CF2417", "#FFEB3B", "#0FD614"],
+        color: [...LEDGER_COLORS.map],
       },
     },
     series: [
@@ -212,13 +203,13 @@ export function usStateMapOption(
         roam: true,
         scaleLimit: { min: 0.8, max: 4 },
         emphasis: {
-          label: { show: true, color: "#111111" },
-          itemStyle: { areaColor: QCT_COLORS.yellow },
+          label: { show: true, color: LEDGER_COLORS.ink },
+          itemStyle: { areaColor: LEDGER_COLORS.gold },
         },
         itemStyle: {
-          borderColor: QCT_COLORS.dark,
+          borderColor: LEDGER_COLORS.surface,
           borderWidth: 0.6,
-          areaColor: "rgba(255,255,255,0.06)",
+          areaColor: LEDGER_COLORS.paper,
         },
         data,
       },
@@ -249,7 +240,7 @@ export function repTrendOption(charts: BrokerageCharts["repTrend"]): EChartsOpti
       axisLabel: { ...axisStyle().axisLabel, formatter: moneyAxis },
     },
     series: charts.series.map((s, idx) => {
-      const color = REP_PALETTE[idx % REP_PALETTE.length];
+      const color = seriesColor(idx);
       return {
         name: s.name,
         type: "line" as const,
@@ -287,14 +278,14 @@ export function newClientsOption(charts: BrokerageCharts["newClientsByMonth"]): 
         type: "bar",
         name: "New clients",
         data: charts.counts,
-        itemStyle: { color: QCT_COLORS.yellow },
+        itemStyle: { color: LEDGER_COLORS.ink },
         barMaxWidth: 36,
         label: {
           show: showLabels,
           position: "insideBottom",
           verticalAlign: "bottom",
           fontSize: 10,
-          color: "#111111",
+          color: LEDGER_COLORS.labelOnDark,
           formatter: "{c}",
         },
       },
@@ -330,9 +321,9 @@ export function clientCumulativeOption(
         type: "line",
         name: "Cumulative USD",
         smooth: true,
-        areaStyle: { color: "rgba(253,212,2,0.12)" },
-        lineStyle: { color: QCT_COLORS.yellow, width: 2 },
-        itemStyle: { color: QCT_COLORS.yellow },
+        areaStyle: { color: LEDGER_COLORS.gold, opacity: 0.12 },
+        lineStyle: { color: LEDGER_COLORS.gold, width: 2 },
+        itemStyle: { color: LEDGER_COLORS.gold },
         showSymbol: points.length <= 8,
         symbolSize: 6,
         data: points.map((p) => p.usd),

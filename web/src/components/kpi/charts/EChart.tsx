@@ -4,21 +4,17 @@ import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef } fro
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
 import type EChartsReact from "echarts-for-react/lib/core";
-import { useUiTheme } from "@/context/UiThemeContext";
-import { chartMotion, echarts, ensureQctTheme, QCT_CHART_THEME, QCT_LEDGER_CHART_THEME } from "./echartsCore";
+import { chartMotion, echarts, ensureQctTheme, QCT_LEDGER_CHART_THEME } from "./echartsCore";
 
 export type ChartExportHandle = {
   exportPng: (filename?: string) => void;
 };
-
-type EChartTheme = "qct" | "qct-ledger";
 
 type EChartProps = {
   option: EChartsOption;
   height?: number | string;
   className?: string;
   dataPointCount?: number;
-  theme?: EChartTheme;
 };
 
 function countDataPoints(option: EChartsOption): number {
@@ -47,13 +43,10 @@ function downloadDataUrl(dataUrl: string, filename: string) {
 }
 
 const EChartInner = forwardRef<ChartExportHandle, EChartProps>(function EChartInner(
-  { option, height = 320, className, dataPointCount = 0, theme },
+  { option, height = 320, className, dataPointCount = 0 },
   ref,
 ) {
   const chartRef = useRef<EChartsReact | null>(null);
-  const uiTheme = useUiTheme();
-  const resolvedTheme: EChartTheme =
-    theme ?? (uiTheme === "ledger" ? QCT_LEDGER_CHART_THEME : QCT_CHART_THEME);
 
   useEffect(() => {
     ensureQctTheme();
@@ -76,18 +69,18 @@ const EChartInner = forwardRef<ChartExportHandle, EChartProps>(function EChartIn
       const dataUrl = inst.getDataURL({
         type: "png",
         pixelRatio: 2,
-        backgroundColor: resolvedTheme === "qct-ledger" ? "#FFFFFF" : "#1a1a1a",
+        backgroundColor: "#FFFFFF",
       });
       downloadDataUrl(dataUrl, filename);
     },
-  }), [resolvedTheme]);
+  }));
 
   return (
     <ReactEChartsCore
       ref={chartRef}
       echarts={echarts}
       option={memoOption}
-      theme={resolvedTheme}
+      theme={QCT_LEDGER_CHART_THEME}
       style={{ height, width: "100%" }}
       className={className}
       notMerge={false}

@@ -1,6 +1,7 @@
 import type { EChartsOption } from "echarts";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 
-export const CHART_PANEL_BG = "#151821";
+export const CHART_PANEL_BG = LEDGER_COLORS.surface;
 
 export type OverviewSeriesDataset = {
   categories: string[];
@@ -71,7 +72,7 @@ export function buildStackedBlockBarOption(
             top: "middle",
             style: {
               text: emptyLabel,
-              fill: "#888888",
+              fill: LEDGER_COLORS.ink3,
               fontSize: 13,
             },
           },
@@ -149,7 +150,7 @@ export function buildBubbleOption(
             top: "middle",
             style: {
               text: emptyLabel,
-              fill: "#888888",
+              fill: LEDGER_COLORS.ink3,
               fontSize: 13,
             },
           },

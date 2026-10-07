@@ -1,6 +1,6 @@
 import type { EChartsOption } from "echarts";
 import type { CallbackDataParams } from "echarts/types/dist/shared";
-import { LEDGER_COLORS, QCT_COLORS } from "@/components/kpi/charts/theme";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import type { FinanceDashboard } from "@/types/finance";
 
 export type FinanceChartPalette = {
@@ -28,7 +28,7 @@ export const LEDGER_FINANCE_PALETTE: FinanceChartPalette = {
   storage: LEDGER_COLORS.ink3,
   outbound: LEDGER_COLORS.ink,
   pallets: LEDGER_COLORS.pos,
-  bdm: ["#1C1B19", "#D9A800", "#8D887D", "#C9C3B5", "#5C5850", "#B8860B"],
+  bdm: [...LEDGER_COLORS.series, LEDGER_COLORS.compliance],
   seriesLabel: LEDGER_COLORS.ink2,
   heatmapByCompliance: true,
 };
@@ -75,11 +75,11 @@ export function ytdMonthlyTotalOption(
   const barData = chart.invoiced.map((v, i) =>
     chart.forecast[i] != null ? chart.forecast[i] : v,
   );
-  const invoicedBar = palette?.invoicedBar ?? QCT_COLORS.yellow;
-  const forecastBar = palette?.forecastBar ?? "#A5A5A5";
-  const barLabel = palette?.barLabel ?? "#111111";
-  const trendColor = palette?.trend ?? "#FFFFFF";
-  const complianceColor = palette?.compliance ?? QCT_COLORS.green;
+  const invoicedBar = palette?.invoicedBar ?? LEDGER_COLORS.ink;
+  const forecastBar = palette?.forecastBar ?? LEDGER_COLORS.neutral;
+  const barLabel = palette?.barLabel ?? LEDGER_COLORS.labelOnDark;
+  const trendColor = palette?.trend ?? LEDGER_COLORS.ink3;
+  const complianceColor = palette?.compliance ?? LEDGER_COLORS.compliance;
   const barColors = chart.invoiced.map((_, i) =>
     chart.forecast[i] != null ? forecastBar : invoicedBar,
   );
@@ -173,7 +173,7 @@ export function ytdBlHeatmapOption(
   });
 
   const maxVal = Math.max(...chart.values.flatMap((row) => row), 1);
-  const labelColor = palette?.seriesLabel ?? "#111";
+  const labelColor = byCompliance ? LEDGER_COLORS.ink : (palette?.seriesLabel ?? LEDGER_COLORS.ink);
 
   return {
     tooltip: {
@@ -227,14 +227,14 @@ export function ytdBlHeatmapOption(
           bottom: 4,
           itemWidth: 14,
           itemHeight: 120,
-          textStyle: { color: "#ccc", fontSize: 10 },
-          inRange: { color: ["#CF2417", "#FFEB3B", "#0FD614"] },
+          textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
+          inRange: { color: [...LEDGER_COLORS.map] },
         },
     series: [
       {
         type: "heatmap",
         data,
-        itemStyle: byCompliance ? { borderColor: "#FFFFFF", borderWidth: 2 } : undefined,
+        itemStyle: byCompliance ? { borderColor: LEDGER_COLORS.surface, borderWidth: 2 } : undefined,
         label: {
           show: true,
           formatter: (p: CallbackDataParams) => {
@@ -305,14 +305,14 @@ export function bdmGroupedBarOption(
               return count != null ? `${val}K\n${count} cust.` : `${val}K`;
             },
             fontSize: 10,
-            color: palette?.seriesLabel ?? "#ccc",
+            color: palette?.seriesLabel ?? LEDGER_COLORS.labelOutside,
           }
         : {
             show: true,
             position: "top" as const,
             formatter: "{c}K",
             fontSize: 10,
-            color: palette?.seriesLabel ?? "#ccc",
+            color: palette?.seriesLabel ?? LEDGER_COLORS.labelOutside,
           },
     })),
   };
@@ -356,7 +356,7 @@ export function quotesWonHistoryOption(
         type: "bar",
         barWidth: "52%",
         data: counts,
-        itemStyle: { color: QCT_COLORS.yellow },
+        itemStyle: { color: LEDGER_COLORS.ink },
         label: {
           show: true,
           position: "insideBottom",
@@ -364,14 +364,14 @@ export function quotesWonHistoryOption(
           formatter: (p) =>
             p.value != null ? Math.round(Number(p.value)).toLocaleString() : "",
           fontSize: 13,
-          color: "#111111",
+          color: LEDGER_COLORS.labelOnDark,
         },
       },
       {
         name: "Trend",
         type: "line",
         data: trend,
-        lineStyle: { color: "#FFFFFF", type: "dashed" },
+        lineStyle: { color: LEDGER_COLORS.ink3, type: "dashed" },
         showSymbol: true,
         symbolSize: 4,
       },
@@ -380,14 +380,14 @@ export function quotesWonHistoryOption(
         type: "line",
         yAxisIndex: 1,
         data: chart.invoiceValue,
-        lineStyle: { color: QCT_COLORS.green },
-        itemStyle: { color: QCT_COLORS.green },
+        lineStyle: { color: LEDGER_COLORS.gold },
+        itemStyle: { color: LEDGER_COLORS.gold },
         label: {
           show: true,
           position: "top",
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
           fontSize: 10,
-          color: QCT_COLORS.green,
+          color: LEDGER_COLORS.labelOutside,
         },
       },
     ],
@@ -445,7 +445,7 @@ export function warehouseBillingMonthlyOption(
         stack: "billed",
         barWidth: "52%",
         data: receiving,
-        itemStyle: { color: palette?.receiving ?? QCT_COLORS.yellow },
+        itemStyle: { color: palette?.receiving ?? LEDGER_COLORS.gold },
       },
       {
         name: "Storage",
@@ -453,7 +453,7 @@ export function warehouseBillingMonthlyOption(
         stack: "billed",
         barWidth: "52%",
         data: storage,
-        itemStyle: { color: palette?.storage ?? "#A5A5A5" },
+        itemStyle: { color: palette?.storage ?? LEDGER_COLORS.ink3 },
       },
       {
         name: "Outbound",
@@ -461,15 +461,15 @@ export function warehouseBillingMonthlyOption(
         stack: "billed",
         barWidth: "52%",
         data: outbound,
-        itemStyle: { color: palette?.outbound ?? "#60A5FA" },
+        itemStyle: { color: palette?.outbound ?? LEDGER_COLORS.ink },
       },
       {
         name: "Pallets",
         type: "line",
         yAxisIndex: 1,
         data: chart.pallets,
-        lineStyle: { color: palette?.pallets ?? QCT_COLORS.green },
-        itemStyle: { color: palette?.pallets ?? QCT_COLORS.green },
+        lineStyle: { color: palette?.pallets ?? LEDGER_COLORS.pos },
+        itemStyle: { color: palette?.pallets ?? LEDGER_COLORS.pos },
         showSymbol: true,
         symbolSize: 6,
         label: {
@@ -478,7 +478,7 @@ export function warehouseBillingMonthlyOption(
           formatter: (p) =>
             typeof p.value === "number" ? formatPalletsLabel(p.value) : "",
           fontSize: 10,
-          color: palette?.pallets ?? QCT_COLORS.green,
+          color: palette?.pallets ?? LEDGER_COLORS.pos,
         },
       },
     ],
