@@ -49,6 +49,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 |--------|-----|----------------|------------------|------------|
 | **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | Independiente (ya no lanza QuickApp) |
 | **Activo** | `sync_quickapp_quotes` | Diario **06:20** | **01:20** | Tras Primus; independiente de BI Smart |
+| **Activo** | `sync_warehouse_storage` | Diario **06:25** | **01:25** | Tras QBO / Primus / QuickApp; snapshot Storage `etl_date` |
 | **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
 | **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de QuickApp 06:20 |
 | **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | Independiente del lote Finances 06:00 UTC |
@@ -69,6 +70,7 @@ UTC 01:00  BI Smart services                             ← 20:00 Colombia día
      06:00  QuickBooks QBO P&L → quickbooks              ← 01:00 Colombia
      06:15  Primus finance daily                         ← 01:15 Colombia
      06:20  QuickApp quotes                              ← 01:20 Colombia
+     06:25  warehouse storage snapshot                   ← 01:25 Colombia
      06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
      11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
@@ -93,6 +95,7 @@ COL 20:00  BI Smart services
      01:00  QuickBooks QBO P&L
      01:15  Primus
      01:20  QuickApp quotes
+     01:25  warehouse storage snapshot
      01:30  Bigin deals → activities +5 min
      05:00  Bigin deals → activities +5 min
      06:00  primer orders → orders_new
@@ -106,7 +109,7 @@ COL 20:00  BI Smart services
      18:30  Bigin deals → activities +5 min
 ```
 
-Primus, QBO y QuickApp arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:20 UTC**). Bigin Finances sigue a las **06:30 UTC**. No comparten minuto de arranque.
+Primus, QBO y QuickApp arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:20 UTC**). El snapshot Storage de warehouse sigue a las **06:25 UTC**. Bigin Finances a las **06:30 UTC**. No comparten minuto de arranque.
 
 ---
 
@@ -216,7 +219,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `mintsoft_asn` |
 | **UI que alimenta** | [Inbound](Inbound.md) |
 
-**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto) y refresh de `mintsoft_asn_analytics` + capas mensuales inbound.
+**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto), refresh de `mintsoft_asn_analytics`, join `GET /api/Product/List` → `pallet_sizes` / `qty_pallets` (solo filas sin valor), y capas mensuales inbound. El recálculo mensual de PalletSizes + snapshot Storage (`ProductsInLocationReport`) se dispara desde Finances Settings, no desde este cron.
 
 **Manual:** `python -m services.etl.sync_mintsoft_asn`
 
@@ -259,6 +262,24 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 **Qué actualiza:** BI Smart `quotations_report_all` → `quickapp_quotes` (mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`). Corre a primera hora, 5 min después de Primus. Ya no depende de `sync_services_report_all`.
 
 **Manual:** `python -m services.etl.sync_quickapp_quotes`
+
+---
+
+### 3.7b `sync_warehouse_storage`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_warehouse_storage.py` |
+| **Cron** | `hour=6, minute=25` (diario) |
+| **Servidor (UTC)** | **06:25** |
+| **Colombia (UTC−5)** | **01:25** |
+| **Pipeline `etl_sync_run`** | `warehouse_storage` |
+| **UI que alimenta** | [Finances](Finances.md) (Billing Warehouse · Storage) |
+
+**Qué actualiza:** `GET /api/Reports/ProductsInLocationReport` por cliente Mintsoft activo, join PalletSizes vía `GET /api/Product/List` (fallback ASN), y escribe `warehouse_storage_location` con `etl_date` (fecha Colombia) para histórico. El billing del mes usa el snapshot más reciente de ese mes. Allocation cobra 1 pallet por ubicación; Quarantine = Quantity / PalletSizes.
+
+**Manual:** `python -m services.etl.sync_warehouse_storage`
 
 ---
 

@@ -98,6 +98,7 @@ _ASN_TIMING_PHASES: tuple[tuple[str, str], ...] = (
     ("transform", "Transform DataFrames"),
     ("list_upsert", "Upsert mintsoft_asn_list"),
     ("analytics", "Refresh mintsoft_asn_analytics"),
+    ("pallets", "PalletSizes / qty_pallets"),
     ("materialized_views", "Refresh MVs / capas mensuales"),
     ("warm_cache", "Warm cache inbound"),
 )
@@ -538,6 +539,21 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log("Refrescando mintsoft_asn_analytics…\n")
         n_analytics = refresh_mintsoft_asn_analytics(engine)
         timings["analytics"] = time.perf_counter() - t_phase
+
+        t_phase = time.perf_counter()
+        try:
+            from services.etl.mintsoft_asn_pallets import refresh_asn_pallet_fields
+
+            _log("Enriqueciendo PalletSizes / qty_pallets…\n")
+            pallet_result = refresh_asn_pallet_fields(eng=engine, only_missing=True, verbose=True)
+            timings["pallets"] = time.perf_counter() - t_phase
+            _log(
+                f"  PalletSizes: updated={pallet_result.get('updated')} "
+                f"matched={pallet_result.get('matched')} missing={pallet_result.get('missing')}"
+            )
+        except Exception as pallet_exc:
+            timings["pallets"] = time.perf_counter() - t_phase
+            _log(f"PalletSizes enrich skipped: {pallet_exc}")
 
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()

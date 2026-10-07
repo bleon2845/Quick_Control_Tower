@@ -18,6 +18,7 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
   - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
+  - sync_warehouse_storage: 06:25 UTC (diario) = 01:25 Colombia (después de QBO/Primus/QuickApp)
   - sync_bigin_deals: 06:30, 10:00, 18:30, 23:30 UTC
     = 01:30, 05:00, 13:30, 18:30 Colombia
     (no comparte :00 con mintsoft_orders 11:00–23:00 UTC)
@@ -62,6 +63,7 @@ from services.etl.sync_primus_finance_daily import run_sync as sync_primus_finan
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
 from services.etl.sync_quickbooks_qbo import run_sync as sync_quickbooks_qbo
+from services.etl.sync_warehouse_storage import run_sync as sync_warehouse_storage
 
 
 def _setup_logging() -> logging.Logger:
@@ -251,6 +253,15 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
     _run_mintsoft_orders_new_job(logger)
 
 
+def _run_warehouse_storage_job(logger: logging.Logger) -> None:
+    logger.info("Iniciando job: sync_warehouse_storage")
+    try:
+        rows = sync_warehouse_storage(triggered_by="scheduler")
+        logger.info("Job finalizado OK: sync_warehouse_storage rows=%s", rows)
+    except Exception:
+        logger.exception("Job fallido: sync_warehouse_storage")
+
+
 def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
     logger.info("Iniciando job: sync_quickapp_quotes")
     try:
@@ -372,6 +383,17 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
+    # 01:25 Colombia = 06:25 UTC. Storage snapshot after QBO/Primus/QuickApp.
+    scheduler.add_job(
+        lambda: _run_warehouse_storage_job(logger),
+        trigger="cron",
+        hour=6,
+        minute=25,
+        id="warehouse_storage",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+    )
     # EasyPost semanal: pausado (reactivación: descomentar add_job domingo 00:00).
     # scheduler.add_job(
     #     lambda: _run_easypost_weekly_rates_job(logger),
@@ -455,6 +477,7 @@ def main() -> None:
         "primus finance daily 06:15 UTC (01:15 Colombia); "
         "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
         "quickapp quotes 06:20 UTC (01:20 Colombia); "
+        "warehouse storage 06:25 UTC (01:25 Colombia); "
         "bi_smart services 01:00 UTC (20:00 Colombia día anterior); "
         "bigin deals 06:30/10:00/18:30/23:30 UTC "
         "(01:30/05:00/13:30/18:30 Colombia, fuera de orders :00); "
