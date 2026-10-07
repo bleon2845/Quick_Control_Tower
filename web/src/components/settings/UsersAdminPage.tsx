@@ -10,7 +10,6 @@ import {
   Mail,
   Pencil,
   Plus,
-  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import {
   apiResendAdminInvite,
   apiUpdateAdminUser,
 } from "@/lib/api";
+import ModulePageHeader from "@/components/platform/ModulePageHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { AdminUser, AssignableProfile } from "@/types/admin-users";
@@ -229,22 +229,19 @@ export default function UsersAdminPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-3 py-1 text-xs font-medium text-quick-yellow">
-            <UserCog className="h-3.5 w-3.5" />
-            {t("sidebar.settings")}
-          </div>
-          <h1 className="font-display text-2xl font-bold text-white">{t("adminUsers.title")}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-quick-gray-light">{t("adminUsers.subtitle")}</p>
-        </div>
-        {!formMode && (
-          <button type="button" onClick={openCreate} className="btn-primary shrink-0">
-            <Plus className="h-4 w-4" />
-            {t("adminUsers.createUser")}
-          </button>
-        )}
-      </div>
+      <ModulePageHeader
+        kicker={t("sidebar.settings")}
+        title={t("adminUsers.title")}
+        subtitle={t("adminUsers.subtitle")}
+        aside={
+          !formMode ? (
+            <button type="button" onClick={openCreate} className="btn-primary shrink-0">
+              <Plus className="h-4 w-4" />
+              {t("adminUsers.createUser")}
+            </button>
+          ) : null
+        }
+      />
 
       {feedback && (
         <div

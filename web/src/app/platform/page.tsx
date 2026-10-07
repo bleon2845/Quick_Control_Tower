@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Building2 } from "lucide-react";
+import ModulePageHeader from "@/components/platform/ModulePageHeader";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
-import PlatformCoverBanner from "@/components/platform/PlatformCoverBanner";
 
 export default function PlatformHomePage() {
   const { t, locale } = useTranslation();
@@ -25,15 +25,15 @@ export default function PlatformHomePage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PlatformCoverBanner variant="strip">
-        <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
-          {t("dashboard.welcome")}, {user.email}
-        </h1>
-        <p className="mt-1 text-sm text-quick-gray-light">
-          {t("dashboard.profile")}:{" "}
-          <span className="font-medium text-quick-yellow">{profileName}</span>
-        </p>
-      </PlatformCoverBanner>
+      <ModulePageHeader
+        kicker={t("sidebar.home")}
+        title={`${t("dashboard.welcome")}, ${user.email}`}
+        subtitle={
+          <>
+            {t("dashboard.profile")}: <span className="font-medium text-ledger-ink">{profileName}</span>
+          </>
+        }
+      />
 
       {user.userType === "client" && user.clientShortname && (
         <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-3 py-1 text-xs font-medium text-quick-yellow">

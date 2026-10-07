@@ -5,6 +5,7 @@ import { LogOut, Menu, PanelLeft, PanelLeftClose, X } from "lucide-react";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import ApiOfflineBanner from "@/components/platform/ApiOfflineBanner";
 import AppSidebar from "@/components/platform/AppSidebar";
+import { UiThemeProvider } from "@/context/UiThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
@@ -54,56 +55,68 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/5 bg-quick-gray-dark/90 px-3 backdrop-blur-md sm:h-16 sm:px-6">
+      <UiThemeProvider theme="ledger">
+      <div
+        data-theme="ledger"
+        className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden bg-ledger-paper text-ledger-ink"
+      >
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-ledger-rule bg-ledger-paper px-3 sm:h-16 sm:px-6">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
-              className="rounded-lg p-2 text-quick-gray-light transition hover:bg-white/5 hover:text-white lg:hidden"
+              className="rounded-[6px] p-2 text-ledger-ink-2 transition hover:bg-ledger-neutral-bg hover:text-ledger-ink lg:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label={t("nav.menu")}
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" strokeWidth={1.75} />
             </button>
 
             <button
               type="button"
-              className="hidden rounded-lg p-2 text-quick-gray-light transition hover:bg-white/5 hover:text-white lg:inline-flex"
+              className="hidden rounded-[6px] p-2 text-ledger-ink-2 transition hover:bg-ledger-neutral-bg hover:text-ledger-ink lg:inline-flex"
               onClick={toggleSidebarHidden}
               aria-label={sidebarHidden ? t("sidebar.show") : t("sidebar.hide")}
               title={sidebarHidden ? t("sidebar.show") : t("sidebar.hide")}
             >
-              {sidebarHidden ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+              {sidebarHidden ? (
+                <PanelLeft className="h-5 w-5" strokeWidth={1.75} />
+              ) : (
+                <PanelLeftClose className="h-5 w-5" strokeWidth={1.75} />
+              )}
             </button>
 
             {mobileOpen && (
               <button
                 type="button"
-                className="rounded-lg p-2 text-white lg:hidden"
+                className="rounded-[6px] p-2 text-ledger-ink lg:hidden"
                 onClick={() => setMobileOpen(false)}
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" strokeWidth={1.75} />
               </button>
             )}
 
             <div className="hidden sm:block">
-              <p className="text-[10px] uppercase tracking-widest text-quick-gray-light sm:text-xs">
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-ledger-ink-3">
                 Quick Control Tower
               </p>
-              <p className="truncate text-sm font-medium text-white">{user?.email}</p>
+              <p className="truncate text-[13px] text-ledger-ink">{user?.email}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-3 sm:gap-4">
             <LanguageSwitcher />
-            <button type="button" onClick={logout} className="btn-primary text-sm">
-              <LogOut className="h-4 w-4" />
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-2 rounded-[6px] bg-[#1C1B19] px-3 py-1.5 text-sm font-medium text-[#F4F1E8] transition hover:bg-[#34332e]"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.75} />
               <span className="hidden sm:inline">{t("nav.logout")}</span>
             </button>
           </div>
         </header>
 
-        <main className="relative flex-1 overflow-auto p-3 sm:p-5 lg:p-6">
+        <main className="relative flex-1 overflow-auto bg-ledger-paper p-3 sm:p-5 lg:p-6">
           <div className="mb-4">
             <ApiOfflineBanner />
           </div>
@@ -111,16 +124,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={toggleSidebarHidden}
-              className="mb-4 hidden items-center gap-2 rounded-lg border border-white/10 bg-quick-gray-dark/90 px-3 py-2 text-sm text-quick-gray-light transition hover:border-quick-yellow/30 hover:text-white lg:inline-flex"
+              className="mb-4 hidden items-center gap-2 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink lg:inline-flex"
               aria-label={t("sidebar.show")}
             >
-              <PanelLeft className="h-4 w-4 text-quick-yellow" />
+              <PanelLeft className="h-4 w-4 text-ledger-ink-2" strokeWidth={1.75} />
               {t("sidebar.show")}
             </button>
           )}
           {children}
         </main>
       </div>
+      </UiThemeProvider>
     </div>
   );
 }

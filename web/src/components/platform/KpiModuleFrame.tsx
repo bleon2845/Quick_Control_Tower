@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2 } from "lucide-react";
+import ModulePageHeader from "@/components/platform/ModulePageHeader";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
 
@@ -17,19 +18,21 @@ export default function KpiModuleFrame({ titleKey, subtitleKey, children }: KpiM
 
   return (
     <div className="w-full">
-      <div className="mb-8 border-b border-quick-yellow/20 pb-6">
-        <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-quick-yellow">
-          {t("sidebar.customerKpi")}
-        </div>
-        <h1 className="font-display text-3xl font-bold text-white">{t(titleKey)}</h1>
-        <p className="mt-2 max-w-3xl text-quick-gray-light">{t(subtitleKey)}</p>
-        {isClient && user?.clientShortname && (
-          <p className="mt-4 inline-flex items-center gap-2 rounded-lg border border-quick-yellow/25 bg-quick-black px-3 py-2 text-sm text-quick-yellow">
-            <Building2 className="h-4 w-4" />
-            {t("kpi.clientScope")}: <strong>{user.clientShortname}</strong>
-          </p>
-        )}
-      </div>
+      <ModulePageHeader
+        kicker={t("sidebar.customerKpi")}
+        title={t(titleKey)}
+        subtitle={
+          <>
+            {t(subtitleKey)}
+            {isClient && user?.clientShortname ? (
+              <span className="mt-3 flex items-center gap-2 text-[13px] text-ledger-ink-2">
+                <Building2 className="h-4 w-4" strokeWidth={1.75} />
+                {t("kpi.clientScope")}: <strong className="font-semibold text-ledger-ink">{user.clientShortname}</strong>
+              </span>
+            ) : null}
+          </>
+        }
+      />
 
       {children ?? (
         <div className="glass-card p-8">
