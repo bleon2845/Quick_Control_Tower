@@ -85,7 +85,7 @@ export default function LazyCommercialTable({
   if (totalRows === 0) return null;
 
   return (
-    <div className="ops-table-panel mb-3 overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-br from-quick-gray-dark/80 to-quick-black/90 backdrop-blur-sm">
+    <div className="mb-3 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

@@ -87,15 +87,15 @@ export default function CommercialDashboard() {
   if (loading && !data) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
-        <div className="h-10 w-10 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
       </div>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="glass-card p-6 text-center">
-        <p className="text-red-300">{error}</p>
+      <div className="rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-6 text-center text-ledger-neg">
+        <p className="text-ledger-neg">{error}</p>
         <button type="button" onClick={() => refresh()} className="btn-primary mt-4 text-sm">
           {t("commercial.retry")}
         </button>
@@ -120,7 +120,7 @@ export default function CommercialDashboard() {
       />
 
       {data?.empty && (
-        <div className="glass-card mb-6 p-6 text-quick-gray-light">
+        <div className="mb-6 rounded-[6px] border border-ledger-rule bg-ledger-surface p-6 text-ledger-ink-2">
           <p>{data.message ?? t("commercial.emptyData")}</p>
         </div>
       )}
@@ -183,7 +183,7 @@ export default function CommercialDashboard() {
                         onClick={() => setDealsCreatedMode(mode)}
                         className={`rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase transition ${
                           dealsCreatedMode === mode
-                            ? "bg-quick-yellow text-quick-black"
+                            ? "bg-ledger-ink text-[#F4F1E8]"
                             : "border border-white/10 text-quick-gray-light hover:bg-white/5"
                         }`}
                       >

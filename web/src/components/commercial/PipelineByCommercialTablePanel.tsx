@@ -215,7 +215,7 @@ function PipelineByCommercialTablePanelInner({ rows }: Props) {
   if (!rows.length) return null;
 
   return (
-    <div className="ops-table-panel mb-6 overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/90 to-quick-black/80 shadow-lg shadow-black/30 backdrop-blur-sm">
+    <div className="mb-6 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">

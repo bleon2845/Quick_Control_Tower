@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { Filter, RefreshCw } from "lucide-react";
 import type { CommercialFilterState, CommercialMeta } from "@/types/commercial";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import {
@@ -41,17 +41,18 @@ export default function CommercialFiltersPanel({
   };
 
   return (
-    <div className="glass-card mb-6 p-4">
+    <div className="mb-6 border-b border-ledger-rule border-t-[2px] border-t-ledger-ink py-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-ledger-ink">
+          <Filter className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           {t("commercial.filters")}
         </h2>
         <div className="flex items-center gap-3">
           {meta?.dataStatus?.message && meta.dataStatus.message !== "OK" && (
-            <p className="text-xs text-quick-gray-light">{meta.dataStatus.message}</p>
+            <p className="text-xs text-ledger-ink-2">{meta.dataStatus.message}</p>
           )}
           {lastSyncLabel ? (
-            <span className="text-[10px] tabular-nums text-quick-gray-light">
+            <span className="text-[10px] tabular-nums text-ledger-ink-2">
               {t("commercial.lastSync")}: {lastSyncLabel}
             </span>
           ) : null}
@@ -59,10 +60,10 @@ export default function CommercialFiltersPanel({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-quick-gray-light transition hover:border-quick-yellow/30 hover:text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-medium text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:opacity-50"
             title={t("commercial.refresh")}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
             {t("commercial.refresh")}
           </button>
         </div>
@@ -119,13 +120,13 @@ function FilterSelect({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+      <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
         {label}
       </label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-white/10 bg-quick-black/60 px-3 py-2 text-sm text-white"
+        className="w-full rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink"
       >
         {options.map((o) => (
           <option key={o} value={o}>

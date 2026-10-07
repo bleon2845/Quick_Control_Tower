@@ -21,7 +21,7 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
   const { t } = useTranslation();
 
   if (!rows.length) {
-    return <p className="mb-6 text-sm text-quick-gray-light">{emptyMessage}</p>;
+    return <p className="mb-6 text-sm text-ledger-ink-2">{emptyMessage}</p>;
   }
 
   return (
@@ -31,7 +31,7 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
         return (
           <div
             key={`${row.rank}-${row.ownerName}`}
-            className="flex min-w-0 w-full flex-col gap-3 rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/80 to-quick-black/90 px-4 py-3"
+            className="flex min-w-0 w-full flex-col gap-3 rounded-[6px] border border-ledger-rule bg-ledger-surface px-4 py-3 shadow-[0_1px_2px_rgba(28,27,25,0.05)]"
           >
             <div className="flex items-center gap-3">
               <div
@@ -45,17 +45,17 @@ export default function SalesRankingBoard({ rows, dealsLabel, emptyMessage }: Pr
                 {row.rank}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-bold text-white">{row.ownerName}</p>
-                <p className="text-xs text-quick-gray-light">
+                <p className="truncate font-semibold text-ledger-ink">{row.ownerName}</p>
+                <p className="text-xs text-ledger-ink-3">
                   {row.dealCount} {dealsLabel}
                 </p>
               </div>
             </div>
             <div>
-              <p className="font-display text-xl font-bold text-quick-yellow">
+              <p className="font-sans text-[22px] font-semibold tracking-[-0.4px] text-ledger-ink tabular-nums">
                 ${row.totalAmount.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </p>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
                 {t("commercial.totalAmount")}
               </p>
             </div>

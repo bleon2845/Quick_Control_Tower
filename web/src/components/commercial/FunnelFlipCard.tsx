@@ -21,9 +21,8 @@ function accentForStage(stage: string, colorByProbability?: boolean): Accent {
     .replace(/[\u0300-\u036f]/g, "");
 
   if (colorByProbability || /^(50|75|90)\s*%$/.test(key)) {
-    if (key.startsWith("50")) return "silver";
-    if (key.startsWith("75")) return "yellow";
-    if (key.startsWith("90")) return "lime";
+    if (key.startsWith("50") || key.startsWith("75")) return "silver";
+    if (key.startsWith("90")) return "yellow";
   }
 
   if (key.includes("ganado") || key.includes("won")) return "green";
@@ -31,39 +30,43 @@ function accentForStage(stage: string, colorByProbability?: boolean): Accent {
   return "yellow";
 }
 
+const CARD_SHELL =
+  "rounded-[6px] border border-ledger-rule border-l-[3px] bg-ledger-surface shadow-[0_1px_2px_rgba(28,27,25,0.05)]";
+const VALUE = "font-sans text-[25px] font-semibold leading-none tracking-[-0.4px] text-ledger-ink tabular-nums";
+
 const accentStyles: Record<
   Accent,
-  { card: string; value: string; dot: string; pct: string }
+  { card: string; value: string; badge: string; pct: string }
 > = {
   yellow: {
-    card: "border-quick-yellow/35 bg-gradient-to-br from-quick-yellow/15 to-quick-black/60",
-    value: "text-quick-yellow",
-    dot: "bg-quick-yellow",
-    pct: "text-quick-yellow",
+    card: `${CARD_SHELL} border-l-ledger-mid-bar`,
+    value: VALUE,
+    badge: "bg-ledger-mid-bg text-ledger-mid",
+    pct: "text-ledger-mid",
   },
   green: {
-    card: "border-emerald-400/35 bg-gradient-to-br from-emerald-400/10 to-quick-black/60",
-    value: "text-emerald-400",
-    dot: "bg-emerald-400",
-    pct: "text-emerald-400",
+    card: `${CARD_SHELL} border-l-ledger-pos`,
+    value: VALUE,
+    badge: "bg-ledger-pos-bg text-ledger-pos",
+    pct: "text-ledger-pos",
   },
   lime: {
-    card: "border-emerald-400/35 bg-gradient-to-br from-emerald-400/10 to-quick-black/60",
-    value: "text-emerald-400",
-    dot: "bg-emerald-400",
-    pct: "text-emerald-400",
+    card: `${CARD_SHELL} border-l-ledger-mid-bar`,
+    value: VALUE,
+    badge: "bg-ledger-mid-bg text-ledger-mid",
+    pct: "text-ledger-mid",
   },
   red: {
-    card: "border-red-400/35 bg-gradient-to-br from-red-400/10 to-quick-black/60",
-    value: "text-red-400",
-    dot: "bg-red-400",
-    pct: "text-red-400",
+    card: `${CARD_SHELL} border-l-ledger-neg`,
+    value: VALUE,
+    badge: "bg-ledger-neg-bg text-ledger-neg",
+    pct: "text-ledger-neg",
   },
   silver: {
-    card: "border-[#A5A5A5]/35 bg-gradient-to-br from-[#A5A5A5]/15 to-quick-black/60",
-    value: "text-[#A5A5A5]",
-    dot: "bg-[#A5A5A5]",
-    pct: "text-[#A5A5A5]",
+    card: `${CARD_SHELL} border-l-ledger-neutral`,
+    value: VALUE,
+    badge: "bg-ledger-neutral-bg text-ledger-ink-2",
+    pct: "text-ledger-ink-2",
   },
 };
 
@@ -132,20 +135,19 @@ function CardFace({
   const { t } = useTranslation();
   return (
     <div
-      className={`absolute inset-0 flex flex-col overflow-hidden rounded-xl border p-4 sm:p-5 [backface-visibility:hidden] ${styles.card} ${
+      className={`absolute inset-0 flex flex-col overflow-hidden p-4 [backface-visibility:hidden] sm:p-5 ${styles.card} ${
         back ? "[transform:rotateY(180deg)]" : ""
       }`}
     >
-      <span className={`absolute right-3 top-3 h-2 w-2 rounded-full opacity-80 ${styles.dot}`} />
-      <p className="pr-4 text-xs font-semibold uppercase leading-snug tracking-wide text-quick-gray-light sm:text-sm">
+      <p className="pr-16 text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
         {stage}
       </p>
-      <p className={`mt-2 font-display text-3xl font-bold leading-none sm:text-4xl ${styles.value}`}>
+      <p className={`mt-2 ${styles.value}`}>
         {value}
       </p>
-      <p className="mt-1 text-xs text-quick-gray-light sm:text-sm">{meta}</p>
+      <p className="mt-1 text-xs text-ledger-ink-2 sm:text-sm">{meta}</p>
       {syncDelta != null && syncDelta > 0 && (
-        <p className={`mt-0.5 text-[11px] font-semibold ${styles.pct}`}>
+        <p className={`mt-2 inline-flex w-fit items-center rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold ${styles.badge}`}>
           +{syncDelta} {t("commercial.sinceLastSync")}
         </p>
       )}
@@ -174,15 +176,15 @@ function OwnerList({
 
   if (!owners.length) {
     return (
-      <div className="mt-3 border-t border-white/10 pt-2 text-xs text-quick-gray-light sm:text-sm">
+      <div className="mt-3 border-t border-ledger-rule pt-2 text-xs text-ledger-ink-2 sm:text-sm">
         {t("commercial.withoutDistribution")}
       </div>
     );
   }
   return (
-    <div className="mt-3 space-y-1 border-t border-white/10 pt-2">
+    <div className="mt-3 space-y-1 border-t border-ledger-rule pt-2">
       {owners.map((o) => (
-        <p key={o.name} className="text-xs leading-snug text-quick-gray-light sm:text-[13px]">
+        <p key={o.name} className="text-xs leading-snug text-ledger-ink-2 sm:text-[13px]">
           {o.name} ·{" "}
           <span className={`font-semibold ${pctClass}`}>
             {formatOwnerMetric(o, ownerFace, showOwnerMetrics)}
