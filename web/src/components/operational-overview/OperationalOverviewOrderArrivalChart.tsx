@@ -1,12 +1,14 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CalendarDays } from "lucide-react";
 import {
   buildBubbleOption,
   buildStackedBlockBarOption,
 } from "@/components/operational-overview/operationalOverviewChartOptions";
 import { seriesColor } from "@/components/operational-overview/operationalArrivalChartColors";
 import EChart from "@/components/kpi/charts/EChart";
+import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import type { OperationalOverviewOrderArrivalProfile } from "@/types/operational-overview";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
@@ -14,6 +16,58 @@ type OperationalOverviewOrderArrivalChartProps = {
   orderArrival: OperationalOverviewOrderArrivalProfile;
   resolveStatusLabel: (status: string) => string;
 };
+
+function DateSelect({
+  label,
+  value,
+  dates,
+  emptyLabel,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  dates: string[];
+  emptyLabel: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 text-[11.5px] text-ledger-ink-2">
+      <CalendarDays className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+      {label}
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={dates.length === 0}
+        className="rounded-[6px] border border-ledger-rule bg-ledger-surface px-2 py-1 text-[11.5px] text-ledger-ink outline-none focus:border-ledger-ink disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {dates.length === 0 ? (
+          <option value="">{emptyLabel}</option>
+        ) : (
+          dates.map((date) => (
+            <option key={date} value={date}>
+              {date}
+            </option>
+          ))
+        )}
+      </select>
+    </label>
+  );
+}
+
+function ChartPair({
+  left,
+  right,
+}: {
+  left: ReactNode;
+  right: ReactNode;
+}) {
+  return (
+    <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {left}
+      <div className="xl:border-l xl:border-ledger-rule-soft xl:pl-4">{right}</div>
+    </div>
+  );
+}
 
 function OperationalOverviewOrderArrivalChartInner({
   orderArrival,
@@ -61,51 +115,44 @@ function OperationalOverviewOrderArrivalChartInner({
     [hourlyDataset, resolveStatusLabel, t, axisName],
   );
 
+  const hourLabel = selectedDate
+    ? `${t("operationalOverview.orderArrivalByHourTitle")} · ${selectedDate}`
+    : t("operationalOverview.orderArrivalByHourTitle");
+
   return (
-    <div className="mb-5 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#1c2030] via-[#151821] to-[#101218] p-4 shadow-xl shadow-black/30 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <h3 className="font-display text-base font-bold uppercase tracking-wide text-white">
-          {t("operationalOverview.orderArrivalTitle")}
-        </h3>
-
-        <label className="flex flex-col gap-1 text-xs text-quick-gray-light">
-          {t("operationalOverview.orderArrivalDateFilter")}
-          <select
-            value={selectedDate}
-            onChange={(event) => setSelectedDate(event.target.value)}
-            disabled={orderArrival.availableDates.length === 0}
-            className="rounded-lg border border-white/15 bg-[#12151c] px-3 py-2 text-sm text-white outline-none focus:border-quick-yellow/50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {orderArrival.availableDates.length === 0 ? (
-              <option value="">{t("operationalOverview.orderArrivalByHourEmpty")}</option>
-            ) : (
-              orderArrival.availableDates.map((date) => (
-                <option key={date} value={date}>
-                  {date}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-quick-gray-light">
-            {t("operationalOverview.orderArrivalByDateTitle")}
-          </p>
+    <ChartPair
+      left={
+        <ChartCard
+          title={t("operationalOverview.orderArrivalTitle")}
+          subtitle={t("operationalOverview.orderArrivalByDateTitle")}
+          exportFilename="warehouse-order-arrivals-by-date"
+          height={320}
+          className="h-full"
+        >
           <EChart option={byDateOption} height={320} />
-        </div>
-
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-quick-gray-light">
-            {t("operationalOverview.orderArrivalByHourTitle")}
-            {selectedDate ? ` · ${selectedDate}` : ""}
-          </p>
+        </ChartCard>
+      }
+      right={
+        <ChartCard
+          title={hourLabel}
+          subtitle={t("operationalOverview.orderArrivalSubtitle")}
+          headerExtra={
+            <DateSelect
+              label={t("operationalOverview.orderArrivalDateFilter")}
+              value={selectedDate}
+              dates={orderArrival.availableDates}
+              emptyLabel={t("operationalOverview.orderArrivalByHourEmpty")}
+              onChange={setSelectedDate}
+            />
+          }
+          exportFilename="warehouse-order-arrivals-by-hour"
+          height={320}
+          className="h-full"
+        >
           <EChart option={byHourOption} height={320} />
-        </div>
-      </div>
-    </div>
+        </ChartCard>
+      }
+    />
   );
 }
 

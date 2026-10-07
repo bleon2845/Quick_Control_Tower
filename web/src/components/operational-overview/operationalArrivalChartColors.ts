@@ -1,10 +1,14 @@
-import { LEDGER_COLORS, seriesColor as ledgerSeriesColor } from "@/components/kpi/charts/theme";
+import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 
-const ARRIVAL_KEYS = ["FRAUDRISK", "ONBACKORDER", "NEW", "PRINTED", "AWAITINGPICKING"] as const;
+const DISTRIBUTION = LEDGER_COLORS.statusDistribution;
 
-export const OPERATIONAL_ARRIVAL_STATUS_COLORS: Record<string, string> = Object.fromEntries(
-  ARRIVAL_KEYS.map((key, index) => [key, ledgerSeriesColor(index)]),
-);
+export const OPERATIONAL_ARRIVAL_STATUS_COLORS: Record<string, string> = {
+  FRAUDRISK: DISTRIBUTION[0],
+  ONBACKORDER: DISTRIBUTION[1],
+  NEW: DISTRIBUTION[2],
+  PRINTED: DISTRIBUTION[3],
+  AWAITINGPICKING: DISTRIBUTION[4],
+};
 
 export const PICKING_SERIES_COLORS: Record<string, string> = {
   PICKING_START: LEDGER_COLORS.ink,
@@ -17,11 +21,6 @@ export function seriesColorForStatus(key: string): string {
     PICKING_SERIES_COLORS[key] ??
     LEDGER_COLORS.ink3
   );
-}
-
-/** @deprecated Use seriesColorForStatus */
-export function statusColor(status: string): string {
-  return seriesColorForStatus(status);
 }
 
 export function seriesColor(key: string): string {
