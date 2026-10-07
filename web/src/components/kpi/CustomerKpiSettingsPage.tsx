@@ -385,7 +385,7 @@ export default function CustomerKpiSettingsPage() {
   if (authLoading || !user || !isCompany) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-quick-yellow" />
+        <Loader2 className="h-8 w-8 animate-spin text-ledger-ink" />
       </div>
     );
   }
@@ -411,7 +411,7 @@ export default function CustomerKpiSettingsPage() {
 
         <div className="glass-card space-y-4 p-5">
           <div>
-            <h2 className="font-display text-lg font-bold uppercase text-white">
+            <h2 className="font-serif text-[20px] font-normal text-ledger-ink">
               {t("kpi.inFull.uploadTitle")}
             </h2>
             <p className="mt-1 text-xs text-quick-gray-light">{t("kpi.inFull.uploadHint")}</p>
@@ -431,7 +431,7 @@ export default function CustomerKpiSettingsPage() {
                 uploading ? "pointer-events-none opacity-40" : ""
               }`}
             >
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin text-quick-yellow" /> : <Upload className="h-4 w-4" />}
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin text-ledger-ink" /> : <Upload className="h-4 w-4" />}
               {uploading ? t("kpi.inFull.uploading") : t("kpi.inFull.chooseFile")}
               <input
                 type="file"
@@ -475,7 +475,7 @@ export default function CustomerKpiSettingsPage() {
         <div className="glass-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 p-4">
             <div>
-              <h2 className="font-display text-lg font-bold uppercase text-white">
+              <h2 className="font-serif text-[20px] font-normal text-ledger-ink">
                 {t("kpi.inFull.listTitle")}
               </h2>
               <p className="text-xs text-quick-gray-light">
@@ -487,7 +487,7 @@ export default function CustomerKpiSettingsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
-                className="w-56 rounded-lg border border-white/10 bg-quick-black/50 px-3 py-1.5 text-xs text-white outline-none focus:border-quick-yellow/50"
+                className="w-56 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs text-ledger-ink outline-none focus:border-ledger-ink"
                 placeholder={t("kpi.inFull.search")}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
@@ -503,7 +503,7 @@ export default function CustomerKpiSettingsPage() {
 
           {listQuery.isLoading ? (
             <div className="flex items-center justify-center py-16">
-              <Loader2 className="h-8 w-8 animate-spin text-quick-yellow" />
+              <Loader2 className="h-8 w-8 animate-spin text-ledger-ink" />
             </div>
           ) : rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-quick-gray-light">{t("kpi.inFull.emptyList")}</p>
@@ -517,7 +517,7 @@ export default function CustomerKpiSettingsPage() {
                   <label className="text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
                     {t("kpi.inFull.labels.status")}
                     <select
-                      className="mt-1 block rounded-lg border border-white/10 bg-quick-black/50 px-2 py-1.5 text-xs text-white"
+                      className="mt-1 block rounded-[6px] border border-ledger-rule bg-ledger-surface px-2 py-1.5 text-xs text-ledger-ink"
                       value={bulkStatus}
                       onChange={(event) => setBulkStatus(event.target.value)}
                     >
@@ -532,7 +532,7 @@ export default function CustomerKpiSettingsPage() {
                   <label className="text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
                     {t("kpi.inFull.labels.type")}
                     <select
-                      className="mt-1 block rounded-lg border border-white/10 bg-quick-black/50 px-2 py-1.5 text-xs text-white"
+                      className="mt-1 block rounded-[6px] border border-ledger-rule bg-ledger-surface px-2 py-1.5 text-xs text-ledger-ink"
                       value={bulkType}
                       onChange={(event) => setBulkType(event.target.value)}
                     >
@@ -547,7 +547,7 @@ export default function CustomerKpiSettingsPage() {
                   <label className="text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
                     {t("kpi.inFull.labels.responsible")}
                     <select
-                      className="mt-1 block rounded-lg border border-white/10 bg-quick-black/50 px-2 py-1.5 text-xs text-white"
+                      className="mt-1 block rounded-[6px] border border-ledger-rule bg-ledger-surface px-2 py-1.5 text-xs text-ledger-ink"
                       value={bulkResponsible}
                       onChange={(event) => setBulkResponsible(event.target.value)}
                     >
@@ -563,7 +563,7 @@ export default function CustomerKpiSettingsPage() {
                     type="button"
                     disabled={bulkMutation.isPending}
                     onClick={() => bulkMutation.mutate()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-quick-yellow px-3 py-1.5 text-xs font-semibold text-quick-black transition hover:bg-quick-yellow/90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-ledger-ink px-3 py-1.5 text-xs font-semibold text-[#F4F1E8] transition hover:bg-quick-yellow/90 disabled:opacity-50"
                   >
                     {bulkMutation.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

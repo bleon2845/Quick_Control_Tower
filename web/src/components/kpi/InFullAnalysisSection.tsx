@@ -46,7 +46,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-white/10 bg-quick-black/60 px-3 py-2 text-sm text-white"
+        className="w-full rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink"
       >
         {options.map((option) => (
           <option key={option} value={option}>
@@ -265,7 +265,7 @@ function ChartViewButton({
       type="button"
       onClick={onClick}
       className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
-        active ? "bg-quick-yellow text-quick-black" : "border border-white/10 text-quick-gray-light"
+        active ? "bg-ledger-ink text-[#F4F1E8]" : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2"
       }`}
     >
       {label}

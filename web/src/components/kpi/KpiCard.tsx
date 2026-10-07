@@ -1,7 +1,9 @@
 "use client";
 
-import { memo, type CSSProperties } from "react";
-import { Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { memo } from "react";
+import { CircleCheck, ClipboardList, Clock, Minus, Percent, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { useUiTheme } from "@/context/UiThemeContext";
+import { STATUS_EDGE_COLOR, type FinanceStatus } from "@/lib/financeStatus";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/kpiFormat";
 import type { SummaryDelta } from "@/types/kpi";
 
@@ -130,6 +132,94 @@ function DeltaSlot({
   return null;
 }
 
+const LEDGER_ACCENT: Record<NonNullable<KpiCardProps["accent"]>, FinanceStatus> = {
+  green: "pos",
+  red: "neg",
+  yellow: "mid",
+  neutral: "neutral",
+};
+
+const LEDGER_ICON: Record<NonNullable<KpiCardProps["accent"]>, LucideIcon> = {
+  green: CircleCheck,
+  red: Clock,
+  yellow: Percent,
+  neutral: ClipboardList,
+};
+
+function LedgerKpiCard({
+  label,
+  value,
+  sublabel,
+  accent,
+  delta,
+  reserveSublabelSpace,
+  reserveDeltaSpace,
+}: {
+  label: string;
+  value: string;
+  sublabel?: string;
+  accent: NonNullable<KpiCardProps["accent"]>;
+  delta?: SummaryDelta;
+  reserveSublabelSpace: boolean;
+  reserveDeltaSpace: boolean;
+}) {
+  const status = LEDGER_ACCENT[accent];
+  const Icon = LEDGER_ICON[accent];
+  const chip =
+    status === "pos"
+      ? "bg-ledger-pos-bg text-ledger-pos"
+      : status === "neg"
+        ? "bg-ledger-neg-bg text-ledger-neg"
+        : status === "mid"
+          ? "bg-ledger-mid-bg text-ledger-mid"
+          : "bg-ledger-neutral-bg text-ledger-ink-2";
+  const deltaClass =
+    delta?.sentiment === "positive"
+      ? "text-ledger-pos"
+      : delta?.sentiment === "negative"
+        ? "text-ledger-neg"
+        : "text-ledger-mid";
+
+  return (
+    <div
+      className="relative flex w-full min-w-0 flex-col overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface px-3.5 py-3.5 shadow-[0_1px_2px_rgba(28,27,25,0.05)]"
+      style={{ borderLeftWidth: 3, borderLeftColor: STATUS_EDGE_COLOR[status] }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+          {label}
+        </p>
+        <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${chip}`}>
+          <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+        </span>
+      </div>
+      <p className="mt-2 font-sans text-[25px] font-semibold leading-none tracking-[-0.4px] text-ledger-ink tabular-nums">
+        {value}
+      </p>
+      {(sublabel || reserveSublabelSpace) && (
+        <p className="mt-2 min-h-5 text-[11.5px] leading-snug text-ledger-ink-2">{sublabel ?? "\u00A0"}</p>
+      )}
+      {delta ? (
+        <div className={`mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-semibold ${deltaClass}`}>
+          {delta.direction === "up" ? (
+            <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+          ) : delta.direction === "down" ? (
+            <TrendingDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Minus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+          )}
+          <span>{formatDeltaPct(delta.pctChange)}</span>
+          {delta.comparisonLabel ? (
+            <span className="font-normal text-ledger-ink-2">{delta.comparisonLabel}</span>
+          ) : null}
+        </div>
+      ) : reserveDeltaSpace ? (
+        <div className="mt-1.5 min-h-5" aria-hidden />
+      ) : null}
+    </div>
+  );
+}
+
 export default memo(function KpiCard({
   label,
   value,
@@ -141,10 +231,25 @@ export default memo(function KpiCard({
   reserveSublabelSpace = false,
   reserveDeltaSpace = false,
 }: KpiCardProps) {
+  const theme = useUiTheme();
   const resolvedAccent =
     (deltaDrivesAccent && delta ? sentimentToAccent(delta.sentiment) : accent) ?? "neutral";
   const style = accentStyles[resolvedAccent];
   const showAccentCard = !plain || deltaDrivesAccent;
+
+  if (theme === "ledger") {
+    return (
+      <LedgerKpiCard
+        label={label}
+        value={value}
+        sublabel={sublabel}
+        accent={showAccentCard ? resolvedAccent : "neutral"}
+        delta={delta}
+        reserveSublabelSpace={reserveSublabelSpace}
+        reserveDeltaSpace={reserveDeltaSpace}
+      />
+    );
+  }
 
   if (!showAccentCard) {
     return (
@@ -170,20 +275,7 @@ export default memo(function KpiCard({
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2
-      className="mb-4 mt-6 pb-2 sm:text-lg"
-      style={{
-        color: "var(--section-title-color, #FDD402)",
-        fontFamily: "var(--section-title-font, var(--font-outfit), system-ui, sans-serif)",
-        fontSize: "var(--section-title-size, 1rem)",
-        fontWeight: "var(--section-title-weight, 700)" as CSSProperties["fontWeight"],
-        letterSpacing: "var(--section-title-tracking, 0.025em)",
-        textTransform: "var(--section-title-transform, uppercase)" as CSSProperties["textTransform"],
-        borderTop: "var(--section-title-border-top, none)",
-        borderBottom: "var(--section-title-border-bottom, 1px solid rgba(253, 212, 2, 0.2))",
-        paddingTop: "var(--section-title-padding-top, 0px)",
-      }}
-    >
+    <h2 className="mb-4 mt-6 border-t-2 border-ledger-ink pt-3 font-serif text-[20px] font-normal text-ledger-ink">
       {children}
     </h2>
   );
@@ -191,9 +283,9 @@ export function SectionTitle({ children }: { children: React.ReactNode }) {
 
 export function HelpPanel({ title, body }: { title: string; body: string }) {
   return (
-    <div className="mt-4 rounded-xl border border-blue-400/20 bg-blue-400/5 p-4 text-sm">
-      <p className="font-semibold text-blue-300">{title}</p>
-      <p className="mt-2 whitespace-pre-wrap text-quick-gray-light">{body.replace(/\*\*/g, "")}</p>
+    <div className="mt-4 rounded-[6px] border border-ledger-rule border-l-[3px] border-l-ledger-ink bg-ledger-surface p-4 text-sm">
+      <p className="font-semibold text-ledger-ink">{title}</p>
+      <p className="mt-2 whitespace-pre-wrap text-ledger-ink-2">{body.replace(/\*\*/g, "")}</p>
     </div>
   );
 }

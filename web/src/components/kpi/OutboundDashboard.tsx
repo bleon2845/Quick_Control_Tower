@@ -228,14 +228,14 @@ export default function OutboundDashboardView() {
 
       {loading && !data && (
         <div className="flex h-48 items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
         </div>
       )}
 
-      {error && <div className="glass-card mb-4 border-red-400/30 p-4 text-red-300">{error}</div>}
+      {error && <div className="mb-4 rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-4 text-sm text-ledger-neg">{error}</div>}
 
       {data?.empty && (
-        <div className="glass-card p-6 text-quick-gray-light">
+        <div className="rounded-[6px] border border-ledger-rule bg-ledger-surface p-6 text-ledger-ink-2">
           {data.message ?? "No outbound analytics data available."}
         </div>
       )}
@@ -361,8 +361,8 @@ export default function OutboundDashboardView() {
                     onClick={() => setChartSection(key)}
                     className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                       activeChartSection === key
-                        ? "bg-quick-yellow text-quick-black"
-                        : "border border-white/10 text-quick-gray-light hover:bg-white/5"
+                        ? "bg-ledger-ink text-[#F4F1E8]"
+                        : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2 hover:border-ledger-ink"
                     }`}
                   >
                     {label}
@@ -426,8 +426,8 @@ export default function OutboundDashboardView() {
                         onClick={() => setVolumeMetric(m)}
                         className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
                           volumeMetric === m
-                            ? "bg-quick-yellow text-quick-black"
-                            : "border border-white/10 text-quick-gray-light"
+                            ? "bg-ledger-ink text-[#F4F1E8]"
+                            : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2"
                         }`}
                       >
                         {m}
@@ -499,8 +499,8 @@ export default function OutboundDashboardView() {
                         onClick={() => setPalletGranularity(grain)}
                         className={`rounded-md px-3 py-1 text-xs font-semibold uppercase ${
                           palletGranularity === grain
-                            ? "bg-quick-yellow text-quick-black"
-                            : "border border-white/10 text-quick-gray-light"
+                            ? "bg-ledger-ink text-[#F4F1E8]"
+                            : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2"
                         }`}
                       >
                         {grain}

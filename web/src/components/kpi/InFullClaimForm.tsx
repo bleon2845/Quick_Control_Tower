@@ -7,7 +7,7 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import type { InFullNovedadPayload } from "@/types/kpi-in-full";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-white/10 bg-quick-black/50 px-3 py-2.5 text-sm text-white outline-none placeholder:text-quick-gray-light/40 focus:border-quick-yellow/50";
+  "w-full rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-ledger-mid-bar/40";
 
 const SELECT_CLASS = `${INPUT_CLASS} appearance-none pr-9`;
 
@@ -81,7 +81,7 @@ export default function InFullClaimForm({
 
   return (
     <form
-      className="rounded-2xl border border-quick-yellow/20 bg-[#111111] p-6 sm:p-8"
+      className="rounded-[6px] border border-ledger-rule bg-ledger-surface p-6 sm:p-8"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
@@ -89,7 +89,7 @@ export default function InFullClaimForm({
     >
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl font-bold text-white">
+          <h2 className="font-serif text-[20px] font-normal text-ledger-ink">
             {editing ? t("kpi.inFull.formTitleEdit") : t("kpi.inFull.formTitle")}
           </h2>
           <p className="mt-1 text-sm text-quick-gray-light">
@@ -102,7 +102,7 @@ export default function InFullClaimForm({
       </div>
 
       <section className="space-y-4">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-quick-yellow/80">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
           {t("kpi.inFull.orderSection")}
         </h3>
         <div className="grid gap-4 md:grid-cols-3">
@@ -166,7 +166,7 @@ export default function InFullClaimForm({
       </section>
 
       <section className="mt-8 space-y-4">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-quick-yellow/80">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
           {t("kpi.inFull.itemSection")}
         </h3>
         <div className="grid gap-4 md:grid-cols-3">
@@ -234,7 +234,7 @@ export default function InFullClaimForm({
                     onClick={() => onFormChange({ ...form, status })}
                     className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                       selected
-                        ? "bg-quick-yellow text-quick-black"
+                        ? "bg-ledger-ink text-[#F4F1E8]"
                         : "border border-white/15 bg-transparent text-quick-gray-light hover:border-quick-yellow/40 hover:text-white"
                     }`}
                   >
@@ -248,7 +248,7 @@ export default function InFullClaimForm({
       </section>
 
       <section className="mt-8 space-y-4">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-quick-yellow/80">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
           {t("kpi.inFull.supportSection")}
         </h3>
         <div className="grid gap-4 lg:grid-cols-2">

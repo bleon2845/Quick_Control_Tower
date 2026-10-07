@@ -20,45 +20,23 @@ export default function KpiRefreshIndicator({
 
   return (
     <div
-      className="mb-4 flex items-center gap-3 rounded-[3px] border px-4 py-2.5"
-      style={{
-        borderColor: "var(--refresh-indicator-border, rgba(255, 255, 255, 0.1))",
-        background: "var(--refresh-indicator-bg, rgba(10, 10, 10, 0.4))",
-      }}
+      className="mb-4 flex items-center gap-3 rounded-[6px] border border-ledger-rule bg-ledger-neutral-bg px-4 py-2.5"
       role="status"
       aria-live="polite"
     >
-      <div
-        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-t-transparent"
-        style={{
-          borderColor: "var(--refresh-indicator-track, rgba(253, 212, 2, 0.3))",
-          borderTopColor: "var(--refresh-indicator-accent, #FDD402)",
-        }}
-      />
+      <div className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-ledger-rule-soft border-t-ledger-ink" />
       <div className="min-w-0 flex-1">
-        <p
-          className="text-xs font-medium"
-          style={{ color: "var(--refresh-indicator-text, #888888)" }}
-        >
+        <p className="text-xs font-medium text-ledger-ink-2">
           {label}
         </p>
-        <div
-          className="mt-1.5 h-1.5 overflow-hidden rounded-full"
-          style={{ background: "var(--refresh-indicator-track, rgba(255, 255, 255, 0.1))" }}
-        >
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ledger-rule-soft">
           <div
-            className="h-full rounded-full transition-all duration-500 ease-out"
-            style={{
-              width: `${progress}%`,
-              background: "var(--refresh-indicator-accent, #FDD402)",
-            }}
+            className="h-full rounded-full bg-ledger-ink transition-all duration-500 ease-out"
+            style={{ width: `${progress}%` }}
           />
         </div>
       </div>
-      <span
-        className="shrink-0 text-[10px] font-semibold tabular-nums"
-        style={{ color: "var(--refresh-indicator-accent, #FDD402)" }}
-      >
+      <span className="shrink-0 text-[10px] font-semibold tabular-nums text-ledger-ink">
         {progress}%
       </span>
     </div>

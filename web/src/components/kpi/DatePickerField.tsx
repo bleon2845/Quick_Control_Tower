@@ -97,39 +97,39 @@ export default function DatePickerField({ label, value, onChange, optional = fal
 
   return (
     <div ref={rootRef} className="relative">
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">{label}</p>
+      <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">{label}</p>
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-quick-black/50 px-3 py-2.5 text-left text-sm text-white outline-none transition hover:border-quick-yellow/30 focus:border-quick-yellow/50"
+        className="flex w-full items-center justify-between rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-left text-sm text-ledger-ink outline-none transition hover:border-ledger-ink focus:border-ledger-ink focus:ring-2 focus:ring-ledger-mid-bar/40"
       >
-        <span className={value ? "text-white" : "text-quick-gray-light/50"}>
+        <span className={value ? "text-ledger-ink" : "text-ledger-ink-3"}>
           {formatDisplay(value) || "dd / mm / yyyy"}
         </span>
-        <Calendar className="h-4 w-4 shrink-0 text-quick-yellow" />
+        <Calendar className="h-4 w-4 shrink-0 text-ledger-ink-2" strokeWidth={1.75} />
       </button>
 
       {open && (
         <div
           role="dialog"
-          className="absolute z-30 mt-2 w-[280px] rounded-xl border border-quick-yellow/20 bg-[#141414] p-3 shadow-xl shadow-black/40"
+          className="absolute z-30 mt-2 w-[280px] rounded-[6px] border border-ledger-rule bg-ledger-surface p-3 shadow-[0_1px_2px_rgba(28,27,25,0.05)]"
         >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              className="rounded-md p-1 text-quick-yellow transition hover:bg-quick-yellow/10"
+              className="rounded-[6px] p-1 text-ledger-ink-2 transition hover:bg-ledger-neutral-bg hover:text-ledger-ink"
               aria-label="Previous month"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <p className="font-display text-sm font-semibold text-white">{monthLabel(viewYear, viewMonth)}</p>
+            <p className="text-sm font-semibold text-ledger-ink">{monthLabel(viewYear, viewMonth)}</p>
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              className="rounded-md p-1 text-quick-yellow transition hover:bg-quick-yellow/10"
+              className="rounded-[6px] p-1 text-ledger-ink-2 transition hover:bg-ledger-neutral-bg hover:text-ledger-ink"
               aria-label="Next month"
             >
               <ChevronRight className="h-4 w-4" />
@@ -137,7 +137,7 @@ export default function DatePickerField({ label, value, onChange, optional = fal
           </div>
           <div className="grid grid-cols-7 gap-1 text-center">
             {WEEKDAYS.map((day) => (
-              <span key={day} className="py-1 text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+              <span key={day} className="py-1 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-3">
                 {day}
               </span>
             ))}
@@ -158,10 +158,10 @@ export default function DatePickerField({ label, value, onChange, optional = fal
                   }}
                   className={`h-8 rounded-md text-xs font-medium transition ${
                     isSelected
-                      ? "bg-quick-yellow text-quick-black"
+                      ? "bg-ledger-ink text-[#F4F1E8]"
                       : isToday
-                        ? "border border-quick-yellow/40 text-quick-yellow hover:bg-quick-yellow/10"
-                        : "text-white hover:bg-white/5"
+                        ? "border border-ledger-ink text-ledger-ink"
+                        : "text-ledger-ink-2 hover:bg-ledger-neutral-bg"
                   }`}
                 >
                   {day}
@@ -176,7 +176,7 @@ export default function DatePickerField({ label, value, onChange, optional = fal
                 onChange(null);
                 setOpen(false);
               }}
-              className="mt-2 w-full rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-quick-gray-light transition hover:bg-white/5 hover:text-white"
+              className="mt-2 w-full rounded-[6px] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-3 transition hover:bg-ledger-neutral-bg hover:text-ledger-ink"
             >
               Clear
             </button>

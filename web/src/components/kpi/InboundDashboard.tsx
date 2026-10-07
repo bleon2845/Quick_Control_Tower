@@ -172,18 +172,18 @@ export default function InboundDashboardView() {
 
       {loading && !data && (
         <div className="flex h-48 items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
         </div>
       )}
 
-      {error && <div className="glass-card mb-4 border-red-400/30 p-4 text-red-300">{error}</div>}
+      {error && <div className="mb-4 rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-4 text-sm text-ledger-neg">{error}</div>}
 
       {data?.error && !data.empty && (
-        <div className="glass-card mb-4 border-red-400/30 p-4 text-red-300">{data.error}</div>
+        <div className="mb-4 rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-4 text-sm text-ledger-neg">{data.error}</div>
       )}
 
       {data?.empty && (
-        <div className="glass-card p-6 text-quick-gray-light">
+        <div className="rounded-[6px] border border-ledger-rule bg-ledger-surface p-6 text-ledger-ink-2">
           {data.message ?? data.error ?? "No inbound analytics data available."}
         </div>
       )}
@@ -209,8 +209,8 @@ export default function InboundDashboardView() {
                 onClick={() => setActiveTab(key)}
                 className={`rounded-lg px-4 py-2 text-sm font-semibold uppercase transition ${
                   activeTab === key
-                    ? "bg-quick-yellow text-quick-black"
-                    : "border border-white/10 text-quick-gray-light hover:bg-white/5"
+                    ? "bg-ledger-ink text-[#F4F1E8]"
+                    : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2 hover:border-ledger-ink"
                 }`}
               >
                 {label}
@@ -386,8 +386,8 @@ const InboundTabContent = memo(function InboundTabContent({
               onClick={() => setChartSection(key)}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                 chartSection === key
-                  ? "bg-quick-yellow text-quick-black"
-                  : "border border-white/10 text-quick-gray-light hover:bg-white/5"
+                  ? "bg-ledger-ink text-[#F4F1E8]"
+                  : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2 hover:border-ledger-ink"
               }`}
             >
               {label}

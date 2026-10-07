@@ -84,45 +84,45 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
               <button
                 type="button"
                 onClick={() => toggle(step.key)}
-                className={`group relative flex min-w-0 flex-1 flex-col rounded-xl border p-4 text-left transition-all duration-300 ${
+                className={`group relative flex min-w-0 flex-1 flex-col rounded-[6px] border bg-ledger-paper p-4 text-left transition-colors ${
                   isOpen
-                    ? "z-30 border-quick-yellow/60 bg-quick-yellow/10 shadow-xl shadow-black/40 ring-2 ring-quick-yellow/30"
-                    : "z-0 border-white/10 bg-quick-black/40 hover:border-quick-yellow/30 hover:bg-white/5"
+                    ? "z-30 border-ledger-ink"
+                    : "z-0 border-ledger-rule hover:border-ledger-ink"
                 }`}
                 aria-expanded={isOpen}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-all duration-300 ${
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${
                       isOpen
-                        ? "scale-110 bg-quick-yellow text-quick-black"
-                        : "bg-white/10 text-quick-yellow group-hover:scale-105"
+                        ? "bg-ledger-ink text-[#FDD402]"
+                        : "bg-ledger-neutral-bg text-ledger-ink-2"
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </div>
                   <ChevronRight
-                    className={`h-4 w-4 shrink-0 text-quick-gray-light transition-transform duration-300 ${
-                      isOpen ? "rotate-90 text-quick-yellow" : "group-hover:text-white"
+                    className={`h-4 w-4 shrink-0 text-ledger-ink-3 transition-transform duration-300 ${
+                      isOpen ? "rotate-90 text-ledger-ink" : ""
                     }`}
                   />
                 </div>
 
-                <p className="mt-3 text-[10px] font-semibold uppercase tracking-widest text-quick-yellow">
+                <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
                   {step.label}
                 </p>
 
-                <div className="mt-2 space-y-1 text-sm text-quick-gray-light">
+                <div className="mt-2 space-y-1 text-sm text-ledger-ink-2">
                   <p>
                     Avg:{" "}
-                    <span className="font-semibold text-white">
+                    <span className="font-semibold text-ledger-ink">
                       {formatDecimal(metric?.avg_days, 2)}d
                     </span>{" "}
                     ({formatDecimal(metric?.avg_hours, 1)}h)
                   </p>
                   <p>
                     Median:{" "}
-                    <span className="font-semibold text-white">
+                    <span className="font-semibold text-ledger-ink">
                       {formatDecimal(metric?.median_days, 2)}d
                     </span>{" "}
                     ({formatDecimal(metric?.median_hours, 1)}h)
@@ -131,16 +131,16 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
 
                 {isOpen && (
                   <div className="absolute left-0 right-0 top-full z-40 mt-2">
-                    <div className="rounded-lg border border-quick-yellow/20 bg-quick-black/95 p-3 shadow-xl shadow-black/50">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-quick-yellow">
+                    <div className="rounded-[6px] border border-ledger-rule bg-ledger-surface p-3 shadow-[0_1px_2px_rgba(28,27,25,0.05)]">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
                         How it is measured
                       </p>
-                      <p className="mt-2 text-xs leading-relaxed text-quick-gray-light">
-                        <span className="font-medium text-white">{step.fromDate}</span>
+                      <p className="mt-2 text-xs leading-relaxed text-ledger-ink-2">
+                        <span className="font-medium text-ledger-ink">{step.fromDate}</span>
                         {" → "}
-                        <span className="font-medium text-white">{step.toDate}</span>
+                        <span className="font-medium text-ledger-ink">{step.toDate}</span>
                       </p>
-                      <p className="mt-2 text-xs leading-relaxed text-quick-gray-light">
+                      <p className="mt-2 text-xs leading-relaxed text-ledger-ink-2">
                         {step.description}
                       </p>
                     </div>
@@ -149,12 +149,11 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
               </button>
 
               {index < STREAM_STEPS.length - 1 && (
-                <div className="flex w-6 shrink-0 items-center justify-center self-start mt-14">
-                  <div
-                    className={`h-0.5 w-full rounded-full ${
-                      index === 2 ? "bg-red-400/50" : "bg-emerald-400/50"
-                    }`}
-                  />
+                <div className="flex w-10 shrink-0 flex-col items-center justify-center self-start mt-12 gap-1">
+                  <span className="text-[10px] font-semibold tabular-nums text-ledger-ink">
+                    {formatDecimal(metric?.avg_days, 1)}d
+                  </span>
+                  <div className="h-0.5 w-full rounded-full bg-ledger-ink" />
                 </div>
               )}
             </Fragment>

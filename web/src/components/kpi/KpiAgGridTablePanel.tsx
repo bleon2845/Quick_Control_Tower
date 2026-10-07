@@ -198,17 +198,17 @@ function KpiAgGridTablePanelInner({
   const showGrid = columnDefs.length > 0 && rows.length > 0;
 
   return (
-    <div className="ops-table-panel relative z-10 mb-6 mt-6 overflow-hidden rounded-xl border border-quick-yellow/20 bg-gradient-to-b from-quick-gray-dark/90 to-quick-black/80 shadow-lg shadow-black/30 backdrop-blur-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
+    <div className="relative z-10 mb-6 mt-6 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ledger-rule px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
-            <Table2 className="h-4 w-4 text-quick-yellow" aria-hidden />
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-ledger-neutral-bg text-ledger-ink-2">
+            <Table2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           </span>
           <div className="min-w-0">
-            <h3 className="truncate font-display text-sm font-bold uppercase tracking-wide text-white sm:text-base">
+            <h3 className="truncate text-[13px] font-semibold text-ledger-ink">
               {title}
             </h3>
-            <p className="text-xs text-quick-gray-light">
+            <p className="text-xs text-ledger-ink-3">
               {totalRows.toLocaleString()} {t("kpi.outbound.tableRows")}
               {loading ? "…" : ""}
             </p>
@@ -222,7 +222,7 @@ function KpiAgGridTablePanelInner({
             totalRows={totalRows}
             downloadFilename={downloadFilename}
             fetchAllRows={fetchAllForExport ?? fetchAll}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-quick-yellow/30 bg-quick-black/40 px-3 py-1.5 text-xs font-semibold text-quick-yellow transition hover:border-quick-yellow hover:bg-quick-yellow/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:cursor-not-allowed disabled:opacity-50"
           />
           <button
             type="button"
@@ -233,7 +233,7 @@ function KpiAgGridTablePanelInner({
                 return next;
               });
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-quick-yellow/30 hover:bg-quick-yellow/10 hover:text-quick-yellow"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink"
             aria-expanded={open}
           >
             {open ? (
@@ -256,11 +256,11 @@ function KpiAgGridTablePanelInner({
           {error ? <p className="mb-3 text-sm text-red-400">{error}</p> : null}
           {loading && !showGrid ? (
             <div className="flex h-24 items-center justify-center">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
             </div>
           ) : null}
           {!loading && !error && rows.length === 0 ? (
-            <p className="px-2 py-8 text-center text-sm text-quick-gray-light">
+            <p className="px-2 py-8 text-center text-sm text-ledger-ink-2">
               {t("kpi.outbound.noTableData")}
             </p>
           ) : null}
@@ -285,7 +285,7 @@ function KpiAgGridTablePanelInner({
             </div>
           ) : null}
           {paginated && totalPages > 1 ? (
-            <div className="mt-3 flex items-center justify-between text-sm text-quick-gray-light">
+            <div className="mt-3 flex items-center justify-between text-sm text-ledger-ink-2">
               <button
                 type="button"
                 disabled={page <= 1 || loading}
