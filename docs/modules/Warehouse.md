@@ -855,6 +855,8 @@ Las tarjetas siguen `OPERATIONAL_OVERVIEW_STATUS_ORDER`; estados sin datos devue
 
 # 11. Componentes visuales
 
+El chrome vigente está en [§17. Diseño](#17-diseño) y en [page-ui.md](../platform/page-ui.md). Lo que sigue en este capítulo mezcla el layout actual con clases del tema anterior.
+
 ## Module Frame (`OperationalOverviewModuleFrame`)
 
 ### Descripción visual

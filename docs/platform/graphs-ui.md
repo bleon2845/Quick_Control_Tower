@@ -1,7 +1,7 @@
 # Graphs — UI (estándar visual y técnico)
 
 Patrón de **gráficos de dashboard** (referencia de implementación: **Total Invoiced by Month** en Finances).  
-Al crear gráficos en **otra página**, citar este documento y reutilizar `ChartCard` + `LazyEChart` + tema `qct`; no reimplementar ECharts ni paletas.
+Al crear gráficos en **otra página**, citar este documento y reutilizar `ChartCard` + `LazyEChart` + tema `qct-ledger`. La paleta única es `LEDGER_COLORS` en `theme.ts`. `QCT_COLORS` y el tema `qct` ya no existen.
 
 **Citar así:** *usar el estándar de [graphs-ui.md](graphs-ui.md) (ECharts / `ChartCard`).*
 
@@ -38,10 +38,10 @@ Tablas AG Grid: [tables-ui.md](tables-ui.md).
 | Charts registrados | `BarChart`, `LineChart`, `PieChart`, `HeatmapChart`, `ScatterChart` |
 | Componentes | Grid, Legend, Tooltip, Title, Dataset, VisualMap, Graphic |
 | Renderer | Canvas (`opts.renderer = "canvas"`) |
-| Tema | `qct` (`ensureQctTheme()` / `QCT_CHART_THEME`) |
+| Tema | `qct-ledger` (`ensureQctTheme()` / `QCT_LEDGER_CHART_THEME`). `EChart` no recibe tema por prop |
 | Wrapper | `ChartCard` → `LazyEChart` → `EChart` |
 | Skeleton | `ChartSkeleton` (`bar` \| `line` \| `pie` \| `combo`) |
-| Export | `echarts.getDataURL` PNG, `pixelRatio: 2`, fondo `#1a1a1a` |
+| Export | `echarts.getDataURL` PNG, `pixelRatio: 2`, fondo `#FFFFFF` |
 | Motion | `chartMotion`: animación 280ms si ≤24 puntos; **off** si >24 |
 
 No hay CSS de charts. Tokens en `theme.ts`. Options por módulo en `*/charts/options.ts`.
@@ -61,8 +61,8 @@ ChartCard                 → glass-card, h4, subtitle, PNG, empty
 | `web/src/components/kpi/charts/ChartCard.tsx` | Marco, título, empty, botón PNG |
 | `web/src/components/kpi/charts/LazyEChart.tsx` | Lazy mount (`rootMargin` 200px) |
 | `web/src/components/kpi/charts/EChart.tsx` | Instancia, `notMerge`, `replaceMerge: ["series"]` |
-| `web/src/components/kpi/charts/echartsCore.ts` | `echarts.use`, tema `qct`, `chartMotion` |
-| `web/src/components/kpi/charts/theme.ts` | `QCT_COLORS`, `ECHART_BASE`, axis / legend / tooltip |
+| `web/src/components/kpi/charts/echartsCore.ts` | `echarts.use`, tema `qct-ledger`, `chartMotion` |
+| `web/src/components/kpi/charts/theme.ts` | `LEDGER_COLORS`, `seriesColor()`, `ECHART_BASE`, `axisStyle`, `legendStyle`, `tooltipStyle` |
 | `web/src/components/kpi/charts/ChartSkeleton.tsx` | Placeholder pulse |
 | `web/src/components/kpi/charts/options.ts` | Inbound / Outbound |
 | `web/src/components/finance/charts/options.ts` | Finances (referencia canónica combo + heatmap) |
@@ -70,7 +70,7 @@ ChartCard                 → glass-card, h4, subtitle, PNG, empty
 | `web/src/components/commercial/charts/options.ts` | Commercial combo |
 | `web/src/components/operational-overview/operationalOverviewChartOptions.ts` | Warehouse stacked / bubble |
 
-Para **otra página:** importar `ChartCard` + `LazyEChart`. Añadir una función `*Option()` en `web/src/components/{modulo}/charts/options.ts` usando `QCT_COLORS` / `ECHART_BASE`. No duplicar el tema.
+Para **otra página:** importar `ChartCard` + `LazyEChart`. Añadir una función `*Option()` usando `LEDGER_COLORS` / `axisStyle()` / `tooltipStyle()`. No duplicar el tema.
 
 ---
 
@@ -78,10 +78,10 @@ Para **otra página:** importar `ChartCard` + `LazyEChart`. Añadir una función
 
 | Pieza | Valor |
 |-------|--------|
-| Shell | `glass-card overflow-hidden transition-all duration-300 ease-out` |
-| Header | `border-b border-white/5 px-4 py-3`, flex título / PNG |
-| Título `h4` | Inter, `text-sm`, **semibold**, **blanco**, **Title Case** — **sin** `uppercase` |
-| Subtítulo | Inter `text-xs` `#888888` `mt-0.5` |
+| Shell | Superficie blanca, borde `ledger-rule`, radio 6 px, sombra `0 1px 2px rgba(28,27,25,.05)` |
+| Header | `border-b border-ledger-rule`, título a la izquierda, `headerExtra` y PNG a la derecha |
+| Título `h4` | Inter, `text-sm`, **semibold**, `ledger-ink`, **sin** `uppercase` |
+| Subtítulo | Inter `text-xs` `ledger-ink-2` |
 | Body | `p-4`, `minHeight` = prop `height` (default **320**) |
 | PNG | `text-[10px]` **semibold UPPERCASE** tracking-wide `#888888`; icono `Download` 14px |
 | PNG hover | `hover:border-quick-yellow/30 hover:text-white` |
@@ -101,17 +101,17 @@ Para **otra página:** importar `ChartCard` + `LazyEChart`. Añadir una función
 
 | Pieza | Estilo |
 |-------|--------|
-| Caja | `rounded-lg border-dashed border-white/10 bg-quick-black/30 px-6 py-10` |
-| Icono | Lucide `BarChart3` 32px `text-quick-gray-light/50` |
-| Mensaje | Inter `text-sm` **medium** blanco |
-| Hint | Inter `text-xs` `#888888` |
-| Reset | `text-xs` semibold yellow, border yellow/30, `hover:bg-quick-yellow/10` → copy `Reset filters` |
+| Caja | borde discontinuo `ledger-rule`, fondo `ledger-paper`, radio 6 px |
+| Icono | Lucide `BarChart3` 32 px `ledger-ink-3` |
+| Mensaje | Inter `text-sm` medium `ledger-ink` |
+| Hint | Inter `text-xs` `ledger-ink-2` |
+| Reset | borde `ledger-rule`, texto `ledger-ink-2` → copy `Reset filters` |
 
 Default `emptyMessage`: `No data for the selected filters.`
 
 ### 4.2 PNG
 
-`exportFilename` kebab-case **sin** `.png` (se añade al descargar). Fondo export `#1a1a1a` (gray-dark), no transparente.
+`exportFilename` kebab-case **sin** `.png` (se añade al descargar). Fondo export `#FFFFFF`.
 
 Ejemplos: `finance-ytd-monthly`, `outbound-channel-pie`, `commercial-deals-created-open`.
 
@@ -128,54 +128,38 @@ Pasar `skeletonVariant` alineado al tipo:
 
 ---
 
-## 5. Paleta ECharts (`QCT_COLORS`)
+## 5. Paleta ECharts (`LEDGER_COLORS`)
 
-Fuente: `web/src/components/kpi/charts/theme.ts`. Tema registrado: serie 0..4 = yellow, green, yellowLight, brown, gray.
+Fuente: `web/src/components/kpi/charts/theme.ts`. Tema registrado: `qct-ledger`.
 
-| Token | Hex / CSS | Uso |
-|-------|-----------|-----|
-| `yellow` | `#FDD402` | Barras primarias (invoiced, orders, WON count, received) |
-| `yellowLight` | `#FFE96A` | 3ª serie del tema |
-| `green` | `#A9FD02` | Líneas de % / invoice value / on-time |
-| `brown` | `#473B01` | Barras secundarias (Expected overlay, Items) |
-| `gray` | `#B8B8B8` | Ejes, leyenda, `textStyle` |
-| `dark` | `#1a1a1a` | Borde de pie, PNG background |
-| `grid` | `rgba(255,255,255,0.08)` | axisLine + splitLine **dashed** |
-| `text` | `#B8B8B8` | labels de eje |
-| `textLight` | `#ffffff` | tooltip, algunos datalabels de línea |
-| Forecast / mes actual | `#A5A5A5` | barra “closing forecast” (Finances) |
-| Trend | `#FFFFFF` dashed | línea de tendencia |
-| Max bar (operativo) | `#EF4444` | día / cliente con mayor valor |
-| Heatmap inRange | `#CF2417` → `#FFEB3B` → `#0FD614` | bajo → medio → alto |
-| Datalabel sobre yellow | `#111111` | `insideBottom` / `inside` pie |
-| Datalabel heatmap | `#111` bold 11px | texto en celda |
-| Datalabel grouped | `#ccc` 10px | encima de barra `$K` |
-| Tooltip bg | `rgba(26,26,26,0.95)` | |
-| Tooltip border | `rgba(253,212,2,0.3)` | |
-| Tooltip text | `#ffffff` | |
+| Token | Hex | Uso |
+|-------|-----|-----|
+| `series` | `#1C1B19`, `#D9A800`, `#8D887D`, `#C9C3B5`, `#5C5850` | ciclo `seriesColor(index)` |
+| `ink` | `#1C1B19` | barras primarias, picking start |
+| `gold` | `#D9A800` | línea de tendencia, picking finish |
+| `compliance` | `#B8860B` | línea de cumplimiento |
+| `neg` | `#A8332B` | barra máxima operativa |
+| `labelOnDark` | `#FFFFFF` | etiqueta sobre barra oscura |
+| `labelOutside` | `#5C5850` | etiqueta fuera de la marca |
+| `map` | `#ECE8DF` → `#1C1B19` | mapa US y calor de monto |
+| `funnel` | `#1C1B19` … `#B8860B` | etapas de embudo |
+| `statusDistribution` | `#A8332B`, `#C98A5A`, `#D9A800`, `#C9B458`, `#A9A498`, … | estados de llegada en Warehouse |
+| Tooltip | fondo `#FFFFFF`, borde `#D9D4C8`, texto `#1C1B19` | `tooltipStyle()` |
+| Ejes | línea `#E8E4DA`, label `#5C5850`, split discontinuo | `axisStyle()` |
 
-### 5.1 Excepciones de dominio (no usar en Finances / KPI)
+Warehouse: FRAUDRISK…AWAITINGPICKING usan `statusDistribution[0..4]`. Picking start es tinta; picking finish es oro. “By date” de llegadas va apilado; “By date” de picking va agrupado (`stacked: false`).
 
-| Módulo | Colores | Motivo |
-|--------|---------|--------|
-| Transport LTL / FTL | `#2F6FED` / `#FF8A3D` | modos de servicio, no marca Quick |
-| Transport extra líneas | `#00C2A8`, `#A78BFA`, `#F472B6`, `#34D399` | paleta de reps |
-| Warehouse status | pink / orange / yellow / purple / cyan (ver `operationalArrivalChartColors.ts`) | estados operativos |
-| Warehouse picking | `#FDD402` start, `#38bdf8` finish | |
-
-Charts nuevos de Finances / Inbound / Outbound: **solo** `QCT_COLORS` + silver forecast + red max-bar. No azul/naranja de Transport.
+Los hex de las secciones 6–9 que aún citan `#FDD402`, `#A9FD02` o `#1a1a1a` describen el tema retirado. La implementación vigente está en cada `options.ts`.
 
 ### 5.2 Fondo y ejes (`ECHART_BASE`)
 
 ```
 backgroundColor: transparent
 grid: left 48, right 48, top 40, bottom 32, containLabel: true
-fontFamily: Inter (tema qct) / inherit (ECHART_BASE)
+fontFamily: inherit
 ```
 
-Eje Y nombre: gray `#B8B8B8`, Title Case corto (`USD`, `%`, `Orders`, `Count`).  
-`axisTick.alignWithLabel: true` en category X de Finances.  
-Leyenda: `bottom: 0` en Finances; `top: 0` en KPI (`legendStyle`). Scroll si hay muchos BDM (`legend.type: "scroll"`).
+PNG de `ChartCard`: fondo `#FFFFFF`. Warehouse exporta una tarjeta por gráfica (`warehouse-order-arrivals-by-date`, `…-by-hour`, `warehouse-picking-by-date`, `…-by-hour`).
 
 ---
 
@@ -365,7 +349,7 @@ Empty messages (EN): `No monthly despatch data for selected filters.` / `No chan
 
 Datos: API `build_outbound_charts`; el frontend **no** recalcula pallets ni highlights (viene `highlight: true`).
 
-Para **otra página** con tabs de charts: copiar pills §9.3 + un solo `LazyEChart` montado + `QCT_COLORS`. Detalle de negocio: [outbound.md](../modules/outbound.md) §11 / §17.
+Para **otra página** con tabs de charts: copiar pills §9.3 + un solo `LazyEChart` montado + `LEDGER_COLORS`. Detalle de negocio: [Outbound.md](../modules/Outbound.md) §11.
 
 ### 9.4 Transport
 
@@ -396,7 +380,7 @@ Order arrival + picking hourly: stacked + bubble. No `ChartCard`. Ver [Warehouse
 1. Citar [graphs-ui.md](graphs-ui.md). Chrome: [page-ui.md](page-ui.md).
 2. `ChartCard` con `title` Title Case blanco, `subtitle` gray, `height` 360–380, `exportFilename` kebab.
 3. `LazyEChart` + `skeletonVariant` correcto. Máx. 1–2 charts montados (tabs si hay más).
-4. Options: `QCT_COLORS` + `ECHART_BASE` / `axisStyle` / `tooltipStyle` / `legendStyle`.
+4. Options: `LEDGER_COLORS` + `ECHART_BASE` / `axisStyle` / `tooltipStyle` / `legendStyle`.
 5. Título **solo** en `ChartCard`. Datalabels negros sobre yellow; líneas % en green.
 6. Combo: bar yellow + line green + (opcional) trend blanca dashed. Heatmap: visualMap rojo→amarillo→verde.
 7. Empty vía props de `ChartCard`, no un `title` ECharts vacío.
@@ -427,7 +411,7 @@ Order arrival + picking hourly: stacked + bubble. No `ChartCard`. Ver [Warehouse
 | [page-ui.md](page-ui.md) | Chrome `h4` / empty; apunta aquí para tipos y series |
 | [cards-ui.md](cards-ui.md) | KPI cards encima o debajo del chart |
 | [tables-ui.md](tables-ui.md) | Tablas lazy bajo el mismo `h2` de sección |
-| [kpi-enterprise-phase1-ui-backend.md](kpi-enterprise-phase1-ui-backend.md) | Tree-shake, ChartCard, tema `qct` |
+| [kpi-enterprise-phase1-ui-backend.md](kpi-enterprise-phase1-ui-backend.md) | Tree-shake, ChartCard. El tema vigente es `qct-ledger` |
 | [kpi-enterprise-phase2-ui.md](kpi-enterprise-phase2-ui.md) | Skeletons, PNG |
 | [Finances.md](../modules/Finances.md) | Payload SSE `charts` |
 | [enterprise-module-standards-ui-api.md](enterprise-module-standards-ui-api.md) | Fase B: charts + este look |

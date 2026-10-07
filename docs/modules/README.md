@@ -6,14 +6,17 @@ Un archivo por módulo (UI, API y backend juntos).
 |--------|-----------|---------|
 | Landing (página pública antes del login) | [Landing.md](Landing.md) | `/` |
 | Quotes (cotización pública de flete) | [Quotes.md](Quotes.md) | `/quotes` |
+| Activar cuenta | [SetupPassword.md](SetupPassword.md) | `/auth/setup-password` |
+| Home | [Home.md](Home.md) | `/platform` |
 | Inbound (ASN / recepciones) | [Inbound.md](Inbound.md) | `/platform/customer-kpi/inbound` |
 | Outbound (pedidos / despachos) | [Outbound.md](Outbound.md) | `/platform/customer-kpi/outbound` |
 | Customer KPI — Settings (IN FULL) | [CustomerKpiSettings.md](CustomerKpiSettings.md) | `/platform/customer-kpi/settings` |
 | Warehouse (Operational Overview) | [Warehouse.md](Warehouse.md) | `/platform/operational-overview` |
-| Finances | [Finances.md](Finances.md) | `/platform/finances` |
-| Commercial | [Commercial.md](Commercial.md) | `/platform/commercial` |
-| Transport (Primus shipments) | [Transport.md](Transport.md) | `/platform/brokerage` |
+| Finances | [Finances.md](Finances.md) | `/platform/finances/dashboard` |
+| Commercial | [Commercial.md](Commercial.md) | `/platform/commercial/dashboard` |
+| Transport (Primus shipments) | [Transport.md](Transport.md) | `/platform/brokerage/dashboard` |
 | Rates EasyPost | [RatesEasypost.md](RatesEasypost.md) | `/platform/rates` |
+| Users | [Users.md](Users.md) | `/platform/settings/users` |
 | ETL Scheduler | [ETLScheduler.md](ETLScheduler.md) | contenedor `scheduler` |
 
 **Complementos:** [database-backend.md](../reference/database-backend.md) · [platform-web-ui.md](../reference/platform-web-ui.md) · [internal-relationships-ui-api-backend.md](../reference/internal-relationships-ui-api-backend.md)

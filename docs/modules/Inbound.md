@@ -1030,6 +1030,8 @@ Agregador monolítico summary + charts. **No usado** por el frontend Next.js act
 
 # 11. Componentes visuales
 
+El chrome vigente es Ledger ([page-ui.md](../platform/page-ui.md), [graphs-ui.md](../platform/graphs-ui.md), [tables-ui.md](../platform/tables-ui.md)). Títulos de sección: `KpiSectionTitle` (serif 20 px, regla superior tinta). Gráficas: tema `qct-ledger`. Los hex amarillos de este capítulo describen el tema anterior.
+
 ## KpiSectionTitle y SectionTitle (estándar de títulos de sección)
 
 Patrón reutilizable en **Inbound**, **Outbound**, **Finances** y futuros módulos KPI.

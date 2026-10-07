@@ -48,6 +48,10 @@ POST /cache/invalidate
 Reutiliza: `KpiRefreshIndicator`, `KpiSectionHeader`, `ChartCard`, `LazyEChart`, `DataTable`, `consumeKpiStream`.  
 Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platform/cards-ui.md) · [graphs-ui.md](../platform/graphs-ui.md).
 
+## Diseño
+
+La plataforma pinta Commercial en Ledger. Embudo: borde izquierdo por etapa (`LEDGER_COLORS.funnel` / estado). Barras de owner: `seriesColor(index)`, no el hex de oficina que manda el API. Paneles de tabla: superficie blanca de [tables-ui.md](../platform/tables-ui.md).
+
 ## Filtros
 
 Dos bloques independientes (paridad con la UI anterior):

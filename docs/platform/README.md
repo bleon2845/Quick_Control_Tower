@@ -1,6 +1,6 @@
 # Platform — patrones transversales
 
-Decisiones técnicas y mejoras que aplican a varios módulos (KPI, snapshots, rendimiento).  
+Decisiones técnicas y el estándar visual Ledger de la plataforma autenticada (`data-theme="ledger"`).  
 Sufijo del archivo: `-ui`, `-api`, `-backend` (o combinados).
 
 | Documento | Alcance |

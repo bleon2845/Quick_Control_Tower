@@ -31,8 +31,9 @@ Gráficos ECharts: [graphs-ui.md](graphs-ui.md).
 |-------|--------|
 | Runtime | Next.js 15, React 19, client component (`"use client"`) |
 | Estilos | TailwindCSS + `style={{}}` solo para acento dinámico (`accentColor` hex) |
-| Fuentes | Inter (`font-sans`) labels; Outfit (`font-display`) valores |
-| Tokens | `web/tailwind.config.js` (`quick.yellow`, `quick.black`, `quick.gray-light`) |
+| Fuentes | Inter (`font-sans`) en label y valor |
+| Tokens | Tailwind `ledger.*` — ver [page-ui.md](page-ui.md). La plataforma renderiza `LedgerCard` |
+| Tema | `useUiTheme()` es `"ledger"` dentro de `AppShell`. `DarkCard` queda en el archivo y no se muestra |
 | Formato de números | `web/src/lib/kpiFormat.ts` (`formatUsd` en `FinanceMetricCard.tsx`, `formatPct`, `formatNumber`) |
 | i18n | labels de sección vía `t(...)`; labels de KPI en Finances van en EN en el componente (Title Case; CSS pone UPPERCASE) |
 | Interacción | **display-only** (no botón, no navegación) |
@@ -71,25 +72,25 @@ Para **otra página:** importar `FinanceMetricCard` (o `KpiCard` si hay delta vs
 
 ```
 ┌─────────────────────────────────────┐
-│  LABEL                    ● 8px     │  Inter, UPPERCASE, #888888
-│                                     │
-│  $1,234,567                         │  Outfit, bold, accentColor
-│  Avg. growth: +12.3%                │  Inter, accent ~80%
+│  LABEL                      [icon]  │  Inter 11px semibold UPPERCASE ink-2
+│  $1,234,567                         │  Inter 25px (22px compact) semibold ink
+│  detalle · delta                    │  11.5px ink-2; growth en su propia línea
+│  ████░░░░  barra 4px                │  solo si hay progreso
 └─────────────────────────────────────┘
 ```
 
-| Pieza | Tecnología | Detalle |
-|-------|------------|---------|
-| Shell | `<div>` | `relative w-full min-w-0 overflow-hidden rounded-xl border` |
-| Radio | Tailwind | `rounded-xl` (12px). **No** `rounded-2xl` (eso es `glass-card`) |
-| Padding | ver variantes | `prominent` `px-3 py-5`; default / split `p-4 sm:p-5`; `compact` `p-3` |
-| Label | `<p>` | Inter, **semibold**, **UPPERCASE**, `tracking-widest`, `text-quick-gray-light` (`#888888`), `pr-4` (hueco del dot) |
-| Valor | `<p>` | Outfit `font-display font-bold leading-none`, color = `accentColor` (blanco si acento `#FFFFFF`) |
-| Dot | `<span>` | `absolute right-3 top-3 h-2 w-2 rounded-full opacity-80`, `backgroundColor: accentColor` |
-| Detalle | `<p>` | Inter; ver variantes |
-| TOTAL | label | Copy hardcoded `TOTAL` (todo mayúsculas) |
+| Pieza | Detalle |
+|-------|---------|
+| Shell | Blanca, borde `ledger-rule`, radio 6 px, sombra `0 1px 2px rgba(28,27,25,.05)`, borde izquierdo 3 px |
+| Label | Inter 11 px, semibold, mayúsculas, `ledger-ink-2` |
+| Valor | Inter, semibold, tabular, `ledger-ink`. No usa el color de acento |
+| Icono | Chip 28 px opcional, tintado por estado |
+| Avg. growth | Línea aparte. Color `pos` / `neg` / `mid` según el signo |
+| Hover | Ninguno. La tarjeta no es un botón |
 
-`KpiCard` usa la misma anatomía. Acentos por clase Tailwind (`yellow` / `green` / `red` / `neutral`) en lugar de hex libre.
+El borde izquierdo sale de `accentToStatus`: `#4ADE80` positivo, `#FF5C5C` negativo, `#FFFFFF` tinta, `#A5A5A5` neutro, `#FDD402` medio. Un hex desconocido cae en medio. Los cinco colores de embudo (`LEDGER_COLORS.funnel`) usan su propio borde.
+
+`KpiCard` sigue la misma superficie Ledger (borde de estado, valor en tinta).
 
 ---
 
@@ -129,7 +130,9 @@ Clases: `grid w-full`. Las cards no tienen `min-height` fijo: el contenido defin
 
 ## 6. Color y fondo
 
-Acento por defecto: `#FDD402`. Tres ramas especiales en `FinanceMetricCard`:
+La superficie es blanca. El estado va en el borde izquierdo y en la insignia, no en un degradado. El texto del valor es siempre tinta.
+
+Acento por defecto histórico `#FDD402` (se lee como estado medio: borde `#FDD402`, texto de insignia `#8A6400`). Ramas:
 
 ### 6.1 Acento genérico (yellow, ranking, amber, green hex)
 

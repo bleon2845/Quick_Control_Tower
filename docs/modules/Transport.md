@@ -73,11 +73,11 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 
 | Pieza | Implementación |
 |-------|----------------|
-| Frame | `BrokerageModuleFrame` — badge **Transport** + icono `Container` + título Outfit |
-| Filtros | `BrokerageFiltersPanel` — glass-card tipo Finances: FILTERS, rango, **Last Sync**, sin Refresh |
-| KPIs | `FinanceMetricCard` + `FinanceMetricCardRow` ([cards-ui.md](../platform/cards-ui.md)): `formatUsd` / `formatPct` / `formatNumber`; acentos yellow / silver / green `#A9FD02` / red `#EF4444` / amber / white |
+| Frame | `BrokerageModuleFrame` — `ModulePageHeader` Ledger |
+| Filtros | `BrokerageFiltersPanel` — barra Ledger (regla superior tinta), rango y **Last Sync** |
+| KPIs | `FinanceMetricCard` (`LedgerCard`) + `FinanceMetricCardRow` ([cards-ui.md](../platform/cards-ui.md)) |
 | Tablas | AG Grid via `TransportStaticTable` → `FinanceTablePanel` + `FinanceGrid` ([tables-ui.md](../platform/tables-ui.md)) |
-| Charts | `ChartCard` + `LazyEChart` + tema `qct` en `brokerage/charts/options.ts` ([graphs-ui.md](../platform/graphs-ui.md)); PNG + skeleton; LTL/FTL `#2F6FED` / `#FF8A3D` |
+| Charts | `ChartCard` + `LazyEChart` + tema `qct-ledger`. LTL tinta, FTL oro (`LEDGER_COLORS`) |
 | Datos | Hook SSE `useBrokerageProgressiveDashboard` |
 
 ### Layout Resumen — Operational alerts

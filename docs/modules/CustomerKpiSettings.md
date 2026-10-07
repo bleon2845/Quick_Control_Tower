@@ -60,7 +60,7 @@ La página **Outbound** muestra la sección **DETAIL IN FULL** con los mismos re
 
 # 5. UI
 
-Sección **IN FULL** con:
+La página está en `AppShell` con tema Ledger ([page-ui.md](../platform/page-ui.md)). Sección **IN FULL** con:
 
 1. Loader Excel + descarga de plantilla
 2. Formulario con los mismos campos

@@ -35,7 +35,7 @@ Guía para implementar módulos de plataforma al mismo nivel que **Inbound/Outbo
 1. **Datos**: `useKpiProgressiveDashboard` (o hook equivalente) + TanStack Query (`keepPreviousData`, `staleTime: 60s`)
 2. **Stream**: `fetchKpiStream` / `kpiStream.ts` — no bloquear UI esperando payload completo
 3. **Filtros**: debounce ~450ms; `KpiFiltersBar` + **Updated X min ago**
-4. **Gráficos**: [graphs-ui.md](graphs-ui.md) — `echartsCore.ts`, `LazyEChart`, tema `qct`
+4. **Gráficos**: [graphs-ui.md](graphs-ui.md) — `echartsCore.ts`, `LazyEChart`, tema `qct-ledger`
 5. **Contenedor**: `ChartCard` + `ChartEmptyState` + botón Reset filters + **export PNG**
 6. **Skeletons**: `ChartSkeleton` variant (`bar`|`line`|`pie`|`combo`) según tipo de chart
 7. **Montaje**: máx. 1–2 charts activos — usar tabs/secciones como Outbound

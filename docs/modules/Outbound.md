@@ -1303,6 +1303,8 @@ Agregador legacy (summary + charts). **No consumido por el frontend Next.js migr
 
 # 11. Componentes visuales
 
+El chrome vigente es Ledger ([page-ui.md](../platform/page-ui.md), [graphs-ui.md](../platform/graphs-ui.md), [tables-ui.md](../platform/tables-ui.md)). Títulos de sección: `KpiSectionTitle`. Gráficas: tema `qct-ledger` y `LEDGER_COLORS` (barras tinta, línea de cumplimiento `#B8860B`). Los hex `#FDD402` de este capítulo describen el tema anterior.
+
 ## Barra de filtros (`KpiFiltersBar`)
 
 ### Descripción visual

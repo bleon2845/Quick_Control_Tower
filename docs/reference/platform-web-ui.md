@@ -6,14 +6,24 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 
 | Módulo | Ruta | API |
 |--------|------|-----|
-| Home | `/platform` | — |
+| Landing | `/` | — |
+| Quotes | `/quotes` | `/api/quotes/*` |
+| Activar cuenta | `/auth/setup-password` | `/api/auth/setup-password` |
+| Home | `/platform` (`/dashboard` redirige aquí) | — |
 | Customer KPI — Inbound | `/platform/customer-kpi/inbound` | `/api/kpi/*` |
 | Customer KPI — Outbound | `/platform/customer-kpi/outbound` | `/api/kpi/*` |
 | Customer KPI — Settings (IN FULL) | `/platform/customer-kpi/settings` | `/api/kpi/in-full/*` |
+| Warehouse | `/platform/operational-overview` | `/api/operational-overview/*` |
+| Finances — índice | `/platform/finances` → dashboard | — |
 | Finances — Dashboard | `/platform/finances/dashboard` | `/api/finance/*` |
+| Finances — Billing | `/platform/finances/billing` | `/api/finance/*` |
 | Finances — Settings | `/platform/finances/settings` | `/api/finance/*` |
-| Commercial KPIs | `/platform/commercial` | `/api/commercial/*` |
+| Commercial | `/platform/commercial` → `/platform/commercial/dashboard` | `/api/commercial/*` |
+| Transport | `/platform/brokerage` → `/platform/brokerage/dashboard` | `/api/brokerage/*` |
 | Rates EasyPost | `/platform/rates` | `/api/rates/*` |
+| Users | `/platform/settings/users` | admin users |
+
+Tema de la plataforma autenticada: `data-theme="ledger"` en `AppShell`. Estándar visual: [page-ui.md](../platform/page-ui.md).
 
 ## Autenticación
 
@@ -46,7 +56,13 @@ La UI del proyecto es **Next.js 15** (`web/`) con API **FastAPI** (`api/`).
 
 Guías detalladas en [modules/](../modules/README.md):
 
+- [Landing.md](../modules/Landing.md)
+- [Quotes.md](../modules/Quotes.md)
+- [SetupPassword.md](../modules/SetupPassword.md)
+- [Home.md](../modules/Home.md)
 - [Inbound.md](../modules/Inbound.md)
+- [CustomerKpiSettings.md](../modules/CustomerKpiSettings.md)
+- [Users.md](../modules/Users.md)
 - [Outbound.md](../modules/Outbound.md)
 - [Warehouse.md](../modules/Warehouse.md)
 - [Finances.md](../modules/Finances.md)

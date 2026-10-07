@@ -49,13 +49,19 @@
 
 | Módulo | Documento | Ruta UI |
 |--------|-----------|---------|
+| Landing | [modules/Landing.md](modules/Landing.md) | `/` |
+| Quotes | [modules/Quotes.md](modules/Quotes.md) | `/quotes` |
+| Setup password | [modules/SetupPassword.md](modules/SetupPassword.md) | `/auth/setup-password` |
+| Home | [modules/Home.md](modules/Home.md) | `/platform` |
 | Inbound | [modules/Inbound.md](modules/Inbound.md) | `/platform/customer-kpi/inbound` |
 | Outbound | [modules/Outbound.md](modules/Outbound.md) | `/platform/customer-kpi/outbound` |
+| Customer KPI Settings | [modules/CustomerKpiSettings.md](modules/CustomerKpiSettings.md) | `/platform/customer-kpi/settings` |
 | Warehouse | [modules/Warehouse.md](modules/Warehouse.md) | `/platform/operational-overview` |
-| Finances | [modules/Finances.md](modules/Finances.md) | `/platform/finances` |
-| Commercial | [modules/Commercial.md](modules/Commercial.md) | `/platform/commercial` |
-| Transport | [modules/Transport.md](modules/Transport.md) | `/platform/brokerage` |
+| Finances | [modules/Finances.md](modules/Finances.md) | `/platform/finances/dashboard` |
+| Commercial | [modules/Commercial.md](modules/Commercial.md) | `/platform/commercial/dashboard` |
+| Transport | [modules/Transport.md](modules/Transport.md) | `/platform/brokerage/dashboard` |
 | Rates EasyPost | [modules/RatesEasypost.md](modules/RatesEasypost.md) | `/platform/rates` |
+| Users | [modules/Users.md](modules/Users.md) | `/platform/settings/users` |
 | ETL Scheduler | [modules/ETLScheduler.md](modules/ETLScheduler.md) | contenedor `scheduler` |
 
 Índice de módulos: [modules/README.md](modules/README.md).
