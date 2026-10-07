@@ -1,7 +1,37 @@
 import type { EChartsOption } from "echarts";
 import type { CallbackDataParams } from "echarts/types/dist/shared";
-import { QCT_COLORS } from "@/components/kpi/charts/theme";
+import { LEDGER_COLORS, QCT_COLORS } from "@/components/kpi/charts/theme";
 import type { FinanceDashboard } from "@/types/finance";
+
+export type FinanceChartPalette = {
+  invoicedBar: string;
+  forecastBar: string;
+  barLabel: string;
+  trend: string;
+  compliance: string;
+  receiving: string;
+  storage: string;
+  outbound: string;
+  pallets: string;
+  bdm: readonly string[];
+  seriesLabel: string;
+  heatmapByCompliance: boolean;
+};
+
+export const LEDGER_FINANCE_PALETTE: FinanceChartPalette = {
+  invoicedBar: LEDGER_COLORS.ink,
+  forecastBar: LEDGER_COLORS.neutral,
+  barLabel: LEDGER_COLORS.surface,
+  trend: LEDGER_COLORS.ink3,
+  compliance: LEDGER_COLORS.compliance,
+  receiving: LEDGER_COLORS.gold,
+  storage: LEDGER_COLORS.ink3,
+  outbound: LEDGER_COLORS.ink,
+  pallets: LEDGER_COLORS.pos,
+  bdm: ["#1C1B19", "#D9A800", "#8D887D", "#C9C3B5", "#5C5850", "#B8860B"],
+  seriesLabel: LEDGER_COLORS.ink2,
+  heatmapByCompliance: true,
+};
 
 function compactUsdLabel(value: number | null | undefined): string {
   if (value == null) return "";
@@ -40,12 +70,18 @@ function monthlyTooltipFormatter(params: unknown): string {
 
 export function ytdMonthlyTotalOption(
   chart: NonNullable<FinanceDashboard["ytdMonthlyTotal"]>,
+  palette?: FinanceChartPalette,
 ): EChartsOption {
   const barData = chart.invoiced.map((v, i) =>
     chart.forecast[i] != null ? chart.forecast[i] : v,
   );
+  const invoicedBar = palette?.invoicedBar ?? QCT_COLORS.yellow;
+  const forecastBar = palette?.forecastBar ?? "#A5A5A5";
+  const barLabel = palette?.barLabel ?? "#111111";
+  const trendColor = palette?.trend ?? "#FFFFFF";
+  const complianceColor = palette?.compliance ?? QCT_COLORS.green;
   const barColors = chart.invoiced.map((_, i) =>
-    chart.forecast[i] != null ? "#A5A5A5" : QCT_COLORS.yellow,
+    chart.forecast[i] != null ? forecastBar : invoicedBar,
   );
 
   return {
@@ -76,14 +112,14 @@ export function ytdMonthlyTotalOption(
           verticalAlign: "bottom",
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
           fontSize: 13,
-          color: "#111111",
+          color: barLabel,
         },
       },
       {
         name: "Trend",
         type: "line",
         data: chart.trend,
-        lineStyle: { color: "#FFFFFF", type: "dashed" },
+        lineStyle: { color: trendColor, type: "dashed" },
         showSymbol: true,
         symbolSize: 4,
       },
@@ -92,14 +128,14 @@ export function ytdMonthlyTotalOption(
         type: "line",
         yAxisIndex: 1,
         data: chart.compliancePct,
-        lineStyle: { color: QCT_COLORS.green },
-        itemStyle: { color: QCT_COLORS.green },
+        lineStyle: { color: complianceColor },
+        itemStyle: { color: complianceColor },
         label: {
           show: true,
           position: "top",
           formatter: (p) => pctLabel(typeof p.value === "number" ? p.value : null),
           fontSize: 10,
-          color: QCT_COLORS.green,
+          color: complianceColor,
         },
       },
     ],
@@ -118,17 +154,26 @@ function heatmapCellLabel(amount: number, pct: number | null | undefined): strin
 
 export function ytdBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["ytdBlHeatmap"]>,
+  palette?: FinanceChartPalette,
 ): EChartsOption {
   const pctMatrix = chart.pctValues ?? chart.values.map((row) => row.map(() => null));
+  const byCompliance = Boolean(palette?.heatmapByCompliance);
 
   const data: [number, number, number][] = [];
   chart.values.forEach((row, yi) => {
     row.forEach((amount, xi) => {
-      data.push([xi, yi, amount]);
+      const pct = pctMatrix[yi]?.[xi];
+      const visual = byCompliance
+        ? pct == null || Number.isNaN(pct)
+          ? -1
+          : pct
+        : amount;
+      data.push([xi, yi, visual]);
     });
   });
 
-  const maxVal = Math.max(...data.map((d) => d[2]), 1);
+  const maxVal = Math.max(...chart.values.flatMap((row) => row), 1);
+  const labelColor = palette?.seriesLabel ?? "#111";
 
   return {
     tooltip: {
@@ -156,22 +201,40 @@ export function ytdBlHeatmapOption(
       axisTick: { alignWithLabel: true },
     },
     yAxis: { type: "category", data: chart.blLabels, splitArea: { show: true } },
-    visualMap: {
-      min: 0,
-      max: maxVal,
-      calculable: false,
-      orient: "horizontal",
-      left: "center",
-      bottom: 4,
-      itemWidth: 14,
-      itemHeight: 120,
-      textStyle: { color: "#ccc", fontSize: 10 },
-      inRange: { color: ["#CF2417", "#FFEB3B", "#0FD614"] },
-    },
+    visualMap: byCompliance
+      ? {
+          type: "piecewise" as const,
+          pieces: [
+            { lt: 0, color: LEDGER_COLORS.neutralBg, label: "—" },
+            { gte: 0, lt: 90, color: LEDGER_COLORS.negBg, label: "< 90%" },
+            { gte: 90, lt: 98, color: LEDGER_COLORS.midBg, label: "90–98%" },
+            { gte: 98, color: LEDGER_COLORS.posBg, label: "≥ 98%" },
+          ],
+          calculable: false,
+          orient: "horizontal",
+          left: "center",
+          bottom: 4,
+          itemWidth: 14,
+          itemHeight: 10,
+          textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
+        }
+      : {
+          min: 0,
+          max: maxVal,
+          calculable: false,
+          orient: "horizontal",
+          left: "center",
+          bottom: 4,
+          itemWidth: 14,
+          itemHeight: 120,
+          textStyle: { color: "#ccc", fontSize: 10 },
+          inRange: { color: ["#CF2417", "#FFEB3B", "#0FD614"] },
+        },
     series: [
       {
         type: "heatmap",
         data,
+        itemStyle: byCompliance ? { borderColor: "#FFFFFF", borderWidth: 2 } : undefined,
         label: {
           show: true,
           formatter: (p: CallbackDataParams) => {
@@ -184,7 +247,7 @@ export function ytdBlHeatmapOption(
           },
           fontSize: 11,
           fontWeight: "bold",
-          color: "#111",
+          color: labelColor,
         },
         emphasis: { itemStyle: { shadowBlur: 6 } },
       },
@@ -196,6 +259,7 @@ export function bdmGroupedBarOption(
   chart: NonNullable<FinanceDashboard["commercialYtdGrouped"]>,
   yAxisName: string,
   showCustomerCounts = false,
+  palette?: FinanceChartPalette,
 ): EChartsOption {
   return {
     tooltip: {
@@ -223,11 +287,13 @@ export function bdmGroupedBarOption(
     grid: { left: 48, right: 24, top: 24, bottom: 56 },
     xAxis: { type: "category", data: chart.months, axisTick: { alignWithLabel: true } },
     yAxis: { type: "value", name: yAxisName },
-    series: chart.series.map((s) => ({
+    series: chart.series.map((s, seriesIndex) => ({
       name: s.name,
       type: "bar" as const,
       data: s.data,
-      itemStyle: { color: s.color },
+      itemStyle: {
+        color: palette ? palette.bdm[seriesIndex % palette.bdm.length] : s.color,
+      },
       label: showCustomerCounts
         ? {
             show: true,
@@ -239,14 +305,14 @@ export function bdmGroupedBarOption(
               return count != null ? `${val}K\n${count} cust.` : `${val}K`;
             },
             fontSize: 10,
-            color: "#ccc",
+            color: palette?.seriesLabel ?? "#ccc",
           }
         : {
             show: true,
             position: "top" as const,
             formatter: "{c}K",
             fontSize: 10,
-            color: "#ccc",
+            color: palette?.seriesLabel ?? "#ccc",
           },
     })),
   };
@@ -322,6 +388,97 @@ export function quotesWonHistoryOption(
           formatter: (p) => compactUsdLabel(typeof p.value === "number" ? p.value : null),
           fontSize: 10,
           color: QCT_COLORS.green,
+        },
+      },
+    ],
+  };
+}
+
+function formatPalletsLabel(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return "";
+  return Number(value).toLocaleString(undefined, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
+function warehouseBillingTooltipFormatter(params: unknown): string {
+  const items = (Array.isArray(params) ? params : [params]) as Array<
+    CallbackDataParams & { axisValue?: string }
+  >;
+  if (!items.length) return "";
+  const header = String(items[0].axisValue ?? "");
+  const lines = items.map((p) => {
+    const val = typeof p.value === "number" ? p.value : null;
+    if (p.seriesName === "Pallets") {
+      return `${p.marker ?? ""}${p.seriesName}: ${formatPalletsLabel(val)}`;
+    }
+    return `${p.marker ?? ""}${p.seriesName}: ${formatTooltipUsd(val)}`;
+  });
+  return `${header}<br/>${lines.join("<br/>")}`;
+}
+
+export function warehouseBillingMonthlyOption(
+  chart: NonNullable<NonNullable<FinanceDashboard["warehouseBilling"]>["ytdMonthly"]>,
+  palette?: FinanceChartPalette,
+): EChartsOption {
+  const receiving = chart.receivingBilled ?? chart.billed;
+  const storage = chart.storageBilled ?? chart.months.map(() => 0);
+  const outbound = chart.outboundBilled ?? chart.months.map(() => 0);
+  return {
+    tooltip: { trigger: "axis", formatter: warehouseBillingTooltipFormatter },
+    legend: { data: ["Receiving", "Storage", "Outbound", "Pallets"], bottom: 0 },
+    grid: { left: 48, right: 48, top: 32, bottom: 56 },
+    xAxis: {
+      type: "category",
+      data: chart.months,
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: [
+      { type: "value", name: "USD" },
+      { type: "value", name: "Pallets" },
+    ],
+    series: [
+      {
+        name: "Receiving",
+        type: "bar",
+        stack: "billed",
+        barWidth: "52%",
+        data: receiving,
+        itemStyle: { color: palette?.receiving ?? QCT_COLORS.yellow },
+      },
+      {
+        name: "Storage",
+        type: "bar",
+        stack: "billed",
+        barWidth: "52%",
+        data: storage,
+        itemStyle: { color: palette?.storage ?? "#A5A5A5" },
+      },
+      {
+        name: "Outbound",
+        type: "bar",
+        stack: "billed",
+        barWidth: "52%",
+        data: outbound,
+        itemStyle: { color: palette?.outbound ?? "#60A5FA" },
+      },
+      {
+        name: "Pallets",
+        type: "line",
+        yAxisIndex: 1,
+        data: chart.pallets,
+        lineStyle: { color: palette?.pallets ?? QCT_COLORS.green },
+        itemStyle: { color: palette?.pallets ?? QCT_COLORS.green },
+        showSymbol: true,
+        symbolSize: 6,
+        label: {
+          show: true,
+          position: "top",
+          formatter: (p) =>
+            typeof p.value === "number" ? formatPalletsLabel(p.value) : "",
+          fontSize: 10,
+          color: palette?.pallets ?? QCT_COLORS.green,
         },
       },
     ],
