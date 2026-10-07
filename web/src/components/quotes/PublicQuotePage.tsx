@@ -73,9 +73,15 @@ const PACKAGING_TYPES: Array<{ value: string; label: string; icon: LucideIcon }>
 const DIMENSIONS_REQUIRED = new Set<string>(["Dry Van 53'", "Flatbed", "Step Deck"]);
 
 const FIELD_CLASS =
-  "w-full rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-white/30 focus:border-quick-yellow";
+  "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
 
-const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50";
+const PRIMARY_BUTTON_CLASS =
+  "inline-flex items-center justify-center gap-2 rounded-md bg-[#141414] px-6 py-3 text-sm font-semibold text-white transition hover:bg-black active:scale-[0.98]";
+
+const SECONDARY_BUTTON_CLASS =
+  "inline-flex items-center justify-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-5 py-3 text-sm font-semibold text-ledger-ink transition hover:border-ledger-ink active:scale-[0.98]";
+
+const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2";
 
 const STEPS = [
   { id: "contact", label: "General details" },
@@ -525,14 +531,14 @@ export default function PublicQuotePage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#070707] pt-24">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:22px_22px] opacity-30" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(253,212,2,0.16),transparent_62%)]" />
+    <div className="qct-public relative min-h-screen overflow-hidden bg-ledger-paper pt-24 text-ledger-ink">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(28,27,25,0.16)_1px,transparent_1px)] bg-[size:22px_22px] opacity-40" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(253,212,2,0.22),transparent_62%)]" />
       <RouteBackdrop originLabel={shortPlace(form.origin) ?? "Pickup"} destinationLabel={shortPlace(form.destination) ?? "Delivery"} />
 
       <div className="relative mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-          <p className="font-display text-xl font-bold uppercase tracking-[0.14em] text-quick-yellow">QUICK QUOTES</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">QUICK QUOTES</p>
           <StepNav
             current={step}
             contactComplete={contactComplete}
@@ -552,19 +558,19 @@ export default function PublicQuotePage() {
         ) : (
           <>
             <div className="mt-8 max-w-xl">
-              <h1 className="font-display text-4xl font-bold tracking-tight text-white sm:text-5xl">
+              <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
                 {stepCopy.title}
               </h1>
-              <p className="mt-3 text-base text-white/70">{stepCopy.subtitle}</p>
+              <p className="mt-3 text-base text-ledger-ink-2">{stepCopy.subtitle}</p>
             </div>
 
             <form onSubmit={onSubmit} noValidate className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
               <div className="space-y-5">
                 <Reveal key={step}>
                   {step === "contact" ? (
-                    <section className="rounded-3xl border border-white/10 bg-black/55 p-5 shadow-[0_20px_80px_rgba(0,0,0,0.35)] backdrop-blur-sm sm:p-6">
-                      <h2 className="font-display text-2xl font-bold text-white">General details</h2>
-                      <p className="mt-1 text-sm text-white/60">Company name, customer, and pricing contact.</p>
+                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Company name, customer, and pricing contact.</p>
                       <div className="mt-6 grid gap-6 lg:grid-cols-2">
                         <fieldset className="space-y-4">
                           <legend className={LABEL_CLASS}>Customer</legend>
@@ -627,15 +633,15 @@ export default function PublicQuotePage() {
                           />
                         </fieldset>
                       </div>
-                      <div className="mt-5 grid gap-3 text-sm text-white/80 sm:grid-cols-2">
+                      <div className="mt-5 grid gap-3 rounded-lg border border-ledger-rule-soft bg-ledger-paper px-4 py-3 text-sm text-ledger-ink sm:grid-cols-2">
                         <p>
-                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">
+                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">
                             Issue date
                           </span>
                           {now ? formatDateTime(now) : "—"}
                         </p>
                         <p>
-                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">
+                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">
                             Valid for 72 hours
                           </span>
                           {validUntil ? formatDateTime(validUntil) : "—"}
@@ -646,9 +652,9 @@ export default function PublicQuotePage() {
                   ) : null}
 
                   {step === "route" ? (
-                    <section className="rounded-3xl border border-white/10 bg-black/55 p-5 shadow-[0_20px_80px_rgba(0,0,0,0.35)] backdrop-blur-sm sm:p-6">
-                      <h2 className="font-display text-2xl font-bold text-white">Route and service</h2>
-                      <p className="mt-1 text-sm text-white/60">Pickup, delivery, equipment, and service type.</p>
+                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">Route and service</h2>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Pickup, delivery, equipment, and service type.</p>
                       <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
                     <LocationCard
                       title="Pickup"
@@ -664,7 +670,7 @@ export default function PublicQuotePage() {
                       onCityChange={(city) => updateLocation("origin", { city, zip: "" })}
                       onZipChange={(zip) => updateLocation("origin", { zip })}
                     />
-                    <ArrowRight className="mx-auto hidden h-5 w-5 text-quick-yellow lg:mt-10 lg:block" aria-hidden="true" />
+                    <ArrowRight className="mx-auto hidden h-5 w-5 text-ledger-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
                     {originComplete ? (
                       <Reveal>
                         <LocationCard
@@ -683,13 +689,13 @@ export default function PublicQuotePage() {
                         />
                       </Reveal>
                     ) : (
-                      <div className="flex min-h-28 items-center rounded-2xl border border-dashed border-white/10 px-4 text-sm text-white/45">
+                      <div className="flex min-h-28 items-center rounded-xl border border-dashed border-ledger-rule px-4 text-sm text-ledger-ink-3">
                         Delivery opens after pickup is set.
                       </div>
                     )}
                   </div>
                   {statesError ? (
-                    <p className="mt-4 text-sm text-red-300" role="alert">
+                    <p className="mt-4 text-sm text-ledger-neg" role="alert">
                       {statesError}
                     </p>
                   ) : null}
@@ -756,9 +762,9 @@ export default function PublicQuotePage() {
                   ) : null}
 
                   {step === "cargo" ? (
-                    <section className="rounded-3xl border border-white/10 bg-black/55 p-5 backdrop-blur-sm sm:p-6">
-                      <h2 className="font-display text-2xl font-bold text-white">Cargo specifications</h2>
-                      <p className="mt-1 text-sm text-white/60">Commodity, weight, packaging, and special requirements.</p>
+                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">Cargo specifications</h2>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, and special requirements.</p>
                       <div className="mt-6">
                       <p className={LABEL_CLASS}>Commodity</p>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -783,7 +789,7 @@ export default function PublicQuotePage() {
                       </div>
                       <div className="mt-5">
                         <p className={LABEL_CLASS}>
-                          Dimensions, inches{dimensionsRequired ? <span className="text-quick-yellow"> *</span> : null}
+                          Dimensions, inches{dimensionsRequired ? <span className="text-ledger-neg"> *</span> : null}
                         </p>
                         <div className="grid gap-3 sm:grid-cols-3">
                           <TextField
@@ -862,7 +868,7 @@ export default function PublicQuotePage() {
                 </Reveal>
 
                 {formError ? (
-                  <p className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
+                  <p className="rounded-lg border border-ledger-neg bg-ledger-neg-bg px-4 py-3 text-sm text-ledger-neg" role="alert">
                     {formError}
                   </p>
                 ) : null}
@@ -927,15 +933,15 @@ function StepNav({
             <span
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
                 active
-                  ? "bg-quick-yellow text-quick-black"
+                  ? "bg-quick-yellow text-[#141414]"
                   : complete
-                    ? "bg-quick-yellow/20 text-quick-yellow"
-                    : "border border-white/20 text-white/40"
+                    ? "bg-ledger-ink text-white"
+                    : "border border-ledger-rule bg-ledger-surface text-ledger-ink-3"
               }`}
             >
               {complete && !active ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
             </span>
-            <span className={`text-sm font-semibold ${active || complete ? "text-quick-yellow" : "text-white/40"}`}>
+            <span className={`text-sm font-semibold ${active || complete ? "text-ledger-ink" : "text-ledger-ink-3"}`}>
               {step.label}
             </span>
           </li>
@@ -950,18 +956,18 @@ function RouteBackdrop({ originLabel, destinationLabel }: { originLabel: string;
     <div className="pointer-events-none absolute inset-x-0 top-20 hidden h-64 lg:block" aria-hidden="true">
       <svg viewBox="0 0 1200 240" className="h-full w-full">
         <path
-          d="M160 150 C 420 150, 560 36, 1040 58"
+          d="M660 160 C 800 160, 880 52, 1040 58"
           fill="none"
-          stroke="#FDD402"
+          stroke="#D9A800"
           strokeWidth="3"
           strokeDasharray="1.5 10"
           strokeLinecap="round"
         />
-        <circle cx="160" cy="150" r="7" fill="#FDD402" />
-        <circle cx="1040" cy="58" r="7" fill="#FDD402" />
+        <circle cx="660" cy="160" r="7" fill="#1C1B19" />
+        <circle cx="1040" cy="58" r="7" fill="#1C1B19" />
       </svg>
-      <p className="absolute left-[10%] top-[62%] text-sm font-semibold text-quick-yellow">{originLabel}</p>
-      <p className="absolute right-[10%] top-[16%] text-sm font-semibold text-quick-yellow">{destinationLabel}</p>
+      <p className="absolute right-[46.5%] top-[62%] text-sm font-semibold text-ledger-ink-2">{originLabel}</p>
+      <p className="absolute right-[4%] top-[18%] text-sm font-semibold text-ledger-ink-2">{destinationLabel}</p>
     </div>
   );
 }
@@ -996,12 +1002,12 @@ function RequestPanel({
   ].filter((item): item is string => Boolean(item));
 
   return (
-    <aside className="h-fit rounded-[28px] bg-quick-yellow p-5 text-quick-black shadow-[0_18px_50px_rgba(253,212,2,0.18)] lg:sticky lg:top-24">
+    <aside className="h-fit rounded-xl bg-quick-yellow p-5 text-[#141414] shadow-[0_18px_44px_rgba(28,27,25,0.14)] lg:sticky lg:top-24">
       <p className="text-xs font-bold uppercase tracking-[0.18em]">Your request</p>
       <p className="mt-5 font-display text-3xl font-bold leading-none">{origin}</p>
       <ArrowDown className="my-3 h-4 w-4" aria-hidden="true" />
       <p className="font-display text-3xl font-bold leading-none">{destination}</p>
-      <div className="my-5 border-t border-dashed border-quick-black/25" />
+      <div className="my-5 border-t border-dashed border-[#141414]/25" />
       {details.length > 0 ? (
         <ul className="space-y-1 text-sm font-semibold">
           {details.map((item) => (
@@ -1013,7 +1019,7 @@ function RequestPanel({
       )}
       {details.length > 0 && !quoteReady ? <p className="mt-3 text-sm font-medium">{nextHint}</p> : null}
       {quoteReady ? (
-        <button type="submit" className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-quick-black px-5 py-3 text-sm font-semibold text-white transition hover:bg-black" disabled={submitting || !canSubmit}>
+        <button type="submit" className="mt-6 flex w-full items-center justify-center gap-2 rounded-md bg-[#141414] px-5 py-3 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50" disabled={submitting || !canSubmit}>
           {submitting ? "Saving quote…" : "Submit quote"}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -1048,17 +1054,17 @@ function SuccessCard({
   ] as const;
 
   return (
-    <section className="mt-10 animate-slide-up rounded-[28px] border border-quick-yellow/30 bg-black/60 p-6 backdrop-blur-sm sm:p-8" aria-live="polite">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-quick-yellow text-quick-black">
+    <section className="mt-10 animate-slide-up rounded-xl border border-t-[3px] border-ledger-rule border-t-quick-yellow bg-ledger-surface p-6 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-8" aria-live="polite">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-quick-yellow text-[#141414]">
         <Check className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-4 font-display text-3xl font-bold text-white">Your quote is in</h2>
-      <p className="mt-2 text-sm text-white/70">
+      <h2 className="mt-4 font-serif text-3xl font-normal text-ledger-ink">Your quote is in</h2>
+      <p className="mt-2 text-sm text-ledger-ink-2">
         Valid for 72 hours, until {formatDateTime(new Date(created.valid_until))}.
       </p>
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <p className="font-display text-3xl font-bold text-quick-yellow">{created.quote_number}</p>
-        <button type="button" onClick={onCopy} className="inline-flex items-center gap-2 rounded-full border border-quick-yellow/40 px-4 py-2 text-xs font-semibold text-quick-yellow">
+        <p className="text-3xl font-semibold tabular-nums tracking-tight text-ledger-ink">{created.quote_number}</p>
+        <button type="button" onClick={onCopy} className="inline-flex items-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-3 py-2 text-xs font-semibold text-ledger-ink transition hover:border-ledger-ink">
           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           {copied ? "Copied" : "Copy number"}
         </button>
@@ -1066,16 +1072,16 @@ function SuccessCard({
       <dl className="mt-8 grid gap-4 sm:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">{label}</dt>
-            <dd className="mt-1 text-sm text-white">{value}</dd>
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">{label}</dt>
+            <dd className="mt-1 text-sm text-ledger-ink">{value}</dd>
           </div>
         ))}
       </dl>
       <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row">
-        <Link href="/" className="btn-secondary text-sm">
+        <Link href="/" className={SECONDARY_BUTTON_CLASS}>
           Back to home
         </Link>
-        <button type="button" onClick={onReset} className="btn-primary text-sm">
+        <button type="button" onClick={onReset} className={PRIMARY_BUTTON_CLASS}>
           Start another quote
         </button>
       </div>
@@ -1128,9 +1134,9 @@ function LocationCard({
   return (
     <div>
       <p className={LABEL_CLASS}>{title}</p>
-      <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-black/40 px-3 py-3">
-        <MapPin className="h-4 w-4 shrink-0 text-quick-yellow" aria-hidden="true" />
-        <span className="truncate text-sm font-medium text-white">{summary ?? "Select a location"}</span>
+      <div className="flex items-center gap-2 rounded-lg border border-ledger-rule bg-ledger-paper px-3 py-3">
+        <MapPin className="h-4 w-4 shrink-0 text-ledger-mid" aria-hidden="true" />
+        <span className="truncate text-sm font-medium text-ledger-ink">{summary ?? "Select a location"}</span>
       </div>
       <div className="mt-3 space-y-2">
         <SelectField
@@ -1181,10 +1187,10 @@ function OptionButton({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3 text-xs font-semibold transition ${
+      className={`flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-xs font-semibold transition duration-200 ${
         selected
-          ? "border-quick-yellow bg-quick-yellow text-quick-black"
-          : "border-white/10 bg-black/40 text-white hover:border-quick-yellow/60"
+          ? "border-[#141414] bg-quick-yellow text-[#141414]"
+          : "border-ledger-rule bg-ledger-surface text-ledger-ink hover:-translate-y-0.5 hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402,0_10px_22px_rgba(28,27,25,0.1)]"
       }`}
     >
       <Icon className="h-6 w-6" aria-hidden="true" />
@@ -1211,8 +1217,8 @@ function ChipButton({
       aria-pressed={selected}
       className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${
         selected
-          ? "border-quick-yellow bg-quick-yellow text-quick-black"
-          : "border-white/15 bg-black/40 text-white hover:border-quick-yellow/60"
+          ? "border-[#141414] bg-quick-yellow text-[#141414]"
+          : "border-ledger-rule bg-ledger-surface text-ledger-ink hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402]"
       }`}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -1237,7 +1243,7 @@ function StepControls({
   return (
     <div className={`mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center ${showContinue ? "sm:justify-between" : ""}`}>
       {showPrevious && onPrevious ? (
-        <button type="button" onClick={onPrevious} className="btn-secondary px-5 py-3 text-sm">
+        <button type="button" onClick={onPrevious} className={SECONDARY_BUTTON_CLASS}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back
         </button>
@@ -1247,7 +1253,7 @@ function StepControls({
           type="button"
           onClick={onContinue}
           disabled={continueDisabled}
-          className="btn-primary text-sm disabled:cursor-not-allowed disabled:opacity-40"
+          className={`${PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
         >
           Continue
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1314,7 +1320,7 @@ function PhoneField({
     <div>
       <p className={LABEL_CLASS}>
         Phone
-        <span className="text-quick-yellow"> *</span>
+        <span className="text-ledger-neg"> *</span>
       </p>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div ref={rootRef} className="relative">
@@ -1338,12 +1344,12 @@ function PhoneField({
             </span>
           </button>
           {open ? (
-            <div className="absolute z-30 mt-2 w-full min-w-[16rem] overflow-hidden rounded-xl border border-white/10 bg-quick-black shadow-2xl">
+            <div className="absolute z-30 mt-2 w-full min-w-[16rem] overflow-hidden rounded-lg border border-ledger-rule bg-ledger-surface shadow-[0_18px_44px_rgba(28,27,25,0.18)]">
               <input
                 type="search"
                 value={query}
                 placeholder="Search country or code"
-                className="w-full border-b border-white/10 bg-transparent px-3 py-2 text-sm text-white outline-none placeholder:text-white/35"
+                className="w-full border-b border-ledger-rule bg-transparent px-3 py-2 text-sm text-ledger-ink outline-none placeholder:text-ledger-ink-3"
                 onChange={(event) => setQuery(event.target.value)}
               />
               <ul role="listbox" aria-label="Country calling codes" className="max-h-64 overflow-y-auto py-1">
@@ -1353,7 +1359,7 @@ function PhoneField({
                       type="button"
                       role="option"
                       aria-selected={item.iso === prefix}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white hover:bg-white/10"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ledger-ink hover:bg-ledger-neutral-bg"
                       onClick={() => {
                         onPrefixChange(item.iso);
                         setOpen(false);
@@ -1362,12 +1368,12 @@ function PhoneField({
                     >
                       <CountryFlag iso={item.iso} />
                       <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                      <span className="text-quick-yellow">+{item.dial}</span>
+                      <span className="tabular-nums text-ledger-ink-2">+{item.dial}</span>
                     </button>
                   </li>
                 ))}
                 {matches.length === 0 ? (
-                  <li className="px-3 py-2 text-sm text-white/50">No countries match.</li>
+                  <li className="px-3 py-2 text-sm text-ledger-ink-3">No countries match.</li>
                 ) : null}
               </ul>
             </div>
@@ -1417,7 +1423,7 @@ function TextField({
     <div>
       <label className={LABEL_CLASS} htmlFor={id}>
         {label}
-        {required ? <span className="text-quick-yellow"> *</span> : null}
+        {required ? <span className="text-ledger-neg"> *</span> : null}
       </label>
       <input
         id={id}
