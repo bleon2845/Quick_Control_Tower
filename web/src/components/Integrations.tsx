@@ -10,53 +10,47 @@ export default function Integrations() {
   const { t } = useTranslation();
 
   return (
-    <section
-      id="integraciones"
-      className="relative border-y border-white/5 bg-quick-gray-dark/50 py-24 sm:py-32"
-    >
-      <div className="absolute inset-0 bg-grid-pattern bg-[size:64px_64px] opacity-50" />
-
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-center text-center lg:flex-row lg:items-end lg:justify-between lg:text-left">
-          <div className="max-w-2xl">
-            <span className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
+    <section id="integraciones" className="scroll-mt-20 pt-16 sm:pt-20">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-mid">
               {t("integrations.section")}
-            </span>
-            <h2 className="section-heading mt-3">
-              {t("integrations.title")}{" "}
-              <span className="text-gradient">{t("integrations.titleHighlight")}</span>
+            </p>
+            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-ledger-ink sm:text-4xl">
+              {t("integrations.title")} {t("integrations.titleHighlight")}
             </h2>
-            <p className="mt-4 text-lg text-quick-gray-light">{t("integrations.subtitle")}</p>
+            <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-ledger-ink-2">
+              {t("integrations.subtitle")}
+            </p>
           </div>
 
-          <div className="mt-8 flex items-center gap-3 rounded-full border border-quick-yellow/20 bg-quick-yellow/5 px-5 py-3 lg:mt-0">
-            <ArrowRightLeft className="h-5 w-5 text-quick-yellow" />
-            <span className="text-sm font-medium text-quick-yellow">
-              {t("integrations.bidirectional")}
-            </span>
+          <div className="inline-flex items-center gap-2 self-start rounded-md border border-ledger-rule bg-ledger-surface px-3 py-2 text-[12.5px] font-semibold text-ledger-ink lg:self-auto">
+            <ArrowRightLeft className="h-4 w-4 text-ledger-mid" />
+            {t("integrations.bidirectional")}
           </div>
         </div>
 
-        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-7 grid gap-[18px] sm:grid-cols-2 lg:grid-cols-3">
           {integrationKeys.map((key, index) => (
             <div
               key={key}
-              className="group flex items-start gap-4 rounded-2xl border border-white/5 bg-quick-black/60 p-6 transition-all duration-300 hover:border-quick-yellow/30 hover:bg-quick-black"
+              className="group flex items-start gap-3.5 rounded-xl border border-ledger-rule bg-ledger-surface p-[18px] transition duration-300 hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402,0_12px_28px_rgba(28,27,25,0.1)]"
             >
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-quick-yellow font-display text-sm font-bold text-quick-black transition-transform group-hover:scale-110">
+              <div className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-[10px] bg-quick-yellow text-[13px] font-bold text-ledger-ink transition-transform duration-300 group-hover:scale-110">
                 {initials[index]}
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-display text-lg font-semibold text-white">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-[15px] font-semibold text-ledger-ink">
                     {t(`integrations.items.${key}.name`)}
                   </h3>
-                  <CheckCircle2 className="h-4 w-4 text-quick-yellow opacity-0 transition-opacity group-hover:opacity-100" />
+                  <CheckCircle2 className="h-4 w-4 text-ledger-pos opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                 </div>
-                <span className="text-xs font-medium uppercase tracking-wider text-quick-yellow">
+                <span className="mt-0.5 block text-[10.5px] font-semibold uppercase tracking-wider text-ledger-mid">
                   {t(`integrations.items.${key}.category`)}
                 </span>
-                <p className="mt-1 text-sm text-quick-gray-light">
+                <p className="mt-1 text-[13px] text-ledger-ink-2">
                   {t(`integrations.items.${key}.description`)}
                 </p>
               </div>

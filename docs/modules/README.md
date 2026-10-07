@@ -4,6 +4,8 @@ Un archivo por módulo (UI, API y backend juntos).
 
 | Módulo | Documento | Ruta UI |
 |--------|-----------|---------|
+| Landing (página pública antes del login) | [Landing.md](Landing.md) | `/` |
+| Quotes (cotización pública de flete) | [Quotes.md](Quotes.md) | `/quotes` |
 | Inbound (ASN / recepciones) | [Inbound.md](Inbound.md) | `/platform/customer-kpi/inbound` |
 | Outbound (pedidos / despachos) | [Outbound.md](Outbound.md) | `/platform/customer-kpi/outbound` |
 | Customer KPI — Settings (IN FULL) | [CustomerKpiSettings.md](CustomerKpiSettings.md) | `/platform/customer-kpi/settings` |

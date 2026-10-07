@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogIn, LogOut, Menu, X } from "lucide-react";
@@ -10,12 +10,21 @@ import LanguageSwitcher from "./LanguageSwitcher";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
 
+export const OPEN_LOGIN_EVENT = "qct:open-login";
+
 export default function Header() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Landing sections (module cards, CTA band) request the login modal through this event.
+  useEffect(() => {
+    const openLogin = () => setIsLoginOpen(true);
+    window.addEventListener(OPEN_LOGIN_EVENT, openLogin);
+    return () => window.removeEventListener(OPEN_LOGIN_EVENT, openLogin);
+  }, []);
 
   const navLinks = [
     { href: "/#inicio", label: t("nav.home") },
@@ -29,11 +38,11 @@ export default function Header() {
   const linkClass = (href: string) =>
     pathname === href
       ? "text-sm font-medium text-quick-yellow"
-      : "text-sm font-medium text-quick-gray-light transition-colors hover:text-quick-yellow";
+      : "text-sm font-medium text-[#C9C5BC] transition-colors hover:text-quick-yellow";
 
   return (
     <>
-      <header className="fixed top-0 z-50 w-full border-b border-white/5 bg-quick-black/90 backdrop-blur-md">
+      <header className="fixed top-0 z-50 w-full border-b border-white/10 bg-[#141414]/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <a href="/#inicio" className="flex items-center" aria-label="Quick.us">
             <BrandLogo priority className="h-8 w-auto sm:h-9" />
@@ -88,7 +97,7 @@ export default function Header() {
         </div>
 
         {isMobileMenuOpen && (
-          <div className="border-t border-white/5 bg-quick-gray-dark lg:hidden">
+          <div className="border-t border-white/10 bg-[#1a1a1a] lg:hidden">
             <nav className="flex flex-col gap-1 px-4 py-4">
               {navLinks.map((link) =>
                 link.href.startsWith("/#") ? (

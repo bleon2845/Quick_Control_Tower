@@ -141,6 +141,57 @@ export const translations = {
       terms: "Términos",
       support: "Soporte",
     },
+    landing: {
+      preview: { label: "Vista previa del tablero de Finances" },
+      modules: {
+        live: "Cada módulo es un espacio de analítica en vivo.",
+        open: "Abrir módulo",
+        items: {
+          kpi: {
+            name: "Customer KPI",
+            source: "Mintsoft",
+            description: "Cumplimiento inbound y outbound por cliente: On Time, In Full, cantidades y tendencias mensuales.",
+          },
+          finances: {
+            name: "Finances",
+            source: "QuickBooks",
+            description: "Cumplimiento de presupuesto, forecast de cierre, YTD por línea de negocio y facturación de bodega.",
+          },
+          commercial: {
+            name: "Commercial",
+            source: "Bigin CRM",
+            description: "Embudo de deals por probabilidad, ranking comercial y conversión del pipeline por comercial.",
+          },
+          warehouse: {
+            name: "Warehouse",
+            source: "Mintsoft",
+            description: "Órdenes abiertas por estado y prioridad en hora de Miami, picking por hora y tiempos de espera.",
+          },
+          transport: {
+            name: "Transport",
+            source: "Primus",
+            description: "Resumen ejecutivo, pendientes de booking, seguimiento en tránsito, top lanes y servicios por estado.",
+          },
+          rates: {
+            name: "Rates",
+            source: "EasyPost",
+            description: "Base maestra de tarifas, cotizaciones inmediatas y semanales, y resultados descargables.",
+          },
+        },
+      },
+      capabilities: {
+        section: "Capacidades",
+        subtitle: "Unifique, visualice, sincronice y gobierne sus datos operativos.",
+      },
+      benefits: {
+        subtitle: "Impacto medible para los equipos de operaciones, finanzas y comercial.",
+      },
+      cta: {
+        title: "Vea su operación en un solo lugar.",
+        body: "Inicie sesión para abrir sus tableros o solicite una cotización de flete sin necesidad de cuenta.",
+        quote: "Cotizar flete",
+      },
+    },
     login: {
       title: "Acceso al Sistema",
       subtitle: "Ingrese sus credenciales para acceder a Quick Control Tower",
@@ -1062,6 +1113,57 @@ export const translations = {
       privacy: "Privacy",
       terms: "Terms",
       support: "Support",
+    },
+    landing: {
+      preview: { label: "Finances dashboard preview" },
+      modules: {
+        live: "Each module is a live analytics workspace.",
+        open: "Open module",
+        items: {
+          kpi: {
+            name: "Customer KPI",
+            source: "Mintsoft",
+            description: "Inbound and outbound compliance by client: On Time, In Full, quantities and monthly trends.",
+          },
+          finances: {
+            name: "Finances",
+            source: "QuickBooks",
+            description: "Budget compliance, closing forecast, YTD by business line and warehouse billing.",
+          },
+          commercial: {
+            name: "Commercial",
+            source: "Bigin CRM",
+            description: "Deal funnel by win probability, sales ranking and pipeline conversion by salesperson.",
+          },
+          warehouse: {
+            name: "Warehouse",
+            source: "Mintsoft",
+            description: "Open orders by status and priority in Miami time, picking by hour and waiting times.",
+          },
+          transport: {
+            name: "Transport",
+            source: "Primus",
+            description: "Executive summary, pending booking, transit tracking, top lanes and services by US state.",
+          },
+          rates: {
+            name: "Rates",
+            source: "EasyPost",
+            description: "Master rate base, immediate and weekly quotations, and downloadable results.",
+          },
+        },
+      },
+      capabilities: {
+        section: "Capabilities",
+        subtitle: "Unify, visualize, sync and govern your operational data.",
+      },
+      benefits: {
+        subtitle: "Measurable impact for operations, finance and sales teams.",
+      },
+      cta: {
+        title: "See your operation in one place.",
+        body: "Sign in to open your dashboards, or request a freight quote without an account.",
+        quote: "Get a quote",
+      },
     },
     login: {
       title: "System Access",

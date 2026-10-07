@@ -9,7 +9,7 @@ export default function Footer() {
   const platformLinks = tArray("footer.platformLinks");
 
   return (
-    <footer id="contacto" className="border-t border-white/5 bg-quick-gray-dark">
+    <footer id="contacto" className="mt-16 scroll-mt-20 bg-[#141414] text-white sm:mt-20">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-4">
           <div className="lg:col-span-2">
@@ -60,7 +60,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/5 pt-8 sm:flex-row">
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 sm:flex-row">
           <p className="text-xs text-quick-gray-light">
             © {new Date().getFullYear()} Quick. {t("footer.rights")}
           </p>
