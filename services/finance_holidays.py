@@ -39,7 +39,12 @@ def ensure_finance_holidays_schema(eng: Engine | None = None) -> None:
     with db.begin() as conn:
         for stmt in statements:
             conn.execute(text(stmt))
+        _remove_columbus_day_2026(conn)
     _SCHEMA_READY = True
+
+
+def _remove_columbus_day_2026(conn) -> None:
+    conn.execute(text("DELETE FROM finance_holidays WHERE holiday_date = DATE '2026-10-12'"))
 
 
 def _parse_holiday_string(value: str) -> date | None:
