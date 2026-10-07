@@ -27,6 +27,7 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 | **B** | Charts mensuales (YTD total, heatmap BL), tablas lazy paginadas (quotes, customers) |
 | **C** | SSE progresivo, TanStack Query SWR, ChartCard, export PNG, caché Redis/memoria |
 | **D** | Settings: cargue secuencial de archivos, Analysis pipeline, Close Month, updates Budget/Customer/New customer |
+| **E** | Billing Warehouse: tarifario (Settings), PalletSizes desde Mintsoft Product/List en el ETL ASN, Receiving + Storage por cliente, snapshot Storage diario (`etl_date`), charts y reportes desplegables |
 
 **Rutas en la aplicación:**
 
@@ -46,7 +47,7 @@ GET  /meta
 GET  /summary?year=&month=&businessLine=
 GET  /charts?year=&month=
 GET  /tables/meta?year=&month=&businessLine=&bdm=&customer=
-GET  /tables?table=quotes|customers&page=&pageSize=
+GET  /tables?table=quotes|customers|warehouse_asn_pallets|warehouse_storage_locations&page=&pageSize=
 GET  /stream          → SSE summary → charts → tables_meta → done
 POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
@@ -68,7 +69,8 @@ POST /uploads/budget/commit
 POST /uploads/customer/commit
 POST /uploads/newcustomer/commit
 POST /uploads/analytics/refresh
-GET  /templates/{kind}            budget | customer | newcustomer
+GET  /templates/{kind}            budget | customer | newcustomer | warehouse_tariff
+POST /uploads/warehouse-pallets/refresh   body: { year, month }
 GET  /analysis/status
 POST /analysis/run
 ```
@@ -83,6 +85,7 @@ POST /analysis/run
 | `budget` | Budget file | `parse_budget_file` + commit | Independiente |
 | `customer` | Customer file | `parse_customer_file` + commit | Independiente |
 | `newcustomer` | New customer by BDM | `parse_newcustomer_by_bdm_file` + commit | Independiente |
+| `warehouse_tariff` | Tarifario warehouse | `parse_warehouse_tariff_file` + upsert inmediato | Independiente; reemplaza filas de los clientes del archivo |
 
 ### Reglas de sesión
 
@@ -423,7 +426,7 @@ Línea **INTERSTATE INLAND FREIGHT**:
 ### Festivos (días hábiles)
 
 - Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
-- Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD.
+- Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD. El 12 oct 2026 **no** es festivo (octubre 2026 = 22 hábiles lun–vie).
 - Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
 - **PROSP. 90%** = monto de **todos** los deals abiertos de Commercial KPIs con probabilidad 90% (pipeline vivo; no filtra por mes de creación ni por mes de análisis). Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. Tras Close Month la columna queda en 0 para ese mes.
 - **CLOSING + DEALS** = CLOSING FORECAST + PROSP. 90%.
@@ -486,6 +489,41 @@ Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()
 Implementación: `services/finance_customer_summary.py`, `services/finance_mom_customers.py`, `services/finance_customer_inactive_bl.py`, `api/app/services/finance/tables_service.py`. El mes abierto lo resuelve `open_finance_month()` en `services/finance_closed_month.py`. Si el snapshot no trae `assigned_bdm`, se completa desde el catálogo al armar la tabla.
 
 Carga de catálogo: **Settings → Database updates → Customers**. Columnas `NAME CUSTOMER`, `BDM`, `ASSIGNED BDM`. Solo se aceptan **clientes nuevos**; si el nombre ya existe, la fila se rechaza.
+
+---
+
+## Billing Warehouse
+
+Sección en `/platform/finances` (visible con BL **All** o **WH QUICK**) y tarifario en Settings.
+
+**Tablas:** `warehouse_tariff` (`scripts/085_warehouse_billing.sql`). Columnas ASN: `mintsoft_asn_analytics.pallet_sizes`, `qty_pallets`, `product_id` (`scripts/086_asn_pallet_sizes.sql`). Snapshot Storage: `warehouse_storage_location` (`scripts/087_warehouse_storage.sql`, `scripts/088_warehouse_storage_etl_date.sql`) con PK `(etl_date, client_id, product_in_location_id)`.
+
+**Tarifario (Client, Service, Item, Fee):** upload `warehouse_tariff` aplica de inmediato y reemplaza las filas de cada cliente presente en el archivo. Receiving usa `In x Pallet`; Storage usa `Pallet (up to 48 x 40 x 60 inches)`; Outbound usa `Out Pallet`.
+
+**PalletSizes:** no se guarda catálogo de productos. El ETL `sync_mintsoft_asn` llama `GET /api/Product/List` por cliente, hace join por `item_productid` (fallback SKU) y escribe `pallet_sizes` + `qty_pallets = quantity_booked / PalletSizes` en analytics. Filas nuevas se rellenan si `pallet_sizes` está vacío.
+
+**Recálculo:** Settings → Recalcular PalletSizes exige **año/mes**. `POST /uploads/warehouse-pallets/refresh` `{ year, month }` vuelve a consultar Mintsoft y **sobrescribe** PalletSizes/Qty Pallets solo en ASN con `booked_in_date` de ese mes. El mismo job captura `GET /api/Reports/ProductsInLocationReport` y escribe el snapshot Storage del **día** (`etl_date` Colombia).
+
+**Receiving:** monto = `qty_pallets` × fee Receiving (`In x Pallet`). `qty_pallets` se muestra con 1 decimal. SKU sin PalletSizes se marca en rojo (`highlightMissingPalletSizes`). Reporte `warehouse_asn_pallets`.
+
+**Storage:** ETL diario `sync_warehouse_storage` a las **06:25 UTC** (01:25 Colombia), después de QBO / Primus / QuickApp. Una fila por ubicación-SKU con la fecha del ETL para histórico. El billing del mes usa el `MAX(etl_date)` de ese mes.
+
+- `% ocupación` = `Quantity / PalletSizes × 100` (1 decimal).
+- `Type = Allocation`: `qty_pallets = 1` por **ubicación** (si hay dos SKUs en la misma location se cobra 1 pallet).
+- `Type = Quarantine`: `qty_pallets = Quantity / PalletSizes` (1 decimal).
+- Fee Storage del tarifario. Reporte `warehouse_storage_locations`.
+
+**Outbound:** `NumberOfParcels` ya vive en `mintsoft_orders_list.row_payload` y `mintsoft_orders_analytics.analytics_row` (cabecera Mintsoft, repetido por SKU). Liquidación del mes por `despatch_date` de órdenes **DESPATCHED**.
+
+- Un cobro por **orden**: `NumberOfParcels` × fee Outbound (`Out Pallet`).
+- Si la orden tiene varios SKUs, el campo se cobra solo en la **primera línea**; el resto queda en 0 pallets.
+- Pallets a 1 decimal. Órdenes sin `NumberOfParcels` se marcan en rojo (`highlightMissingParcels`). Reporte `warehouse_outbound_orders`.
+
+**Filtro de cliente:** aplica solo a la sección Billing Warehouse (`warehouseClient` / `GET /api/finance/warehouse-billing`). No altera el resto de Finances.
+
+**KPI cards:** tres tarjetas plateadas (Inbound / Storage / Outbound) con hover de Platform (`glass-card` + borde/sombra amarillo). Iconos: descarga (`ArrowDownToLine`), almacenamiento (`Warehouse`), cargue (`ArrowUpFromLine`). Mini gráfica de los últimos 6 meses de monto facturado (verde si sube, rojo si baja). El payload incluye `receivingTrend` / `storageTrend` / `outboundTrend`.
+
+**API:** charts incluye `warehouseBilling` (cliente All); tablas lazy `warehouse_asn_pallets`, `warehouse_storage_locations` y `warehouse_outbound_orders` respetan `warehouseClient`.
 
 ---
 

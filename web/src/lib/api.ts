@@ -663,6 +663,23 @@ export async function apiGetFinanceSummary(
   return res.json();
 }
 
+export async function apiGetFinanceWarehouseBilling(
+  token: string | null,
+  filters: FinanceFilterState,
+  signal?: AbortSignal,
+): Promise<NonNullable<FinanceDashboard["warehouseBilling"]>> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/finance/warehouse-billing?${financeQuery(filters)}`,
+    {
+      headers: authHeaders(token),
+      credentials: "include",
+      signal,
+    },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export async function apiGetFinanceCharts(
   token: string | null,
   filters: FinanceFilterState,
@@ -813,6 +830,20 @@ export async function apiRefreshFinanceQbAnalytics(token?: string | null): Promi
     method: "POST",
     headers: authHeaders(token),
     credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiRefreshWarehousePallets(
+  token: string | null,
+  body: { year: number; month: number },
+): Promise<JobStatus> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/uploads/warehouse-pallets/refresh`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();

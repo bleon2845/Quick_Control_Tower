@@ -53,6 +53,19 @@ from services.finance_table_totals import (
     commercial_ytd_summable_columns,
     newcustomer_summable_columns,
 )
+from services.finance_warehouse_billing import (
+    benecasa_receiving_report_for_display,
+    build_benecasa_receiving_report,
+    warehouse_billing_visible,
+)
+from services.finance_warehouse_outbound import (
+    build_outbound_report,
+    outbound_report_for_display,
+)
+from services.finance_warehouse_storage import (
+    build_benecasa_storage_report,
+    storage_report_for_display,
+)
 from services.finance_view_context import get_finance_refresh_token
 
 logger = logging.getLogger(__name__)
@@ -67,6 +80,9 @@ TableKey = Literal[
     "mom_customers",
     "inactive_customers",
     "missing_bdm",
+    "warehouse_asn_pallets",
+    "warehouse_storage_locations",
+    "warehouse_outbound_orders",
 ]
 
 TABLE_META_KEYS: dict[TableKey, str] = {
@@ -79,6 +95,9 @@ TABLE_META_KEYS: dict[TableKey, str] = {
     "mom_customers": "momCustomersMeta",
     "inactive_customers": "inactiveCustomersMeta",
     "missing_bdm": "missingBdmMeta",
+    "warehouse_asn_pallets": "warehouseAsnPalletsMeta",
+    "warehouse_storage_locations": "warehouseStorageLocationsMeta",
+    "warehouse_outbound_orders": "warehouseOutboundOrdersMeta",
 }
 
 
@@ -263,6 +282,33 @@ def _inactive_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
     return _assigned_bdm_after_bdm(customer_inactive_bl_for_display(inactive_filtered))
 
 
+def _warehouse_asn_pallets_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    if not warehouse_billing_visible(params.business_line):
+        return pd.DataFrame()
+    report = build_benecasa_receiving_report(
+        params.year, params.month, client_key=params.warehouse_client
+    )
+    return benecasa_receiving_report_for_display(report)
+
+
+def _warehouse_storage_locations_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    if not warehouse_billing_visible(params.business_line):
+        return pd.DataFrame()
+    report = build_benecasa_storage_report(
+        params.year, params.month, client_key=params.warehouse_client
+    )
+    return storage_report_for_display(report)
+
+
+def _warehouse_outbound_orders_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    if not warehouse_billing_visible(params.business_line):
+        return pd.DataFrame()
+    report = build_outbound_report(
+        params.year, params.month, client_key=params.warehouse_client
+    )
+    return outbound_report_for_display(report)
+
+
 def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
     builders = {
         "quotes": _quotes_table_df,
@@ -274,6 +320,9 @@ def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
         "mom_customers": _mom_customers_table_df,
         "inactive_customers": _inactive_customers_table_df,
         "missing_bdm": _missing_bdm_table_df,
+        "warehouse_asn_pallets": _warehouse_asn_pallets_table_df,
+        "warehouse_storage_locations": _warehouse_storage_locations_table_df,
+        "warehouse_outbound_orders": _warehouse_outbound_orders_table_df,
     }
     return builders[table](params)
 

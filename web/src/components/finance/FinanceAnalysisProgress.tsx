@@ -75,9 +75,9 @@ export default function FinanceAnalysisProgress({
           </div>
         </div>
         {running && (
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ledger-rule-soft">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-quick-yellow to-emerald-400 transition-all duration-700 ease-out"
+              className="h-full rounded-full bg-ledger-ink transition-all duration-700 ease-out"
               style={{ width: `${barPct}%` }}
             />
           </div>
@@ -120,7 +120,7 @@ export default function FinanceAnalysisProgress({
         </div>
       )}
       {result && !running && !error && (
-        <div className="border-t border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-200">
+        <div className="border-t border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-ledger-pos">
           QuickBooks rows synced: {result.insertedQuickbooks.toLocaleString()}
         </div>
       )}
@@ -138,5 +138,5 @@ function StepIcon({ status }: { status: StepStatus }) {
   if (status === "error") {
     return <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />;
   }
-  return <Circle className="mt-0.5 h-4 w-4 shrink-0 text-white/20" />;
+  return <Circle className="mt-0.5 h-4 w-4 shrink-0 text-ledger-ink-3" />;
 }

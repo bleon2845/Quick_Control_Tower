@@ -10,6 +10,7 @@ from api.app.jobs.schema import (
     KIND_COMMIT_CUSTOMER,
     KIND_COMMIT_NEWCUSTOMER,
     KIND_QB_REFRESH,
+    KIND_WAREHOUSE_PALLETS,
     KIND_TO_QUEUE,
     KIND_UPLOAD,
     JobProgress,
@@ -150,6 +151,21 @@ def enqueue_qb_refresh(user_id: int) -> tuple[JobRecord, bool]:
     )
 
 
+def enqueue_warehouse_pallets_refresh(
+    user_id: int,
+    *,
+    year: int,
+    month: int,
+) -> tuple[JobRecord, bool]:
+    return enqueue_job(
+        kind=KIND_WAREHOUSE_PALLETS,
+        user_id=user_id,
+        params={"year": year, "month": month},
+        message=f"Warehouse PalletSizes refresh queued for {year}-{month:02d}",
+        reuse_same_kind=True,
+    )
+
+
 def list_active_jobs(user_id: int) -> list[JobRecord]:
     try:
         jobs = get_job_store().list_user_jobs(user_id)
@@ -162,6 +178,7 @@ __all__ = [
     "enqueue_analysis",
     "enqueue_commit",
     "enqueue_qb_refresh",
+    "enqueue_warehouse_pallets_refresh",
     "enqueue_upload",
     "list_active_jobs",
     "QueueUnavailableError",

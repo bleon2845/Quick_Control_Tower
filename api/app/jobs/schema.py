@@ -13,6 +13,7 @@ KIND_COMMIT_CUSTOMER = "finance.commit_customer"
 KIND_COMMIT_NEWCUSTOMER = "finance.commit_newcustomer"
 KIND_ANALYSIS = "finance.analysis"
 KIND_QB_REFRESH = "finance.qb_refresh"
+KIND_WAREHOUSE_PALLETS = "finance.warehouse_pallets"
 
 QUEUE_UPLOADS = "uploads"
 QUEUE_ANALYTICS = "analytics"
@@ -26,6 +27,7 @@ KIND_TO_QUEUE: dict[str, str] = {
     KIND_COMMIT_CUSTOMER: QUEUE_ANALYTICS,
     KIND_ANALYSIS: QUEUE_ANALYTICS,
     KIND_QB_REFRESH: QUEUE_ANALYTICS,
+    KIND_WAREHOUSE_PALLETS: QUEUE_ANALYTICS,
 }
 
 JOB_TTL_SECONDS = 24 * 60 * 60
@@ -40,6 +42,8 @@ def lock_group_for(kind: str, *, upload_kind: str | None = None) -> str:
         return "commit.budget"
     if kind == KIND_COMMIT_NEWCUSTOMER:
         return "commit.newcustomer"
+    if kind == KIND_WAREHOUSE_PALLETS:
+        return "warehouse.pallets"
     return kind
 
 

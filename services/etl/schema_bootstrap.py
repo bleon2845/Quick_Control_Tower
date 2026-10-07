@@ -462,6 +462,7 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
         ensure_finance_holidays_schema,
         seed_finance_holidays_from_constants,
     )
+    from services.finance_warehouse_schema import ensure_warehouse_billing_schema
 
     _ensure(engine)
     ensure_finance_holidays_schema(engine)
@@ -476,6 +477,7 @@ def ensure_finance_registers_schema(engine: Engine) -> None:
     ensure_quickbooks_customer_bl_analytics_schema(engine)
     ensure_customer_quickbooks_schema(engine)
     ensure_quickbooks_oauth_token_schema(engine)
+    ensure_warehouse_billing_schema(engine)
 
 
 def ensure_quickbooks_oauth_token_schema(engine: Engine) -> None:

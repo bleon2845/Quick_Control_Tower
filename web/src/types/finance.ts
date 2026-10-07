@@ -10,6 +10,7 @@ export type FinanceFilterState = {
   businessLine: string;
   bdm: string;
   customer: string;
+  warehouseClient?: string;
 };
 
 export type FinanceTableKey =
@@ -21,7 +22,10 @@ export type FinanceTableKey =
   | "pending_review"
   | "mom_customers"
   | "inactive_customers"
-  | "missing_bdm";
+  | "missing_bdm"
+  | "warehouse_asn_pallets"
+  | "warehouse_storage_locations"
+  | "warehouse_outbound_orders";
 
 export type FinanceTableMeta = { totalRows: number };
 
@@ -120,6 +124,55 @@ export type FinanceDashboard = {
   };
   commercialYtdGrouped?: FinanceGroupedBarChart;
   newCustomerYtdGrouped?: FinanceGroupedBarChart;
+  warehouseBilling?: {
+    visible: boolean;
+    phase: string;
+    client: string;
+    clients?: string[];
+    phaseNote: string;
+    tariffLoaded: boolean;
+    month: {
+      pallets: number;
+      billed: number;
+      asnLines: number;
+      missingSkuCount: number;
+      fee: number | null;
+      receivingPallets?: number;
+      receivingBilled?: number;
+      receivingFee?: number | null;
+      storagePallets?: number;
+      storageBilled?: number;
+      locationLines?: number;
+      storageMissingSkuCount?: number;
+      storageFee?: number | null;
+      storageCapturedAt?: string | null;
+      outboundPallets?: number;
+      outboundBilled?: number;
+      orderLines?: number;
+      outboundMissingParcelCount?: number;
+      outboundFee?: number | null;
+      asnRows?: number;
+      storageRows?: number;
+      outboundRows?: number;
+      receivingChangePct?: number | null;
+      storageChangePct?: number | null;
+      outboundChangePct?: number | null;
+      receivingTrend?: number[];
+      storageTrend?: number[];
+      outboundTrend?: number[];
+    };
+    ytdMonthly: {
+      months: string[];
+      billed: number[];
+      pallets: number[];
+      receivingBilled?: number[];
+      storageBilled?: number[];
+      outboundBilled?: number[];
+      receivingPallets?: number[];
+      storagePallets?: number[];
+      outboundPallets?: number[];
+    };
+  };
   quotesMeta?: FinanceTableMeta;
   customersMeta?: FinanceTableMeta;
   commercialYtdMeta?: FinanceTableMeta;
@@ -129,6 +182,9 @@ export type FinanceDashboard = {
   momCustomersMeta?: FinanceTableMeta;
   inactiveCustomersMeta?: FinanceTableMeta;
   missingBdmMeta?: FinanceTableMeta;
+  warehouseAsnPalletsMeta?: FinanceTableMeta;
+  warehouseStorageLocationsMeta?: FinanceTableMeta;
+  warehouseOutboundOrdersMeta?: FinanceTableMeta;
   meta?: FinanceMeta;
   empty?: boolean;
   message?: string;
@@ -152,6 +208,7 @@ export type FinanceUploadStatus = {
   budgetPending: { loaded: boolean; rows: number };
   customerPending: { loaded: boolean; rows: number };
   newcustomerPending: { loaded: boolean; rows: number };
+  warehouseTariff?: { loaded: boolean; rows: number };
   sessionFilesReady: boolean;
   analysisInputsReady: boolean;
   dbSnapshotsReady: boolean;

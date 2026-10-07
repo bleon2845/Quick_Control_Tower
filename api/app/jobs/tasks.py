@@ -12,6 +12,7 @@ from api.app.jobs.schema import (
     KIND_COMMIT_CUSTOMER,
     KIND_COMMIT_NEWCUSTOMER,
     KIND_QB_REFRESH,
+    KIND_WAREHOUSE_PALLETS,
     KIND_UPLOAD,
     JobProgress,
     pipeline_progress,
@@ -24,6 +25,7 @@ from api.app.services.finance.upload_service import (
     commit_customer_update,
     commit_newcustomer_update,
     refresh_qb_analytics_from_scratch,
+    refresh_warehouse_asn_pallets,
     upload_finance_file,
 )
 
@@ -84,6 +86,14 @@ def run_qb_refresh_task(job_id: str, user_id: int) -> dict[str, Any]:
     return refresh_qb_analytics_from_scratch()
 
 
+def run_warehouse_pallets_task(job_id: str, user_id: int, params: dict[str, Any]) -> dict[str, Any]:
+    del user_id
+    year = int(params["year"])
+    month = int(params["month"])
+    _set_message(job_id, f"Refreshing PalletSizes for {year}-{month:02d}…")
+    return refresh_warehouse_asn_pallets(only_missing=False, year=year, month=month)
+
+
 def dispatch(kind: str, job_id: str, user_id: int, params: dict[str, Any]) -> dict[str, Any]:
     if kind == KIND_UPLOAD:
         return run_upload_task(job_id, user_id, params)
@@ -93,6 +103,8 @@ def dispatch(kind: str, job_id: str, user_id: int, params: dict[str, Any]) -> di
         return run_analysis_task(job_id, user_id, params)
     if kind == KIND_QB_REFRESH:
         return run_qb_refresh_task(job_id, user_id)
+    if kind == KIND_WAREHOUSE_PALLETS:
+        return run_warehouse_pallets_task(job_id, user_id, params)
     raise ValueError(f"Unknown job kind: {kind}")
 
 

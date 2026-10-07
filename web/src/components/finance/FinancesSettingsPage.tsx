@@ -17,6 +17,7 @@ import {
   apiGetFinanceUploadStatus,
   apiInvalidateFinanceCache,
   apiRefreshFinanceQbAnalytics,
+  apiRefreshWarehousePallets,
   apiRunFinanceAnalysis,
   apiUploadFinanceFile,
   jobErrorMessage,
@@ -167,7 +168,7 @@ export default function FinancesSettingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [committing, setCommitting] = useState<
-    "budget" | "customer" | "newcustomer" | "qb-analytics" | null
+    "budget" | "customer" | "newcustomer" | "qb-analytics" | "warehouse-pallets" | null
   >(null);
   const [closeMonthOpen, setCloseMonthOpen] = useState(false);
   const [closingMonth, setClosingMonth] = useState(false);
@@ -279,6 +280,8 @@ export default function FinancesSettingsPage() {
         setCommitting("newcustomer");
       } else if (accepted.kind === "finance.qb_refresh") {
         setCommitting("qb-analytics");
+      } else if (accepted.kind === "finance.warehouse_pallets") {
+        setCommitting("warehouse-pallets");
       }
 
       const job = await waitForJob(accepted.id, (update) => {
@@ -300,6 +303,13 @@ export default function FinancesSettingsPage() {
         const rows = Number(job.result?.rows ?? 0);
         if (job.uploadKind) {
           setUploadedRows((prev) => ({ ...prev, [job.uploadKind as string]: rows }));
+        }
+        if (job.uploadKind === "warehouse_tariff") {
+          setActionSuccess(
+            `Warehouse tariff saved: ${rows.toLocaleString()} row(s).`,
+          );
+          await apiInvalidateFinanceCache();
+          await queryClient.invalidateQueries({ queryKey: ["finance"] });
         }
         await refreshStatus();
         return job;
@@ -341,6 +351,20 @@ export default function FinancesSettingsPage() {
         const counts = (job.result?.counts as Record<string, number> | undefined) || {};
         setActionSuccess(
           `Analytics rebuilt: ${Number(counts.quickbooks_analytics ?? 0).toLocaleString()} BL rows.`,
+        );
+        await apiInvalidateFinanceCache();
+        await queryClient.invalidateQueries({ queryKey: ["finance"] });
+      } else if (job.kind === "finance.warehouse_pallets") {
+        const updated = Number(job.result?.updated ?? 0);
+        const matched = Number(job.result?.matched ?? 0);
+        const missing = Number(job.result?.missing ?? 0);
+        const storage = (job.result?.storage as Record<string, unknown> | undefined) || {};
+        const storageSaved = Number(storage.saved ?? 0);
+        const year = Number(job.result?.year ?? 0);
+        const month = Number(job.result?.month ?? 0);
+        const period = year && month ? ` ${year}-${String(month).padStart(2, "0")}` : "";
+        setActionSuccess(
+          `PalletSizes recalculated${period}: ${updated.toLocaleString()} ASN rows (${matched.toLocaleString()} matched, ${missing.toLocaleString()} missing). Storage locations: ${storageSaved.toLocaleString()}.`,
         );
         await apiInvalidateFinanceCache();
         await queryClient.invalidateQueries({ queryKey: ["finance"] });
@@ -731,6 +755,79 @@ export default function FinancesSettingsPage() {
         </div>
       </section>
 
+      <section>
+        <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
+          {t("finance.warehouseBilling")}
+        </h3>
+        <p className="mb-4 text-xs text-quick-gray-light">{t("finance.warehouseSettingsHint")}</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="glass-card p-4">
+            <p className="mb-2 font-semibold text-white">{t("finance.warehouseTariff")}</p>
+            <p className="mb-2 text-xs text-quick-gray-light">{t("finance.warehouseTariffHint")}</p>
+            <button
+              type="button"
+              onClick={() => downloadTemplate("warehouse_tariff", "warehouse_tariff_template.csv")}
+              className="mb-3 inline-flex items-center gap-1 text-xs text-quick-yellow hover:underline"
+            >
+              <Download className="h-3 w-3" /> Template
+            </button>
+            <UploadSlot
+              label={t("finance.warehouseTariffFile")}
+              accept=".csv,.xlsx,.xls"
+              loaded={status?.warehouseTariff?.loaded}
+              rows={status?.warehouseTariff?.rows}
+              justLoadedRows={uploadedRows.warehouse_tariff ?? null}
+              loading={uploading === "warehouse_tariff"}
+              loadingLabel={uploading === "warehouse_tariff" ? uploadMessage : undefined}
+              onUpload={(f) => handleUpload("warehouse_tariff", f)}
+            />
+          </div>
+          <div className="glass-card p-4">
+            <p className="mb-2 font-semibold text-white">{t("finance.warehousePalletsRefresh")}</p>
+            <p className="mb-3 text-xs text-quick-gray-light">{t("finance.warehousePalletsRefreshHint")}</p>
+            <label className="mb-3 block text-xs text-quick-gray-light">
+              {t("finance.warehousePalletsRefreshMonth")}
+              <select
+                value={`${year}-${month}`}
+                onChange={(e) => {
+                  const [y, m] = e.target.value.split("-").map(Number);
+                  setYear(y);
+                  setMonth(m);
+                }}
+                className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white"
+              >
+                {(meta?.periods ?? []).map((p) => (
+                  <option key={`pallets-${p.label}`} value={`${p.year}-${p.month}`}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={committing === "warehouse-pallets"}
+              onClick={async () => {
+                if (!isAuthenticated || committing) return;
+                setCommitting("warehouse-pallets");
+                setActionError(null);
+                try {
+                  const accepted = await apiRefreshWarehousePallets(null, { year, month });
+                  await followJob(accepted);
+                } catch (e) {
+                  setActionError(e instanceof Error ? e.message : "Refresh failed");
+                  setCommitting(null);
+                }
+              }}
+              className="w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
+            >
+              {committing === "warehouse-pallets"
+                ? t("finance.warehousePalletsRefreshing")
+                : t("finance.warehousePalletsRefreshAction")}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <section className="glass-card p-4">
         <h3 className="mb-2 text-sm font-semibold text-white">{t("finance.qbAnalyticsRebuild")}</h3>
         <p className="mb-3 text-xs text-quick-gray-light">
@@ -772,7 +869,7 @@ export default function FinancesSettingsPage() {
               if (!closingMonth) setCloseMonthOpen(false);
             }}
           />
-          <div className="relative z-10 w-full max-w-md rounded-xl border border-quick-yellow/20 bg-[#111111] p-5 shadow-2xl">
+          <div className="relative z-10 w-full max-w-md rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-2xl">
             <div className="mb-4 flex items-start justify-between gap-3">
               <h3 id="close-month-title" className="font-display text-lg font-bold text-white">
                 {t("finance.closeMonthTitle")}

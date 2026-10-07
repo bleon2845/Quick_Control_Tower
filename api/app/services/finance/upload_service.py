@@ -45,6 +45,13 @@ from services.finance_quickbooks_newcustomer_by_bdm import (
     validate_newcustomer_by_bdm_upload_df,
 )
 from services.finance_view_context import finance_db_has_view_data
+from services.finance_warehouse_tariff import (
+    build_warehouse_tariff_template_csv,
+    parse_warehouse_tariff_file,
+    upsert_warehouse_tariff_rows,
+    validate_warehouse_tariff_df,
+    warehouse_tariff_row_count,
+)
 
 UploadKind = Literal[
     "blue_jay",
@@ -53,13 +60,22 @@ UploadKind = Literal[
     "budget",
     "customer",
     "newcustomer",
+    "warehouse_tariff",
 ]
 
-TemplateKind = Literal["budget", "customer", "newcustomer"]
+TemplateKind = Literal["budget", "customer", "newcustomer", "warehouse_tariff"]
 
 
 def _session_row_count(frame: pd.DataFrame | None) -> int:
     return len(frame) if frame is not None else 0
+
+
+def _warehouse_status(count_fn: Any) -> dict[str, Any]:
+    try:
+        rows = int(count_fn() or 0)
+    except Exception:
+        rows = 0
+    return {"loaded": rows > 0, "rows": rows}
 
 
 def _upload_status(session: FinanceUploadSession) -> dict[str, Any]:
@@ -82,6 +98,7 @@ def _upload_status(session: FinanceUploadSession) -> dict[str, Any]:
             "loaded": session.newcustomer_pending is not None,
             "rows": _session_row_count(session.newcustomer_pending),
         },
+        "warehouseTariff": _warehouse_status(warehouse_tariff_row_count),
         "sessionFilesReady": session_files_ready(session),
     }
 
@@ -181,6 +198,27 @@ def upload_finance_file(
         session.customer_pending = raw
         return {"ok": True, "rows": len(raw), **_persist_upload_status(user_id, session)}
 
+    if kind == "warehouse_tariff":
+        raw = parse_warehouse_tariff_file(file_bytes, filename=filename)
+        ok, errors = validate_warehouse_tariff_df(raw)
+        if not ok:
+            raise ValueError("\n".join(errors))
+        result = upsert_warehouse_tariff_rows(raw)
+        append_session_message(
+            session,
+            f"Warehouse tariff updated: {int(result['rows']):,} row(s) for {len(result['clients'])} client(s).",
+        )
+        from api.app.services.finance.response_cache import invalidate_finance_response_cache
+
+        invalidate_finance_response_cache()
+        return {
+            "ok": True,
+            "rows": int(result["rows"]),
+            "inserted": int(result["inserted"]),
+            "clients": result["clients"],
+            **_persist_upload_status(user_id, session),
+        }
+
     raw = parse_newcustomer_by_bdm_file(file_bytes, filename=filename)
     ok, errors = validate_newcustomer_by_bdm_upload_df(raw)
     if not ok:
@@ -251,9 +289,32 @@ def refresh_qb_analytics_from_scratch() -> dict[str, Any]:
     return {"ok": True, "counts": {k: int(v) for k, v in counts.items()}}
 
 
+def refresh_warehouse_asn_pallets(
+    *,
+    only_missing: bool = False,
+    year: int,
+    month: int,
+) -> dict[str, Any]:
+    from services.etl.mintsoft_asn_pallets import refresh_asn_pallet_fields
+    from services.finance_warehouse_storage import refresh_warehouse_storage_snapshot
+    from api.app.services.finance.response_cache import invalidate_finance_response_cache
+
+    result = refresh_asn_pallet_fields(
+        only_missing=only_missing,
+        verbose=True,
+        year=year,
+        month=month,
+    )
+    storage = refresh_warehouse_storage_snapshot(verbose=True)
+    invalidate_finance_response_cache()
+    return {**result, "storage": storage}
+
+
 def get_template_bytes(kind: TemplateKind) -> tuple[bytes, str]:
     if kind == "budget":
         return build_budget_template_csv(), "budget_template.csv"
     if kind == "customer":
         return build_customer_template_csv(), "customer_quickbooks_template.csv"
+    if kind == "warehouse_tariff":
+        return build_warehouse_tariff_template_csv(), "warehouse_tariff_template.csv"
     return build_newcustomer_by_bdm_template_csv(), "newcustomer_by_bdm_template.csv"

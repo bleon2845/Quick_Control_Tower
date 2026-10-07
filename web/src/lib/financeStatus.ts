@@ -10,38 +10,45 @@ export function accentToStatus(accentColor?: string): FinanceStatus {
   return "mid";
 }
 
+/** Left-edge color. Kept as a literal so the 3px rule is not lost to Tailwind border shorthand order. */
+export const STATUS_EDGE_COLOR: Record<FinanceStatus, string> = {
+  pos: "#1F6F4A",
+  mid: "#FDD402",
+  neg: "#A8332B",
+  ink: "#1C1B19",
+  neutral: "#A9A498",
+};
+
+export const STATUS_BAR_COLOR: Record<FinanceStatus, string> = {
+  pos: "#1F6F4A",
+  mid: "#FDD402",
+  neg: "#A8332B",
+  ink: "#1C1B19",
+  neutral: "#A9A498",
+};
+
 export const STATUS_CLASSES: Record<
   FinanceStatus,
-  { bar: string; value: string; chipBg: string; chipIcon: string }
+  { chip: string; badge: string }
 > = {
   pos: {
-    bar: "border-t-[3px] border-t-ledger-pos",
-    value: "text-ledger-pos",
-    chipBg: "bg-ledger-pos-bg",
-    chipIcon: "text-ledger-pos",
+    chip: "bg-ledger-pos-bg text-ledger-pos",
+    badge: "bg-ledger-pos-bg text-ledger-pos",
   },
   mid: {
-    bar: "border-t-[3px] border-t-ledger-mid-bar",
-    value: "text-ledger-mid",
-    chipBg: "bg-ledger-mid-bg",
-    chipIcon: "text-ledger-mid",
+    chip: "bg-ledger-mid-bg text-ledger-mid",
+    badge: "bg-ledger-mid-bg text-ledger-mid",
   },
   neg: {
-    bar: "border-t-[3px] border-t-ledger-neg",
-    value: "text-ledger-neg",
-    chipBg: "bg-ledger-neg-bg",
-    chipIcon: "text-ledger-neg",
+    chip: "bg-ledger-neg-bg text-ledger-neg",
+    badge: "bg-ledger-neg-bg text-ledger-neg",
   },
   ink: {
-    bar: "border-t-[3px] border-t-ledger-ink",
-    value: "text-ledger-ink",
-    chipBg: "bg-ledger-ink",
-    chipIcon: "text-quick-yellow",
+    chip: "bg-ledger-ink text-[#FDD402]",
+    badge: "bg-ledger-neutral-bg text-ledger-ink-2",
   },
   neutral: {
-    bar: "border-t-[3px] border-t-ledger-neutral",
-    value: "text-ledger-ink",
-    chipBg: "bg-ledger-neutral-bg",
-    chipIcon: "text-ledger-ink-2",
+    chip: "bg-ledger-neutral-bg text-ledger-neutral",
+    badge: "bg-ledger-neutral-bg text-ledger-ink-2",
   },
 };

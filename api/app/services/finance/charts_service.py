@@ -32,6 +32,7 @@ from services.finance_services_summary import bl_closing_forecast_by_bl, bl_comp
 from services.finance_business_days import compute_month_business_metrics
 from services.finance_closed_month import is_finance_month_closed
 from services.finance_view_context import get_finance_refresh_token
+from services.finance_warehouse_billing import build_warehouse_billing_payload
 
 _COMMERCIAL_PALETTE = (
     "#5B9BD5",
@@ -251,9 +252,66 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
         section="charts",
         year=str(params.year),
         month=str(params.month),
+        business_line=str(params.business_line),
+        warehouse_client=str(params.warehouse_client),
     )
 
     def builder() -> dict[str, Any]:
+        try:
+            warehouse_billing = build_warehouse_billing_payload(
+                params.year,
+                params.month,
+                business_line=params.business_line,
+                warehouse_client=params.warehouse_client,
+            )
+        except Exception:
+            warehouse_billing = {
+                "visible": False,
+                "phase": "I",
+                "client": "BENECASA",
+                "phaseNote": "",
+                "clients": ["All"],
+                "tariffLoaded": False,
+                "month": {
+                    "pallets": 0.0,
+                    "billed": 0.0,
+                    "asnLines": 0,
+                    "missingSkuCount": 0,
+                    "fee": None,
+                    "receivingPallets": 0.0,
+                    "receivingBilled": 0.0,
+                    "receivingFee": None,
+                    "storagePallets": 0.0,
+                    "storageBilled": 0.0,
+                    "locationLines": 0,
+                    "storageMissingSkuCount": 0,
+                    "storageFee": None,
+                    "storageCapturedAt": None,
+                    "outboundPallets": 0.0,
+                    "outboundBilled": 0.0,
+                    "orderLines": 0,
+                    "outboundMissingParcelCount": 0,
+                    "outboundFee": None,
+                    "outboundRows": 0,
+                    "receivingChangePct": None,
+                    "storageChangePct": None,
+                    "outboundChangePct": None,
+                    "receivingTrend": [],
+                    "storageTrend": [],
+                    "outboundTrend": [],
+                },
+                "ytdMonthly": {
+                    "months": [],
+                    "billed": [],
+                    "pallets": [],
+                    "receivingBilled": [],
+                    "storageBilled": [],
+                    "outboundBilled": [],
+                    "receivingPallets": [],
+                    "storagePallets": [],
+                    "outboundPallets": [],
+                },
+            }
         return {
             "ytdMonthlyTotal": _ytd_monthly_chart(params.year, params.month),
             "ytdBlHeatmap": _ytd_heatmap_chart(params.year, params.month),
@@ -261,6 +319,7 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
             "quotesWonHistory": _quotes_won_chart(),
             "commercialYtdGrouped": _commercial_ytd_grouped_chart(params.year, params.month),
             "newCustomerYtdGrouped": _newcustomer_ytd_grouped_chart(params.year, params.month),
+            "warehouseBilling": warehouse_billing,
         }
 
     return with_finance_cache(

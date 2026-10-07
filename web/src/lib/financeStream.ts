@@ -26,6 +26,7 @@ function financeQuery(filters: FinanceFilterState, extra?: Record<string, string
     businessLine: filters.businessLine,
     bdm: filters.bdm,
     customer: filters.customer,
+    warehouseClient: filters.warehouseClient ?? "All",
     ...extra,
   });
   return params.toString();

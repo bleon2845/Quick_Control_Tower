@@ -23,6 +23,7 @@ from api.app.jobs.enqueue import (
     enqueue_commit,
     enqueue_qb_refresh,
     enqueue_upload,
+    enqueue_warehouse_pallets_refresh,
 )
 from api.app.jobs.files import delete_upload, save_upload_bytes
 from api.app.jobs.schema import JobRecord
@@ -72,6 +73,7 @@ def _filter_params(
     businessLine: str = Query("All"),
     bdm: str = Query("All"),
     customer: str = Query("All"),
+    warehouseClient: str = Query("All"),
 ) -> FinanceFilterParams:
     return FinanceFilterParams(
         year=year,
@@ -79,6 +81,7 @@ def _filter_params(
         business_line=businessLine,
         bdm=bdm,
         customer=customer,
+        warehouse_client=warehouseClient,
     )
 
 
@@ -148,6 +151,22 @@ def finance_charts(
 ) -> dict:
     del auth
     return build_finance_charts(params)
+
+
+@router.get("/warehouse-billing")
+def finance_warehouse_billing(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[FinanceFilterParams, Depends(_filter_params)],
+) -> dict:
+    del auth
+    from services.finance_warehouse_billing import build_warehouse_billing_payload
+
+    return build_warehouse_billing_payload(
+        params.year,
+        params.month,
+        business_line=params.business_line,
+        warehouse_client=params.warehouse_client,
+    )
 
 
 @router.get("/tables/meta")
@@ -257,6 +276,28 @@ def finance_refresh_qb_analytics(
 ) -> JSONResponse:
     try:
         record, reused = enqueue_qb_refresh(auth.user.id)
+    except Exception as error:
+        _raise_job_error(error)
+        raise
+    return _accepted_job(record, reused=reused)
+
+
+class FinanceWarehousePalletsRequest(BaseModel):
+    year: int = Field(..., ge=2000, le=2100)
+    month: int = Field(..., ge=1, le=12)
+
+
+@router.post("/uploads/warehouse-pallets/refresh")
+def finance_refresh_warehouse_pallets(
+    body: FinanceWarehousePalletsRequest,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> JSONResponse:
+    try:
+        record, reused = enqueue_warehouse_pallets_refresh(
+            auth.user.id,
+            year=body.year,
+            month=body.month,
+        )
     except Exception as error:
         _raise_job_error(error)
         raise

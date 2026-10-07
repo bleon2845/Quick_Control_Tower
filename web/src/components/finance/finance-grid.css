@@ -46,8 +46,8 @@
 
 [data-theme="ledger"] .ops-overview-grid.ag-theme-alpine {
   --ag-background-color: #ffffff;
-  --ag-header-background-color: #faf8f4;
-  --ag-header-foreground-color: #5c5850;
+  --ag-header-background-color: #2a2925;
+  --ag-header-foreground-color: #f4f1e8;
   --ag-odd-row-background-color: #ffffff;
   --ag-row-hover-color: #f0ede6;
   --ag-border-color: #e8e4da;
@@ -61,25 +61,43 @@
   background-color: #ffffff;
 }
 
-[data-theme="ledger"] .ops-overview-grid .ag-header,
+[data-theme="ledger"] .ops-overview-grid .ag-header {
+  background-color: #2a2925 !important;
+  border-bottom: 2px solid #fdd402 !important;
+}
+
 [data-theme="ledger"] .ops-overview-grid .ag-header-row,
 [data-theme="ledger"] .ops-overview-grid .ag-header-cell {
-  background-color: #faf8f4 !important;
-  color: #5c5850 !important;
-  border-bottom-color: #1c1b19 !important;
-  border-right-color: #e8e4da !important;
+  background-color: #2a2925 !important;
+  color: #f4f1e8 !important;
+  border-bottom: 2px solid #fdd402 !important;
+  border-right-color: rgba(244, 241, 232, 0.16) !important;
 }
 
 [data-theme="ledger"] .ops-overview-grid .ag-header-cell-label,
 [data-theme="ledger"] .ops-overview-grid .ag-header-cell-menu-button,
 [data-theme="ledger"] .ops-overview-grid .ag-header-icon,
 [data-theme="ledger"] .ops-overview-grid .ag-icon {
-  color: #5c5850 !important;
+  color: #f4f1e8 !important;
+}
+
+[data-theme="ledger"] .ops-overview-grid .ag-header-cell-label {
+  font-weight: 600;
+  font-size: 10.5px;
 }
 
 [data-theme="ledger"] .ops-overview-grid .ag-header-cell:hover,
 [data-theme="ledger"] .ops-overview-grid .ag-header-active {
-  background-color: #f0ede6 !important;
+  background-color: #34332e !important;
+}
+
+[data-theme="ledger"] .ops-overview-grid .ag-cell {
+  color: #1c1b19;
+  border-right-color: #e8e4da;
+}
+
+[data-theme="ledger"] .ops-overview-grid .ag-row {
+  border-bottom-color: #e8e4da;
 }
 
 [data-theme="ledger"] .ops-overview-grid .ag-row-odd {
@@ -96,7 +114,10 @@
 }
 
 [data-theme="ledger"] .ops-overview-grid .ag-row.finance-total-row .ag-cell {
+  background-color: #faf8f4 !important;
   color: #1c1b19;
+  font-weight: 700;
+  border-top: 1px solid #1c1b19;
 }
 
 [data-theme="ledger"] .ops-overview-grid .ag-body-horizontal-scroll,

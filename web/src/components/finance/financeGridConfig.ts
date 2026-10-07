@@ -67,6 +67,19 @@ export function buildFinanceColumnDefs(
           isFinanceTotalRow(params.data ?? {}, columns),
         );
         if (highlight) classes.push(highlight);
+        if (
+          column.trim().toUpperCase() === "SKU" &&
+          Boolean(params.data?.highlightMissingPalletSizes)
+        ) {
+          classes.push("ops-grid-cell-danger");
+        }
+        const parcelField = column.trim().toUpperCase();
+        if (
+          (parcelField === "NUMBEROFPARCELS" || parcelField === "ORDER") &&
+          Boolean(params.data?.highlightMissingParcels)
+        ) {
+          classes.push("ops-grid-cell-danger");
+        }
         return classes.length ? classes : undefined;
       },
     };
