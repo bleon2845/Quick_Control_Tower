@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Download, Loader2, Upload, X } from "lucide-react";
 import FinanceAnalysisProgress from "@/components/finance/FinanceAnalysisProgress";
+import LedgerSelect from "@/components/finance/LedgerSelect";
 import {
   apiCloseFinanceMonth,
   apiCommitFinanceBudget,
@@ -545,21 +546,20 @@ export default function FinancesSettingsPage() {
         </h3>
         <label className="mb-3 block text-xs text-quick-gray-light">
           Analysis Month
-          <select
+          <LedgerSelect
+            ariaLabel="Analysis Month"
             value={`${year}-${month}`}
-            onChange={(e) => {
-              const [y, m] = e.target.value.split("-").map(Number);
+            onChange={(next) => {
+              const [y, m] = next.split("-").map(Number);
               setYear(y);
               setMonth(m);
             }}
-            className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white sm:max-w-md"
-          >
-            {(meta?.periods ?? []).map((p) => (
-              <option key={p.label} value={`${p.year}-${p.month}`}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            options={(meta?.periods ?? []).map((p) => ({
+              value: `${p.year}-${p.month}`,
+              label: p.label,
+            }))}
+            className="mt-1 w-full sm:max-w-md"
+          />
         </label>
 
         <label className="mb-4 flex items-start gap-2 text-xs text-quick-gray-light sm:max-w-xl">
@@ -787,21 +787,20 @@ export default function FinancesSettingsPage() {
             <p className="mb-3 text-xs text-quick-gray-light">{t("finance.warehousePalletsRefreshHint")}</p>
             <label className="mb-3 block text-xs text-quick-gray-light">
               {t("finance.warehousePalletsRefreshMonth")}
-              <select
+              <LedgerSelect
+                ariaLabel={t("finance.warehousePalletsRefreshMonth")}
                 value={`${year}-${month}`}
-                onChange={(e) => {
-                  const [y, m] = e.target.value.split("-").map(Number);
+                onChange={(next) => {
+                  const [y, m] = next.split("-").map(Number);
                   setYear(y);
                   setMonth(m);
                 }}
-                className="mt-1 w-full rounded-lg border border-white/10 bg-quick-black px-3 py-2 text-sm text-white"
-              >
-                {(meta?.periods ?? []).map((p) => (
-                  <option key={`pallets-${p.label}`} value={`${p.year}-${p.month}`}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+                options={(meta?.periods ?? []).map((p) => ({
+                  value: `${p.year}-${p.month}`,
+                  label: p.label,
+                }))}
+                className="mt-1 w-full"
+              />
             </label>
             <button
               type="button"

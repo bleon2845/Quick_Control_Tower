@@ -296,10 +296,15 @@
   color: var(--ledger-ink-2);
 }
 
+html:has([data-theme="ledger"]) {
+  color-scheme: light;
+}
+
 [data-theme="ledger"] select,
 [data-theme="ledger"] input:not([type="checkbox"]):not([type="radio"]) {
-  background-color: var(--ledger-surface);
-  color: var(--ledger-ink);
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #1c1b19;
   border-color: var(--ledger-rule);
 }
 
