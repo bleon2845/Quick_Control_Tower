@@ -136,3 +136,159 @@
     @apply bg-gradient-to-r from-quick-yellow via-quick-yellow-light to-quick-yellow bg-clip-text text-transparent;
   }
 }
+
+/* Ledger theme — Finances only. Dark defaults above stay unchanged. */
+[data-theme="ledger"] {
+  --ledger-paper: #faf8f4;
+  --ledger-surface: #ffffff;
+  --ledger-rule: #d9d4c8;
+  --ledger-rule-soft: #e8e4da;
+  --ledger-ink: #1c1b19;
+  --ledger-ink-2: #5c5850;
+  --ledger-ink-3: #8d887d;
+  --ledger-pos: #1f6f4a;
+  --ledger-pos-bg: #e6f0e8;
+  --ledger-mid: #8a6400;
+  --ledger-mid-bar: #fdd402;
+  --ledger-mid-bg: #fbf3d0;
+  --ledger-neg: #a8332b;
+  --ledger-neg-bg: #f6e3df;
+  --ledger-neutral: #a9a498;
+  --ledger-neutral-bg: #f0ede6;
+  --section-title-color: var(--ledger-ink);
+  --section-title-font: var(--font-serif), Georgia, serif;
+  --section-title-size: 20px;
+  --section-title-weight: 400;
+  --section-title-tracking: 0;
+  --section-title-transform: none;
+  --section-title-border-top: 2px solid var(--ledger-ink);
+  --section-title-border-bottom: 1px solid var(--ledger-rule);
+  --section-title-padding-top: 0.75rem;
+  --section-updated-color: var(--ledger-ink-3);
+  --section-refresh-border: var(--ledger-rule);
+  --section-refresh-color: var(--ledger-ink-2);
+  --chart-card-title-color: var(--ledger-ink);
+  --chart-card-title-size: 13px;
+  --chart-card-subtitle-color: var(--ledger-ink-3);
+  --chart-card-border: var(--ledger-rule);
+  --refresh-indicator-border: var(--ledger-rule);
+  --refresh-indicator-bg: var(--ledger-surface);
+  --refresh-indicator-track: var(--ledger-rule-soft);
+  --refresh-indicator-accent: var(--ledger-ink);
+  --refresh-indicator-text: var(--ledger-ink-2);
+  --finance-spinner-border: var(--ledger-ink);
+  --finance-error-border: var(--ledger-neg);
+  --finance-error-bg: var(--ledger-neg-bg);
+  --finance-error-text: var(--ledger-neg);
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] .glass-card {
+  border-radius: 3px;
+  border: 1px solid var(--ledger-rule);
+  background: var(--ledger-surface);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+[data-theme="ledger"] .text-white {
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] .text-quick-gray-light {
+  color: var(--ledger-ink-2);
+}
+
+[data-theme="ledger"] [class*="text-quick-yellow"] {
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] .text-emerald-400 {
+  color: var(--ledger-pos);
+}
+
+[data-theme="ledger"] .text-amber-300 {
+  color: var(--ledger-mid);
+}
+
+[data-theme="ledger"] .text-red-300,
+[data-theme="ledger"] .text-red-400 {
+  color: var(--ledger-neg);
+}
+
+[data-theme="ledger"] .fin-table-wrap {
+  background: var(--ledger-surface);
+  border-color: var(--ledger-rule);
+  box-shadow: none;
+}
+
+[data-theme="ledger"] .fin-table thead th {
+  background-color: var(--ledger-paper) !important;
+  color: var(--ledger-ink-2) !important;
+  font-weight: 600 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--ledger-ink) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody td {
+  background-color: var(--ledger-surface) !important;
+  color: var(--ledger-ink) !important;
+  border: 1px solid var(--ledger-rule-soft) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody tr:hover td {
+  background-color: var(--ledger-neutral-bg) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody tr.fin-total-row td {
+  background-color: var(--ledger-paper) !important;
+  color: var(--ledger-ink) !important;
+  font-weight: 700 !important;
+  border-color: var(--ledger-rule-soft) !important;
+  border-top: 1px solid var(--ledger-ink) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody td.fin-pos {
+  color: var(--ledger-pos) !important;
+  background-color: var(--ledger-pos-bg) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody td.fin-neutral {
+  color: var(--ledger-mid) !important;
+  background-color: var(--ledger-mid-bg) !important;
+}
+
+[data-theme="ledger"] .fin-table tbody td.fin-neg {
+  color: var(--ledger-neg) !important;
+  background-color: var(--ledger-neg-bg) !important;
+}
+
+[data-theme="ledger"] .finance-error {
+  border-color: var(--ledger-neg);
+  background: var(--ledger-neg-bg);
+  color: var(--ledger-neg);
+}
+
+[data-theme="ledger"] .finance-empty {
+  background: var(--ledger-surface);
+  border: 1px solid var(--ledger-rule);
+  color: var(--ledger-ink-2);
+}
+
+[data-theme="ledger"] select,
+[data-theme="ledger"] input:not([type="checkbox"]):not([type="radio"]) {
+  background-color: var(--ledger-surface);
+  color: var(--ledger-ink);
+  border-color: var(--ledger-rule);
+}
+
+[data-theme="ledger"] .btn-secondary {
+  border-color: var(--ledger-rule);
+  color: var(--ledger-ink);
+}
+
+[data-theme="ledger"] .btn-secondary:hover {
+  background-color: var(--ledger-neutral-bg);
+  border-color: var(--ledger-ink);
+  color: var(--ledger-ink);
+}
