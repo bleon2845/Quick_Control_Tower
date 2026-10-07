@@ -216,3 +216,28 @@
   padding: 1.5rem;
   background: #ffffff;
 }
+
+[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine {
+  --ag-background-color: #ffffff;
+  --ag-header-background-color: #faf8f4;
+  --ag-header-foreground-color: #5c5850;
+  --ag-odd-row-background-color: #ffffff;
+  --ag-row-hover-color: #f0ede6;
+  --ag-border-color: #e8e4da;
+  --ag-foreground-color: #1c1b19;
+  background-color: #ffffff;
+}
+
+[data-theme="ledger"] .ops-table-panel-body {
+  background: #ffffff;
+}
+
+[data-theme="ledger"] .ops-table-wrap {
+  background: #ffffff;
+  border-color: #e8e4da;
+}
+
+[data-theme="ledger"] .ops-overview-grid-scroll {
+  background-color: #ffffff;
+  scrollbar-color: #a9a498 #ffffff;
+}

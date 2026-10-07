@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/kpiFormat";
 import type { SummaryDelta } from "@/types/kpi";
@@ -170,7 +170,20 @@ export default memo(function KpiCard({
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 className="mb-4 mt-6 border-b border-quick-yellow/20 pb-2 font-display text-base font-bold uppercase tracking-wide text-quick-yellow sm:text-lg">
+    <h2
+      className="mb-4 mt-6 pb-2 sm:text-lg"
+      style={{
+        color: "var(--section-title-color, #FDD402)",
+        fontFamily: "var(--section-title-font, var(--font-outfit), system-ui, sans-serif)",
+        fontSize: "var(--section-title-size, 1rem)",
+        fontWeight: "var(--section-title-weight, 700)" as CSSProperties["fontWeight"],
+        letterSpacing: "var(--section-title-tracking, 0.025em)",
+        textTransform: "var(--section-title-transform, uppercase)" as CSSProperties["textTransform"],
+        borderTop: "var(--section-title-border-top, none)",
+        borderBottom: "var(--section-title-border-bottom, 1px solid rgba(253, 212, 2, 0.2))",
+        paddingTop: "var(--section-title-padding-top, 0px)",
+      }}
+    >
       {children}
     </h2>
   );
