@@ -7,6 +7,7 @@ Join key: Product.ID ↔ mintsoft_asn_list.item_productid, with SKU fallback.
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from typing import Any
 
 from sqlalchemy import text
@@ -17,6 +18,7 @@ from services.finance_warehouse_io import coerce_number, coerce_text, month_boun
 from services.finance_warehouse_schema import ensure_warehouse_billing_schema
 
 _UPDATE_CHUNK = 400
+_PRODUCT_LIST_TIMEOUT_S = 20
 _DIMENSION_RE = re.compile(r"\d+\s*[x×]\s*\d+", re.IGNORECASE)
 
 
@@ -115,6 +117,9 @@ def _client_ids_to_enrich(
         f"""
         SELECT DISTINCT a.client_id
         FROM mintsoft_asn_analytics AS a
+        JOIN mintsoft_client AS c
+          ON c.mintsoft_id = a.client_id
+         AND upper(trim(coalesce(c.active, ''))) = 'Y'
         WHERE a.client_id IS NOT NULL
           AND (
             CAST(:only_missing AS boolean) = false
@@ -233,7 +238,23 @@ def refresh_asn_pallet_fields(
 
     for client_id in client_ids:
         try:
-            products = fetch_products_for_client(client_id)
+            if verbose:
+                _log(f"  client {client_id}: Product/List…")
+            pool = ThreadPoolExecutor(max_workers=1)
+            try:
+                products = pool.submit(
+                    fetch_products_for_client,
+                    client_id,
+                    timeout=_PRODUCT_LIST_TIMEOUT_S,
+                ).result(timeout=_PRODUCT_LIST_TIMEOUT_S)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+        except FuturesTimeout:
+            msg = f"client {client_id}: Product/List timeout after {_PRODUCT_LIST_TIMEOUT_S}s"
+            errors.append(msg)
+            if verbose:
+                _log(f"  {msg}")
+            continue
         except Exception as exc:
             msg = f"client {client_id}: Product/List failed ({exc})"
             errors.append(msg)

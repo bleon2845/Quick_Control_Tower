@@ -540,20 +540,9 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         n_analytics = refresh_mintsoft_asn_analytics(engine)
         timings["analytics"] = time.perf_counter() - t_phase
 
-        t_phase = time.perf_counter()
-        try:
-            from services.etl.mintsoft_asn_pallets import refresh_asn_pallet_fields
-
-            _log("Enriqueciendo PalletSizes / qty_pallets…\n")
-            pallet_result = refresh_asn_pallet_fields(eng=engine, only_missing=True, verbose=True)
-            timings["pallets"] = time.perf_counter() - t_phase
-            _log(
-                f"  PalletSizes: updated={pallet_result.get('updated')} "
-                f"matched={pallet_result.get('matched')} missing={pallet_result.get('missing')}"
-            )
-        except Exception as pallet_exc:
-            timings["pallets"] = time.perf_counter() - t_phase
-            _log(f"PalletSizes enrich skipped: {pallet_exc}")
+        # PalletSizes / qty_pallets se calcula desde Finances Settings
+        # (Product/List de clientes grandes puede colgar el cron ASN).
+        timings["pallets"] = 0.0
 
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()

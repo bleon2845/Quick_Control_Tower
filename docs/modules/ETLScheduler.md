@@ -222,7 +222,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `mintsoft_asn` |
 | **UI que alimenta** | [Inbound](Inbound.md) |
 
-**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto), refresh de `mintsoft_asn_analytics`, join `GET /api/Product/List` → `pallet_sizes` / `qty_pallets` (solo filas sin valor), y capas mensuales inbound. Corre en **subprocess con timeout 15 min** para que un hang de Mintsoft no deje el job preso (`max_instances=1`).
+**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto), refresh de `mintsoft_asn_analytics` y capas mensuales inbound. Corre en **subprocess con timeout 15 min**. El join `Product/List` → PalletSizes no va en este cron (colgaba clientes grandes); se dispara desde Finances Settings.
 
 **Manual:** `python -m services.etl.sync_mintsoft_asn`
 
