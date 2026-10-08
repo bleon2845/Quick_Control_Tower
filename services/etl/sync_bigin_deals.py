@@ -434,9 +434,11 @@ def run_sync(*, triggered_by: str = "manual"):
 
 
 if __name__ == "__main__":
+    import os
     import sys
 
+    triggered_by = os.environ.get("ETL_TRIGGERED_BY", "manual").strip() or "manual"
     if len(sys.argv) > 1 and sys.argv[1] in {"--full-resync", "full-resync"}:
         run_full_resync()
     else:
-        run_sync()
+        run_sync(triggered_by=triggered_by)

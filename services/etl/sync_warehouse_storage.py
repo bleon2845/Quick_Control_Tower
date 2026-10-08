@@ -44,4 +44,10 @@ def run_sync(*, triggered_by: str = "manual", etl_date: date | None = None) -> i
 
 
 if __name__ == "__main__":
-    print(f"OK warehouse_storage: {run_sync():,} rows", flush=True)
+    import os
+
+    triggered_by = os.environ.get("ETL_TRIGGERED_BY", "manual").strip() or "manual"
+    print(
+        f"OK warehouse_storage: {run_sync(triggered_by=triggered_by):,} rows",
+        flush=True,
+    )

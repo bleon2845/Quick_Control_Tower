@@ -599,4 +599,6 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
 
 if __name__ == "__main__":
-    run_sync()
+    import os
+
+    run_sync(triggered_by=os.environ.get("ETL_TRIGGERED_BY", "manual").strip() or "manual")

@@ -49,6 +49,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 |--------|-----|----------------|------------------|------------|
 | **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | Independiente (ya no lanza QuickApp) |
 | **Activo** | `sync_quickapp_quotes` | Diario **06:20** | **01:20** | Tras Primus; independiente de BI Smart |
+| **Activo** | `sync_primus_quotes` | Diario **06:22** | **01:22** | Transport Quotes LTL/FTL (`primus_quotes`) |
 | **Activo** | `sync_warehouse_storage` | Diario **06:25** | **01:25** | Tras QBO / Primus / QuickApp; snapshot Storage `etl_date` |
 | **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
 | **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de QuickApp 06:20 |
@@ -70,6 +71,7 @@ UTC 01:00  BI Smart services                             ← 20:00 Colombia día
      06:00  QuickBooks QBO P&L → quickbooks              ← 01:00 Colombia
      06:15  Primus finance daily                         ← 01:15 Colombia
      06:20  QuickApp quotes                              ← 01:20 Colombia
+     06:22  Primus quotes (Transport LTL/FTL)            ← 01:22 Colombia
      06:25  warehouse storage snapshot                   ← 01:25 Colombia
      06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
@@ -95,6 +97,7 @@ COL 20:00  BI Smart services
      01:00  QuickBooks QBO P&L
      01:15  Primus
      01:20  QuickApp quotes
+     01:22  Primus quotes (Transport LTL/FTL)
      01:25  warehouse storage snapshot
      01:30  Bigin deals → activities +5 min
      05:00  Bigin deals → activities +5 min
@@ -109,7 +112,7 @@ COL 20:00  BI Smart services
      18:30  Bigin deals → activities +5 min
 ```
 
-Primus, QBO y QuickApp arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:20 UTC**). El snapshot Storage de warehouse sigue a las **06:25 UTC**. Bigin Finances a las **06:30 UTC**. No comparten minuto de arranque.
+Primus, QBO, QuickApp y Primus quotes arrancan juntos a primera hora Colombia (**06:00 / 06:15 / 06:20 / 06:22 UTC**). El snapshot Storage de warehouse sigue a las **06:25 UTC**. Bigin Finances a las **06:30 UTC**. No comparten minuto de arranque.
 
 ---
 
@@ -219,7 +222,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `mintsoft_asn` |
 | **UI que alimenta** | [Inbound](Inbound.md) |
 
-**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto), refresh de `mintsoft_asn_analytics`, join `GET /api/Product/List` → `pallet_sizes` / `qty_pallets` (solo filas sin valor), y capas mensuales inbound. El recálculo mensual de PalletSizes + snapshot Storage (`ProductsInLocationReport`) se dispara desde Finances Settings, no desde este cron.
+**Qué actualiza:** `GET /api/ASN/List` → `mintsoft_asn_list` (clientes `active='Y'`, ventana BookedIn ~5 días UTC por defecto), refresh de `mintsoft_asn_analytics`, join `GET /api/Product/List` → `pallet_sizes` / `qty_pallets` (solo filas sin valor), y capas mensuales inbound. Corre en **subprocess con timeout 15 min** para que un hang de Mintsoft no deje el job preso (`max_instances=1`).
 
 **Manual:** `python -m services.etl.sync_mintsoft_asn`
 
@@ -265,6 +268,24 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 
 ---
 
+### 3.7a `sync_primus_quotes`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_primus_quotes.py` |
+| **Cron** | `hour=6, minute=22` (diario) |
+| **Servidor (UTC)** | **06:22** |
+| **Colombia (UTC−5)** | **01:22** |
+| **Pipeline `etl_sync_run`** | `primus_quotes` |
+| **UI que alimenta** | [Transport](Transport.md) (pestaña Quotes · LTL / FTL) |
+
+**Qué actualiza:** Primus `GET /api/v1/database/costquote` (ventana rolling, default últimos 3 días) → `primus_quotes`. Alimenta las tarjetas LTL/FTL y la tabla unificada de Quotes junto con QuickApp (`01:20`). Corre en **subprocess con timeout 12 min**.
+
+**Manual:** `python -m services.etl.sync_primus_quotes`
+
+---
+
 ### 3.7b `sync_warehouse_storage`
 
 | | |
@@ -277,7 +298,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `warehouse_storage` |
 | **UI que alimenta** | [Finances](Finances.md) (Billing Warehouse · Storage) |
 
-**Qué actualiza:** `GET /api/Reports/ProductsInLocationReport` por cliente Mintsoft activo, join PalletSizes vía `GET /api/Product/List` (fallback ASN), y escribe `warehouse_storage_location` con `etl_date` (fecha Colombia) para histórico. El billing del mes usa el snapshot más reciente de ese mes. Allocation cobra 1 pallet por ubicación; Quarantine = Quantity / PalletSizes.
+**Qué actualiza:** `GET /api/Reports/ProductsInLocationReport` por cliente Mintsoft activo, join PalletSizes vía `GET /api/Product/List` (fallback ASN), y escribe `warehouse_storage_location` con `etl_date` (fecha Colombia) para histórico. El billing del mes usa el snapshot más reciente de ese mes. Allocation cobra 1 pallet por ubicación; Quarantine = Quantity / PalletSizes. Corre en **subprocess con timeout 15 min**.
 
 **Manual:** `python -m services.etl.sync_warehouse_storage`
 
@@ -319,9 +340,7 @@ El cargue Excel en Settings sigue como emergencia: mismos transforms; un archivo
 | **Pipeline `etl_sync_run`** | `bigin_deals` |
 | **UI que alimenta** | [Commercial](Commercial.md) |
 
-**Qué actualiza:** deals Zoho Bigin → `bigin_deal`, historial de probabilidad/cierre, `bigin_deal_analytics` y `bigin_deal_lifecycle`.
-
-No comparte arranque con `mintsoft_orders` (cada hora :00 11:00–23:00 UTC). El slot 10:00 UTC (05:00 Colombia) queda **antes** del primer orders; el 23:30 UTC (18:30 Colombia) queda **después** del último.
+**Qué actualiza:** deals Zoho Bigin → `bigin_deal`, historial de probabilidad/cierre, `bigin_deal_analytics` y `bigin_deal_lifecycle`. Corre en **subprocess con timeout 12 min** (los slots 13:30 / 18:30 Colombia son un job id aparte; un hang de Zoho no debe bloquear el siguiente turno).
 
 **Manual:** `python -m services.etl.sync_bigin_deals`
 
@@ -338,7 +357,7 @@ No comparte arranque con `mintsoft_orders` (cada hora :00 11:00–23:00 UTC). El
 | **Pipeline `etl_sync_run`** | `bigin_activities` |
 | **UI que alimenta** | Commercial |
 
-**Qué actualiza:** actividades Bigin → `bigin_activity`.
+**Qué actualiza:** actividades Bigin → `bigin_activity`. Misma aislamiento en subprocess (timeout 12 min) que deals.
 
 **Manual:** `python -m services.etl.sync_bigin_activities`
 
@@ -369,7 +388,7 @@ No tienen cron. Solo corrida manual / one-shot:
 
 | Comando | Uso |
 |---------|-----|
-| `python -m services.etl.sync_primus_quotes` | Quotes Primus (ventana rolling) |
+| `python -m services.etl.sync_primus_quotes` | Quotes Primus (manual; el diario va en cron 01:22 Colombia) |
 | `python -m services.etl.sync_primus_shipments` | Shipments + analytics (legacy / ventana corta) |
 | `python -m services.etl.sync_primus_ytd_backfill` | Backfill YTD quotes+shipments |
 | `python scripts/backfill_quickapp_quotes_history.py --from YYYY-MM --to YYYY-MM` | Backfill histórico `quickapp_quotes` (el diario solo pisa el mes en curso) |

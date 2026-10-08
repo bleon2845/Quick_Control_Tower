@@ -129,13 +129,13 @@ Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platfor
 
 Calendario completo: [ETLScheduler.md](ETLScheduler.md).
 
-Job diario activo: **`sync_primus_finance_daily`**
+Jobs diarios activos:
 
-| | |
-|--|--|
-| Cron | `06:15` UTC diario |
-| Colombia (UTC−5) | **01:15** |
-| Pipeline | `primus_finance_daily` |
+| Job | Cron UTC | Colombia | Pipeline | Qué alimenta |
+|-----|----------|----------|----------|----------------|
+| `sync_primus_finance_daily` | `06:15` | **01:15** | `primus_finance_daily` | Shipments / dashboard Transport + Finances Primus |
+| `sync_quickapp_quotes` | `06:20` | **01:20** | `quickapp_quotes` | Quotes Dedicated / Transfer / Drayage |
+| `sync_primus_quotes` | `06:22` | **01:22** | `primus_quotes` | Quotes LTL / FTL |
 
 Flujo diario:
 

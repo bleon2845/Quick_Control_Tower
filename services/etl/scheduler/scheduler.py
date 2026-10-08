@@ -18,6 +18,7 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
   - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
+  - sync_primus_quotes: 06:22 UTC (diario) = 01:22 Colombia (Transport Quotes LTL/FTL)
   - sync_warehouse_storage: 06:25 UTC (diario) = 01:25 Colombia (después de QBO/Primus/QuickApp)
   - sync_bigin_deals: 06:30, 10:00, 18:30, 23:30 UTC
     = 01:30, 05:00, 13:30, 18:30 Colombia
@@ -53,9 +54,6 @@ except ImportError:
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
-from services.etl.sync_bigin_activities import run_sync as sync_activities
-from services.etl.sync_bigin_deals import run_sync as sync_deals
-from services.etl.sync_mintsoft_asn import run_sync as sync_mintsoft_asn
 from services.etl.sync_mintsoft_clients import run_sync as sync_mintsoft_clients
 from services.etl.sync_mintsoft_orders import run_sync as sync_mintsoft_orders
 from services.etl.sync_easypost_weekly_rates import run_sync as sync_easypost_weekly_rates
@@ -63,7 +61,6 @@ from services.etl.sync_primus_finance_daily import run_sync as sync_primus_finan
 from services.etl.sync_services_report_all import run_sync as sync_services_report_all
 from services.etl.sync_quickapp_quotes import run_sync as sync_quickapp_quotes
 from services.etl.sync_quickbooks_qbo import run_sync as sync_quickbooks_qbo
-from services.etl.sync_warehouse_storage import run_sync as sync_warehouse_storage
 
 
 def _setup_logging() -> logging.Logger:
@@ -93,61 +90,72 @@ def _setup_logging() -> logging.Logger:
 
 
 _ORDERS_NEW_SUBPROCESS_TIMEOUT_S = 15 * 60
+_ASN_SUBPROCESS_TIMEOUT_S = 15 * 60
+_BIGIN_SUBPROCESS_TIMEOUT_S = 12 * 60
+_WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S = 15 * 60
+_PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S = 12 * 60
 
 
-def _run_mintsoft_orders_new_job(logger: logging.Logger) -> None:
-    """Lanza orders_new en otro proceso para que un OOM no mate al scheduler."""
-    from services.etl.sync_run_log import (
-        PIPELINE_MINTSOFT_ORDERS_NEW,
-        record_unfinished_etl_failure,
-    )
+def _run_etl_subprocess(
+    logger: logging.Logger,
+    *,
+    job_name: str,
+    module: str,
+    pipeline: str,
+    timeout_s: int,
+) -> None:
+    """Hijo con timeout: un hang HTTP no deja el job preso (`max_instances=1`)."""
+    from services.etl.sync_run_log import record_unfinished_etl_failure
 
-    logger.info("Iniciando job dependiente: sync_mintsoft_orders_new (subprocess)")
+    logger.info("Iniciando job: %s (subprocess)", job_name)
     env = {**os.environ, "ETL_TRIGGERED_BY": "scheduler"}
     try:
         completed = subprocess.run(
-            [sys.executable, "-m", "services.etl.sync_mintsoft_orders_new"],
+            [sys.executable, "-m", module],
             cwd=str(_PROJECT_ROOT),
             env=env,
-            timeout=_ORDERS_NEW_SUBPROCESS_TIMEOUT_S,
+            timeout=timeout_s,
             check=False,
         )
     except subprocess.TimeoutExpired:
-        logger.error(
-            "Job fallido: sync_mintsoft_orders_new timeout after %ss",
-            _ORDERS_NEW_SUBPROCESS_TIMEOUT_S,
-        )
+        logger.error("Job fallido: %s timeout after %ss", job_name, timeout_s)
         record_unfinished_etl_failure(
-            PIPELINE_MINTSOFT_ORDERS_NEW,
-            error_message=(
-                f"Interrupted: subprocess timeout after {_ORDERS_NEW_SUBPROCESS_TIMEOUT_S}s"
-            ),
+            pipeline,
+            error_message=f"Interrupted: subprocess timeout after {timeout_s}s",
             triggered_by="scheduler",
         )
         return
     except Exception:
-        logger.exception("Job fallido: sync_mintsoft_orders_new (no se pudo lanzar)")
+        logger.exception("Job fallido: %s (no se pudo lanzar)", job_name)
         record_unfinished_etl_failure(
-            PIPELINE_MINTSOFT_ORDERS_NEW,
+            pipeline,
             error_message="Interrupted: scheduler could not start subprocess",
             triggered_by="scheduler",
         )
         return
 
     if completed.returncode != 0:
-        logger.error(
-            "Job fallido: sync_mintsoft_orders_new exit=%s",
-            completed.returncode,
-        )
+        logger.error("Job fallido: %s exit=%s", job_name, completed.returncode)
         record_unfinished_etl_failure(
-            PIPELINE_MINTSOFT_ORDERS_NEW,
-            error_message=(
-                f"Interrupted: subprocess exited with code {completed.returncode}"
-            ),
+            pipeline,
+            error_message=f"Interrupted: subprocess exited with code {completed.returncode}",
             triggered_by="scheduler",
         )
         return
-    logger.info("Job finalizado OK: sync_mintsoft_orders_new")
+    logger.info("Job finalizado OK: %s", job_name)
+
+
+def _run_mintsoft_orders_new_job(logger: logging.Logger) -> None:
+    """Lanza orders_new en otro proceso para que un OOM no mate al scheduler."""
+    from services.etl.sync_run_log import PIPELINE_MINTSOFT_ORDERS_NEW
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_mintsoft_orders_new",
+        module="services.etl.sync_mintsoft_orders_new",
+        pipeline=PIPELINE_MINTSOFT_ORDERS_NEW,
+        timeout_s=_ORDERS_NEW_SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _run_mintsoft_orders_new_follow_up_job(logger: logging.Logger) -> None:
@@ -176,21 +184,27 @@ def _run_mintsoft_orders_new_follow_up_job(logger: logging.Logger) -> None:
 
 
 def _run_deals_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_bigin_deals")
-    try:
-        sync_deals(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_bigin_deals")
-    except Exception:
-        logger.exception("Job fallido: sync_bigin_deals")
+    from services.etl.sync_run_log import PIPELINE_BIGIN_DEALS
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_bigin_deals",
+        module="services.etl.sync_bigin_deals",
+        pipeline=PIPELINE_BIGIN_DEALS,
+        timeout_s=_BIGIN_SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _run_activities_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_bigin_activities")
-    try:
-        sync_activities(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_bigin_activities")
-    except Exception:
-        logger.exception("Job fallido: sync_bigin_activities")
+    from services.etl.sync_run_log import PIPELINE_BIGIN_ACTIVITIES
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_bigin_activities",
+        module="services.etl.sync_bigin_activities",
+        pipeline=PIPELINE_BIGIN_ACTIVITIES,
+        timeout_s=_BIGIN_SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _run_mintsoft_clients_job(logger: logging.Logger) -> None:
@@ -203,12 +217,15 @@ def _run_mintsoft_clients_job(logger: logging.Logger) -> None:
 
 
 def _run_mintsoft_asn_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_mintsoft_asn")
-    try:
-        sync_mintsoft_asn(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_mintsoft_asn")
-    except Exception:
-        logger.exception("Job fallido: sync_mintsoft_asn")
+    from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_mintsoft_asn",
+        module="services.etl.sync_mintsoft_asn",
+        pipeline=PIPELINE_MINTSOFT_ASN,
+        timeout_s=_ASN_SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _run_primus_finance_daily_job(logger: logging.Logger) -> None:
@@ -253,13 +270,28 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
     _run_mintsoft_orders_new_job(logger)
 
 
+def _run_primus_quotes_job(logger: logging.Logger) -> None:
+    from services.etl.sync_run_log import PIPELINE_PRIMUS_QUOTES
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_primus_quotes",
+        module="services.etl.sync_primus_quotes",
+        pipeline=PIPELINE_PRIMUS_QUOTES,
+        timeout_s=_PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S,
+    )
+
+
 def _run_warehouse_storage_job(logger: logging.Logger) -> None:
-    logger.info("Iniciando job: sync_warehouse_storage")
-    try:
-        rows = sync_warehouse_storage(triggered_by="scheduler")
-        logger.info("Job finalizado OK: sync_warehouse_storage rows=%s", rows)
-    except Exception:
-        logger.exception("Job fallido: sync_warehouse_storage")
+    from services.etl.sync_run_log import PIPELINE_WAREHOUSE_STORAGE
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_warehouse_storage",
+        module="services.etl.sync_warehouse_storage",
+        pipeline=PIPELINE_WAREHOUSE_STORAGE,
+        timeout_s=_WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
@@ -314,6 +346,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     # 06:00–18:00 Colombia = 11:00–23:00 UTC, cada hora en punto.
     scheduler.add_job(
@@ -383,6 +416,18 @@ def main() -> None:
         coalesce=True,
         replace_existing=True,
     )
+    # 01:22 Colombia = 06:22 UTC. Primus cost quotes (Transport LTL/FTL).
+    scheduler.add_job(
+        lambda: _run_primus_quotes_job(logger),
+        trigger="cron",
+        hour=6,
+        minute=22,
+        id="primus_quotes",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+        misfire_grace_time=300,
+    )
     # 01:25 Colombia = 06:25 UTC. Storage snapshot after QBO/Primus/QuickApp.
     scheduler.add_job(
         lambda: _run_warehouse_storage_job(logger),
@@ -393,6 +438,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     # EasyPost semanal: pausado (reactivación: descomentar add_job domingo 00:00).
     # scheduler.add_job(
@@ -418,6 +464,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     scheduler.add_job(
         lambda: _run_deals_job(logger),
@@ -428,6 +475,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     scheduler.add_job(
         lambda: _run_deals_job(logger),
@@ -438,6 +486,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     scheduler.add_job(
         lambda: _run_activities_job(logger),
@@ -448,6 +497,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     scheduler.add_job(
         lambda: _run_activities_job(logger),
@@ -458,6 +508,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
     scheduler.add_job(
         lambda: _run_activities_job(logger),
@@ -468,6 +519,7 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
         replace_existing=True,
+        misfire_grace_time=300,
     )
 
     logger.info(
@@ -477,6 +529,7 @@ def main() -> None:
         "primus finance daily 06:15 UTC (01:15 Colombia); "
         "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
         "quickapp quotes 06:20 UTC (01:20 Colombia); "
+        "primus quotes 06:22 UTC (01:22 Colombia); "
         "warehouse storage 06:25 UTC (01:25 Colombia); "
         "bi_smart services 01:00 UTC (20:00 Colombia día anterior); "
         "bigin deals 06:30/10:00/18:30/23:30 UTC "
