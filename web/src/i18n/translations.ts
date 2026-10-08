@@ -928,11 +928,20 @@ export const translations = {
         newSinceSync: "Last Sync",
       },
       tabs: {
+        quotes: "Quotes",
         resumen: "Resumen Ejecutivo",
         booking: "Pendientes de Booking",
         transito: "En Tránsito · T&T",
         clientes: "Concentración Clientes",
         comercial: "Ranking Comercial",
+      },
+      quotes: {
+        cardsTitle: "Cotizaciones por línea",
+        tableTitle: "Quotes (Primus + QuickApp)",
+        quoteCount: "cotizaciones",
+        avgPriorMonth: "Avg. Prior Month",
+        lastSyncPrimus: "Last Sync Primus",
+        lastSyncQuickApp: "Last Sync QuickApp",
       },
       resumen: {
         performance: "Desempeño general",
@@ -1905,11 +1914,20 @@ export const translations = {
         newSinceSync: "Last Sync",
       },
       tabs: {
+        quotes: "Quotes",
         resumen: "Executive Summary",
         booking: "Pending Booking",
         transito: "In Transit · T&T",
         clientes: "Client Concentration",
         comercial: "Sales Ranking",
+      },
+      quotes: {
+        cardsTitle: "Quotes by line",
+        tableTitle: "Quotes (Primus + QuickApp)",
+        quoteCount: "quotes",
+        avgPriorMonth: "Avg. Prior Month",
+        lastSyncPrimus: "Last Sync Primus",
+        lastSyncQuickApp: "Last Sync QuickApp",
       },
       resumen: {
         performance: "Overall performance",

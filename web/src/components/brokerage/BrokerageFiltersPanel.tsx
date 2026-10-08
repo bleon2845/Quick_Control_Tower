@@ -101,8 +101,10 @@ export default function BrokerageFiltersPanel({
     label: m.label,
   }));
 
-  const lastSyncLabel =
-    formatLastSyncDateTime(meta?.lastSync ?? meta?.generatedAt ?? null, locale) ?? "—";
+  const primusSync =
+    formatLastSyncDateTime(meta?.quotesLastSync?.primus ?? null, locale) ?? "—";
+  const quickAppSync =
+    formatLastSyncDateTime(meta?.quotesLastSync?.quickApp ?? null, locale) ?? "—";
 
   return (
     <div className="glass-card mb-6 p-4">
@@ -112,7 +114,10 @@ export default function BrokerageFiltersPanel({
         </h2>
         <div className="flex flex-wrap items-center gap-3 text-[10px] tabular-nums text-quick-gray-light">
           <span>
-            {t("brokerage.lastSync")}: {lastSyncLabel}
+            {t("brokerage.quotes.lastSyncPrimus")}: {primusSync}
+          </span>
+          <span>
+            {t("brokerage.quotes.lastSyncQuickApp")}: {quickAppSync}
           </span>
         </div>
       </div>

@@ -23,7 +23,11 @@ from services.brokerage_analysis import (
 
 
 def build_brokerage_meta() -> dict[str, Any]:
-    return build_meta_from_frame(load_brokerage_analytics())
+    from services.brokerage_quotes_panel import build_quotes_last_sync
+
+    meta = build_meta_from_frame(load_brokerage_analytics())
+    meta["quotesLastSync"] = build_quotes_last_sync()
+    return meta
 
 
 def build_brokerage_summary(params: BrokerageFilterParams) -> dict[str, Any]:

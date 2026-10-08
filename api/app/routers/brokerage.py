@@ -21,6 +21,7 @@ from api.app.services.brokerage.dashboard_service import (
 from api.app.services.brokerage.data_service import invalidate_brokerage_data_cache
 from api.app.services.kpi.observability import record_latency_ms
 from services.brokerage_analysis import build_quotes_vs_booked
+from services.brokerage_quotes_panel import build_transport_quotes_panel
 
 router = APIRouter(prefix="/brokerage", tags=["brokerage"])
 
@@ -93,6 +94,24 @@ def brokerage_quotes(
     del auth
     year, month = resolve_period(params.year, params.month)
     return build_quotes_vs_booked(year=year, month=month, page=page, page_size=pageSize)
+
+
+@router.get("/quotes-panel")
+def brokerage_quotes_panel(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[BrokerageFilterParams, Depends(_filter_params)],
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(100, ge=1, le=200),
+) -> dict:
+    """
+    Transport Quotes tab: Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage
+    summary cards and unified homologated quote table.
+    """
+    del auth
+    year, month = resolve_period(params.year, params.month)
+    return build_transport_quotes_panel(
+        year=year, month=month, page=page, page_size=pageSize
+    )
 
 
 @router.get("/tables")

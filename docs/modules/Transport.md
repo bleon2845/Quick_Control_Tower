@@ -40,6 +40,8 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 | `GET` | `/api/brokerage/summary` | KPIs, embudo, alertas, insight |
 | `GET` | `/api/brokerage/charts` | Series mensuales LTL/FTL, tendencia por comercial, clientes nuevos |
 | `GET` | `/api/brokerage/tables` | Booking, tránsito (+ status filters), clientes, ranking |
+| `GET` | `/api/brokerage/quotes` | Quotes vs booked (paginado, Primus cost quotes) |
+| `GET` | `/api/brokerage/quotes-panel` | Pestaña Quotes: tarjetas LTL/FTL/Dedicated/Transfer/Drayage + tabla unificada Primus+QuickApp |
 | `GET` | `/api/brokerage/stream` | SSE: `summary` → `charts` → `tables` → `done` |
 | `POST` | `/api/brokerage/cache/invalidate` | Invalida caché en memoria del dataset |
 
@@ -88,11 +90,14 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 
 ### Tabs
 
-1. **Resumen Ejecutivo** — insight, KPIs facturado / promedio / margen, chart + tabla mensual LTL/FTL, embudo, alertas operativas  
-2. **Pendientes de Booking** — KPIs de riesgo + tabla de shipments  
-3. **En Tránsito · T&T** — tabla filtrable por `transitStatus` (filtro en panel superior)  
-4. **Concentración Clientes** — ranking o detalle por cliente (select Client en filtros)  
-5. **Ranking Comercial** — tabla reps, tendencia, clientes nuevos  
+1. **Quotes** — tarjetas por línea (Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage) y tabla unificada de cotizaciones  
+2. **Resumen Ejecutivo** — insight, KPIs facturado / promedio / margen, chart + tabla mensual LTL/FTL, embudo, alertas operativas  
+3. **Pendientes de Booking** — KPIs de riesgo + tabla de shipments  
+4. **En Tránsito · T&T** — tabla filtrable por `transitStatus` (filtro en panel superior)  
+5. **Concentración Clientes** — ranking o detalle por cliente (select Client en filtros)  
+6. **Ranking Comercial** — tabla reps, tendencia, clientes nuevos  
+
+Estilo de pestañas (tema Ledger): texto activo/hover en `ledger-ink` (casi negro corporativo) con underline `quick-yellow`; se evita blanco sobre fondo claro.
 
 ### Archivos clave UI
 
@@ -101,10 +106,12 @@ web/src/app/platform/brokerage/
 web/src/components/brokerage/BrokerageDashboard.tsx
 web/src/components/brokerage/BrokerageFiltersPanel.tsx
 web/src/components/brokerage/BrokerageModuleFrame.tsx
+web/src/components/brokerage/TransportQuotesTab.tsx
 web/src/components/brokerage/TransportStaticTable.tsx
 web/src/components/brokerage/charts/options.ts
 web/src/hooks/useBrokerageProgressiveDashboard.ts
 web/src/types/brokerage.ts
+services/brokerage_quotes_panel.py
 web/src/i18n/translations.ts   # sidebar.brokerage = "Transport"
 ```
 
@@ -164,6 +171,77 @@ Variables: `PRIMUS_USER`, `PRIMUS_PASSWORD`, opcional `PRIMUS_BASE_URL`, `PRIMUS
 ## Relación con Finances
 
 El mismo job diario alimenta Transport (analytics shipments) y Finances (proyección Primus desde `primus_shipments_open`). Ver [Finances.md](Finances.md).
+
+## Pestaña Quotes — fuentes y homologación de campos
+
+Implementación: `services/brokerage_quotes_panel.py`, UI `web/src/components/brokerage/TransportQuotesTab.tsx`, API `GET /api/brokerage/quotes-panel`.
+
+### Fuentes de datos
+
+| Origen UI (`dataOrigin`) | API / ETL | Tabla destino | Líneas en tarjetas |
+|--------------------------|-----------|---------------|--------------------|
+| **Primus** | Primus `GET /api/v1/database/costquote` → `sync_primus_quotes` | `primus_quotes` | **LTL**, **FTL** |
+| **QuickApp** | BI Smart quotations → `sync_quickapp_quotes` | `quickapp_quotes` | **Dedicated**, **Transfer**, **Drayage** |
+
+> Las líneas Dedicated / Transfer / Drayage coinciden con la taxonomía comercial (Bigin / Finances). En Quotes se alimentan desde **QuickApp** (BI Smart), no desde el API de deals Bigin.
+
+### Clasificación Line (Primus)
+
+En el payload de cost quote, `vendorInformation.name`:
+
+| Condición | `Line` |
+|-----------|--------|
+| `vendor_name` (trim, case-insensitive) = `FTL` | **FTL** |
+| Cualquier otro vendor (Estes, XPO, ABF, …) | **LTL** |
+
+Código: `classify_primus_quote_line()`. También se aplica en `build_quotes_vs_booked` (Quotes vs booked).
+
+### Clasificación Line (QuickApp)
+
+Misma lógica de tipos que Finances services summary (`resolve_quickapp_quote_service_line`):
+
+| `service_line` | `service_type` (normalizado) | `Line` tarjeta |
+|----------------|------------------------------|----------------|
+| FLORIDA LOCAL INLAND FREIGHT | AIRPORT TRANSFER, FTL, LTL | **TRANSFER** |
+| FLORIDA LOCAL INLAND FREIGHT | DEDICATED, DISTRIBUTION | **DEDICATED** |
+| INTERSTATE INLAND FREIGHT | DRAYAGE | **DRAYAGE** |
+
+### Tarjetas resumen
+
+Por cada línea (LTL, FTL, Dedicated, Transfer, Drayage):
+
+| Métrica | Definición |
+|---------|------------|
+| Valor principal | Suma USD del mes filtrado (`primus_quotes.total` / `quotation_total_invoice_value`) |
+| Cantidad | Número de cotizaciones del mes |
+| Sparkline | Valor de los **últimos 3 meses** (mes−2, mes−1, mes actual) |
+| Avg. Prior Month % | `(valor_mes − valor_mes_anterior) / valor_mes_anterior`; color verde si ≥ 0, rojo si &lt; 0 |
+
+### Tabla unificada — mapa de campos
+
+Campos obligatorios homologados entre Primus y QuickApp:
+
+| Campo tabla | Primus (`primus_quotes` + booking) | QuickApp (`quickapp_quotes.row_payload`) |
+|-------------|-------------------------------------|------------------------------------------|
+| **Origin** (fuente) | Literal `Primus` | Literal `QuickApp` |
+| **Line** | `vendor_name` → FTL/LTL (ver arriba) | `service_line` + `service_type` → Dedicated/Transfer/Drayage |
+| **Quote** | `quote_number` (fallback `cost_quote_id`) | `id_quote` |
+| **Value** | `total` | `quotation_total_invoice_value` |
+| **Date** | `quote_date` | `quote_date` |
+| **Origin City / State / ZIP** | ZIP de `origin_zipcode`; city/state vía booking (`primus_shipments`) o catálogo ZIP (`public_quote_locations` + zips de shipments) | `CITY:` + `, ST ZIP` en `stops_text` (ADDRESS) |
+| **Dest. City / State / ZIP** | Igual con `destination_zipcode` / consignee | Último stop de `stops_text` |
+
+> Primus costquote **solo** envía zipcodes. No hay tabla maestros US completa en el repo; el enriquecimiento usa zips ya vistos en `primus_shipments` y `public_quote_locations` (~cobertura parcial en origin, alta en destination).
+| **Pieces** | `total_pieces` | Primer entero de `packages` |
+| **Weight** | `total_weight` | Valor `Kg` parseado de `packages` |
+| **Responsible** | `primus_shipments_analytics.user_name` (join por `cost_quote_id`) | `bdm_name` (fallback `who_created_the_quote`) |
+| **Client** | `primus_shipments_analytics.third_party_name` (join por `cost_quote_id`) | `client_company_name` (fallback `client_name`) |
+
+Notas:
+
+- Primus cost quote **no** trae cliente ni sales rep en el payload; se enriquecen con el booking/analytics cuando existe `cost_quote_id` en shipments.
+- QuickApp origin/destino son ciudades derivadas de `stops_text` (no zipcodes).
+- Filtro de período: `year` / `month` del panel de filtros Transport (`quote_date` en ambas fuentes).
 
 ## Historial de naming
 

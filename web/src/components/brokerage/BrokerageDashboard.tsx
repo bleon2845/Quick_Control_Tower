@@ -15,8 +15,7 @@ import FinanceMetricCard, {
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
 import { SectionTitle } from "@/components/kpi/KpiCard";
 import BrokerageFiltersPanel from "@/components/brokerage/BrokerageFiltersPanel";
-import QuotesVsBookedTable from "@/components/brokerage/QuotesVsBookedTable";
-import TransportFinanceQuotes from "@/components/brokerage/TransportFinanceQuotes";
+import TransportQuotesTab from "@/components/brokerage/TransportQuotesTab";
 import TransportStaticTable from "@/components/brokerage/TransportStaticTable";
 import {
   clientCumulativeOption,
@@ -122,6 +121,7 @@ function funnelStageTitle(etapa: string): string {
 }
 
 const TABS: Array<{ id: BrokerageTab; labelKey: string }> = [
+  { id: "quotes", labelKey: "brokerage.tabs.quotes" },
   { id: "resumen", labelKey: "brokerage.tabs.resumen" },
   { id: "booking", labelKey: "brokerage.tabs.booking" },
   { id: "transito", labelKey: "brokerage.tabs.transito" },
@@ -133,7 +133,7 @@ export default function BrokerageDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
-  const [tab, setTab] = useState<BrokerageTab>("resumen");
+  const [tab, setTab] = useState<BrokerageTab>("quotes");
   const [monthlyChartMode, setMonthlyChartMode] = useState<BrokerageMode>("ALL");
   const [usMapMetric, setUsMapMetric] = useState<UsMapMetric>("count");
   const [usaMapReady, setUsaMapReady] = useState(false);
@@ -353,8 +353,8 @@ export default function BrokerageDashboard() {
               onClick={() => setTab(item.id)}
               className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition ${
                 active
-                  ? "border-quick-yellow text-quick-yellow"
-                  : "border-transparent text-quick-gray-light hover:text-white"
+                  ? "border-quick-yellow text-ledger-ink"
+                  : "border-transparent text-ledger-ink-2 hover:border-quick-yellow/50 hover:text-ledger-ink"
               }`}
             >
               {t(item.labelKey)}
@@ -364,6 +364,7 @@ export default function BrokerageDashboard() {
       </div>
 
       <div className={contentOpacity}>
+        {tab === "quotes" ? <TransportQuotesTab filters={filters} /> : null}
         {tab === "resumen" && summary ? (
           <div className="space-y-2">
             <SectionTitle>{t("brokerage.resumen.performance")}</SectionTitle>
@@ -425,9 +426,6 @@ export default function BrokerageDashboard() {
               rows={monthlyTableRows}
               downloadFilename="transport-monthly-services.csv"
             />
-
-            <TransportFinanceQuotes year={filters.year} month={filters.month} />
-            <QuotesVsBookedTable filters={filters} />
 
             <SectionTitle>{t("brokerage.resumen.clientConcentration")}</SectionTitle>
             <FinanceMetricCardRow>

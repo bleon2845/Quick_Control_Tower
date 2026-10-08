@@ -1109,15 +1109,26 @@ def build_quotes_vs_booked(
         )
         raw_rows = result.mappings().all()
 
+    from services.brokerage_quotes_panel import classify_primus_quote_line
+
     rows: list[dict[str, Any]] = []
     for row in raw_rows:
+        # Cost-quote API: vendor name FTL → Line FTL; otherwise LTL.
+        # Booked shipment modes are kept as secondary signal when vendor is not FTL
+        # and a booking exists with an explicit mode.
+        vendor_line = classify_primus_quote_line(row["vendor_name"])
         modes = str(row["shipment_modes"] or "")
         line_parts = []
         for part in modes.split(","):
             linea = normalize_linea(part.strip()) if part.strip() else None
             if linea and linea not in line_parts and linea != "OTRO":
                 line_parts.append(linea)
-        line = ", ".join(line_parts) if line_parts else (modes.strip() or None)
+        if vendor_line == "FTL":
+            line = "FTL"
+        elif line_parts:
+            line = ", ".join(line_parts)
+        else:
+            line = vendor_line
         is_booked = bool(row["bol_numbers"])
         quote_date = row["quote_date"]
         rows.append(

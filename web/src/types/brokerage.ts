@@ -1,6 +1,7 @@
 export type BrokerageMode = "ALL" | "LTL" | "FTL";
 
 export type BrokerageTab =
+  | "quotes"
   | "resumen"
   | "booking"
   | "transito"
@@ -29,6 +30,11 @@ export type BrokerageMeta = {
   years: number[];
   /** ISO timestamp of latest analytics row update (ETL Last Sync). */
   lastSync: string | null;
+  /** Quotes tab ETL sync timestamps (Primus cost quotes + QuickApp). */
+  quotesLastSync?: {
+    primus: string | null;
+    quickApp: string | null;
+  };
   defaultFilters: BrokerageFilterState;
   generatedAt: string;
 };
