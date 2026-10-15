@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   BarChart3,
   ChevronDown,
   ChevronLeft,
@@ -41,6 +42,7 @@ const COMMERCIAL_PATH = "/platform/commercial";
 const BROKERAGE_PATH = "/platform/brokerage";
 const RATES_PATH = "/platform/rates";
 const SETTINGS_USERS_PATH = "/platform/settings/users";
+const SETTINGS_ETL_STATUS_PATH = "/platform/settings/etl-status";
 
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
@@ -65,6 +67,7 @@ const warehouseItems: NavItem[] = [
 
 const settingsItems: NavItem[] = [
   { href: SETTINGS_USERS_PATH, labelKey: "sidebar.settingsUsers", icon: Users },
+  { href: SETTINGS_ETL_STATUS_PATH, labelKey: "sidebar.settingsEtlStatus", icon: Activity },
 ];
 
 type SidebarProps = {

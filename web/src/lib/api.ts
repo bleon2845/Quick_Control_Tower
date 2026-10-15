@@ -30,6 +30,7 @@ import type {
   FinanceTablePage,
   FinanceUploadStatus,
 } from "@/types/finance";
+import type { EtlRunsResponse, EtlStatusResponse } from "@/types/etl-status";
 import type { JobStatus } from "@/types/jobs";
 import { jobErrorMessage } from "@/types/jobs";
 import { financeQuery } from "@/lib/financeStream";
@@ -764,6 +765,25 @@ export async function apiGetActiveJobs(token?: string | null): Promise<JobStatus
   if (!res.ok) throw new Error(await parseError(res));
   const data = (await res.json()) as { jobs?: JobStatus[] };
   return data.jobs ?? [];
+}
+
+export async function apiGetEtlStatus(token?: string | null): Promise<EtlStatusResponse> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/etl/status`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<EtlStatusResponse>;
+}
+
+export async function apiGetEtlRuns(days = 3, token?: string | null): Promise<EtlRunsResponse> {
+  const params = new URLSearchParams({ days: String(days) });
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/etl/runs?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<EtlRunsResponse>;
 }
 
 export async function waitForJob(

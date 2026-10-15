@@ -34,6 +34,7 @@ from api.app.routers.kpi_in_full import router as kpi_in_full_router
 from api.app.routers.operational_overview import router as operational_overview_router
 from api.app.routers.public_quotes import router as public_quotes_router
 from api.app.routers.rates import router as rates_router
+from api.app.routers.etl_status import router as etl_status_router
 from api.app.routers.jobs import router as jobs_router
 from api.app.routers.snapshots import router as snapshots_router
 from api.app.routers.warehouse_locations import router as warehouse_locations_router
@@ -64,6 +65,7 @@ app.include_router(commercial_router, prefix=settings.api_prefix)
 app.include_router(brokerage_router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(jobs_router, prefix=settings.api_prefix)
+app.include_router(etl_status_router, prefix=settings.api_prefix)
 app.include_router(kpi_router, prefix=settings.api_prefix)
 app.include_router(kpi_in_full_router, prefix=settings.api_prefix)
 app.include_router(operational_overview_router, prefix=settings.api_prefix)

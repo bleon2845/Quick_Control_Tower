@@ -43,24 +43,48 @@ PIPELINE_QUICKBOOKS_QBO = "quickbooks_qbo"
 PIPELINE_WAREHOUSE_STORAGE = "warehouse_storage"
 
 
+def _iso_utc(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        else:
+            value = value.astimezone(timezone.utc)
+        return value.isoformat()
+    return str(value)
+
+
 def serialize_etl_last_sync(row: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """Normalize an ``etl_sync_run`` row for UI ``lastSync`` payloads."""
     if row is None:
         return None
-    finished = row.get("finished_at")
-    if finished is None:
-        finished_iso = None
-    elif isinstance(finished, datetime):
-        if finished.tzinfo is None:
-            finished = finished.replace(tzinfo=timezone.utc)
-        finished_iso = finished.isoformat()
-    else:
-        finished_iso = str(finished)
     return {
-        "finishedAt": finished_iso,
+        "finishedAt": _iso_utc(row.get("finished_at")),
         "rowsUpserted": int(row.get("rows_upserted") or 0),
         "status": str(row.get("status") or ""),
     }
+
+
+def serialize_etl_run(row: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Fila de ``etl_sync_run`` para la vista de estado (fechas ISO UTC)."""
+    if row is None:
+        return None
+    error = row.get("error_message")
+    triggered = row.get("triggered_by")
+    payload: dict[str, Any] = {
+        "status": str(row.get("status") or ""),
+        "startedAt": _iso_utc(row.get("started_at")),
+        "finishedAt": _iso_utc(row.get("finished_at")),
+        "rowsUpserted": int(row.get("rows_upserted") or 0),
+        "errorMessage": None if error is None else str(error),
+        "triggeredBy": None if triggered is None else str(triggered),
+    }
+    if row.get("id") is not None:
+        payload["id"] = int(row["id"])
+    if row.get("pipeline") is not None:
+        payload["pipeline"] = str(row["pipeline"])
+    return payload
 
 
 def get_pipeline_last_sync(pipeline: str, *, eng: Engine | None = None) -> dict[str, Any] | None:
@@ -349,9 +373,15 @@ def fetch_recent_runs(
     limit: int = 50,
     pipeline: str | None = None,
     errors_only: bool = False,
+    since: datetime | None = None,
+    status: str | None = None,
     eng: Engine | None = None,
 ) -> list[dict[str, Any]]:
-    """Últimas ejecuciones registradas (para diagnóstico)."""
+    """Últimas ejecuciones registradas (para diagnóstico).
+
+    ``since`` filtra ``started_at >= since`` (UTC). ``status`` filtra el cierre
+    (``success``, ``error``, ``running``).
+    """
     db = eng or engine
     clauses = ["1=1"]
     params: dict[str, Any] = {"limit": limit}
@@ -360,6 +390,12 @@ def fetch_recent_runs(
         params["pipeline"] = pipeline
     if errors_only:
         clauses.append("status = 'error'")
+    if status:
+        clauses.append("status = :status")
+        params["status"] = status
+    if since is not None:
+        clauses.append("started_at >= :since")
+        params["since"] = since
     where = " AND ".join(clauses)
     sql = f"""
         SELECT id, pipeline, batch_id, started_at, finished_at,
