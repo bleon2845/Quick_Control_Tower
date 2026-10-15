@@ -604,7 +604,7 @@ export const translations = {
         quickappWindow: "Mes calendario en curso (día 1 hasta hoy).",
         nextMonthTitle: "Cuándo empieza el mes siguiente",
         nextMonthBody:
-          "El día 1 del mes nuevo, QuickBooks y QuickApp pasan a cargar ese mes (del 1 al día en curso). QuickBooks sigue reescribiendo el mes que acaba de cerrar hasta el día 10 inclusive, para capturar asientos tardíos. Desde el día 11 solo corre el mes actual.",
+          "El día 1 del mes nuevo, QuickBooks y QuickApp pasan a cargar ese mes (del 1 al día en curso). QuickBooks sigue reescribiendo el mes que acaba de cerrar hasta el día 10 inclusive, para capturar asientos tardíos. Desde el día 11 solo corre el mes actual. Al abrir Finances, el filtro usa la misma regla: días 1–10 el mes anterior; desde el día 11 el mes actual.",
         emergency:
           "El Excel de Settings es de emergencia. Un archivo solo de facturas no borra costos ni gastos que dejó el ETL de QuickBooks.",
       },
@@ -1662,7 +1662,7 @@ export const translations = {
         quickappWindow: "Current calendar month (day 1 through today).",
         nextMonthTitle: "When the next month starts",
         nextMonthBody:
-          "On day 1 of the new month, QuickBooks and QuickApp begin loading that month (day 1 through today). QuickBooks keeps rewriting the month that just closed through day 10 inclusive, so late postings still land. From day 11 only the current month runs.",
+          "On day 1 of the new month, QuickBooks and QuickApp begin loading that month (day 1 through today). QuickBooks keeps rewriting the month that just closed through day 10 inclusive, so late postings still land. From day 11 only the current month runs. Opening Finances uses the same rule for the default filter: days 1–10 the previous month; from day 11 the current month.",
         emergency:
           "The Settings Excel upload is an emergency path. An invoice-only file does not delete costs or expenses written by the QuickBooks ETL.",
       },

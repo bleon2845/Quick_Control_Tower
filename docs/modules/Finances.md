@@ -271,7 +271,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 ### BUDGET COMPLIANCE (multi-usuario)
 
 - Al abrir la pantalla, los indicadores se cargan **automáticamente desde PostgreSQL** (no hace falta subir archivos si ya hay snapshots).
-- El mes por defecto es el del **último Analysis** disponible (`quickapp_analytics`), no necesariamente el mes calendario actual.
+- El mes por defecto sigue la **misma regla que el ETL QBO** (Colombia): días **1–10 inclusive** abren el **mes anterior**; desde el **día 11**, el **mes calendario actual**. El último Analysis (`quickapp_analytics`) ya no define el default.
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).

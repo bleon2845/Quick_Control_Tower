@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import pytest
 
 from services.finance_view_context import (
+    calendar_default_analysis_period,
     get_finance_refresh_token,
     load_last_analysis_period,
     resolve_default_analysis_period,
@@ -75,26 +76,67 @@ def test_load_last_analysis_period_returns_none_when_empty(
     assert load_last_analysis_period() is None
 
 
-def test_resolve_default_analysis_period_prefers_last_analysis_over_calendar(
+def test_calendar_default_analysis_period_previous_month_through_day_10() -> None:
+    assert calendar_default_analysis_period(date(2026, 10, 1)) == (2026, 9)
+    assert calendar_default_analysis_period(date(2026, 10, 10)) == (2026, 9)
+    assert calendar_default_analysis_period(date(2026, 1, 10)) == (2025, 12)
+
+
+def test_calendar_default_analysis_period_current_month_from_day_11() -> None:
+    assert calendar_default_analysis_period(date(2026, 10, 11)) == (2026, 10)
+    assert calendar_default_analysis_period(date(2026, 10, 15)) == (2026, 10)
+
+
+def test_resolve_default_analysis_period_uses_previous_month_through_day_10() -> None:
+    month_options = [
+        (2026, 10, "October 2026"),
+        (2026, 9, "September 2026"),
+    ]
+
+    label = resolve_default_analysis_period(
+        month_options,
+        selected_label=None,
+        today=date(2026, 10, 10),
+    )
+
+    assert label == "September 2026"
+
+
+def test_resolve_default_analysis_period_uses_current_month_from_day_11() -> None:
+    month_options = [
+        (2026, 10, "October 2026"),
+        (2026, 9, "September 2026"),
+    ]
+
+    label = resolve_default_analysis_period(
+        month_options,
+        selected_label=None,
+        today=date(2026, 10, 15),
+    )
+
+    assert label == "October 2026"
+
+
+def test_resolve_default_analysis_period_ignores_last_analysis(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     month_options = [
-        (2026, 6, "June 2026"),
-        (2026, 5, "May 2026"),
+        (2026, 10, "October 2026"),
+        (2026, 9, "September 2026"),
     ]
-    conn = _FakeConnection(rows=[{"year_val": 2026, "month_val": 5}])
+    conn = _FakeConnection(rows=[{"year_val": 2026, "month_val": 9}])
     monkeypatch.setattr(
         "services.finance_view_context.engine",
         _FakeEngine(conn),
     )
-    monkeypatch.setattr(
-        "services.finance_view_context._period_has_source_rows",
-        lambda *_args, **_kwargs: False,
+
+    label = resolve_default_analysis_period(
+        month_options,
+        selected_label=None,
+        today=date(2026, 10, 15),
     )
 
-    label = resolve_default_analysis_period(month_options, selected_label=None)
-
-    assert label == "May 2026"
+    assert label == "October 2026"
 
 
 def test_resolve_default_analysis_period_keeps_valid_session_selection() -> None:
@@ -106,6 +148,7 @@ def test_resolve_default_analysis_period_keeps_valid_session_selection() -> None
     label = resolve_default_analysis_period(
         month_options,
         selected_label="June 2026",
+        today=date(2026, 10, 15),
     )
 
     assert label == "June 2026"

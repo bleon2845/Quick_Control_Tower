@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import calendar
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -11,6 +11,10 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.finance_quickbooks_sync_window import (
+    PREVIOUS_MONTH_OVERLAP_DAY,
+    previous_calendar_month,
+)
 from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     PIPELINE_FINANCE_ANALYSIS,
@@ -90,53 +94,41 @@ def _period_label(year: int, month: int) -> str:
     return f"{calendar.month_name[month]} {year}"
 
 
-def _period_has_source_rows(
-    year: int,
-    month: int,
-    *,
-    eng: Engine | None = None,
-) -> bool:
-    db = eng or engine
-    sql = text(
-        """
-        SELECT EXISTS (
-            SELECT 1
-            FROM quickbooks
-            WHERE EXTRACT(YEAR FROM date)::int = :year
-              AND EXTRACT(MONTH FROM date)::int = :month
-        ) OR EXISTS (
-            SELECT 1
-            FROM bi_smart_services_report_all
-            WHERE fecha_solicitud IS NOT NULL
-              AND EXTRACT(YEAR FROM fecha_solicitud)::int = :year
-              AND EXTRACT(MONTH FROM fecha_solicitud)::int = :month
-        ) AS has_rows
-        """
-    )
-    try:
-        with db.connect() as conn:
-            return bool(
-                conn.execute(sql, {"year": int(year), "month": int(month)}).scalar()
-            )
-    except Exception:
-        return False
+def colombia_today() -> date:
+    return datetime.now(_CO_TZ).date()
+
+
+def calendar_default_analysis_period(today: date | None = None) -> tuple[int, int]:
+    """
+    Misma regla que la ventana QBO: días 1–10 (Colombia) abren el mes anterior;
+    desde el día 11, el mes calendario actual.
+    """
+    day = today or colombia_today()
+    if day.day <= PREVIOUS_MONTH_OVERLAP_DAY:
+        return previous_calendar_month(day)
+    return day.year, day.month
 
 
 def resolve_default_analysis_period(
     month_options: list[tuple[int, int, str]],
     *,
     selected_label: str | None = None,
+    today: date | None = None,
     eng: Engine | None = None,
 ) -> str:
     """
     Elige la etiqueta de mes de análisis por defecto.
 
-    Prioridad: selección válida en sesión → último análisis → primer mes con
-    datos en quickbooks/BI Smart → mes calendario actual (si está en opciones).
+    Prioridad: selección válida en sesión → regla ETL día 10 (Colombia) →
+    mes calendario actual si está en opciones → primera opción.
+    El último Analysis ya no define el default: los ETL diarios son la fuente.
     """
+    del eng
+    day = today or colombia_today()
+    year, month = calendar_default_analysis_period(day)
+
     if not month_options:
-        today = datetime.now()
-        return _period_label(today.year, today.month)
+        return _period_label(year, month)
 
     labels = [label for _, _, label in month_options]
     label_by_period = {(y, m): label for y, m, label in month_options}
@@ -144,20 +136,13 @@ def resolve_default_analysis_period(
     if selected_label and selected_label in labels:
         return selected_label
 
-    last_analysis = load_last_analysis_period(eng=eng)
-    if last_analysis is not None:
-        last_label = label_by_period.get(last_analysis)
-        if last_label:
-            return last_label
+    default_label = label_by_period.get((year, month))
+    if default_label:
+        return default_label
 
-    for year, month, label in month_options:
-        if _period_has_source_rows(year, month, eng=eng):
-            return label
-
-    today = datetime.now()
-    for idx, (year, month, _) in enumerate(month_options):
-        if year == today.year and month == today.month:
-            return labels[idx]
+    current_label = label_by_period.get((day.year, day.month))
+    if current_label:
+        return current_label
 
     return labels[0]
 
