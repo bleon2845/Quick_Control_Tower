@@ -19,6 +19,7 @@ import {
   Settings,
   Truck,
   Users,
+  Warehouse,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import BrandLogo from "@/components/BrandLogo";
@@ -34,6 +35,7 @@ type NavItem = {
 
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
 const OPERATIONAL_OVERVIEW_PATH = "/platform/operational-overview";
+const WAREHOUSE_PATH = "/platform/warehouse";
 const FINANCES_PATH = "/platform/finances";
 const COMMERCIAL_PATH = "/platform/commercial";
 const BROKERAGE_PATH = "/platform/brokerage";
@@ -56,6 +58,11 @@ const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
 ];
 
+const warehouseItems: NavItem[] = [
+  { href: OPERATIONAL_OVERVIEW_PATH, labelKey: "sidebar.warehouseOverview", icon: ClipboardList },
+  { href: `${WAREHOUSE_PATH}/storage`, labelKey: "sidebar.warehouseStorage", icon: Warehouse },
+];
+
 const settingsItems: NavItem[] = [
   { href: SETTINGS_USERS_PATH, labelKey: "sidebar.settingsUsers", icon: Users },
 ];
@@ -74,9 +81,9 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
 
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
-  const operationalOverviewActive =
-    pendingHref?.startsWith(OPERATIONAL_OVERVIEW_PATH) ??
-    pathname.startsWith(OPERATIONAL_OVERVIEW_PATH);
+  const warehouseActive = pendingHref
+    ? pendingHref.startsWith(OPERATIONAL_OVERVIEW_PATH) || pendingHref.startsWith(WAREHOUSE_PATH)
+    : pathname.startsWith(OPERATIONAL_OVERVIEW_PATH) || pathname.startsWith(WAREHOUSE_PATH);
   const financesActive = pendingHref?.startsWith(FINANCES_PATH) ?? pathname.startsWith(FINANCES_PATH);
   const commercialActive =
     pendingHref?.startsWith(COMMERCIAL_PATH) ?? pathname.startsWith(COMMERCIAL_PATH);
@@ -87,6 +94,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
     pendingHref?.startsWith("/platform/settings") ?? pathname.startsWith("/platform/settings");
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
   const [financesOpen, setFinancesOpen] = useState(financesActive);
+  const [warehouseOpen, setWarehouseOpen] = useState(warehouseActive);
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
 
   useEffect(() => {
@@ -99,6 +107,12 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
 
   useEffect(() => {
     if (pathname.startsWith(FINANCES_PATH)) setFinancesOpen(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith(OPERATIONAL_OVERVIEW_PATH) || pathname.startsWith(WAREHOUSE_PATH)) {
+      setWarehouseOpen(true);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -228,16 +242,15 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         {!collapsed && <span>{t("sidebar.commercial")}</span>}
       </Link>
 
-      <Link
-        href={OPERATIONAL_OVERVIEW_PATH}
-        prefetch
-        onClick={() => setPendingHref(OPERATIONAL_OVERVIEW_PATH)}
-        className={linkClass(OPERATIONAL_OVERVIEW_PATH, operationalOverviewActive)}
-        title={collapsed ? t("sidebar.operationalOverview") : undefined}
-      >
-        <ClipboardList className="h-5 w-5 shrink-0 text-quick-yellow" />
-        {!collapsed && <span>{t("sidebar.operationalOverview")}</span>}
-      </Link>
+      {renderExpandableSection(
+        OPERATIONAL_OVERVIEW_PATH,
+        "sidebar.operationalOverview",
+        ClipboardList,
+        warehouseOpen,
+        setWarehouseOpen,
+        warehouseActive,
+        warehouseItems,
+      )}
 
       <Link
         href={BROKERAGE_PATH}

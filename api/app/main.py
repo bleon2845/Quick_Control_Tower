@@ -36,6 +36,7 @@ from api.app.routers.public_quotes import router as public_quotes_router
 from api.app.routers.rates import router as rates_router
 from api.app.routers.jobs import router as jobs_router
 from api.app.routers.snapshots import router as snapshots_router
+from api.app.routers.warehouse_locations import router as warehouse_locations_router
 from services.public_freight_quotes import ensure_public_freight_quote_schema
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ app.include_router(operational_overview_router, prefix=settings.api_prefix)
 app.include_router(rates_router, prefix=settings.api_prefix)
 app.include_router(snapshots_router, prefix=settings.api_prefix)
 app.include_router(public_quotes_router, prefix=settings.api_prefix)
+app.include_router(warehouse_locations_router, prefix=settings.api_prefix)
 
 
 @app.on_event("startup")
