@@ -518,7 +518,8 @@ Página `/platform/finances/billing` (el payload sigue visible con BL **All** o 
 **Storage:** ETL diario `sync_warehouse_storage` a las **06:25 UTC** (01:25 Colombia), después de QBO / Primus / QuickApp. Una fila por ubicación-SKU con la fecha del ETL para histórico. El billing del mes usa el `MAX(etl_date)` de ese mes.
 
 - `% ocupación` = `Quantity / PalletSizes × 100` (1 decimal).
-- `Type = Allocation`: `qty_pallets = 1` por **ubicación** (si hay dos SKUs en la misma location se cobra 1 pallet).
+- `Type = Allocation`: `qty_pallets = 1` por **ubicación**. Las filas extra de la misma ubicación quedan en 0 y `Status = Location Duplied`.
+- El reporte `ProductsInLocationReport` pagina con `PageNo` de 1000 filas. Sin eso el snapshot de Benecasa se cortaba en el pasillo T y faltaban U–Z, AA y AB.
 - `Type = Quarantine`: `qty_pallets = Quantity / PalletSizes` (1 decimal).
 - Fee Storage del tarifario. Reporte `warehouse_storage_locations`.
 

@@ -28,6 +28,7 @@ from services.finance_warehouse_tariff import load_warehouse_tariff_df, storage_
 TYPE_ALLOCATION = "ALLOCATION"
 TYPE_QUARANTINE = "QUARANTINE"
 BILLABLE_TYPES = frozenset({TYPE_ALLOCATION, TYPE_QUARANTINE})
+STATUS_LOCATION_DUPLICATED = "Location Duplied"
 _INSERT_CHUNK = 400
 
 STORAGE_REPORT_COLUMNS: tuple[str, ...] = (
@@ -261,10 +262,14 @@ def compute_storage_lines(
             client_fee = fees_by_client.get(client_key)
 
         qty_pallets: float | None
+        duplicate_location = False
         if kind == TYPE_ALLOCATION:
             key = _location_key(loc)
-            if key in billed_allocation or quantity <= 0:
+            if quantity <= 0:
                 qty_pallets = 0.0
+            elif key in billed_allocation:
+                qty_pallets = 0.0
+                duplicate_location = True
             else:
                 billed_allocation.add(key)
                 qty_pallets = 1.0
@@ -274,7 +279,10 @@ def compute_storage_lines(
         status = "OK"
         amount: float | None = None
         missing_sizes = units is None or units <= 0
-        if kind not in BILLABLE_TYPES:
+        if duplicate_location:
+            status = STATUS_LOCATION_DUPLICATED
+            amount = 0.0
+        elif kind not in BILLABLE_TYPES:
             status = "SKIPPED TYPE"
         elif not sku:
             status = "MISSING SKU"
@@ -307,7 +315,7 @@ def compute_storage_lines(
                 "Status": status,
                 "_qty_pallets": round_pallets(qty_pallets) or 0.0,
                 "_amount": amount or 0.0,
-                "highlightMissingPalletSizes": missing_sizes or not sku,
+                "highlightMissingPalletSizes": (not duplicate_location) and (missing_sizes or not sku),
             }
         )
     return pd.DataFrame(rows)

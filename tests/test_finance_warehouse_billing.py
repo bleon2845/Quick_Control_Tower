@@ -241,6 +241,12 @@ def test_storage_allocation_one_pallet_per_location_with_two_skus() -> None:
     assert int((report["Qty Pallets"] == 1.0).sum()) == 1
     assert int((report["Qty Pallets"] == 0.0).sum()) == 1
     assert round(float(report["_amount"].sum()), 2) == 24.0
+    charged = report[report["Qty Pallets"] == 1.0].iloc[0]
+    duplicate = report[report["Qty Pallets"] == 0.0].iloc[0]
+    assert charged["Status"] == "OK"
+    assert duplicate["Status"] == "Location Duplied"
+    assert duplicate["Amount"] == 0.0
+    assert bool(duplicate["highlightMissingPalletSizes"]) is False
 
 
 def test_storage_missing_pallet_sizes_highlights_sku() -> None:
