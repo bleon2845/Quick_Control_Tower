@@ -8,8 +8,9 @@ x-logging: &default-logging
 services:
   redis:
     image: redis:7-alpine
+    # Bind loopback only. Publishing 0.0.0.0:6379 lets scanners hit Redis from the internet.
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - ./redis-data:/data
     restart: always
@@ -57,8 +58,9 @@ services:
       context: .
       dockerfile: api/Dockerfile
     user: "10001:10001"
+    # Bind loopback only. Public traffic must go through nginx :443, not FastAPI :8000.
     ports:
-      - "${QCT_API_PORT:-8000}:8000"
+      - "127.0.0.1:${QCT_API_PORT:-8000}:8000"
     env_file:
       - .env
     environment:
@@ -141,8 +143,9 @@ services:
       dockerfile: web/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    # Bind loopback only. Next.js 15.1.0 on 0.0.0.0:3000 was RCE'd (React2Shell) via scanners.
     ports:
-      - "${QCT_WEB_PORT:-3000}:3000"
+      - "127.0.0.1:${QCT_WEB_PORT:-3000}:3000"
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     depends_on:
