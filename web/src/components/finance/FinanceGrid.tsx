@@ -42,6 +42,7 @@ function FinanceGridInner({ rows, columns, emptyLabel = "No data available." }: 
             animateRows
             suppressCellFocus
             suppressDragLeaveHidesColumns
+            suppressFieldDotNotation
             domLayout="autoHeight"
             headerHeight={44}
             rowHeight={38}

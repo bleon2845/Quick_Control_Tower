@@ -161,20 +161,31 @@ def _iso_ts(value: Any) -> str | None:
     return str(value)
 
 
-_PRIMUS_MONTH_AGG_SQL = text(
+# Row-level Primus quotes for cards (dedupe in Python before aggregating).
+_PRIMUS_CARD_ROWS_SQL = text(
     """
     SELECT
         CASE
-            WHEN UPPER(TRIM(COALESCE(vendor_name, ''))) = 'FTL' THEN 'FTL'
+            WHEN UPPER(TRIM(COALESCE(q.vendor_name, ''))) = 'FTL' THEN 'FTL'
             ELSE 'LTL'
         END AS line,
-        date_trunc('month', quote_date)::date AS month_start,
-        COUNT(*)::int AS quote_count,
-        COALESCE(SUM(total), 0)::float AS quote_value
-    FROM primus_quotes
-    WHERE quote_date >= :range_from
-      AND quote_date <= :range_to
-    GROUP BY 1, 2
+        date_trunc('month', q.quote_date)::date AS month_start,
+        q.quote_date,
+        q.total AS quote_value,
+        q.total_pieces AS pieces,
+        q.total_weight AS weight,
+        q.origin_zipcode AS origin_zip,
+        q.destination_zipcode AS destination_zip,
+        COALESCE(q.quote_number, q.cost_quote_id::text) AS quote_id,
+        (
+            SELECT string_agg(DISTINCT s.bol_number, ', ' ORDER BY s.bol_number)
+            FROM primus_shipments s
+            WHERE s.cost_quote_id = q.cost_quote_id
+              AND NULLIF(TRIM(s.bol_number), '') IS NOT NULL
+        ) AS service_number
+    FROM primus_quotes q
+    WHERE q.quote_date >= :range_from
+      AND q.quote_date <= :range_to
     """
 )
 
@@ -257,7 +268,21 @@ _UNIFIED_PRIMUS_PAGE_SQL = text(
         q.total_pieces AS pieces,
         q.total_weight AS weight,
         booked.sales_reps AS responsible,
-        booked.clients AS client
+        booked.clients AS client,
+        (
+            SELECT string_agg(DISTINCT s.bol_number, ', ' ORDER BY s.bol_number)
+            FROM primus_shipments s
+            WHERE s.cost_quote_id = q.cost_quote_id
+              AND NULLIF(TRIM(s.bol_number), '') IS NOT NULL
+        ) AS service_number,
+        CASE
+            WHEN EXISTS (
+                SELECT 1
+                FROM primus_shipments s
+                WHERE s.cost_quote_id = q.cost_quote_id
+            ) THEN 'won'
+            ELSE 'quoted'
+        END AS quote_status
     FROM primus_quotes q
     LEFT JOIN LATERAL (
         SELECT
@@ -307,34 +332,117 @@ _UNIFIED_QUICKAPP_PAGE_SQL = text(
     """
     SELECT
         'QuickApp' AS data_origin,
-        service_line,
-        service_type,
-        bl,
+        q.service_line,
+        q.service_type,
+        q.bl,
         COALESCE(
-            row_payload->>'id_quote',
-            id::text
+            q.row_payload->>'id_quote',
+            q.id::text
         ) AS quote_id,
         COALESCE(
-            (row_payload->>'quotation_total_invoice_value')::float,
+            (q.row_payload->>'quotation_total_invoice_value')::float,
             NULL
         ) AS quote_value,
-        quote_date,
-        row_payload->>'stops_text' AS stops_text,
-        row_payload->>'packages' AS packages,
+        q.quote_date,
+        q.row_payload->>'stops_text' AS stops_text,
+        q.row_payload->>'packages' AS packages,
         COALESCE(
-            NULLIF(TRIM(row_payload->>'bdm_name'), ''),
-            NULLIF(TRIM(row_payload->>'who_created_the_quote'), '')
+            NULLIF(TRIM(q.row_payload->>'bdm_name'), ''),
+            NULLIF(TRIM(q.row_payload->>'who_created_the_quote'), '')
         ) AS responsible,
         COALESCE(
-            NULLIF(TRIM(row_payload->>'client_company_name'), ''),
-            NULLIF(TRIM(row_payload->>'client_name'), '')
-        ) AS client
-    FROM quickapp_quotes
-    WHERE quote_date >= :date_from
-      AND quote_date <= :date_to
-      AND quote_date IS NOT NULL
+            NULLIF(TRIM(q.row_payload->>'client_company_name'), ''),
+            NULLIF(TRIM(q.row_payload->>'client_name'), '')
+        ) AS client,
+        NULLIF(TRIM(q.row_payload->>'quotation_status'), '') AS quote_status,
+        NULLIF(TRIM(q.row_payload->>'reference_order_no'), '') AS order_number
+    FROM quickapp_quotes q
+    WHERE q.quote_date >= :date_from
+      AND q.quote_date <= :date_to
+      AND q.quote_date IS NOT NULL
     """
 )
+
+# Batch lookup: order number → latest QuickApp service id (avoids per-row LATERAL).
+_QUICKAPP_SERVICE_BY_ORDER_SQL = text(
+    """
+    SELECT DISTINCT ON (order_no)
+        order_no,
+        service_id
+    FROM (
+        SELECT
+            TRIM(COALESCE(s.row_payload->>'Número de orden', '')) AS order_no,
+            NULLIF(TRIM(s.row_payload->>'ID Servicio'), '') AS service_id,
+            s.fecha_solicitud
+        FROM bi_smart_services_report_all s
+        WHERE TRIM(COALESCE(s.row_payload->>'Número de orden', '')) = ANY(:order_nos)
+    ) matched
+    WHERE order_no <> ''
+    ORDER BY order_no, fecha_solicitud DESC NULLS LAST
+    """
+)
+
+
+def _format_quote_status(raw: str | None) -> str | None:
+    """Normalize API status labels for the unified table (e.g. won → Won)."""
+    if raw is None:
+        return None
+    text_val = str(raw).strip()
+    if not text_val:
+        return None
+    return text_val.replace("_", " ").title()
+
+
+def primus_duplicate_fingerprint(row: dict[str, Any]) -> tuple[Any, ...]:
+    """
+    Fingerprint for Primus quote duplicates.
+
+    Same calendar date, origin/destination ZIP5, pieces, weight, and value
+    rounded to the nearest dollar (carrier shopping often differs by cents).
+    """
+    weight = row.get("weight")
+    value = row.get("quoteValue")
+    origin_zip = _zip5(row.get("originZip")) or str(row.get("originZip") or "").strip()
+    dest_zip = _zip5(row.get("destinationZip")) or str(
+        row.get("destinationZip") or ""
+    ).strip()
+    return (
+        str(row.get("quoteDate") or ""),
+        origin_zip,
+        dest_zip,
+        str(row.get("pieces") if row.get("pieces") is not None else "").strip(),
+        round(float(weight), 2) if weight is not None else None,
+        round(float(value)) if value is not None else None,
+    )
+
+
+def apply_primus_duplicate_status(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    Mark Primus duplicates as ``Duplicated``.
+
+    Within each fingerprint group (size ≥ 2), keep one quote:
+    prefer a row with Service Numb; otherwise the lowest quote id.
+    Non-keepers get status Duplicated and must be excluded from LTL/FTL cards.
+    """
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        if row.get("dataOrigin") != "Primus":
+            continue
+        groups.setdefault(primus_duplicate_fingerprint(row), []).append(row)
+
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        ordered = sorted(
+            group,
+            key=lambda r: (
+                0 if str(r.get("serviceNumber") or "").strip() else 1,
+                str(r.get("quoteId") or ""),
+            ),
+        )
+        for row in ordered[1:]:
+            row["status"] = "Duplicated"
+    return rows
 
 
 def build_transport_quotes_cards(*, year: int, month: int) -> list[dict[str, Any]]:
@@ -343,6 +451,9 @@ def build_transport_quotes_cards(*, year: int, month: int) -> list[dict[str, Any
 
     Each card: main value (USD), quote count, 3-month value trend,
     Avg. Prior Month % vs previous calendar month.
+
+    Primus LTL/FTL exclude ``Duplicated`` quotes (only the keeper of each
+    duplicate group is counted — prefer the one with Service Numb).
     """
     y0, m0 = _shift_month(year, month, -2)
     range_from, _ = _month_bounds(y0, m0)
@@ -365,18 +476,57 @@ def build_transport_quotes_cards(*, year: int, month: int) -> list[dict[str, Any
     }
 
     with engine.connect() as conn:
+        primus_rows: list[dict[str, Any]] = []
         for row in conn.execute(
-            _PRIMUS_MONTH_AGG_SQL, {"range_from": range_from, "range_to": range_to}
+            _PRIMUS_CARD_ROWS_SQL, {"range_from": range_from, "range_to": range_to}
         ).mappings():
+            quote_date = row["quote_date"]
+            if hasattr(quote_date, "isoformat"):
+                quote_date = quote_date.isoformat()
+            service_number = row["service_number"]
+            primus_rows.append(
+                {
+                    "dataOrigin": "Primus",
+                    "line": str(row["line"]),
+                    "quoteId": (
+                        None if row["quote_id"] is None else str(row["quote_id"])
+                    ),
+                    "quoteValue": (
+                        float(row["quote_value"])
+                        if row["quote_value"] is not None
+                        else None
+                    ),
+                    "quoteDate": quote_date,
+                    "serviceNumber": (
+                        None
+                        if service_number is None
+                        else str(service_number).strip() or None
+                    ),
+                    "originZip": _zip5(row["origin_zip"]) or row["origin_zip"],
+                    "destinationZip": _zip5(row["destination_zip"])
+                    or row["destination_zip"],
+                    "pieces": (
+                        None if row["pieces"] is None else str(row["pieces"])
+                    ),
+                    "weight": (
+                        float(row["weight"]) if row["weight"] is not None else None
+                    ),
+                    "_month_start": row["month_start"],
+                }
+            )
+
+        apply_primus_duplicate_status(primus_rows)
+        for row in primus_rows:
+            if row.get("status") == "Duplicated":
+                continue
             line = str(row["line"])
-            ms = row["month_start"]
+            ms = row["_month_start"]
             if hasattr(ms, "date"):
                 ms = ms.date()
             bucket = primus_by_line.setdefault(line, {})
-            bucket[ms] = {
-                "quote_count": float(row["quote_count"] or 0),
-                "quote_value": float(row["quote_value"] or 0),
-            }
+            cell = bucket.setdefault(ms, {"quote_count": 0.0, "quote_value": 0.0})
+            cell["quote_count"] += 1.0
+            cell["quote_value"] += float(row.get("quoteValue") or 0.0)
 
         for row in conn.execute(
             _QUICKAPP_MONTH_ROWS_SQL, {"range_from": range_from, "range_to": range_to}
@@ -486,6 +636,12 @@ def build_transport_quotes_table(
                         if hasattr(row["quote_date"], "isoformat")
                         else row["quote_date"]
                     ),
+                    "status": _format_quote_status(row["quote_status"]),
+                    "serviceNumber": (
+                        None
+                        if row["service_number"] is None
+                        else str(row["service_number"]).strip() or None
+                    ),
                     "originCity": row["origin_city"],
                     "originState": row["origin_state"],
                     "originZip": _zip5(origin_zip) or origin_zip,
@@ -502,18 +658,43 @@ def build_transport_quotes_table(
                 }
             )
 
+        apply_primus_duplicate_status(rows)
+
+        quickapp_raw: list[dict[str, Any]] = []
+        order_nos: list[str] = []
         for row in conn.execute(_UNIFIED_QUICKAPP_PAGE_SQL, params).mappings():
             line = resolve_quickapp_quote_service_line(
                 row["service_line"], row["service_type"], row["bl"]
             )
             if line is None:
                 continue
+            order_no = row["order_number"]
+            if order_no:
+                order_nos.append(str(order_no))
+            quickapp_raw.append({**dict(row), "line": line, "order_number": order_no})
+
+        service_by_order: dict[str, str] = {}
+        if order_nos:
+            unique_orders = sorted(set(order_nos))
+            for svc_row in conn.execute(
+                _QUICKAPP_SERVICE_BY_ORDER_SQL, {"order_nos": unique_orders}
+            ).mappings():
+                oid = svc_row["order_no"]
+                sid = svc_row["service_id"]
+                if oid and sid:
+                    service_by_order[str(oid)] = str(sid)
+
+        for row in quickapp_raw:
             origin, destination = _parse_stop_locations(row["stops_text"])
             pieces, weight = _parse_packages(row["packages"])
+            order_no = row.get("order_number")
+            service_number = None
+            if order_no:
+                service_number = service_by_order.get(str(order_no)) or str(order_no)
             rows.append(
                 {
                     "dataOrigin": "QuickApp",
-                    "line": line,
+                    "line": row["line"],
                     "quoteId": None if row["quote_id"] is None else str(row["quote_id"]),
                     "quoteValue": (
                         float(row["quote_value"]) if row["quote_value"] is not None else None
@@ -523,6 +704,8 @@ def build_transport_quotes_table(
                         if hasattr(row["quote_date"], "isoformat")
                         else row["quote_date"]
                     ),
+                    "status": _format_quote_status(row["quote_status"]),
+                    "serviceNumber": service_number,
                     "originCity": origin["city"],
                     "originState": origin["state"],
                     "originZip": origin["zip"],

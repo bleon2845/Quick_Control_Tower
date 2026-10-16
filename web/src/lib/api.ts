@@ -1097,6 +1097,8 @@ export type TransportQuotesTableRow = {
   quoteId: string | null;
   quoteValue: number | null;
   quoteDate: string | null;
+  status: string | null;
+  serviceNumber: string | null;
   origin: string | null;
   destination: string | null;
   originCity: string | null;

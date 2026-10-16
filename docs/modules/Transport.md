@@ -226,6 +226,8 @@ Campos obligatorios homologados entre Primus y QuickApp:
 | **Origin** (fuente) | Literal `Primus` | Literal `QuickApp` |
 | **Line** | `vendor_name` → FTL/LTL (ver arriba) | `service_line` + `service_type` → Dedicated/Transfer/Drayage |
 | **Quote** | `quote_number` (fallback `cost_quote_id`) | `id_quote` |
+| **Status** | `Won` si existe shipment con el mismo `cost_quote_id`; si no `Quoted` | `quotation_status` del API (quoted / pending_rate / won / …), capitalizado |
+| **Service Numb** | `bol_number` de `primus_shipments` (join por `cost_quote_id`). Status **Won** se deriva de la existencia del shipment, no del BOL; el BOL es el número de servicio cuando existe. | `ID Servicio` de `bi_smart_services_report_all` vía `reference_order_no` = `Número de orden`; fallback `reference_order_no` |
 | **Value** | `total` | `quotation_total_invoice_value` |
 | **Date** | `quote_date` | `quote_date` |
 | **Origin City / State / ZIP** | ZIP de `origin_zipcode`; city/state vía booking (`primus_shipments`) o catálogo ZIP (`public_quote_locations` + zips de shipments) | `CITY:` + `, ST ZIP` en `stops_text` (ADDRESS) |
@@ -237,9 +239,27 @@ Campos obligatorios homologados entre Primus y QuickApp:
 | **Responsible** | `primus_shipments_analytics.user_name` (join por `cost_quote_id`) | `bdm_name` (fallback `who_created_the_quote`) |
 | **Client** | `primus_shipments_analytics.third_party_name` (join por `cost_quote_id`) | `client_company_name` (fallback `client_name`) |
 
+### Cómo se unen Quotes ↔ Shipments / Servicios
+
+UI: desplegable al inicio de la pestaña Quotes (`TransportQuotesMethodologyNotice`).
+
+| Origen | Join | Status | Service Numb. |
+|--------|------|--------|---------------|
+| **Primus** | `primus_quotes.cost_quote_id` = `primus_shipments.cost_quote_id` | Won si hay shipment; Quoted si no; **Duplicated** si es duplicado no keeper | `bol_number` |
+| **QuickApp** | `reference_order_no` = `bi_smart_services_report_all.«Número de orden»` | `quotation_status` nativo | `ID Servicio` (fallback order no.) |
+
+### Duplicados Primus (tabla + tarjetas LTL/FTL)
+
+Fingerprint: misma `quote_date`, origin ZIP5, destination ZIP5, pieces, weight (2 dec) y valor redondeado al dólar más cercano (p. ej. $22.29 y $22.35). Ejemplo: quotes **78619** / **78634**.
+
+- Keeper: prioriza fila con `Service Numb`; si ninguna, menor `quote_id`.
+- No keepers → Status **Duplicated** (siguen visibles en la tabla).
+- Tarjetas **LTL / FTL** (y TOTAL): solo cuentan keepers; QuickApp no aplica esta regla.
+
 Notas:
 
 - Primus cost quote **no** trae cliente ni sales rep en el payload; se enriquecen con el booking/analytics cuando existe `cost_quote_id` en shipments.
+- Primus costquote **no** expone `quotation_status` / `won` / `pending_rate`; el status Won se deriva del shipment.
 - QuickApp origin/destino son ciudades derivadas de `stops_text` (no zipcodes).
 - Filtro de período: `year` / `month` del panel de filtros Transport (`quote_date` en ambas fuentes).
 

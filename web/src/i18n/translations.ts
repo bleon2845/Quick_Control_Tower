@@ -1011,6 +1011,28 @@ export const translations = {
         avgPriorMonth: "Avg. Prior Month",
         lastSyncPrimus: "Last Sync Primus",
         lastSyncQuickApp: "Last Sync QuickApp",
+        methodologyTitle: "Cómo se mide — Quotes ↔ Shipments / Servicios",
+        methodologyIntroTitle: "Alcance",
+        methodologyIntroBody:
+          "La pestaña Quotes une cotizaciones de Primus (LTL/FTL) y QuickApp (Dedicated/Transfer/Drayage) del mes filtrado. Status y Service Numb. indican si la cotización se convirtió en venta/shipment.",
+        methodologyPrimusTitle: "Primus",
+        methodologyPrimusJoin:
+          "Join: primus_quotes.cost_quote_id = primus_shipments.cost_quote_id (misma llave en primus_shipments_analytics para cliente y comercial).",
+        methodologyPrimusStatus:
+          "Status: Won si existe al menos un shipment con ese cost_quote_id; si no, Quoted. Primus costquote no trae quotation_status nativo.",
+        methodologyPrimusService:
+          "Service Numb.: bol_number del/los shipments Primus vinculados (BOL). Vacío si la quote aún no se bookeó.",
+        methodologyPrimusDuplicates:
+          "Duplicados Primus: misma fecha, origen ZIP, destino ZIP, piezas, peso y valor (redondeado a dólar). Ejemplo: 78619 y 78634. Se deja una sola cotización (prioriza la que tiene Service Numb; si ninguna, la de menor Quote id) y las demás quedan Status = Duplicated.",
+        methodologyPrimusCards:
+          "Tarjetas LTL/FTL: suman y cuentan solo cotizaciones no Duplicated (una por grupo de duplicados).",
+        methodologyQuickAppTitle: "QuickApp",
+        methodologyQuickAppJoin:
+          "Join principal: quickapp_quotes.reference_order_no = bi_smart_services_report_all.«Número de orden». Ids Cotización del tercero suele venir vacío; no es el join primario.",
+        methodologyQuickAppStatus:
+          "Status: quotation_status del API/BI Smart (quoted, pending_rate, won, …), mostrado capitalizado.",
+        methodologyQuickAppService:
+          "Service Numb.: «ID Servicio» del servicio emparejado; si no hay match en services, se muestra reference_order_no como referencia de orden.",
       },
       resumen: {
         performance: "Desempeño general",
@@ -2066,6 +2088,28 @@ export const translations = {
         avgPriorMonth: "Avg. Prior Month",
         lastSyncPrimus: "Last Sync Primus",
         lastSyncQuickApp: "Last Sync QuickApp",
+        methodologyTitle: "How it is measured — Quotes ↔ Shipments / Services",
+        methodologyIntroTitle: "Scope",
+        methodologyIntroBody:
+          "The Quotes tab unifies Primus (LTL/FTL) and QuickApp (Dedicated/Transfer/Drayage) quotes for the filtered month. Status and Service Numb. show whether the quote became a sale/shipment.",
+        methodologyPrimusTitle: "Primus",
+        methodologyPrimusJoin:
+          "Join: primus_quotes.cost_quote_id = primus_shipments.cost_quote_id (same key in primus_shipments_analytics for client and sales rep).",
+        methodologyPrimusStatus:
+          "Status: Won when at least one shipment exists for that cost_quote_id; otherwise Quoted. Primus costquote has no native quotation_status.",
+        methodologyPrimusService:
+          "Service Numb.: bol_number from linked Primus shipment(s) (BOL). Empty if the quote was not booked yet.",
+        methodologyPrimusDuplicates:
+          "Primus duplicates: same date, origin ZIP, destination ZIP, pieces, weight, and value (rounded to the nearest dollar). Example: 78619 and 78634. Keep one quote (prefer the one with Service Numb; otherwise lowest Quote id) and mark the rest Status = Duplicated.",
+        methodologyPrimusCards:
+          "LTL/FTL cards: sum and count only non-Duplicated quotes (one per duplicate group).",
+        methodologyQuickAppTitle: "QuickApp",
+        methodologyQuickAppJoin:
+          "Primary join: quickapp_quotes.reference_order_no = bi_smart_services_report_all.«Número de orden». «Ids Cotización del tercero» is usually empty and is not the primary join.",
+        methodologyQuickAppStatus:
+          "Status: quotation_status from the QuickApp/BI Smart API (quoted, pending_rate, won, …), displayed capitalized.",
+        methodologyQuickAppService:
+          "Service Numb.: «ID Servicio» from the matched service row; if no services match, reference_order_no is shown as the order reference.",
       },
       resumen: {
         performance: "Overall performance",

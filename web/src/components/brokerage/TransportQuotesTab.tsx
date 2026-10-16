@@ -11,8 +11,14 @@ import FinanceMetricCard, {
 } from "@/components/finance/FinanceMetricCard";
 import { blIcon } from "@/components/finance/financeIcons";
 import { SectionTitle } from "@/components/kpi/KpiCard";
+import TransportQuotesMethodologyNotice from "@/components/brokerage/TransportQuotesMethodologyNotice";
 import { accentToStatus } from "@/lib/financeStatus";
-import { apiGetBrokerageQuotesPanel, type TransportQuotesPanel } from "@/lib/api";
+import {
+  apiGetBrokerageQuotesPanel,
+  type TransportQuotesPanel,
+  type TransportQuotesTableRow,
+} from "@/lib/api";
+import { fetchAllTablePages } from "@/lib/exportTableCsv";
 import { formatNumber } from "@/lib/kpiFormat";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { BrokerageFilterState } from "@/types/brokerage";
@@ -30,24 +36,30 @@ function rankingStatusLabel(
   return undefined;
 }
 
-function toGridRows(panel: TransportQuotesPanel | null): Record<string, unknown>[] {
-  return (panel?.table.rows ?? []).map((row) => ({
+function quoteRowsToGrid(rows: TransportQuotesTableRow[]): Record<string, unknown>[] {
+  return rows.map((row) => ({
     Source: row.dataOrigin || "—",
     Line: row.line || "—",
     Quote: row.quoteId || "—",
+    Status: row.status || "—",
+    "Service Numb": row.serviceNumber || "—",
     Value: row.quoteValue == null ? "—" : formatUsd(row.quoteValue),
     Date: row.quoteDate || "—",
     "Origin City": row.originCity || row.origin || "—",
     "Origin State": row.originState || "—",
     "Origin ZIP": row.originZip || "—",
-    "Dest. City": row.destinationCity || row.destination || "—",
-    "Dest. State": row.destinationState || "—",
-    "Dest. ZIP": row.destinationZip || "—",
+    "Dest City": row.destinationCity || row.destination || "—",
+    "Dest State": row.destinationState || "—",
+    "Dest ZIP": row.destinationZip || "—",
     Pieces: row.pieces || "—",
     Weight: row.weight == null ? "—" : formatNumber(row.weight),
     Responsible: row.responsible || "—",
     Client: row.client || "—",
   }));
+}
+
+function toGridRows(panel: TransportQuotesPanel | null): Record<string, unknown>[] {
+  return quoteRowsToGrid(panel?.table.rows ?? []);
 }
 
 type TransportQuotesTabProps = {
@@ -90,9 +102,29 @@ export default function TransportQuotesTab({ filters }: TransportQuotesTabProps)
   const rows = toGridRows(data);
   const columns = rows[0] ? Object.keys(rows[0]) : [];
   const totalPages = data?.table.totalPages ?? 0;
+  const totalRows = data?.table.totalRows ?? 0;
+
+  const fetchAllRowsForExport = useCallback(
+    (signal: AbortSignal) =>
+      fetchAllTablePages(
+        totalRows,
+        async (exportPage, pageSize, exportSignal) => {
+          const panel = await apiGetBrokerageQuotesPanel(
+            filters,
+            exportPage,
+            pageSize,
+            exportSignal,
+          );
+          return { rows: quoteRowsToGrid(panel.table.rows) };
+        },
+        signal,
+      ),
+    [filters, totalRows],
+  );
 
   return (
     <div className="space-y-4">
+      <TransportQuotesMethodologyNotice />
       <SectionTitle>{t("brokerage.quotes.cardsTitle")}</SectionTitle>
       <FinanceMetricCardRow>
         {(data?.cards ?? []).map((card) => {
@@ -118,10 +150,11 @@ export default function TransportQuotesTab({ filters }: TransportQuotesTabProps)
 
       <FinanceTablePanel
         title={t("brokerage.quotes.tableTitle")}
-        totalRows={data?.table.totalRows ?? 0}
+        totalRows={totalRows}
         rows={rows}
         columns={columns}
         downloadFilename="transport-quotes.csv"
+        fetchAllRowsForExport={fetchAllRowsForExport}
         open={open}
         onToggle={() => setOpen((value) => !value)}
         loading={loading}
