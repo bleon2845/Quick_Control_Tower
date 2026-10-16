@@ -12,11 +12,18 @@ export function getDirectApiBaseUrl(): string {
   return DIRECT_API_URL;
 }
 
-/** Use Next.js dev proxy in the browser to avoid CORS / Private Network Access blocks. */
+/**
+ * Use Next.js `/qct-api` rewrite in the browser so the session cookie is same-origin.
+ *
+ * Required for local Docker (NODE_ENV=production on :3000 talking to API :8000):
+ * cross-origin credentialed calls lose the HttpOnly cookie (localhost vs 127.0.0.1,
+ * or Chrome third-party cookie rules). Opt out with NEXT_PUBLIC_API_DIRECT=true.
+ */
 export function useDevApiProxy(): boolean {
   if (process.env.NEXT_PUBLIC_API_DIRECT === "true") return false;
-  if (process.env.NODE_ENV !== "development") return false;
   if (typeof window === "undefined") return false;
+  if (isLocalDevHost()) return true;
+  if (process.env.NODE_ENV !== "development") return false;
   return true;
 }
 

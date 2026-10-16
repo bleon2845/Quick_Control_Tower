@@ -8,8 +8,12 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY web/ .
+# Browser may still see NEXT_PUBLIC_API_URL; server rewrites must reach the API
+# service on the Compose network (not localhost inside the web container).
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+ARG API_BACKEND_URL=http://api:8000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV API_BACKEND_URL=$API_BACKEND_URL
 ENV DOCKER_BUILD=1
 RUN npm run build
 
