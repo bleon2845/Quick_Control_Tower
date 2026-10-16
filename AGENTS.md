@@ -61,6 +61,11 @@ cd web && npm run build
 - **Docker build arg for web**: `NEXT_PUBLIC_API_URL` is baked in at build time (see `web/Dockerfile`). Compose reads it from the host `.env` and passes it as a build arg.
 - **Deploy notes**: see `DEPLOY.md` (production setup, HTTPS, `QCT_COOKIE_SECURE`).
 
+## AI automations
+
+- **Before touching `services/automations/`, its API routers, or its panel section in `web/`, read and follow [`docs/modules/Automations.md`](docs/modules/Automations.md).** It defines the stack, architecture, business/safety rules and working process for the AI automations layer.
+- Key constraints: reuse the existing scheduler + Redis worker (no Celery), SQL scripts in `scripts/` (no Alembic), Next.js panel in `web/` (no separate app). AI only extracts/classifies; code does all calculations; low-confidence cases go to human review.
+
 ## Testing quirks
 
 - No conftest, no pytest config, no fixtures. Tests import `services.*` directly.

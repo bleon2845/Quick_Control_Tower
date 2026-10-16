@@ -18,5 +18,6 @@ Un archivo por módulo (UI, API y backend juntos).
 | Rates EasyPost | [RatesEasypost.md](RatesEasypost.md) | `/platform/rates` |
 | Users | [Users.md](Users.md) | `/platform/settings/users` |
 | ETL Scheduler | [ETLScheduler.md](ETLScheduler.md) | contenedor `scheduler` |
+| Automatizaciones con IA (en diseño) | [Automations.md](Automations.md) | por definir |
 
 **Complementos:** [database-backend.md](../reference/database-backend.md) · [platform-web-ui.md](../reference/platform-web-ui.md) · [internal-relationships-ui-api-backend.md](../reference/internal-relationships-ui-api-backend.md)
