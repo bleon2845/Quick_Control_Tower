@@ -51,21 +51,24 @@ export default function PipelineByCommercialSection({ data }: Props) {
     <div className="mb-6">
       <SectionTitle>{t("commercial.pipeline.title")}</SectionTitle>
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-2">
+      <div className="mb-6 grid items-stretch gap-4 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col gap-2">
           <FinanceMetricCard
+            className="flex-1 justify-center"
             title={t("commercial.pipeline.totalGenerated")}
             value={formatUsd(pipelineAmount)}
             accentColor={WHITE}
             subtitle={`${formatNumber(openDeals)} Open + ${formatNumber(wonDeals)} Won`}
           />
           <FinanceMetricCard
+            className="flex-1 justify-center"
             title={t("commercial.pipeline.totalClosed")}
             value={formatUsd(wonAmount)}
             accentColor={YELLOW}
             subtitle={`${formatNumber(wonDeals)} ${t("commercial.pipeline.wonDealsLabel")}`}
           />
           <FinanceMetricCard
+            className="flex-1 justify-center"
             title={t("commercial.pipeline.teamConversion")}
             value={formatPct(conversionPct)}
             accentColor={WHITE}

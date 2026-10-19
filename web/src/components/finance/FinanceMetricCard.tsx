@@ -27,6 +27,8 @@ type FinanceMetricCardProps = {
   deltaHint?: string;
   icon?: LucideIcon;
   statusLabel?: string;
+  /** Extra classes on the card shell (e.g. flex-1 to match sibling height). */
+  className?: string;
 };
 
 function DarkCard({
@@ -41,6 +43,7 @@ function DarkCard({
   largeValue = false,
   deltaPct,
   deltaHint = "",
+  className = "",
 }: FinanceMetricCardProps) {
   const isWhite = accentColor.toUpperCase() === "#FFFFFF";
   const isSilver = accentColor.toUpperCase() === "#A5A5A5";
@@ -74,7 +77,7 @@ function DarkCard({
 
   return (
     <div
-      className={`relative w-full min-w-0 overflow-hidden rounded-xl border ${paddingClass}`}
+      className={`relative w-full min-w-0 overflow-hidden rounded-xl border ${paddingClass} ${className}`}
       style={{
         borderColor: isWhite
           ? "rgba(255,255,255,0.15)"
@@ -225,6 +228,7 @@ function LedgerCard({
   deltaHint = "",
   icon: Icon,
   statusLabel,
+  className = "",
 }: FinanceMetricCardProps) {
   const status = accentToStatus(accentColor);
   const styles = STATUS_CLASSES[status];
@@ -239,7 +243,7 @@ function LedgerCard({
     <div
       className={`relative flex w-full min-w-0 flex-col overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface shadow-[0_1px_2px_rgba(28,27,25,0.05)] ${
         compact ? "px-3 py-3" : "px-3.5 py-3.5"
-      }`}
+      } ${className}`}
       style={{ borderLeftWidth: 3, borderLeftColor: funnelEdgeColor(accentColor) ?? STATUS_EDGE_COLOR[status] }}
     >
       <div className="flex items-start justify-between gap-2">

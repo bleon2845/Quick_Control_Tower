@@ -26,8 +26,8 @@ POST /cache/invalidate
 
 **Fuente de datos:** PostgreSQL `bigin_deal_analytics` (ETL `sync_bigin_deals`).
 
-**Stages del embudo (open):** `LEADS` · `RFQ` · `LOGISTICS COMPANIES QUOTES` · `SHIPPER QUOTES`.  
-**Closed:** `Cerrado ganado` · `Cerrado perdido` (alias EN: Closed Won / Closed Lost).  
+**Stages del embudo (open):** `CONTACT` · `PROSPECTING` · `LOGISTICS COMPANIES QUOTES` · `SHIPPERS QUOTES`.  
+**Closed:** `CLOSED WON` · `CLOSED LOST` (alias ES: Cerrado ganado / Cerrado perdido).  
 **Calendario unificado (Open Operation):**
 - **Creados / Open / Funnel / 50·75·90 / Priority Work / Deals Monthly (barras):** `created_time`
 - **Won / Lost / % Won / Pipeline won·lost / Won vs Invoiced / tablas won·lost / Business Line closed:** fecha de **cierre** (`closing_date` → `stage_modified_time` → `created_time`)
@@ -78,6 +78,19 @@ Orden Open Operation: Ranking → Priority Work → Won vs Invoiced → Business
 - **Won** = solo Cerrado ganado.
 - Conversión: Closed Amount / Total Amount.
 - Tabla: rankings `rankCreated` (más deals totales) y `rankWon` (más deals won), más Total / Won.
+
+## Commercial Activity
+
+Fuente: `public.bigin_activity` (ETL `sync_bigin_activities`). Calendario = **Open Operation** (`created_time`).
+
+| KPI | Definición |
+|-----|------------|
+| Activity Volume | Tasks + Calls + Events en el periodo (mix Email / Call / Event en subtitle) |
+| Accounts Touched | `COUNT(DISTINCT related_to)` donde `related_module = Accounts` |
+| Open Follow-ups | Tasks con status En curso / Not Started |
+| Stale Accounts | Cuentas con última actividad ≥ 14 días |
+
+Tablas: ranking por comercial; Accounts without Recent Activity (AG Grid, colapsables). Payload summary: `commercialActivity`.
 
 ## Gestión Comercial Mensual
 

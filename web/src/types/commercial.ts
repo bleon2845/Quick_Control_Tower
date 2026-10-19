@@ -191,6 +191,44 @@ export type CommercialPipelineByCommercial = {
   totals: CommercialPipelineTotals;
 };
 
+export type CommercialActivityCards = {
+  activityVolume: number;
+  accountsTouched: number;
+  openFollowUps: number;
+  staleAccounts: number;
+  emailCount: number;
+  callCount: number;
+  eventCount: number;
+  otherCount: number;
+};
+
+export type CommercialActivityByOwner = {
+  rank: number;
+  ownerName: string;
+  activityCount: number;
+  accountsTouched: number;
+  emailCount: number;
+  callCount: number;
+  eventCount: number;
+  openFollowUps: number;
+};
+
+export type CommercialActivityStaleAccount = {
+  accountName: string;
+  ownerName: string;
+  lastActivity: string | null;
+  daysSinceLast: number | null;
+  activityCount: number;
+  openFollowUps: number;
+};
+
+export type CommercialActivityPayload = {
+  cards: CommercialActivityCards;
+  byOwner: CommercialActivityByOwner[];
+  staleAccounts: CommercialActivityStaleAccount[];
+  staleDays: number;
+};
+
 export type CommercialDashboard = {
   empty?: boolean;
   error?: string;
@@ -206,6 +244,7 @@ export type CommercialDashboard = {
   closedPoolDealCount?: number;
   closedPoolWarning?: boolean;
   pipelineByCommercial?: CommercialPipelineByCommercial;
+  commercialActivity?: CommercialActivityPayload;
   openDealsCreated?: CommercialDealsCreatedChart;
   closedDealsCreated?: CommercialDealsCreatedChart;
   monthlyManagement?: CommercialMonthlyManagementChart;

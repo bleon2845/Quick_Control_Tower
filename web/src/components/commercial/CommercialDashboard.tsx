@@ -9,6 +9,7 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import CommercialFiltersPanel from "@/components/commercial/CommercialFiltersPanel";
 import FunnelFlipCardGrid from "@/components/commercial/FunnelFlipCardGrid";
 import PipelineByCommercialSection from "@/components/commercial/PipelineByCommercialSection";
+import CommercialActivitySection from "@/components/commercial/CommercialActivitySection";
 import MonthlyManagementSection from "@/components/commercial/MonthlyManagementSection";
 import PriorityWorkTablePanel from "@/components/commercial/PriorityWorkTablePanel";
 import BusinessLineCombinedPanel from "@/components/commercial/BusinessLineCombinedPanel";
@@ -207,6 +208,8 @@ export default function CommercialDashboard() {
           )}
 
           <PipelineByCommercialSection data={data?.pipelineByCommercial} />
+
+          <CommercialActivitySection data={data?.commercialActivity} />
 
           {chartsReady && <MonthlyManagementSection data={data?.monthlyManagement} />}
 

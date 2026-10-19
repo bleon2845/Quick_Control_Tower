@@ -11,6 +11,7 @@ from api.app.services.commercial.common import BlockFilterParams, CommercialFilt
 from api.app.services.commercial.data_service import get_commercial_refresh_token, load_commercial_analytics
 from api.app.services.commercial.response_cache import with_commercial_cache
 from api.app.services.commercial.prospecting_service import build_prospecting_sync_stats
+from api.app.services.commercial.activity_service import build_commercial_activity
 from api.app.services.commercial.won_invoiced_service import build_won_vs_invoiced_rows
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
@@ -222,6 +223,7 @@ def build_commercial_summary(params: CommercialFilterParams) -> dict[str, Any]:
                         "pipelineAmount": 0.0,
                     },
                 },
+                "commercialActivity": build_commercial_activity(params.open_block),
             }
 
         open_summary = _build_block_summary(raw, params.open_block, mode="open")
@@ -258,6 +260,7 @@ def build_commercial_summary(params: CommercialFilterParams) -> dict[str, Any]:
             "empty": False,
             "summaryDeals": build_summary_deals_cards(summary_pool),
             "pipelineByCommercial": pipeline,
+            "commercialActivity": build_commercial_activity(params.open_block),
             **open_summary,
             **closed_summary,
         }

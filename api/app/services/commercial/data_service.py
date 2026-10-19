@@ -30,13 +30,22 @@ def get_commercial_refresh_token() -> str:
     try:
         eng = create_engine(url, pool_pre_ping=True)
         with eng.connect() as conn:
-            row = conn.execute(
+            deals = conn.execute(
                 text(
                     "SELECT COUNT(*)::text || '-' || COALESCE(MAX(modified_time)::text, '') "
                     "FROM bigin_deal_analytics"
                 )
             ).scalar()
-            return str(row or "empty")
+            try:
+                acts = conn.execute(
+                    text(
+                        "SELECT COUNT(*)::text || '-' || COALESCE(MAX(db_updated_at)::text, '') "
+                        "FROM bigin_activity"
+                    )
+                ).scalar()
+            except Exception:
+                acts = "no-activity"
+            return f"{deals}|{acts}"
     except Exception:
         logger.exception("Failed to read commercial refresh token")
         return "error"

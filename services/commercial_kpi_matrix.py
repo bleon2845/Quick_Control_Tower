@@ -25,10 +25,24 @@ def _fold_accents(s: str) -> str:
     return "".join(c for c in s if unicodedata.category(c) != "Mn")
 
 
-# Embudo abierto: etiquetas canÃ³nicas Bigin + alias (mayÃºsculas / typos / plural).
+# Embudo abierto Bigin (orden operativo actual).
 _OPEN_FUNNEL_STAGE_DEFINITIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("LEADS", ("LEADS", "Leads", "Lead")),
-    ("RFQ", ("RFQ", "RQF", "Rfq", "Rqf")),
+    (
+        "CONTACT",
+        (
+            "CONTACT",
+            "Contact",
+            "Contacts",
+        ),
+    ),
+    (
+        "PROSPECTING",
+        (
+            "PROSPECTING",
+            "Prospecting",
+            "Prospect",
+        ),
+    ),
     (
         "LOGISTICS COMPANIES QUOTES",
         (
@@ -38,21 +52,21 @@ _OPEN_FUNNEL_STAGE_DEFINITIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "SHIPPER QUOTES",
+        "SHIPPERS QUOTES",
         (
-            "SHIPPER QUOTES",
             "SHIPPERS QUOTES",
-            "Shipper Quotes",
+            "SHIPPER QUOTES",
             "Shippers Quotes",
+            "Shipper Quotes",
         ),
     ),
 )
 
 OPEN_FUNNEL_STAGES_DISPLAY: tuple[str, ...] = (
-    "LEADS",
-    "RFQ",
+    "CONTACT",
+    "PROSPECTING",
     "LOGISTICS COMPANIES QUOTES",
-    "SHIPPER QUOTES",
+    "SHIPPERS QUOTES",
 )
 
 
@@ -74,8 +88,12 @@ def match_open_funnel_stage(stage_val: object) -> str | None:
     return _OPEN_FUNNEL_FOLD_LOOKUP.get(_fold_accents(s.casefold()))
 
 
-WON_STAGES: frozenset[str] = frozenset({"Cerrado ganado", "Closed Won"})
-LOST_STAGES: frozenset[str] = frozenset({"Cerrado perdido", "Closed Lost"})
+WON_STAGES: frozenset[str] = frozenset(
+    {"Cerrado ganado", "Closed Won", "CLOSED WON"}
+)
+LOST_STAGES: frozenset[str] = frozenset(
+    {"Cerrado perdido", "Closed Lost", "CLOSED LOST"}
+)
 
 CLOSED_STAGES: frozenset[str] = frozenset(
     {
@@ -83,6 +101,8 @@ CLOSED_STAGES: frozenset[str] = frozenset(
         "Cerrado perdido",
         "Closed Won",
         "Closed Lost",
+        "CLOSED WON",
+        "CLOSED LOST",
     }
 )
 
