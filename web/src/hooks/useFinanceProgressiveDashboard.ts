@@ -50,6 +50,7 @@ function mergeFinancePayload(
       momCustomersMeta: p.momCustomersMeta as FinanceDashboard["momCustomersMeta"],
       inactiveCustomersMeta: p.inactiveCustomersMeta as FinanceDashboard["inactiveCustomersMeta"],
       missingBdmMeta: p.missingBdmMeta as FinanceDashboard["missingBdmMeta"],
+      negativeIncomeMeta: p.negativeIncomeMeta as FinanceDashboard["negativeIncomeMeta"],
       warehouseAsnPalletsMeta: p.warehouseAsnPalletsMeta as FinanceDashboard["warehouseAsnPalletsMeta"],
       warehouseStorageLocationsMeta: p.warehouseStorageLocationsMeta as FinanceDashboard["warehouseStorageLocationsMeta"],
     };

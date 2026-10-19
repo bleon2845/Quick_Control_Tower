@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from api.app.services.finance.common import FinanceFilterParams
+from api.app.services.finance.snapshot_service import filter_recent_periods
+from services.etl.sync_finance_dashboard_snapshots import _successful_period_count
 from api.app.services.kpi.common import KpiFilterParams
 from api.app.services.snapshot.keys import (
     finance_filter_json,
@@ -38,6 +42,21 @@ def test_kpi_snapshot_key_includes_tab() -> None:
     total = kpi_snapshot_key_for_dataset("inbound", params, tab="total")
     normal = kpi_snapshot_key_for_dataset("inbound", params, tab="normal")
     assert total != normal
+
+
+def test_filter_recent_periods_keeps_current_and_lookback() -> None:
+    periods = [(2025, 1), (2025, 12), (2026, 1), (2026, 9), (2026, 10)]
+    kept = filter_recent_periods(periods, months_back=2, today=date(2026, 10, 18))
+    assert kept == [(2026, 9), (2026, 10)]
+
+
+def test_successful_period_count_ignores_errors() -> None:
+    snapshots = [
+        {"year": 2026, "month": 9},
+        {"year": 2026, "month": 10, "error": "boom"},
+        "bad",
+    ]
+    assert _successful_period_count(snapshots) == 1
 
 
 def test_kpi_filter_json_includes_tab() -> None:

@@ -23,6 +23,7 @@ export type FinanceTableKey =
   | "mom_customers"
   | "inactive_customers"
   | "missing_bdm"
+  | "negative_income"
   | "warehouse_asn_pallets"
   | "warehouse_storage_locations"
   | "warehouse_outbound_orders";
@@ -34,6 +35,7 @@ export type FinanceYtdBlCard = {
   amount: number;
   sharePct: number;
   avgGrowthPct: number | null;
+  budgetCompliancePct?: number | null;
   accentColor: string;
 };
 
@@ -103,7 +105,11 @@ export type FinanceDashboard = {
   month?: number;
   periodLabel?: string;
   ytdBlCards?: FinanceYtdBlCard[];
-  ytdTotal?: { amount: number; avgGrowthPct: number | null } | null;
+  ytdTotal?: {
+    amount: number;
+    avgGrowthPct: number | null;
+    budgetCompliancePct?: number | null;
+  } | null;
   compliance?: FinanceCompliance | null;
   complianceGauges?: FinanceComplianceGauges | null;
   complianceBlTable?: { columns: string[]; rows: Record<string, string>[] };
@@ -124,6 +130,16 @@ export type FinanceDashboard = {
     values: number[][];
     /** Budget compliance % per BL/month (pct_execution from QuickBooks analytics). */
     pctValues?: (number | null)[][];
+    /** Distinct invoiced customers per BL/month. */
+    customerCounts?: number[][];
+    /** Average invoiced revenue per customer (amount / count). */
+    avgRevenue?: (number | null)[][];
+  };
+  customerBlHeatmap?: {
+    blLabels: string[];
+    months: string[];
+    values: number[][];
+    growthPctValues?: (number | null)[][];
   };
   ytdExecutedTable?: { columns: string[]; rows: Record<string, string>[] };
   quotesWonHistory?: {
@@ -192,6 +208,7 @@ export type FinanceDashboard = {
   momCustomersMeta?: FinanceTableMeta;
   inactiveCustomersMeta?: FinanceTableMeta;
   missingBdmMeta?: FinanceTableMeta;
+  negativeIncomeMeta?: FinanceTableMeta;
   warehouseAsnPalletsMeta?: FinanceTableMeta;
   warehouseStorageLocationsMeta?: FinanceTableMeta;
   warehouseOutboundOrdersMeta?: FinanceTableMeta;

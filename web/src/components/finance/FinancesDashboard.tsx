@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CircleCheck,
@@ -35,9 +35,11 @@ import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import {
   bdmGroupedBarOption,
+  customerBlHeatmapOption,
   LEDGER_FINANCE_PALETTE,
   ytdBlHeatmapOption,
   ytdMonthlyTotalOption,
+  type YtdBlHeatmapView,
 } from "@/components/finance/charts/options";
 import { formatPct } from "@/lib/kpiFormat";
 import { accentToStatus } from "@/lib/financeStatus";
@@ -59,10 +61,51 @@ function isTotalCard(label: string): boolean {
   return key === "TOTAL" || key.startsWith("TOTAL ");
 }
 
+function budgetComplianceLine(pct: number | null | undefined): string {
+  if (pct == null || Number.isNaN(pct)) return "—";
+  return `${pct.toFixed(1)}%`;
+}
+
+function budgetComplianceAccent(pct: number | null | undefined): string {
+  if (pct == null || Number.isNaN(pct)) return "#FDD402";
+  if (pct >= 100) return "#4ADE80";
+  if (pct >= 80) return "#FDD402";
+  return "#FF5C5C";
+}
+
+function HeatmapViewToggle({
+  value,
+  onChange,
+}: {
+  value: YtdBlHeatmapView;
+  onChange: (view: YtdBlHeatmapView) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      {(["summary", "clients"] as const).map((view) => (
+        <button
+          key={view}
+          type="button"
+          onClick={() => onChange(view)}
+          className={`rounded-[6px] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+            value === view
+              ? "bg-ledger-ink text-[#F4F1E8]"
+              : "border border-ledger-rule bg-ledger-surface text-ledger-ink-2 hover:border-ledger-ink hover:text-ledger-ink"
+          }`}
+        >
+          {view === "summary" ? "Summary" : "Clients"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function FinancesDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
+  const [invoicedHeatmapView, setInvoicedHeatmapView] =
+    useState<YtdBlHeatmapView>("summary");
 
   const {
     meta,
@@ -105,9 +148,16 @@ export default function FinancesDashboard() {
   const heatmapOption = useMemo(
     () =>
       data?.ytdBlHeatmap?.blLabels.length
-        ? ytdBlHeatmapOption(data.ytdBlHeatmap, LEDGER_FINANCE_PALETTE)
+        ? ytdBlHeatmapOption(data.ytdBlHeatmap, LEDGER_FINANCE_PALETTE, invoicedHeatmapView)
         : null,
-    [data?.ytdBlHeatmap],
+    [data?.ytdBlHeatmap, invoicedHeatmapView],
+  );
+  const customerHeatmapOption = useMemo(
+    () =>
+      data?.customerBlHeatmap?.blLabels.length
+        ? customerBlHeatmapOption(data.customerBlHeatmap, LEDGER_FINANCE_PALETTE)
+        : null,
+    [data?.customerBlHeatmap],
   );
   const commercialOption = useMemo(
     () =>
@@ -251,7 +301,8 @@ export default function FinancesDashboard() {
                 />
               )}
               {(data.pendingReviewMeta?.totalRows ?? 0) > 0 ||
-              (data.missingBdmMeta?.totalRows ?? 0) > 0 ? (
+              (data.missingBdmMeta?.totalRows ?? 0) > 0 ||
+              (data.negativeIncomeMeta?.totalRows ?? 0) > 0 ? (
                 <div className="flex flex-col gap-3">
                   {(data.pendingReviewMeta?.totalRows ?? 0) > 0 && (
                     <LazyFinanceTable
@@ -268,6 +319,15 @@ export default function FinancesDashboard() {
                       totalRows={data.missingBdmMeta!.totalRows}
                       filters={appliedFilters}
                       table="missing_bdm"
+                      fetchPage={fetchTablePage}
+                    />
+                  )}
+                  {(data.negativeIncomeMeta?.totalRows ?? 0) > 0 && (
+                    <LazyFinanceTable
+                      title={t("finance.negativeIncomeTitle")}
+                      totalRows={data.negativeIncomeMeta!.totalRows}
+                      filters={appliedFilters}
+                      table="negative_income"
                       fetchPage={fetchTablePage}
                     />
                   )}
@@ -293,11 +353,8 @@ export default function FinancesDashboard() {
                     value={formatUsd(card.amount)}
                     accentColor={card.accentColor}
                     icon={blIcon(card.bl)}
-                    statusLabel={rankingStatusLabel(card.accentColor, t)}
-                    lines={[
-                      `${card.sharePct.toFixed(1)}%`,
-                      avgGrowthLabel(card.avgGrowthPct),
-                    ]}
+                    statusLabel={t("finance.complAccBud")}
+                    lines={[budgetComplianceLine(card.budgetCompliancePct)]}
                   />
                 ))}
                 {data.ytdTotal && (
@@ -305,9 +362,10 @@ export default function FinancesDashboard() {
                     compact
                     title="TOTAL"
                     value={formatUsd(data.ytdTotal.amount)}
-                    accentColor="#FFFFFF"
+                    accentColor={budgetComplianceAccent(data.ytdTotal.budgetCompliancePct)}
                     icon={Sigma}
-                    lines={["100.0%", avgGrowthLabel(data.ytdTotal.avgGrowthPct)]}
+                    statusLabel={t("finance.complAccBud")}
+                    lines={[budgetComplianceLine(data.ytdTotal.budgetCompliancePct)]}
                   />
                 )}
               </FinanceMetricCardRow>
@@ -329,11 +387,25 @@ export default function FinancesDashboard() {
                   </ChartCard>
                   <ChartCard
                     title="Invoiced by Business Line"
-                    subtitle="Heatmap by BL and month — amount (budget compliance %); current month uses closing forecast"
+                    subtitle={
+                      invoicedHeatmapView === "summary"
+                        ? "Heatmap by BL and month — amount (budget compliance %); current month uses closing forecast"
+                        : "Heatmap by BL and month — customer count and average revenue per customer"
+                    }
                     height={360}
-                    exportFilename="finance-ytd-heatmap"
+                    exportFilename={
+                      invoicedHeatmapView === "summary"
+                        ? "finance-ytd-heatmap"
+                        : "finance-ytd-heatmap-clients"
+                    }
                     empty={!heatmapOption}
                     emptyMessage="No BL heatmap data."
+                    headerExtra={
+                      <HeatmapViewToggle
+                        value={invoicedHeatmapView}
+                        onChange={setInvoicedHeatmapView}
+                      />
+                    }
                   >
                     {heatmapOption && (
                       <LazyEChart option={heatmapOption} height={360} skeletonVariant="bar" />
@@ -493,9 +565,34 @@ export default function FinancesDashboard() {
                   />
                 ))}
               </FinanceMetricCardRow>
+              {chartsReady ? (
+                <ChartCard
+                  title="Customers by Business Line"
+                  subtitle="Customers invoiced each month by number of business lines (MoM growth %)"
+                  height={360}
+                  className="mb-6"
+                  exportFilename="finance-customer-heatmap"
+                  empty={!customerHeatmapOption}
+                  emptyMessage="No customer heatmap data."
+                >
+                  {customerHeatmapOption && (
+                    <LazyEChart option={customerHeatmapOption} height={360} skeletonVariant="bar" />
+                  )}
+                </ChartCard>
+              ) : (
+                <div className="mb-6 flex h-48 items-center justify-center rounded-[3px] border border-white/10">
+                  <div
+                    className="h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
+                    style={{
+                      borderColor: "var(--finance-spinner-border, #FDD402)",
+                      borderTopColor: "transparent",
+                    }}
+                  />
+                </div>
+              )}
               {(data.momCustomersMeta?.totalRows ?? 0) > 0 ||
               (data.inactiveCustomersMeta?.totalRows ?? 0) > 0 ? (
-                <div className="flex flex-col gap-3">
+                <div className="mt-2 flex flex-col gap-3">
                   {(data.momCustomersMeta?.totalRows ?? 0) > 0 && (
                     <LazyFinanceTable
                       title="Month-over-Month Invoiced Customers"

@@ -38,6 +38,7 @@ from services.finance_quickbooks_commercial_ytd import (
     build_commercial_ytd_by_bdm,
     build_commercial_ytd_table_with_growth,
     commercial_ytd_table_for_display,
+    load_negative_income_transactions_for_display,
 )
 from services.finance_quickbooks_newcustomer_by_bdm import (
     build_newcustomer_detail_for_display,
@@ -80,6 +81,7 @@ TableKey = Literal[
     "mom_customers",
     "inactive_customers",
     "missing_bdm",
+    "negative_income",
     "warehouse_asn_pallets",
     "warehouse_storage_locations",
     "warehouse_outbound_orders",
@@ -95,6 +97,7 @@ TABLE_META_KEYS: dict[TableKey, str] = {
     "mom_customers": "momCustomersMeta",
     "inactive_customers": "inactiveCustomersMeta",
     "missing_bdm": "missingBdmMeta",
+    "negative_income": "negativeIncomeMeta",
     "warehouse_asn_pallets": "warehouseAsnPalletsMeta",
     "warehouse_storage_locations": "warehouseStorageLocationsMeta",
     "warehouse_outbound_orders": "warehouseOutboundOrdersMeta",
@@ -176,7 +179,7 @@ def _mom_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
 
 
 def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
-    ytd = build_commercial_ytd_by_bdm(params.year, params.month)
+    ytd = build_commercial_ytd_by_bdm(params.year, params.month, positive_only=True)
     if ytd.empty:
         return pd.DataFrame()
     growth_table = build_commercial_ytd_table_with_growth(ytd)
@@ -237,6 +240,17 @@ def _missing_bdm_table_df(params: FinanceFilterParams) -> pd.DataFrame:
     if not missing:
         return pd.DataFrame()
     return pd.DataFrame({"Name Customer": missing})
+
+
+def _negative_income_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    try:
+        return load_negative_income_transactions_for_display(
+            year=params.year,
+            through_month=params.month,
+        )
+    except Exception:
+        logger.exception("Failed to load negative income transactions")
+        return pd.DataFrame()
 
 
 def _inactive_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
@@ -320,6 +334,7 @@ def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
         "mom_customers": _mom_customers_table_df,
         "inactive_customers": _inactive_customers_table_df,
         "missing_bdm": _missing_bdm_table_df,
+        "negative_income": _negative_income_table_df,
         "warehouse_asn_pallets": _warehouse_asn_pallets_table_df,
         "warehouse_storage_locations": _warehouse_storage_locations_table_df,
         "warehouse_outbound_orders": _warehouse_outbound_orders_table_df,

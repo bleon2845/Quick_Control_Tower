@@ -23,8 +23,8 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 
 | Fase | Entregable |
 |------|------------|
-| **A** | Filtros (mes análisis + BL), KPI cards YTD, Budget Compliance, gauges de ejecución |
-| **B** | Charts mensuales (YTD total, heatmap BL), tablas lazy paginadas (quotes, customers) |
+| **A** | Filtros (mes análisis + BL), KPI cards YTD (Compl. Acc. Bud. = Invoiced YTD / Budget YTD hasta el mes de análisis), Budget Compliance, gauges de ejecución |
+| **B** | Charts mensuales (YTD total, heatmap BL con # clientes, heatmap clientes por BL), tablas lazy paginadas (quotes, customers) |
 | **C** | SSE progresivo, TanStack Query SWR, ChartCard, export PNG, caché Redis/memoria |
 | **D** | Settings: cargue secuencial de archivos, Analysis pipeline, Close Month, updates Budget/Customer/New customer |
 | **E** | Billing (`/platform/finances/billing`): tarifario (Settings), PalletSizes desde Mintsoft Product/List en el ETL ASN, Receiving + Storage + Outbound por cliente, snapshot Storage diario (`etl_date`), charts y reportes desplegables |
@@ -39,6 +39,8 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 
 **Auth:** solo usuarios `company` (`require_company_user`).
 
+**Carga rápida:** el front usa `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` (`GET /snapshot/stream`). Un job diario **05:20 Colombia** (`finance_dashboard_snapshots`) arma las vistas JSON después del lote ETL y Bigin 05:00, **aunque algún ETL haya fallado**. El resultado aparece en **Settings → Estado ETL**. Redis de respuestas Finances dura 6 h (cubre hasta ~11:20) y se calienta al terminar el job. Filtros distintos de All caen a cálculo en vivo. Analysis también refresca el snapshot del mes analizado.
+
 ---
 
 ## API de dashboard (`/api/finance`)
@@ -49,7 +51,8 @@ GET  /summary?year=&month=&businessLine=
 GET  /charts?year=&month=
 GET  /tables/meta?year=&month=&businessLine=&bdm=&customer=
 GET  /tables?table=quotes|customers|warehouse_asn_pallets|warehouse_storage_locations&page=&pageSize=
-GET  /stream          → SSE summary → charts → tables_meta → done
+GET  /stream          → SSE summary → charts → tables_meta → done (cálculo en vivo)
+GET  /snapshot/stream → mismo SSE leyendo `dashboard_snapshot` (fallback a vivo)
 POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
 ```
@@ -482,10 +485,13 @@ Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()
 
 - Tabla PostgreSQL: **`quickbooks_commercial_ytd`** (`scripts/031_quickbooks_commercial_ytd.sql`) — montos mensuales por **BDM** (comercial).
 - Se actualiza en **Analysis** (meses afectados) y con **Refresh analytics from quickbooks**.
-- Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**.
+- Sección **COMMERCIAL PERFORMANCE YTD** en pantalla: tabla YTD, gráfica de barras acumulada, tarjetas por comercial y alertas de crecimiento. Excluye **Renta** y **Descartar**. Tarjetas, tabla y gráficas suman solo Invoice / Credit Memo / Sales Receipt **positivos**; los créditos no bajan el YTD y se revisan en **Negative income transactions**.
+- En Budget Compliance, tras **Customers without BDM assignment**, la tabla **Negative income transactions** (`negative_income`) lista ingresos con Amount < 0 (YTD hasta el mes de análisis): Date, Transaction Type, Num, Name, BDM, ASSIGNED BDM, Amount, Business Line, Entity, Memo.
 - Tabla PostgreSQL: **`quickbooks_newcustomer_by_bdm`** (`scripts/032_quickbooks_newcustomer_by_bdm.sql`) — un registro por **`name_customer`**, **BDM**, mes y **`amount`** (cliente sin ingresos en meses anteriores del histórico en `quickbooks_customer_analytics`). El cálculo empieza el mes siguiente al primer período con datos.
 
 ### Customers (dashboard)
+
+Heatmap **Customers by Business Line** (`customerBlHeatmap`): mismas filas que las tarjetas (1 Business Line … N Business Lines), no TRANSFER/LTL/etc. Cada mes cuenta clientes distintos facturados (`amount > 0`) según cuántas BL distintas facturaron ese mes, con Δ% MoM. Color por crecimiento (—, < 0%, 0–10%, ≥ 10%). **Invoiced by Business Line** tiene toggle **Summary** (monto + compliance %) y **Clients** (conteo + avg $/cliente por BL).
 
 **BDM** = comercial de la transacción (a menudo `CORPORATIVO`). **ASSIGNED BDM** = dueño de cuenta en el catálogo `customer_quickbooks` (`scripts/071_customer_assigned_bdm.sql`). En las tablas siguientes, **ASSIGNED BDM** se muestra **inmediatamente después de BDM**.
 

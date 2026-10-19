@@ -142,22 +142,132 @@ export function ytdMonthlyTotalOption(
   };
 }
 
+export type YtdBlHeatmapView = "summary" | "clients";
+
+const HEATMAP_MISSING = -10_000;
+
 function heatmapAmountLabel(amount: number): string {
   return Math.round(amount).toLocaleString("en-US");
 }
 
-function heatmapCellLabel(amount: number, pct: number | null | undefined): string {
-  const amountStr = heatmapAmountLabel(amount);
-  if (pct == null || Number.isNaN(pct)) return amountStr;
-  return `${amountStr} (${pct.toFixed(1)}%)`;
+function heatmapPctLabel(pct: number | null | undefined): string | null {
+  if (pct == null || Number.isNaN(pct)) return null;
+  const sign = pct > 0 ? "+" : "";
+  return `${sign}${pct.toFixed(1)}%`;
 }
+
+function heatmapTwoLineLabel(primary: string, secondary: string | null): string {
+  return secondary ? `${primary}\n(${secondary.replace(/[()]/g, "")})` : primary;
+}
+
+type HeatmapPiece = {
+  lt?: number;
+  gte?: number;
+  color: string;
+  label: string;
+};
+
+function heatmapPiecewiseVisualMap(
+  pieces: HeatmapPiece[],
+): NonNullable<EChartsOption["visualMap"]> {
+  return {
+    type: "piecewise",
+    pieces,
+    calculable: false,
+    orient: "horizontal",
+    left: "center",
+    bottom: 4,
+    itemWidth: 14,
+    itemHeight: 10,
+    textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
+  };
+}
+
+function heatmapChartOption(args: {
+  months: string[];
+  blLabels: string[];
+  data: [number, number, number][];
+  tooltip: (xi: number, yi: number) => string;
+  label: (xi: number, yi: number) => string;
+  visualMap: NonNullable<EChartsOption["visualMap"]>;
+  gridLeft?: number;
+  yAxisInverse?: boolean;
+}): EChartsOption {
+  return {
+    tooltip: {
+      position: "top",
+      formatter: (p: unknown) => {
+        const params = p as { value?: [number, number, number] };
+        const tuple = params.value;
+        if (!tuple) return "";
+        const [xi, yi] = tuple;
+        return args.tooltip(xi, yi);
+      },
+    },
+    grid: { left: args.gridLeft ?? 100, right: 24, top: 32, bottom: 88 },
+    xAxis: {
+      type: "category",
+      data: args.months,
+      splitArea: { show: true },
+      axisTick: { alignWithLabel: true },
+    },
+    yAxis: {
+      type: "category",
+      data: args.blLabels,
+      splitArea: { show: true },
+      inverse: Boolean(args.yAxisInverse),
+    },
+    visualMap: args.visualMap,
+    series: [
+      {
+        type: "heatmap",
+        data: args.data,
+        itemStyle: { borderColor: LEDGER_COLORS.surface, borderWidth: 2 },
+        label: {
+          show: true,
+          formatter: (p: CallbackDataParams) => {
+            const tuple = p.value as [number, number, number] | undefined;
+            if (!tuple) return "";
+            const [xi, yi] = tuple;
+            return args.label(xi, yi);
+          },
+          fontSize: 10,
+          lineHeight: 13,
+          fontWeight: "bold",
+          color: LEDGER_COLORS.ink,
+        },
+        emphasis: { itemStyle: { shadowBlur: 6 } },
+      },
+    ],
+  };
+}
+
+const COMPLIANCE_PIECES = [
+  { lt: 0, color: LEDGER_COLORS.neutralBg, label: "—" },
+  { gte: 0, lt: 90, color: LEDGER_COLORS.negBg, label: "< 90%" },
+  { gte: 90, lt: 98, color: LEDGER_COLORS.midBg, label: "90–98%" },
+  { gte: 98, color: LEDGER_COLORS.posBg, label: "≥ 98%" },
+];
+
+const GROWTH_PIECES = [
+  { lt: -1000, color: LEDGER_COLORS.neutralBg, label: "—" },
+  { gte: -1000, lt: 0, color: LEDGER_COLORS.negBg, label: "< 0%" },
+  { gte: 0, lt: 10, color: LEDGER_COLORS.midBg, label: "0–10%" },
+  { gte: 10, color: LEDGER_COLORS.posBg, label: "≥ 10%" },
+];
 
 export function ytdBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["ytdBlHeatmap"]>,
   palette?: FinanceChartPalette,
+  view: YtdBlHeatmapView = "summary",
 ): EChartsOption {
   const pctMatrix = chart.pctValues ?? chart.values.map((row) => row.map(() => null));
+  const customerMatrix =
+    chart.customerCounts ?? chart.values.map((row) => row.map(() => 0));
+  const avgMatrix =
+    chart.avgRevenue ?? chart.values.map((row) => row.map(() => null));
   const byCompliance = Boolean(palette?.heatmapByCompliance);
+  const clientsView = view === "clients";
 
   const data: [number, number, number][] = [];
   chart.values.forEach((row, yi) => {
@@ -173,51 +283,13 @@ export function ytdBlHeatmapOption(
   });
 
   const maxVal = Math.max(...chart.values.flatMap((row) => row), 1);
-  const labelColor = byCompliance ? LEDGER_COLORS.ink : (palette?.seriesLabel ?? LEDGER_COLORS.ink);
 
-  return {
-    tooltip: {
-      position: "top",
-      formatter: (p: unknown) => {
-        const params = p as { value?: [number, number, number] };
-        const tuple = params.value;
-        if (!tuple) return "";
-        const [xi, yi] = tuple;
-        const amount = chart.values[yi]?.[xi];
-        const pct = pctMatrix[yi]?.[xi];
-        if (amount == null) return "";
-        const pctLine =
-          pct != null && !Number.isNaN(pct)
-            ? `<br/>Budget compliance: ${pct.toFixed(1)}%`
-            : "";
-        return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: $${heatmapAmountLabel(amount)}${pctLine}`;
-      },
-    },
-    grid: { left: 100, right: 24, top: 32, bottom: 88 },
-    xAxis: {
-      type: "category",
-      data: chart.months,
-      splitArea: { show: true },
-      axisTick: { alignWithLabel: true },
-    },
-    yAxis: { type: "category", data: chart.blLabels, splitArea: { show: true } },
+  return heatmapChartOption({
+    months: chart.months,
+    blLabels: chart.blLabels,
+    data,
     visualMap: byCompliance
-      ? {
-          type: "piecewise" as const,
-          pieces: [
-            { lt: 0, color: LEDGER_COLORS.neutralBg, label: "—" },
-            { gte: 0, lt: 90, color: LEDGER_COLORS.negBg, label: "< 90%" },
-            { gte: 90, lt: 98, color: LEDGER_COLORS.midBg, label: "90–98%" },
-            { gte: 98, color: LEDGER_COLORS.posBg, label: "≥ 98%" },
-          ],
-          calculable: false,
-          orient: "horizontal",
-          left: "center",
-          bottom: 4,
-          itemWidth: 14,
-          itemHeight: 10,
-          textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
-        }
+      ? heatmapPiecewiseVisualMap(COMPLIANCE_PIECES)
       : {
           min: 0,
           max: maxVal,
@@ -226,33 +298,85 @@ export function ytdBlHeatmapOption(
           left: "center",
           bottom: 4,
           itemWidth: 14,
-          itemHeight: 120,
+          itemHeight: 10,
           textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
           inRange: { color: [...LEDGER_COLORS.map] },
         },
-    series: [
-      {
-        type: "heatmap",
-        data,
-        itemStyle: byCompliance ? { borderColor: LEDGER_COLORS.surface, borderWidth: 2 } : undefined,
-        label: {
-          show: true,
-          formatter: (p: CallbackDataParams) => {
-            const tuple = p.value as [number, number, number] | undefined;
-            if (!tuple) return "";
-            const [xi, yi] = tuple;
-            const amount = chart.values[yi]?.[xi];
-            if (amount == null) return "";
-            return heatmapCellLabel(amount, pctMatrix[yi]?.[xi]);
-          },
-          fontSize: 11,
-          fontWeight: "bold",
-          color: labelColor,
-        },
-        emphasis: { itemStyle: { shadowBlur: 6 } },
-      },
-    ],
-  };
+    tooltip: (xi, yi) => {
+      const amount = chart.values[yi]?.[xi];
+      if (amount == null) return "";
+      const header = `${chart.blLabels[yi]}<br/>${chart.months[xi]}`;
+      if (clientsView) {
+        const customers = customerMatrix[yi]?.[xi] ?? 0;
+        const avg = avgMatrix[yi]?.[xi];
+        const avgLine =
+          avg != null && Number.isFinite(avg)
+            ? `<br/>Avg. revenue / customer: $${heatmapAmountLabel(avg)}`
+            : "";
+        return `${header}<br/>Customers: ${customers}${avgLine}`;
+      }
+      const pct = pctMatrix[yi]?.[xi];
+      const pctLine =
+        pct != null && !Number.isNaN(pct)
+          ? `<br/>Budget compliance: ${pct.toFixed(1)}%`
+          : "";
+      return `${header}: $${heatmapAmountLabel(amount)}${pctLine}`;
+    },
+    label: (xi, yi) => {
+      if (clientsView) {
+        const customers = customerMatrix[yi]?.[xi] ?? 0;
+        const avg = avgMatrix[yi]?.[xi];
+        const avgLabel =
+          avg != null && Number.isFinite(avg) ? `$${heatmapAmountLabel(avg)}` : null;
+        return heatmapTwoLineLabel(String(customers), avgLabel);
+      }
+      const amount = chart.values[yi]?.[xi];
+      if (amount == null) return "";
+      const pct = pctMatrix[yi]?.[xi];
+      const pctText =
+        pct != null && !Number.isNaN(pct) ? `${pct.toFixed(1)}%` : null;
+      return heatmapTwoLineLabel(heatmapAmountLabel(amount), pctText);
+    },
+  });
+}
+
+export function customerBlHeatmapOption(
+  chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
+  _palette?: FinanceChartPalette,
+): EChartsOption {
+  const growthMatrix =
+    chart.growthPctValues ?? chart.values.map((row) => row.map(() => null));
+  const data: [number, number, number][] = [];
+  chart.values.forEach((row, yi) => {
+    row.forEach((_count, xi) => {
+      const growth = growthMatrix[yi]?.[xi];
+      const visual =
+        growth == null || Number.isNaN(growth) ? HEATMAP_MISSING : growth;
+      data.push([xi, yi, visual]);
+    });
+  });
+
+  return heatmapChartOption({
+    months: chart.months,
+    blLabels: chart.blLabels,
+    data,
+    gridLeft: 128,
+    yAxisInverse: true,
+    visualMap: heatmapPiecewiseVisualMap(GROWTH_PIECES),
+    tooltip: (xi, yi) => {
+      const count = chart.values[yi]?.[xi];
+      if (count == null) return "";
+      const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
+      const growthLine = growthText ? `<br/>MoM growth: ${growthText}` : "";
+      return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: ${count} customers${growthLine}`;
+    },
+    label: (xi, yi) => {
+      const count = chart.values[yi]?.[xi];
+      if (count == null) return "";
+      const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
+      return heatmapTwoLineLabel(String(count), growthText);
+    },
+  });
 }
 
 export function bdmGroupedBarOption(

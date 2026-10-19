@@ -132,6 +132,7 @@ def refresh_module_snapshots(
     dry_run: bool = False,
     verbose: bool = False,
     period: tuple[int, int] | None = None,
+    months_back: int | None = None,
     eng: Engine | None = None,
 ) -> dict[str, Any]:
     db = eng or get_engine()
@@ -153,6 +154,7 @@ def refresh_module_snapshots(
                     logger.info("[finance] building snapshots…")
                 snapshot_results = build_all_finance_snapshots(
                     periods=[period] if period else None,
+                    months_back=None if period else months_back,
                     eng=db,
                 )
                 steps["finance"] = {

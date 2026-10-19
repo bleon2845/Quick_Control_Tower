@@ -42,12 +42,18 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
     if ytd.empty:
         return {"ytdBlCards": [], "ytdTotal": None}
 
-    bl_metrics = ytd_bl_card_metrics(ytd, through_month=month)
-    total_metrics = ytd_total_card_metrics(ytd)
-    colors = card_ranking_colors(bl_metrics["participation_pct"]) if not bl_metrics.empty else {}
+    bl_metrics = ytd_bl_card_metrics(ytd, through_month=month, year=year)
+    total_metrics = ytd_total_card_metrics(ytd, year=year, through_month=month)
+    rank_source = (
+        pd.to_numeric(bl_metrics["budget_compliance_pct"], errors="coerce")
+        if not bl_metrics.empty and "budget_compliance_pct" in bl_metrics.columns
+        else pd.Series(dtype=float)
+    )
+    colors = card_ranking_colors(rank_source) if not rank_source.empty else {}
 
     cards = []
     for bl, row in bl_metrics.iterrows():
+        compliance = row.get("budget_compliance_pct")
         cards.append(
             {
                 "bl": str(bl),
@@ -58,10 +64,16 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
                     if row.get("avg_growth_pct") is not None and not pd.isna(row["avg_growth_pct"])
                     else None
                 ),
+                "budgetCompliancePct": (
+                    float(compliance)
+                    if compliance is not None and not pd.isna(compliance)
+                    else None
+                ),
                 "accentColor": colors.get(str(bl), "#FDD402"),
             }
         )
 
+    total_compliance = total_metrics.get("budget_compliance_pct")
     return {
         "ytdBlCards": cards,
         "ytdTotal": {
@@ -69,6 +81,11 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
             "avgGrowthPct": (
                 float(total_metrics["avg_growth_pct"])
                 if total_metrics.get("avg_growth_pct") is not None
+                else None
+            ),
+            "budgetCompliancePct": (
+                float(total_compliance)
+                if total_compliance is not None
                 else None
             ),
         },
@@ -204,7 +221,7 @@ def _customer_cards(params: FinanceFilterParams) -> list[dict[str, Any]]:
 
 def _commercial_bdm_cards(year: int, month: int) -> list[dict[str, Any]]:
     try:
-        ytd = build_commercial_ytd_by_bdm(year, month)
+        ytd = build_commercial_ytd_by_bdm(year, month, positive_only=True)
     except Exception:
         return []
     if ytd.empty:

@@ -10,7 +10,9 @@ ETL / Analysis  →  analytics tables  →  build snapshots  →  dashboard_snap
 User opens page  →  GET .../snapshot/stream  →  read JSON (fallback to live build)
 ```
 
-Next.js `default` mode uses the on-demand SSE path for live dashboard loading.
+Finances web defaults to snapshot mode (`NEXT_PUBLIC_FINANCE_API_MODE=snapshot`). KPI Inbound/Outbound stay on live SSE unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`.
+
+A scheduler job at **10:20 UTC (05:20 Colombia)** runs `python -m services.etl.sync_finance_dashboard_snapshots` after the overnight finance ETL batch and Bigin 10:00/10:05, **even if some of those ETLs failed**. Pipeline `finance_dashboard_snapshots` is listed on **ETL status**; `success` means the JSON views were written. Redis warm at 05:20 lasts ~6 h (through the 11:00 Colombia peak).
 
 ## Database
 
@@ -65,7 +67,7 @@ NEXT_PUBLIC_FINANCE_API_MODE=snapshot
 NEXT_PUBLIC_KPI_API_MODE=snapshot
 ```
 
-Default (omit or `default`) uses original `/stream` endpoints.
+Finances defaults to `snapshot` (Docker build-arg and `.env.example`). Omit or set `default` to use live `/stream`. KPI still defaults to live.
 
 ## Comparison workflow
 
@@ -90,8 +92,9 @@ web/src/lib/kpiStream.ts       — kpiApiMode()
 
 ## Cutover
 
-When snapshot mode consistently beats default:
+Finances snapshot mode is on by default. KPI snapshot remains opt-in.
 
-1. Set `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` and `NEXT_PUBLIC_KPI_API_MODE=snapshot` in production env
-2. Keep v1 endpoints for two weeks as fallback
-3. Monitor `GET /api/snapshots/status` and `GET /api/kpi/metrics` (`dashboardSnapshots` section)
+1. Apply `scripts/050_dashboard_snapshots.sql` if the tables are missing
+2. Recreate **web** so `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` is baked in
+3. Deploy scheduler with the 10:20 UTC job (do not start a second scheduler against prod)
+4. Monitor **Estado ETL** pipeline `finance_dashboard_snapshots` and `GET /api/snapshots/status`

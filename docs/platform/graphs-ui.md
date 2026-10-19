@@ -21,7 +21,7 @@ Tablas AG Grid: [tables-ui.md](tables-ui.md).
 | Valor + % en el mismo eje X | **combo** bar + line (2 yAxis) | `ytdMonthlyTotalOption`, `quotesWonHistoryOption`, `ordersOnTimeOption`, `monthlyDespatchedOption`, `monthlyInFullOption` |
 | Ranking / top N | **bar** horizontal | `top10BarOption` |
 | Comparar categorías lado a lado (BDM × mes, LTL vs FTL) | **bar** agrupado | `bdmGroupedBarOption`, `monthlyServicesOption` |
-| Matriz categoría × mes (monto + %) | **heatmap** | `ytdBlHeatmapOption` |
+| Matriz categoría × mes (monto + %, o conteo + Δ% / avg) | **heatmap** | `ytdBlHeatmapOption`, `customerBlHeatmapOption` |
 | Tendencia de varios actores | **line** (smooth opcional) | `repTrendOption`, `clientCumulativeOption` |
 | Volumen por estado / día (Warehouse) | **bar** stacked + **scatter** bubble | `buildStackedBlockBarOption`, `buildBubbleOption` |
 
@@ -270,14 +270,15 @@ No `active:scale` en el card. No glow amarillo en series.
 | ChartCard title | Subtitle | Option | Tipo | Height | PNG | Skeleton |
 |-----------------|----------|--------|------|--------|-----|----------|
 | `Total Invoiced by Month` | `YTD monthly totals with compliance overlay` | `ytdMonthlyTotalOption` | combo | 380 | `finance-ytd-monthly` | combo |
-| `Invoiced by Business Line` | heatmap BL × mes; mes actual = closing forecast | `ytdBlHeatmapOption` | heatmap | 360 | `finance-ytd-heatmap` | bar |
+| `Invoiced by Business Line` | toggle Summary (monto + compliance %) / Clients (conteo + avg $/cliente); mes actual = closing forecast en Summary | `ytdBlHeatmapOption` | heatmap | 360 | `finance-ytd-heatmap` / `finance-ytd-heatmap-clients` | bar |
+| `Customers by Business Line` | filas 1..N Business Lines × mes; conteo + Δ% MoM; color por crecimiento | `customerBlHeatmapOption` | heatmap | 360 | `finance-customer-heatmap` | bar |
 | `Commercial Performance YTD` | `Sales by BDM and month ($K)` | `bdmGroupedBarOption` | grouped bar | 380 | `finance-commercial-ytd` | bar |
 | `New Customers YTD` | `New sales by BDM and month ($K)` | `bdmGroupedBarOption` + counts | grouped bar | 380 | `finance-newcustomer-ytd` | bar |
 | `WON Quotes History` | `Monthly WON count and invoice value (YTD)` | `quotesWonHistoryOption` | combo | 380 | `finance-quotes-won` | combo |
 
 Ejes Y: `USD`, `%`, `Commercial sales ($K)`, `New sales ($K)`, `Count`.  
 Leyendas: `Invoiced`, `Trend`, `Compliance %`, `WON count`, `Invoice value`.  
-Empty: `No YTD monthly data for this period.` / `No BL heatmap data.` / `No WON quotes history.`
+Empty: `No YTD monthly data for this period.` / `No BL heatmap data.` / `No customer heatmap data.` / `No WON quotes history.`
 
 ### 9.2 Inbound
 

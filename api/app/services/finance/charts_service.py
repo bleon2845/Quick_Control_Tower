@@ -31,6 +31,14 @@ from services.finance_quickbooks_newcustomer_summary import newcustomer_summary_
 from services.finance_services_summary import bl_closing_forecast_by_bl, bl_compliance_forecast_totals
 from services.finance_business_days import compute_month_business_metrics
 from services.finance_closed_month import is_finance_month_closed
+from services.finance_customer_summary import (
+    align_customer_counts,
+    align_heatmap_matrix,
+    avg_revenue_matrix,
+    build_customer_bl_count_heatmap,
+    build_customer_count_heatmap,
+    load_customer_summary_source,
+)
 from services.finance_view_context import get_finance_refresh_token
 from services.finance_warehouse_billing import build_warehouse_billing_payload
 
@@ -155,17 +163,94 @@ def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
     }
 
 
-def _ytd_heatmap_chart(year: int, month: int) -> dict[str, Any]:
+def _customer_summary_frame() -> pd.DataFrame:
+    try:
+        return load_customer_summary_source()
+    except Exception:
+        return pd.DataFrame()
+
+
+def _customer_count_heatmap_data(
+    year: int,
+    month: int,
+    source: pd.DataFrame | None = None,
+) -> tuple[list[str], list[str], list[list[int]], list[list[float | None]], list[list[float]]]:
+    frame = source if source is not None else _customer_summary_frame()
+    if frame.empty:
+        return [], [], [], [], []
+    return build_customer_count_heatmap(frame, year=year, through_month=month)
+
+
+def _ytd_heatmap_chart(
+    year: int,
+    month: int,
+    count_payload: tuple[list[str], list[str], list[list[int]], list[list[float | None]], list[list[float]]],
+) -> dict[str, Any]:
+    count_bls, count_months, count_matrix, _, amount_matrix = count_payload
     ytd, ytd_pct, _, _ = _ytd_forecast_overlay(year, month)
     if ytd.empty:
-        return {"blLabels": [], "months": [], "values": [], "pctValues": []}
+        return {
+            "blLabels": [],
+            "months": [],
+            "values": [],
+            "pctValues": [],
+            "customerCounts": [],
+            "avgRevenue": [],
+        }
 
     bl_labels, months, z_matrix, pct_matrix = ytd_heatmap_matrix(ytd, ytd_pct=ytd_pct)
+    customer_counts = align_customer_counts(
+        bl_labels=bl_labels,
+        months=months,
+        count_bls=count_bls,
+        count_months=count_months,
+        count_matrix=count_matrix,
+    )
+    aligned_amounts = align_heatmap_matrix(
+        bl_labels=bl_labels,
+        months=months,
+        source_bls=count_bls,
+        source_months=count_months,
+        matrix=amount_matrix,
+    )
     return {
         "blLabels": bl_labels,
         "months": months,
         "values": z_matrix,
         "pctValues": pct_matrix,
+        "customerCounts": customer_counts,
+        "avgRevenue": avg_revenue_matrix(aligned_amounts, customer_counts),
+    }
+
+
+def _customer_bl_heatmap_chart(
+    year: int,
+    month: int,
+    source: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    frame = source if source is not None else _customer_summary_frame()
+    if frame.empty:
+        return {
+            "blLabels": [],
+            "months": [],
+            "values": [],
+            "growthPctValues": [],
+        }
+    labels, months, counts, growth = build_customer_bl_count_heatmap(
+        frame, year=year, through_month=month
+    )
+    if not labels:
+        return {
+            "blLabels": [],
+            "months": months,
+            "values": [],
+            "growthPctValues": [],
+        }
+    return {
+        "blLabels": labels,
+        "months": months,
+        "values": counts,
+        "growthPctValues": growth,
     }
 
 
@@ -209,7 +294,7 @@ def _bdm_grouped_bar_payload(
 
 
 def _commercial_ytd_grouped_chart(year: int, month: int) -> dict[str, Any]:
-    ytd = build_commercial_ytd_by_bdm(year, month)
+    ytd = build_commercial_ytd_by_bdm(year, month, positive_only=True)
     month_order = [calendar.month_abbr[m] for m in range(1, month + 1)]
     if ytd.empty:
         return {"months": month_order, "series": []}
@@ -312,9 +397,16 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
                     "outboundPallets": [],
                 },
             }
+        customer_source = _customer_summary_frame()
+        customer_counts = _customer_count_heatmap_data(
+            params.year, params.month, customer_source
+        )
         return {
             "ytdMonthlyTotal": _ytd_monthly_chart(params.year, params.month),
-            "ytdBlHeatmap": _ytd_heatmap_chart(params.year, params.month),
+            "ytdBlHeatmap": _ytd_heatmap_chart(params.year, params.month, customer_counts),
+            "customerBlHeatmap": _customer_bl_heatmap_chart(
+                params.year, params.month, customer_source
+            ),
             "ytdExecutedTable": _ytd_executed_table_payload(params.year, params.month),
             "quotesWonHistory": _quotes_won_chart(),
             "commercialYtdGrouped": _commercial_ytd_grouped_chart(params.year, params.month),

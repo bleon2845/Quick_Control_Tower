@@ -7,6 +7,7 @@ import pandas as pd
 from services.finance_compliance_history import (
     apply_analysis_month_ytd_overlay,
     build_ytd_executed_analysis_table,
+    ytd_bl_card_metrics,
     ytd_bl_color_map,
     ytd_total_card_metrics,
     ytd_executed_growth_table_for_display,
@@ -73,6 +74,44 @@ def test_ytd_total_card_metrics_avg_growth() -> None:
     metrics = ytd_total_card_metrics(ytd)
     assert metrics["accum_through_prev"] == 750.0
     assert metrics["avg_growth_pct"] == 50.0
+    assert metrics["budget_compliance_pct"] is None
+
+
+def test_ytd_bl_card_metrics_budget_compliance(monkeypatch) -> None:
+    ytd = pd.DataFrame(
+        {
+            "BL": ["LTL", "FTL"],
+            "Jan 2026": [100.0, 200.0],
+            "Feb 2026": [50.0, 100.0],
+        }
+    )
+    monkeypatch.setattr(
+        "services.finance_compliance_history.load_budget_ytd_by_bl",
+        lambda *, year, through_month: {"LTL": 200.0, "FTL": 200.0},
+    )
+    metrics = ytd_bl_card_metrics(ytd, through_month=2, year=2026)
+    assert metrics.loc["LTL", "invoiced_ytd"] == 150.0
+    assert metrics.loc["LTL", "budget_ytd"] == 200.0
+    assert metrics.loc["LTL", "budget_compliance_pct"] == 75.0
+    assert metrics.loc["FTL", "budget_compliance_pct"] == 150.0
+
+
+def test_ytd_total_card_metrics_budget_compliance(monkeypatch) -> None:
+    ytd = pd.DataFrame(
+        {
+            "BL": ["LTL", "FTL"],
+            "Jan 2026": [100.0, 200.0],
+            "Feb 2026": [50.0, 100.0],
+        }
+    )
+    monkeypatch.setattr(
+        "services.finance_compliance_history.load_budget_ytd_by_bl",
+        lambda *, year, through_month: {"LTL": 200.0, "FTL": 200.0},
+    )
+    metrics = ytd_total_card_metrics(ytd, year=2026, through_month=2)
+    assert metrics["invoiced_ytd"] == 450.0
+    assert metrics["budget_ytd"] == 400.0
+    assert metrics["budget_compliance_pct"] == 112.5
 
 
 def test_ytd_bl_color_map_ranks_by_total() -> None:

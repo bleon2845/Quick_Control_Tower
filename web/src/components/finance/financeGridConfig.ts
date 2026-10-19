@@ -73,6 +73,12 @@ export function buildFinanceColumnDefs(
         ) {
           classes.push("ops-grid-cell-danger");
         }
+        if (
+          column.trim().toUpperCase() === "AMOUNT" &&
+          Boolean(params.data?.highlightNegativeAmount)
+        ) {
+          classes.push("ops-grid-cell-danger");
+        }
         const parcelField = column.trim().toUpperCase();
         if (
           (parcelField === "NUMBEROFPARCELS" || parcelField === "ORDER") &&

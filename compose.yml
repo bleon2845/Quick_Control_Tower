@@ -145,12 +145,14 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
         # Server-side rewrite target (Compose DNS). Do not use localhost here.
         API_BACKEND_URL: ${API_BACKEND_URL:-http://api:8000}
+        NEXT_PUBLIC_FINANCE_API_MODE: ${NEXT_PUBLIC_FINANCE_API_MODE:-snapshot}
     # Bind loopback only. Next.js 15.1.0 on 0.0.0.0:3000 was RCE'd (React2Shell) via scanners.
     ports:
       - "127.0.0.1:${QCT_WEB_PORT:-3000}:3000"
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       API_BACKEND_URL: ${API_BACKEND_URL:-http://api:8000}
+      NEXT_PUBLIC_FINANCE_API_MODE: ${NEXT_PUBLIC_FINANCE_API_MODE:-snapshot}
     depends_on:
       - api
     restart: always

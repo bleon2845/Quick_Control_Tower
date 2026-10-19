@@ -12,7 +12,8 @@ from api.app.services.kpi.observability import record_cache_access
 
 logger = logging.getLogger("qct.finance.cache")
 
-DEFAULT_TTL_SECONDS = 300
+# Data is rebuilt after the 05:20 Colombia snapshot job; 6h covers until ~11:20.
+DEFAULT_TTL_SECONDS = 6 * 60 * 60
 
 _memory = BoundedTtlMemory()
 _redis_client: Any | None = None

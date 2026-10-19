@@ -101,6 +101,125 @@ def business_line_filter_options(df: pd.DataFrame) -> list[str]:
     return ["All", *sorted(values)]
 
 
+def _month_growth_pct(current: float, previous: float) -> float | None:
+    if previous == 0:
+        return 0.0 if current == 0 else None
+    return (current - previous) / previous * 100.0
+
+
+def build_customer_count_heatmap(
+    df: pd.DataFrame,
+    *,
+    year: int,
+    through_month: int,
+) -> tuple[list[str], list[str], list[list[int]], list[list[float | None]], list[list[float]]]:
+    """Matriz BL × mes: clientes distintos, Δ% vs mes anterior e ingreso facturado."""
+    month_cap = max(1, min(int(through_month), 12))
+    months = [_period_label(int(year), month) for month in range(1, month_cap + 1)]
+    working = _included_rows(df)
+    if working.empty:
+        return [], months, [], [], []
+
+    working["year"] = pd.to_numeric(working["year"], errors="coerce").fillna(0).astype(int)
+    working["month"] = pd.to_numeric(working["month"], errors="coerce").fillna(0).astype(int)
+    working = working[
+        (working["year"] == int(year)) & (working["month"] <= month_cap)
+    ].copy()
+    if working.empty:
+        return [], months, [], [], []
+
+    grouped_count = working.groupby(["business_line", "month"], dropna=False)[
+        "name_customer"
+    ].nunique()
+    grouped_amount = working.groupby(["business_line", "month"], dropna=False)["amount"].sum()
+
+    bl_labels = [
+        bl
+        for bl in INCOME_ROWS
+        if any(int(grouped_count.get((bl, month), 0) or 0) > 0 for month in range(1, month_cap + 1))
+    ]
+    counts: list[list[int]] = []
+    growth: list[list[float | None]] = []
+    amounts: list[list[float]] = []
+    for bl in bl_labels:
+        row_counts: list[int] = []
+        row_growth: list[float | None] = []
+        row_amounts: list[float] = []
+        previous: int | None = None
+        for month in range(1, month_cap + 1):
+            value = int(grouped_count.get((bl, month), 0) or 0)
+            amount = float(grouped_amount.get((bl, month), 0) or 0)
+            row_counts.append(value)
+            row_amounts.append(amount)
+            if previous is None:
+                row_growth.append(None)
+            else:
+                row_growth.append(_month_growth_pct(float(value), float(previous)))
+            previous = value
+        counts.append(row_counts)
+        growth.append(row_growth)
+        amounts.append(row_amounts)
+    return bl_labels, months, counts, growth, amounts
+
+
+def align_heatmap_matrix(
+    *,
+    bl_labels: list[str],
+    months: list[str],
+    source_bls: list[str],
+    source_months: list[str],
+    matrix: list[list[float]],
+) -> list[list[float]]:
+    """Alinea una matriz BL × mes a los ejes de otro heatmap."""
+    bl_index = {bl: idx for idx, bl in enumerate(source_bls)}
+    month_index = {label: idx for idx, label in enumerate(source_months)}
+    aligned: list[list[float]] = []
+    for bl in bl_labels:
+        row: list[float] = []
+        src_bl = bl_index.get(bl)
+        for month in months:
+            src_month = month_index.get(month)
+            if src_bl is None or src_month is None:
+                row.append(0.0)
+            else:
+                row.append(float(matrix[src_bl][src_month]))
+        aligned.append(row)
+    return aligned
+
+
+def align_customer_counts(
+    *,
+    bl_labels: list[str],
+    months: list[str],
+    count_bls: list[str],
+    count_months: list[str],
+    count_matrix: list[list[int]],
+) -> list[list[int]]:
+    """Alinea conteos de clientes a las filas/columnas del heatmap de facturación."""
+    aligned = align_heatmap_matrix(
+        bl_labels=bl_labels,
+        months=months,
+        source_bls=count_bls,
+        source_months=count_months,
+        matrix=[[float(value) for value in row] for row in count_matrix],
+    )
+    return [[int(value) for value in row] for row in aligned]
+
+
+def avg_revenue_matrix(
+    amounts: list[list[float]],
+    counts: list[list[int]],
+) -> list[list[float | None]]:
+    avgs: list[list[float | None]] = []
+    for i, row in enumerate(amounts):
+        avg_row: list[float | None] = []
+        for j, amount in enumerate(row):
+            n = counts[i][j] if i < len(counts) and j < len(counts[i]) else 0
+            avg_row.append(amount / n if n else None)
+        avgs.append(avg_row)
+    return avgs
+
+
 def _included_rows(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
@@ -231,6 +350,57 @@ def customer_bl_count_card_metrics(df: pd.DataFrame) -> pd.Series:
         {label: float(counts.get(label, 0.0)) for label in full_index},
         dtype=float,
     )
+
+
+def build_customer_bl_count_heatmap(
+    df: pd.DataFrame,
+    *,
+    year: int,
+    through_month: int,
+) -> tuple[list[str], list[str], list[list[int]], list[list[float | None]]]:
+    """Matriz 1..N Business Lines × mes: clientes facturados según cuántas BL tienen."""
+    month_cap = max(1, min(int(through_month), 12))
+    months = [_period_label(int(year), month) for month in range(1, month_cap + 1)]
+    labels = [_bl_count_card_title(n) for n in range(1, MAX_BUSINESS_LINES + 1)]
+    working = _included_rows(df)
+    if working.empty:
+        return [], months, [], []
+
+    working["year"] = pd.to_numeric(working["year"], errors="coerce").fillna(0).astype(int)
+    working["month"] = pd.to_numeric(working["month"], errors="coerce").fillna(0).astype(int)
+    working = working[
+        (working["year"] == int(year)) & (working["month"] <= month_cap)
+    ].copy()
+    if working.empty:
+        return [], months, [], []
+
+    per_customer = (
+        working.groupby(["name_customer", "month"], dropna=False)[COL_BUSINESS_LINE]
+        .nunique()
+        .clip(lower=1, upper=MAX_BUSINESS_LINES)
+        .astype(int)
+        .rename("bl_count")
+        .reset_index()
+    )
+    grouped = per_customer.groupby(["bl_count", "month"], dropna=False)["name_customer"].nunique()
+
+    counts: list[list[int]] = []
+    growth: list[list[float | None]] = []
+    for bl_count in range(1, MAX_BUSINESS_LINES + 1):
+        row_counts: list[int] = []
+        row_growth: list[float | None] = []
+        previous: int | None = None
+        for month in range(1, month_cap + 1):
+            value = int(grouped.get((bl_count, month), 0) or 0)
+            row_counts.append(value)
+            if previous is None:
+                row_growth.append(None)
+            else:
+                row_growth.append(_month_growth_pct(float(value), float(previous)))
+            previous = value
+        counts.append(row_counts)
+        growth.append(row_growth)
+    return labels, months, counts, growth
 
 
 def build_customer_bl_distribution_frame(df: pd.DataFrame) -> pd.DataFrame:

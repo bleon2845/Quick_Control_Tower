@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import date
 from typing import Any
 
 from sqlalchemy import text
@@ -57,6 +58,26 @@ def discover_finance_snapshot_periods(*, eng: Engine | None = None) -> list[tupl
     except Exception:
         logger.exception("Failed discovering finance snapshot periods")
         return []
+
+
+def filter_recent_periods(
+    periods: list[tuple[int, int]],
+    *,
+    months_back: int,
+    today: date | None = None,
+) -> list[tuple[int, int]]:
+    """Keep the current calendar month and the previous ``months_back`` months."""
+    cap = max(0, int(months_back))
+    anchor = today or date.today()
+    allowed: set[tuple[int, int]] = set()
+    year, month = anchor.year, anchor.month
+    for _ in range(cap + 1):
+        allowed.add((year, month))
+        month -= 1
+        if month == 0:
+            month = 12
+            year -= 1
+    return [period for period in periods if period in allowed]
 
 
 def finance_params_for_period(year: int, month: int) -> FinanceFilterParams:
@@ -117,9 +138,12 @@ def build_finance_snapshots_for_period(
 def build_all_finance_snapshots(
     *,
     periods: list[tuple[int, int]] | None = None,
+    months_back: int | None = None,
     eng: Engine | None = None,
 ) -> list[dict[str, Any]]:
     targets = periods if periods is not None else discover_finance_snapshot_periods(eng=eng)
+    if months_back is not None:
+        targets = filter_recent_periods(targets, months_back=months_back)
     results: list[dict[str, Any]] = []
     for year, month in targets:
         try:

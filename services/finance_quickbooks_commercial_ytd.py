@@ -15,9 +15,14 @@ from services.finance_analytics_persist import (
     bulk_upsert_records,
     delete_analytics_months,
     finance_db_operational_hint,
+    quickbooks_income_transaction_filter_sql,
 )
 from services.finance_customer_analysis import COL_AMOUNT, COL_BDM
-from services.finance_customer_quickbooks import load_customer_bdm_lookup, lookup_catalog_value
+from services.finance_customer_quickbooks import (
+    load_customer_assigned_bdm_lookup,
+    load_customer_bdm_lookup,
+    lookup_catalog_value,
+)
 from services.finance_db import ensure_finance_registers_schema
 from services.finance_quickbooks_customer_analytics import _quickbooks_register_dataframe
 from utils.formatters import format_number
@@ -256,6 +261,7 @@ def _aggregate_bdm_records(
     register: pd.DataFrame,
     *,
     lookup: dict[str, str] | None = None,
+    positive_only: bool = False,
 ) -> list[dict[str, object]]:
     if register.empty:
         return []
@@ -269,6 +275,8 @@ def _aggregate_bdm_records(
     )
     working["_amount"] = pd.to_numeric(working.get(COL_AMOUNT), errors="coerce")
     working = working[working["_amount"].notna()].copy()
+    if positive_only:
+        working = working[working["_amount"] > 0].copy()
     working = working[working[COL_BDM].astype(str).str.strip() != ""]
     working["_date"] = pd.to_datetime(working["Date"], errors="coerce")
     working = working[working["_date"].notna()].copy()
@@ -432,12 +440,22 @@ def build_commercial_ytd_by_bdm(
     through_month: int,
     *,
     eng: Engine | None = None,
+    positive_only: bool = False,
 ) -> pd.DataFrame:
     """
     Matriz ancha: filas BDM, columnas mes (YTD hasta ``through_month``).
-    Valores desde ``quickbooks_commercial_ytd``.
+    Valores desde ``quickbooks_commercial_ytd``, o solo montos positivos del
+    registro cuando ``positive_only`` (gráficas Commercial Performance YTD).
     """
-    long_df = load_commercial_ytd_long(eng=eng)
+    if positive_only:
+        periods = [(int(year), month) for month in range(1, int(through_month) + 1)]
+        register = _quickbooks_register_dataframe(periods=periods, eng=eng)
+        records = _aggregate_bdm_records(register, positive_only=True)
+        long_df = pd.DataFrame(records) if records else pd.DataFrame(
+            columns=["bdm", "year", "month", "amount"]
+        )
+    else:
+        long_df = load_commercial_ytd_long(eng=eng)
     if long_df.empty:
         return pd.DataFrame()
 
@@ -598,3 +616,125 @@ def commercial_ytd_growth_alerts(
         prefix="Vs previous month",
     )
     return avg_alerts, mom_alerts
+
+
+NEGATIVE_INCOME_DISPLAY_COLUMNS: tuple[str, ...] = (
+    "Date",
+    "Transaction Type",
+    "Num",
+    "Name",
+    "BDM",
+    "ASSIGNED BDM",
+    "Amount",
+    "Business Line",
+    "Entity",
+    "Memo/Description",
+)
+
+
+def format_negative_income_transactions(raw: pd.DataFrame) -> pd.DataFrame:
+    """Arma la tabla de revisión: ingresos con Amount < 0 y comercial del catálogo."""
+    empty = pd.DataFrame(columns=list(NEGATIVE_INCOME_DISPLAY_COLUMNS) + ["highlightNegativeAmount"])
+    if raw is None or raw.empty:
+        return empty
+
+    from services.finance_business_line import COL_NAME_CUSTOMER, assign_name_customer
+
+    working = assign_name_customer(raw.copy())
+    working["_amount"] = pd.to_numeric(working.get("Amount"), errors="coerce")
+    working = working[working["_amount"].notna() & (working["_amount"] < 0)].copy()
+    if working.empty:
+        return empty
+
+    working["_date"] = pd.to_datetime(working.get("Date"), errors="coerce")
+    working = working[working["_date"].notna()].copy()
+    if working.empty:
+        return empty
+
+    bdm_lookup = load_customer_bdm_lookup()
+    assigned_lookup = load_customer_assigned_bdm_lookup()
+    working["BDM"] = working[COL_NAME_CUSTOMER].map(
+        lambda value: lookup_catalog_value(bdm_lookup, value)
+    )
+    working["ASSIGNED BDM"] = working[COL_NAME_CUSTOMER].map(
+        lambda value: lookup_catalog_value(assigned_lookup, value)
+    )
+    working = working.sort_values(["_date", "_amount"], ascending=[False, True])
+
+    rows: list[dict[str, object]] = []
+    for _, row in working.iterrows():
+        rows.append(
+            {
+                "Date": row["_date"].date().isoformat(),
+                "Transaction Type": str(row.get("Transaction Type") or "").strip(),
+                "Num": str(row.get("Num") or "").strip(),
+                "Name": str(row.get("Name") or "").strip(),
+                "BDM": str(row.get("BDM") or "").strip(),
+                "ASSIGNED BDM": str(row.get("ASSIGNED BDM") or "").strip(),
+                "Amount": format_number(float(row["_amount"]), decimals=2),
+                "Business Line": str(row.get("Business Line") or "").strip(),
+                "Entity": str(row.get("Entity") or "").strip(),
+                "Memo/Description": str(row.get("Memo/Description") or "").strip(),
+                "highlightNegativeAmount": True,
+            }
+        )
+    return pd.DataFrame(rows, columns=list(NEGATIVE_INCOME_DISPLAY_COLUMNS) + ["highlightNegativeAmount"])
+
+
+def load_negative_income_transactions_for_display(
+    *,
+    year: int,
+    through_month: int,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
+    """Invoice / Credit Memo / Sales Receipt con Amount < 0, ene → mes de análisis."""
+    db = eng or engine
+    month_cap = max(1, min(int(through_month), 12))
+    sql = text(
+        f"""
+        SELECT
+            date,
+            transaction_type,
+            num,
+            name,
+            amount,
+            business_line,
+            entity,
+            memo_description
+        FROM quickbooks
+        WHERE date IS NOT NULL
+          AND amount < 0
+          AND EXTRACT(YEAR FROM date)::int = :year
+          AND EXTRACT(MONTH FROM date)::int <= :through_month
+        {quickbooks_income_transaction_filter_sql()}
+        ORDER BY date DESC, amount ASC
+        """
+    )
+    try:
+        with db.connect() as conn:
+            rows = conn.execute(
+                sql,
+                {"year": int(year), "through_month": month_cap},
+            ).mappings().all()
+    except Exception:
+        return format_negative_income_transactions(pd.DataFrame())
+
+    if not rows:
+        return format_negative_income_transactions(pd.DataFrame())
+
+    raw = pd.DataFrame(
+        [
+            {
+                "Date": row.get("date"),
+                "Transaction Type": row.get("transaction_type"),
+                "Num": row.get("num"),
+                "Name": row.get("name"),
+                "Amount": row.get("amount"),
+                "Business Line": row.get("business_line"),
+                "Entity": row.get("entity"),
+                "Memo/Description": row.get("memo_description"),
+            }
+            for row in rows
+        ]
+    )
+    return format_negative_income_transactions(raw)

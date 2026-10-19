@@ -7,7 +7,7 @@ import calendar
 import pandas as pd
 
 from services.finance_bl_lines import INCOME_ROWS, normalize_bl_name
-from services.finance_budget import load_budget_for_period
+from services.finance_budget import load_budget_for_period, load_budget_ytd_by_bl
 from services.finance_quickbooks_analytics import load_facturado_analytics_long
 from utils.formatters import format_number
 
@@ -355,17 +355,38 @@ def ytd_monthly_grand_totals(ytd: pd.DataFrame) -> list[float]:
     ]
 
 
-def ytd_total_card_metrics(ytd: pd.DataFrame) -> dict[str, float | None]:
-    """Métricas para la tarjeta TOTAL: acumulado hasta mes anterior y Avg Growth %."""
+def _budget_compliance_pct(invoiced: float, budget: float) -> float | None:
+    if budget <= 0:
+        return None
+    return float(invoiced) / float(budget) * 100.0
+
+
+def ytd_total_card_metrics(
+    ytd: pd.DataFrame,
+    *,
+    year: int | None = None,
+    through_month: int | None = None,
+) -> dict[str, float | None]:
+    """Métricas para la tarjeta TOTAL: acumulado hasta mes anterior y cumplimiento YTD."""
     monthly_totals = ytd_monthly_grand_totals(ytd)
     accum_prev = (
         float(sum(monthly_totals[:-1]))
         if len(monthly_totals) > 1
         else float(monthly_totals[0] if monthly_totals else 0.0)
     )
+    invoiced_ytd = float(sum(monthly_totals))
+    budget_ytd = 0.0
+    if year is not None and through_month is not None:
+        budget_ytd = sum(
+            float(v or 0)
+            for v in load_budget_ytd_by_bl(year=year, through_month=through_month).values()
+        )
     return {
         "accum_through_prev": accum_prev,
         "avg_growth_pct": _average_growth_before_analysis(monthly_totals),
+        "invoiced_ytd": invoiced_ytd,
+        "budget_ytd": budget_ytd,
+        "budget_compliance_pct": _budget_compliance_pct(invoiced_ytd, budget_ytd),
     }
 
 
@@ -373,8 +394,9 @@ def ytd_bl_card_metrics(
     ytd: pd.DataFrame,
     *,
     through_month: int,
+    year: int | None = None,
 ) -> pd.DataFrame:
-    """Métricas para tarjetas BL: total hasta mes anterior y Avg Growth % histórico."""
+    """Métricas para tarjetas BL: total hasta mes anterior y cumplimiento vs budget YTD."""
     if ytd.empty:
         return pd.DataFrame()
 
@@ -383,6 +405,11 @@ def ytd_bl_card_metrics(
         return pd.DataFrame()
 
     analysis_table = build_ytd_executed_analysis_table(ytd)
+    budgets = (
+        load_budget_ytd_by_bl(year=year, through_month=through_month)
+        if year is not None
+        else {}
+    )
     rows: list[dict[str, object]] = []
 
     for _, row in ytd.iterrows():
@@ -393,6 +420,8 @@ def ytd_bl_card_metrics(
             if len(values) > 1
             else float(values[0] if values else 0.0)
         )
+        invoiced_ytd = float(sum(values))
+        budget_ytd = float(budgets.get(normalize_bl_name(bl), 0.0))
 
         avg_growth: float | None = None
         if not analysis_table.empty and "Avg Growth %" in analysis_table.columns:
@@ -407,6 +436,9 @@ def ytd_bl_card_metrics(
                 "BL": bl,
                 "accum_through_prev": accum_prev,
                 "avg_growth_pct": avg_growth,
+                "invoiced_ytd": invoiced_ytd,
+                "budget_ytd": budget_ytd,
+                "budget_compliance_pct": _budget_compliance_pct(invoiced_ytd, budget_ytd),
             }
         )
 

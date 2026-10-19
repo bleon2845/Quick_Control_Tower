@@ -266,6 +266,46 @@ def load_budget_for_period(
     return result
 
 
+def load_budget_ytd_by_bl(
+    *,
+    year: int,
+    through_month: int,
+    eng: Engine | None = None,
+) -> dict[str, float]:
+    """Mapa BL → presupuesto acumulado de enero hasta ``through_month`` (inclusive)."""
+    db = eng or engine
+    month_cap = max(1, min(int(through_month), 12))
+    try:
+        ensure_budget_schema(eng)
+        sql = text(
+            """
+            SELECT bl, SUM(budget) AS budget
+            FROM budget
+            WHERE year = :year
+              AND month >= 1
+              AND month <= :through_month
+            GROUP BY bl
+            """
+        )
+        with db.connect() as conn:
+            rows = conn.execute(
+                sql,
+                {"year": int(year), "through_month": month_cap},
+            ).mappings().all()
+    except OperationalError:
+        return {}
+    except Exception:
+        return {}
+
+    result: dict[str, float] = {}
+    for row in rows:
+        bl = normalize_bl_name(str(row["bl"] or "").strip())
+        budget = _coerce_budget(row.get("budget"))
+        if bl and budget is not None:
+            result[bl] = result.get(bl, 0.0) + budget
+    return result
+
+
 def _period_label(year: int, month: int) -> str:
     return f"{calendar.month_abbr[int(month)]} {int(year)}"
 
