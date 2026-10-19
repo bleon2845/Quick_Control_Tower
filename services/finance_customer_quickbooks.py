@@ -40,11 +40,16 @@ def build_customer_template_csv() -> bytes:
 
 def _run_sql_script(path: Path, db: Engine) -> None:
     body = path.read_text(encoding="utf-8")
-    statements = [
-        s.strip()
-        for s in body.split(";")
-        if s.strip() and not s.strip().startswith("--")
-    ]
+    statements: list[str] = []
+    for chunk in body.split(";"):
+        lines = [
+            line
+            for line in chunk.splitlines()
+            if line.strip() and not line.strip().startswith("--")
+        ]
+        stmt = "\n".join(lines).strip()
+        if stmt:
+            statements.append(stmt)
     with db.begin() as conn:
         for stmt in statements:
             conn.execute(text(stmt))
@@ -60,6 +65,7 @@ def ensure_customer_quickbooks_schema(
     _run_sql_script(root / "028_customer_quickbooks.sql", db)
     _run_sql_script(root / "071_customer_assigned_bdm.sql", db)
     _run_sql_script(root / "072_customer_quickbooks_unique_name_norm.sql", db)
+    _run_sql_script(root / "090_customer_quickbooks_profile.sql", db)
     if seed_assigned_bdm and _assigned_bdm_catalog_is_empty(db):
         from services.finance_assigned_bdm_catalog import apply_assigned_bdm_catalog
 
