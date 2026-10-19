@@ -12,6 +12,7 @@ import {
   Container,
   Copy,
   Cylinder,
+  Eraser,
   Layers,
   MapPin,
   MoreHorizontal,
@@ -24,12 +25,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  apiListPublicQuoteCities,
-  apiListPublicQuoteStates,
-  apiListPublicQuoteZips,
+  apiListPublicQuoteBdms,
+  apiListPublicQuotePorts,
+  apiLookupPublicQuoteZip,
+  apiSearchPublicQuoteCustomers,
   apiSubmitPublicQuote,
 } from "@/lib/api";
-import type { PublicQuoteCreated, PublicQuoteStateOption } from "@/types/public-quotes";
+import type {
+  PublicQuoteCreated,
+  PublicQuoteCustomerOption,
+  PublicQuoteLocationMatch,
+  PublicQuotePort,
+} from "@/types/public-quotes";
 import { dialCode, PHONE_COUNTRIES } from "@/components/quotes/phoneCountries";
 
 const SERVICE_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
@@ -55,9 +62,20 @@ const MORE_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> 
   { value: "Conestoga", label: "Conestoga", icon: Archive },
 ];
 
+const DRAYAGE_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> = [
+  { value: "Container 20'", label: "Container 20'", icon: Container },
+  { value: "Container 40'", label: "Container 40'", icon: Container },
+  { value: "HC", label: "HC", icon: Box },
+  { value: "Flat Rack", label: "Flat rack", icon: Layers },
+  { value: "OGG", label: "OGG", icon: Package },
+];
+
+const DRAYAGE_FLAGS = ["Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle"] as const;
+
 const COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "General Cargo", label: "General cargo", icon: Package },
   { value: "Hazmat", label: "Hazmat", icon: TriangleAlert },
+  { value: "Hazmat Reefer", label: "Hazmat reefer", icon: Snowflake },
   { value: "Reefer", label: "Reefer", icon: Snowflake },
   { value: "Product", label: "Product", icon: Box },
 ];
@@ -69,8 +87,6 @@ const PACKAGING_TYPES: Array<{ value: string; label: string; icon: LucideIcon }>
   { value: "Drums", label: "Drums", icon: Cylinder },
   { value: "Crates", label: "Crates", icon: Package },
 ];
-
-const DIMENSIONS_REQUIRED = new Set<string>(["Dry Van 53'", "Flatbed", "Step Deck"]);
 
 const FIELD_CLASS =
   "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
@@ -95,22 +111,26 @@ interface LocationValue {
   state: string;
   city: string;
   zip: string;
+  country: string;
+  name: string;
+  address: string;
 }
 
 interface QuoteFormState {
   clientCompanyName: string;
+  companyQuery: string;
+  customerFromCatalog: boolean;
+  customerNotListed: boolean;
+  assignedBdm: string;
   clientEmail: string;
   clientPhonePrefix: string;
   clientPhone: string;
-  executiveName: string;
-  executiveEmail: string;
-  executivePhonePrefix: string;
-  executivePhone: string;
   origin: LocationValue;
   destination: LocationValue;
   serviceType: string;
   equipmentType: string;
   commodity: string;
+  commodityFlags: string[];
   weightLb: string;
   lengthIn: string;
   widthIn: string;
@@ -132,22 +152,23 @@ interface QuoteSummary {
   quantity: string;
 }
 
-const EMPTY_LOCATION: LocationValue = { state: "", city: "", zip: "" };
+const EMPTY_LOCATION: LocationValue = { state: "", city: "", zip: "", country: "", name: "", address: "" };
 
 const EMPTY_FORM: QuoteFormState = {
   clientCompanyName: "",
+  companyQuery: "",
+  customerFromCatalog: false,
+  customerNotListed: false,
+  assignedBdm: "",
   clientEmail: "",
   clientPhonePrefix: "",
   clientPhone: "",
-  executiveName: "",
-  executiveEmail: "",
-  executivePhonePrefix: "",
-  executivePhone: "",
   origin: EMPTY_LOCATION,
   destination: EMPTY_LOCATION,
   serviceType: "",
   equipmentType: "",
   commodity: "",
+  commodityFlags: [],
   weightLb: "",
   lengthIn: "",
   widthIn: "",
@@ -160,11 +181,11 @@ const EMPTY_FORM: QuoteFormState = {
 const STEP_COPY: Record<QuoteStep, { title: string; subtitle: string }> = {
   contact: {
     title: "General details",
-    subtitle: "Company, customer, and the person pricing this quote.",
+    subtitle: "Company name, email, and customer contact.",
   },
   route: {
     title: "Route and service",
-    subtitle: "Pickup, delivery, equipment, and how the freight should move.",
+    subtitle: "Service, pickup, delivery, and equipment.",
   },
   cargo: {
     title: "Cargo specifications",
@@ -220,53 +241,58 @@ function isNamed(value: string, minLength: number): boolean {
   return length >= minLength && length <= 160;
 }
 
-function isLocationComplete(location: LocationValue): boolean {
-  return Boolean(location.state && location.city && location.zip);
+function isLocationComplete(location: LocationValue, drayage: boolean): boolean {
+  if (!location.state || !location.city || !location.zip) return false;
+  if (!drayage) return true;
+  return Boolean(location.country && location.name && location.address);
 }
 
 function isPositiveDecimal(value: string): boolean {
   return /^\d+(\.\d{1,2})?$/.test(value.trim()) && Number(value) > 0;
 }
 
-function areDimensionsReady(form: QuoteFormState, dimensionsRequired: boolean): boolean {
+function isPhoneReady(prefixId: string, number: string): boolean {
+  if (!prefixId && !number.trim()) return true;
+  return isPrefixedPhone(prefixId, number);
+}
+
+function areDimensionsReady(form: QuoteFormState): boolean {
   const dimensions = [form.lengthIn.trim(), form.widthIn.trim(), form.heightIn.trim()];
   const filled = dimensions.filter(Boolean);
-  if (dimensionsRequired && filled.length < 3) return false;
   if (filled.length > 0 && filled.length < 3) return false;
   return filled.every((value) => isPositiveDecimal(value));
 }
 
 function isGeneralComplete(form: QuoteFormState): boolean {
-  return (
-    isNamed(form.clientCompanyName, 2) &&
-    isEmail(form.clientEmail) &&
-    isPrefixedPhone(form.clientPhonePrefix, form.clientPhone) &&
-    isNamed(form.executiveName, 2) &&
-    isEmail(form.executiveEmail) &&
-    isPrefixedPhone(form.executivePhonePrefix, form.executivePhone)
-  );
+  const companyReady = form.customerNotListed
+    ? isNamed(form.clientCompanyName, 2) && Boolean(form.assignedBdm)
+    : form.customerFromCatalog && isNamed(form.clientCompanyName, 2);
+  return companyReady && isEmail(form.clientEmail) && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
 }
 
 function isRouteComplete(form: QuoteFormState): boolean {
+  const drayage = form.serviceType === "Drayage";
   return (
-    isLocationComplete(form.origin) &&
-    isLocationComplete(form.destination) &&
+    isLocationComplete(form.origin, drayage) &&
+    isLocationComplete(form.destination, drayage) &&
     Boolean(form.serviceType && form.equipmentType)
   );
 }
 
-function isCargoComplete(form: QuoteFormState, dimensionsRequired: boolean): boolean {
+function isCargoComplete(form: QuoteFormState): boolean {
+  const commodityReady = form.serviceType === "Drayage" || Boolean(form.commodity);
   return (
-    Boolean(form.commodity && form.packagingType) &&
+    commodityReady &&
+    Boolean(form.packagingType) &&
     isPositiveDecimal(form.weightLb) &&
-    areDimensionsReady(form, dimensionsRequired) &&
+    areDimensionsReady(form) &&
     /^\d+$/.test(form.packagingQuantity) &&
     Number(form.packagingQuantity) >= 1
   );
 }
 
 function equipmentLabel(value: string): string {
-  return [...PRIMARY_EQUIPMENT, ...MORE_EQUIPMENT].find((item) => item.value === value)?.label ?? value;
+  return [...PRIMARY_EQUIPMENT, ...MORE_EQUIPMENT, ...DRAYAGE_EQUIPMENT].find((item) => item.value === value)?.label ?? value;
 }
 
 function shortPlace(location: LocationValue): string | null {
@@ -287,7 +313,7 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
     destination: placeWithZip(form.destination) ?? "",
     serviceType: form.serviceType,
     equipmentType: equipmentLabel(form.equipmentType),
-    commodity: form.commodity,
+    commodity: form.serviceType === "Drayage" ? form.commodityFlags.join(", ") || "None" : form.commodity,
     weight: `${form.weightLb.trim()} lb`,
     packaging: form.packagingType,
     quantity: form.packagingQuantity,
@@ -297,17 +323,7 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
 export default function PublicQuotePage() {
   const [form, setForm] = useState<QuoteFormState>(EMPTY_FORM);
   const [now, setNow] = useState<Date | null>(null);
-  const [states, setStates] = useState<PublicQuoteStateOption[]>([]);
-  const [statesError, setStatesError] = useState<string | null>(null);
-  const [statesLoading, setStatesLoading] = useState(true);
-  const [originCities, setOriginCities] = useState<string[]>([]);
-  const [destinationCities, setDestinationCities] = useState<string[]>([]);
-  const [originZips, setOriginZips] = useState<string[]>([]);
-  const [destinationZips, setDestinationZips] = useState<string[]>([]);
-  const [originCitiesLoading, setOriginCitiesLoading] = useState(false);
-  const [destinationCitiesLoading, setDestinationCitiesLoading] = useState(false);
-  const [originZipsLoading, setOriginZipsLoading] = useState(false);
-  const [destinationZipsLoading, setDestinationZipsLoading] = useState(false);
+  const [bdms, setBdms] = useState<string[]>([]);
   const [equipmentExpanded, setEquipmentExpanded] = useState(false);
   const [step, setStep] = useState<QuoteStep>("contact");
   const [submitting, setSubmitting] = useState(false);
@@ -315,13 +331,15 @@ export default function PublicQuotePage() {
   const [created, setCreated] = useState<PublicQuoteCreated | null>(null);
   const [summary, setSummary] = useState<QuoteSummary | null>(null);
   const [copied, setCopied] = useState(false);
+  const [draftKey, setDraftKey] = useState(0);
 
-  const dimensionsRequired = DIMENSIONS_REQUIRED.has(form.equipmentType);
   const validUntil = now ? new Date(now.getTime() + 72 * 60 * 60 * 1000) : null;
-  const originComplete = isLocationComplete(form.origin);
-  const destinationComplete = isLocationComplete(form.destination);
+  const drayage = form.serviceType === "Drayage";
+  const serviceSelected = Boolean(form.serviceType);
+  const originComplete = isLocationComplete(form.origin, drayage);
+  const destinationComplete = isLocationComplete(form.destination, drayage);
   const routeComplete = isRouteComplete(form);
-  const cargoComplete = isCargoComplete(form, dimensionsRequired);
+  const cargoComplete = isCargoComplete(form);
   const contactComplete = isGeneralComplete(form);
   const quoteReady = routeComplete && cargoComplete && contactComplete;
   const stepCopy = STEP_COPY[step];
@@ -336,126 +354,29 @@ export default function PublicQuotePage() {
 
   useEffect(() => {
     let cancelled = false;
-    setStatesLoading(true);
-    apiListPublicQuoteStates()
+    apiListPublicQuoteBdms()
       .then((rows) => {
-        if (!cancelled) {
-          setStates(rows);
-          setStatesError(null);
-        }
+        if (!cancelled) setBdms(rows);
       })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setStatesError(error instanceof Error ? error.message : "Could not load locations.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setStatesLoading(false);
+      .catch(() => {
+        if (!cancelled) setBdms([]);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useEffect(() => {
-    if (!form.origin.state) {
-      setOriginCities([]);
-      return;
-    }
-    let cancelled = false;
-    setOriginCitiesLoading(true);
-    apiListPublicQuoteCities(form.origin.state)
-      .then((rows) => {
-        if (!cancelled) setOriginCities(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setOriginCities([]);
-      })
-      .finally(() => {
-        if (!cancelled) setOriginCitiesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.origin.state]);
-
-  useEffect(() => {
-    if (!form.destination.state) {
-      setDestinationCities([]);
-      return;
-    }
-    let cancelled = false;
-    setDestinationCitiesLoading(true);
-    apiListPublicQuoteCities(form.destination.state)
-      .then((rows) => {
-        if (!cancelled) setDestinationCities(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setDestinationCities([]);
-      })
-      .finally(() => {
-        if (!cancelled) setDestinationCitiesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.destination.state]);
-
-  useEffect(() => {
-    if (!form.origin.state || !form.origin.city) {
-      setOriginZips([]);
-      return;
-    }
-    let cancelled = false;
-    setOriginZipsLoading(true);
-    apiListPublicQuoteZips(form.origin.state, form.origin.city)
-      .then((rows) => {
-        if (!cancelled) setOriginZips(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setOriginZips([]);
-      })
-      .finally(() => {
-        if (!cancelled) setOriginZipsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.origin.state, form.origin.city]);
-
-  useEffect(() => {
-    if (!form.destination.state || !form.destination.city) {
-      setDestinationZips([]);
-      return;
-    }
-    let cancelled = false;
-    setDestinationZipsLoading(true);
-    apiListPublicQuoteZips(form.destination.state, form.destination.city)
-      .then((rows) => {
-        if (!cancelled) setDestinationZips(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setDestinationZips([]);
-      })
-      .finally(() => {
-        if (!cancelled) setDestinationZipsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.destination.state, form.destination.city]);
-
-  function updateLocation(side: "origin" | "destination", patch: Partial<LocationValue>) {
+  function updateLocation(side: "origin" | "destination", value: LocationValue) {
     setForm((current) => ({
       ...current,
-      [side]: { ...current[side], ...patch },
+      [side]: value,
     }));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!now || submitting || !quoteReady) return;
-    const clientError = validateForm(form, dimensionsRequired);
+    const clientError = validateForm(form);
     if (clientError) {
       setFormError(clientError);
       return;
@@ -463,24 +384,32 @@ export default function PublicQuotePage() {
     setSubmitting(true);
     setFormError(null);
     const issuedAt = new Date();
+    const phone = isPrefixedPhone(form.clientPhonePrefix, form.clientPhone)
+      ? composePhone(form.clientPhonePrefix, form.clientPhone)
+      : null;
     try {
       const result = await apiSubmitPublicQuote({
         issued_at: toOffsetIso(issuedAt),
         client_company_name: form.clientCompanyName.trim(),
         client_email: form.clientEmail.trim(),
-        client_phone: composePhone(form.clientPhonePrefix, form.clientPhone),
-        executive_name: form.executiveName.trim(),
-        executive_email: form.executiveEmail.trim(),
-        executive_phone: composePhone(form.executivePhonePrefix, form.executivePhone),
+        client_phone: phone,
+        customer_not_in_catalog: form.customerNotListed,
+        assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
         origin_state: form.origin.state,
         origin_city: form.origin.city,
         origin_zip: form.origin.zip,
+        origin_country: drayage ? form.origin.country : null,
+        origin_location_name: drayage ? form.origin.name : null,
+        origin_address: drayage ? form.origin.address : null,
         destination_state: form.destination.state,
         destination_city: form.destination.city,
         destination_zip: form.destination.zip,
+        destination_country: drayage ? form.destination.country : null,
+        destination_location_name: drayage ? form.destination.name : null,
+        destination_address: drayage ? form.destination.address : null,
         service_type: form.serviceType,
         equipment_type: form.equipmentType,
-        commodity: form.commodity,
+        commodity: drayage ? form.commodityFlags.join(", ") || null : form.commodity,
         weight_lb: form.weightLb.trim(),
         length_in: decimalOrNull(form.lengthIn),
         width_in: decimalOrNull(form.widthIn),
@@ -506,6 +435,47 @@ export default function PublicQuotePage() {
     setFormError(null);
     setEquipmentExpanded(false);
     setStep("contact");
+    setDraftKey((key) => key + 1);
+  }
+
+  function clearSection() {
+    setFormError(null);
+    if (step === "contact") {
+      setForm((current) => ({
+        ...current,
+        clientCompanyName: "",
+        companyQuery: "",
+        customerFromCatalog: false,
+        customerNotListed: false,
+        assignedBdm: "",
+        clientEmail: "",
+        clientPhonePrefix: "",
+        clientPhone: "",
+      }));
+    } else if (step === "route") {
+      setEquipmentExpanded(false);
+      setForm((current) => ({
+        ...current,
+        origin: EMPTY_LOCATION,
+        destination: EMPTY_LOCATION,
+        serviceType: "",
+        equipmentType: "",
+      }));
+    } else {
+      setForm((current) => ({
+        ...current,
+        commodity: "",
+        commodityFlags: [],
+        weightLb: "",
+        lengthIn: "",
+        widthIn: "",
+        heightIn: "",
+        packagingType: "",
+        packagingQuantity: "",
+        specialRequirements: "",
+      }));
+    }
+    setDraftKey((key) => key + 1);
   }
 
   async function copyQuoteNumber() {
@@ -566,73 +536,81 @@ export default function PublicQuotePage() {
 
             <form onSubmit={onSubmit} noValidate className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
               <div className="space-y-5">
-                <Reveal key={step}>
+                <Reveal key={`${step}-${draftKey}`}>
                   {step === "contact" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Company name, customer, and pricing contact.</p>
-                      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-                        <fieldset className="space-y-4">
-                          <legend className={LABEL_CLASS}>Customer</legend>
-                          <TextField
-                            id="client-company"
-                            label="Company name"
-                            value={form.clientCompanyName}
-                            autoComplete="organization"
-                            onChange={(value) => setForm((current) => ({ ...current, clientCompanyName: value }))}
-                          />
-                          <TextField
-                            id="client-email"
-                            label="Email"
-                            type="email"
-                            value={form.clientEmail}
-                            autoComplete="email"
-                            onChange={(value) => setForm((current) => ({ ...current, clientEmail: value }))}
-                          />
-                          <PhoneField
-                            idPrefix="client"
-                            prefix={form.clientPhonePrefix}
-                            number={form.clientPhone}
-                            onPrefixChange={(value) =>
-                              setForm((current) => ({ ...current, clientPhonePrefix: value, clientPhone: value ? current.clientPhone : "" }))
-                            }
-                            onNumberChange={(value) => setForm((current) => ({ ...current, clientPhone: value.replace(/\D/g, "") }))}
-                          />
-                        </fieldset>
-                        <fieldset className="space-y-4">
-                          <legend className={LABEL_CLASS}>Pricing contact</legend>
-                          <TextField
-                            id="executive-name"
-                            label="Name"
-                            value={form.executiveName}
-                            autoComplete="name"
-                            onChange={(value) => setForm((current) => ({ ...current, executiveName: value }))}
-                          />
-                          <TextField
-                            id="executive-email"
-                            label="Email"
-                            type="email"
-                            value={form.executiveEmail}
-                            autoComplete="email"
-                            onChange={(value) => setForm((current) => ({ ...current, executiveEmail: value }))}
-                          />
-                          <PhoneField
-                            idPrefix="executive"
-                            prefix={form.executivePhonePrefix}
-                            number={form.executivePhone}
-                            onPrefixChange={(value) =>
-                              setForm((current) => ({
-                                ...current,
-                                executivePhonePrefix: value,
-                                executivePhone: value ? current.executivePhone : "",
-                              }))
-                            }
-                            onNumberChange={(value) =>
-                              setForm((current) => ({ ...current, executivePhone: value.replace(/\D/g, "") }))
-                            }
-                          />
-                        </fieldset>
-                      </div>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Customer contact for this quote.</p>
+                      <fieldset className="mt-6 max-w-xl space-y-4">
+                        <legend className={LABEL_CLASS}>Customer contact</legend>
+                        <CompanyNameField
+                          query={form.companyQuery}
+                          selectedName={form.customerFromCatalog ? form.clientCompanyName : ""}
+                          notListed={form.customerNotListed}
+                          companyName={form.clientCompanyName}
+                          assignedBdm={form.assignedBdm}
+                          bdms={bdms}
+                          onQueryChange={(value) =>
+                            setForm((current) => ({
+                              ...current,
+                              companyQuery: value,
+                              customerFromCatalog: false,
+                              clientCompanyName: current.customerNotListed ? value : "",
+                            }))
+                          }
+                          onSelect={(customer) =>
+                            setForm((current) => ({
+                              ...current,
+                              companyQuery: customer.name_customer,
+                              clientCompanyName: customer.name_customer,
+                              customerFromCatalog: true,
+                              customerNotListed: false,
+                              assignedBdm: "",
+                            }))
+                          }
+                          onNotListedChange={(checked) =>
+                            setForm((current) => ({
+                              ...current,
+                              customerNotListed: checked,
+                              customerFromCatalog: false,
+                              clientCompanyName: checked ? current.companyQuery : "",
+                              assignedBdm: checked ? current.assignedBdm : "",
+                            }))
+                          }
+                          onCompanyNameChange={(value) =>
+                            setForm((current) => ({
+                              ...current,
+                              companyQuery: value,
+                              clientCompanyName: value,
+                            }))
+                          }
+                          onAssignedBdmChange={(value) => setForm((current) => ({ ...current, assignedBdm: value }))}
+                        />
+                        <TextField
+                          id="client-email"
+                          label="Company email"
+                          type="email"
+                          value={form.clientEmail}
+                          autoComplete="email"
+                          onChange={(value) => setForm((current) => ({ ...current, clientEmail: value }))}
+                        />
+                        <PhoneField
+                          idPrefix="client"
+                          prefix={form.clientPhonePrefix}
+                          number={form.clientPhone}
+                          required={false}
+                          onPrefixChange={(value) =>
+                            setForm((current) => ({
+                              ...current,
+                              clientPhonePrefix: value,
+                              clientPhone: value ? current.clientPhone : "",
+                            }))
+                          }
+                          onNumberChange={(value) =>
+                            setForm((current) => ({ ...current, clientPhone: value.replace(/\D/g, "") }))
+                          }
+                        />
+                      </fieldset>
                       <div className="mt-5 grid gap-3 rounded-lg border border-ledger-rule-soft bg-ledger-paper px-4 py-3 text-sm text-ledger-ink sm:grid-cols-2">
                         <p>
                           <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">
@@ -647,94 +625,14 @@ export default function PublicQuotePage() {
                           {validUntil ? formatDateTime(validUntil) : "—"}
                         </p>
                       </div>
-                      <StepControls showContinue continueDisabled={!contactComplete} onContinue={continueStep} />
+                      <StepControls onClear={clearSection} showContinue continueDisabled={!contactComplete} onContinue={continueStep} />
                     </section>
                   ) : null}
 
                   {step === "route" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">Route and service</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Pickup, delivery, equipment, and service type.</p>
-                      <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
-                    <LocationCard
-                      title="Pickup"
-                      idPrefix="origin"
-                      value={form.origin}
-                      states={states}
-                      cities={originCities}
-                      zips={originZips}
-                      statesLoading={statesLoading}
-                      citiesLoading={originCitiesLoading}
-                      zipsLoading={originZipsLoading}
-                      onStateChange={(state) => updateLocation("origin", { state, city: "", zip: "" })}
-                      onCityChange={(city) => updateLocation("origin", { city, zip: "" })}
-                      onZipChange={(zip) => updateLocation("origin", { zip })}
-                    />
-                    <ArrowRight className="mx-auto hidden h-5 w-5 text-ledger-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
-                    {originComplete ? (
-                      <Reveal>
-                        <LocationCard
-                          title="Delivery"
-                          idPrefix="destination"
-                          value={form.destination}
-                          states={states}
-                          cities={destinationCities}
-                          zips={destinationZips}
-                          statesLoading={statesLoading}
-                          citiesLoading={destinationCitiesLoading}
-                          zipsLoading={destinationZipsLoading}
-                          onStateChange={(state) => updateLocation("destination", { state, city: "", zip: "" })}
-                          onCityChange={(city) => updateLocation("destination", { city, zip: "" })}
-                          onZipChange={(zip) => updateLocation("destination", { zip })}
-                        />
-                      </Reveal>
-                    ) : (
-                      <div className="flex min-h-28 items-center rounded-xl border border-dashed border-ledger-rule px-4 text-sm text-ledger-ink-3">
-                        Delivery opens after pickup is set.
-                      </div>
-                    )}
-                  </div>
-                  {statesError ? (
-                    <p className="mt-4 text-sm text-ledger-neg" role="alert">
-                      {statesError}
-                    </p>
-                  ) : null}
-
-                  {destinationComplete ? (
-                    <Reveal>
-                      <div className="mt-6">
-                        <p className={LABEL_CLASS}>Equipment</p>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                          {PRIMARY_EQUIPMENT.map((item) => (
-                            <OptionButton
-                              key={item.value}
-                              icon={item.icon}
-                              label={item.label}
-                              selected={form.equipmentType === item.value}
-                              onClick={() => setForm((current) => ({ ...current, equipmentType: item.value }))}
-                            />
-                          ))}
-                          <OptionButton
-                            icon={MoreHorizontal}
-                            label="More"
-                            selected={equipmentExpanded || moreSelected}
-                            onClick={() => setEquipmentExpanded((open) => !open)}
-                          />
-                        </div>
-                        {equipmentExpanded || moreSelected ? (
-                          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                            {MORE_EQUIPMENT.map((item) => (
-                              <OptionButton
-                                key={item.value}
-                                icon={item.icon}
-                                label={item.label}
-                                selected={form.equipmentType === item.value}
-                                onClick={() => setForm((current) => ({ ...current, equipmentType: item.value }))}
-                              />
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Service first, then pickup and delivery by ZIP.</p>
                       <div className="mt-6">
                         <p className={LABEL_CLASS}>Service</p>
                         <div className="flex flex-wrap gap-2">
@@ -744,14 +642,108 @@ export default function PublicQuotePage() {
                               icon={item.icon}
                               label={item.label}
                               selected={form.serviceType === item.value}
-                              onClick={() => setForm((current) => ({ ...current, serviceType: item.value }))}
+                              onClick={() =>
+                                setForm((current) => {
+                                  const crossing = (item.value === "Drayage") !== (current.serviceType === "Drayage");
+                                  return {
+                                    ...current,
+                                    serviceType: item.value,
+                                    equipmentType: crossing ? "" : current.equipmentType,
+                                    commodity: crossing ? "" : current.commodity,
+                                    commodityFlags: crossing ? [] : current.commodityFlags,
+                                    origin: crossing ? EMPTY_LOCATION : current.origin,
+                                    destination: crossing ? EMPTY_LOCATION : current.destination,
+                                  };
+                                })
+                              }
                             />
                           ))}
                         </div>
                       </div>
-                    </Reveal>
-                  ) : null}
+                      {serviceSelected ? (
+                        <Reveal>
+                          <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
+                            {drayage ? (
+                              <PortLocationField
+                                title="Pickup"
+                                idPrefix="origin"
+                                value={form.origin}
+                                onChange={(value) => updateLocation("origin", value)}
+                              />
+                            ) : (
+                              <ZipLocationField
+                                title="Pickup"
+                                idPrefix="origin"
+                                value={form.origin}
+                                onChange={(value) => updateLocation("origin", value)}
+                              />
+                            )}
+                            <ArrowRight className="mx-auto hidden h-5 w-5 text-ledger-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
+                            {originComplete ? (
+                              drayage ? (
+                                <PortLocationField
+                                  title="Delivery"
+                                  idPrefix="destination"
+                                  value={form.destination}
+                                  onChange={(value) => updateLocation("destination", value)}
+                                />
+                              ) : (
+                                <ZipLocationField
+                                  title="Delivery"
+                                  idPrefix="destination"
+                                  value={form.destination}
+                                  onChange={(value) => updateLocation("destination", value)}
+                                />
+                              )
+                            ) : (
+                              <div className="flex min-h-28 items-center rounded-xl border border-dashed border-ledger-rule px-4 text-sm text-ledger-ink-3">
+                                Delivery opens after pickup is set.
+                              </div>
+                            )}
+                          </div>
+                        </Reveal>
+                      ) : null}
+                      {destinationComplete ? (
+                        <Reveal>
+                          <div className="mt-6">
+                            <p className={LABEL_CLASS}>Equipment</p>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                              {(drayage ? DRAYAGE_EQUIPMENT : PRIMARY_EQUIPMENT).map((item) => (
+                                <OptionButton
+                                  key={item.value}
+                                  icon={item.icon}
+                                  label={item.label}
+                                  selected={form.equipmentType === item.value}
+                                  onClick={() => setForm((current) => ({ ...current, equipmentType: item.value }))}
+                                />
+                              ))}
+                              {drayage ? null : (
+                                <OptionButton
+                                  icon={MoreHorizontal}
+                                  label="More"
+                                  selected={equipmentExpanded || moreSelected}
+                                  onClick={() => setEquipmentExpanded((open) => !open)}
+                                />
+                              )}
+                            </div>
+                            {!drayage && (equipmentExpanded || moreSelected) ? (
+                              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                                {MORE_EQUIPMENT.map((item) => (
+                                  <OptionButton
+                                    key={item.value}
+                                    icon={item.icon}
+                                    label={item.label}
+                                    selected={form.equipmentType === item.value}
+                                    onClick={() => setForm((current) => ({ ...current, equipmentType: item.value }))}
+                                  />
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        </Reveal>
+                      ) : null}
                       <StepControls
+                        onClear={clearSection}
                         showPrevious
                         onPrevious={previousStep}
                         showContinue
@@ -767,7 +759,30 @@ export default function PublicQuotePage() {
                       <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, and special requirements.</p>
                       <div className="mt-6">
                       <p className={LABEL_CLASS}>Commodity</p>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {drayage ? (
+                        <>
+                          <p className="mb-3 text-sm text-ledger-ink-2">Select one, several, or leave them all blank.</p>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            {DRAYAGE_FLAGS.map((flag) => (
+                              <OptionButton
+                                key={flag}
+                                icon={flag === "Hazmat" ? TriangleAlert : flag === "Reefer" ? Snowflake : Package}
+                                label={flag}
+                                selected={form.commodityFlags.includes(flag)}
+                                onClick={() =>
+                                  setForm((current) => ({
+                                    ...current,
+                                    commodityFlags: current.commodityFlags.includes(flag)
+                                      ? current.commodityFlags.filter((item) => item !== flag)
+                                      : [...current.commodityFlags, flag],
+                                  }))
+                                }
+                              />
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                         {COMMODITIES.map((item) => (
                           <OptionButton
                             key={item.value}
@@ -778,6 +793,7 @@ export default function PublicQuotePage() {
                           />
                         ))}
                       </div>
+                      )}
                       <div className="mt-5 max-w-xs">
                         <TextField
                           id="weight-lb"
@@ -788,16 +804,14 @@ export default function PublicQuotePage() {
                         />
                       </div>
                       <div className="mt-5">
-                        <p className={LABEL_CLASS}>
-                          Dimensions, inches{dimensionsRequired ? <span className="text-ledger-neg"> *</span> : null}
-                        </p>
+                        <p className={LABEL_CLASS}>Dimensions, inches</p>
                         <div className="grid gap-3 sm:grid-cols-3">
                           <TextField
                             id="length-in"
                             label="Length"
                             value={form.lengthIn}
                             inputMode="decimal"
-                            required={dimensionsRequired}
+                            required={false}
                             onChange={(value) => setForm((current) => ({ ...current, lengthIn: value }))}
                           />
                           <TextField
@@ -805,7 +819,7 @@ export default function PublicQuotePage() {
                             label="Width"
                             value={form.widthIn}
                             inputMode="decimal"
-                            required={dimensionsRequired}
+                            required={false}
                             onChange={(value) => setForm((current) => ({ ...current, widthIn: value }))}
                           />
                           <TextField
@@ -813,7 +827,7 @@ export default function PublicQuotePage() {
                             label="Height"
                             value={form.heightIn}
                             inputMode="decimal"
-                            required={dimensionsRequired}
+                            required={false}
                             onChange={(value) => setForm((current) => ({ ...current, heightIn: value }))}
                           />
                         </div>
@@ -862,7 +876,14 @@ export default function PublicQuotePage() {
                         />
                       </div>
                       </div>
-                      <StepControls showPrevious onPrevious={previousStep} />
+                      <StepControls
+                        onClear={clearSection}
+                        showPrevious
+                        onPrevious={previousStep}
+                        showSubmit
+                        submitDisabled={!quoteReady || submitting || !now}
+                        submitting={submitting}
+                      />
                     </section>
                   ) : null}
                 </Reveal>
@@ -889,21 +910,24 @@ export default function PublicQuotePage() {
   );
 }
 
-function validateForm(form: QuoteFormState, dimensionsRequired: boolean): string | null {
-  if (!isLocationComplete(form.origin)) return "Select the pickup state, city, and ZIP.";
-  if (!isLocationComplete(form.destination)) return "Select the delivery state, city, and ZIP.";
-  if (!form.serviceType || !form.equipmentType) return "Select the equipment and service.";
-  if (!form.commodity || !form.packagingType) return "Select the commodity and packaging.";
-  if (!isPositiveDecimal(form.weightLb)) return "Enter the total weight in pounds.";
-  if (!areDimensionsReady(form, dimensionsRequired)) {
-    return dimensionsRequired
-      ? "Dimensions are required for Dry van, Flatbed, and Step deck."
-      : "Enter length, width, and height together.";
+function validateForm(form: QuoteFormState): string | null {
+  if (!isLocationComplete(form.origin, form.serviceType === "Drayage")) {
+    return form.serviceType === "Drayage" ? "Select the pickup port ZIP." : "Select the pickup ZIP.";
   }
+  if (!isLocationComplete(form.destination, form.serviceType === "Drayage")) {
+    return form.serviceType === "Drayage" ? "Select the delivery port ZIP." : "Select the delivery ZIP.";
+  }
+  if (!form.serviceType || !form.equipmentType) return "Select the service and equipment.";
+  if (form.serviceType !== "Drayage" && !form.commodity) return "Select the commodity.";
+  if (!form.packagingType) return "Select the packaging.";
+  if (!isPositiveDecimal(form.weightLb)) return "Enter the total weight in pounds.";
+  if (!areDimensionsReady(form)) return "Enter length, width, and height together.";
   if (!/^\d+$/.test(form.packagingQuantity) || Number(form.packagingQuantity) < 1) {
     return "Enter the packaging quantity.";
   }
-  if (!isGeneralComplete(form)) return "Select a country code and complete the customer and pricing contact.";
+  if (!isGeneralComplete(form)) {
+    return "Select the customer, or mark the customer as not listed, and add the company email.";
+  }
   return null;
 }
 
@@ -995,7 +1019,9 @@ function RequestPanel({
         : "Ready to send";
   const details = [
     form.equipmentType && form.serviceType ? `${equipmentLabel(form.equipmentType)} · ${form.serviceType}` : null,
-    form.commodity || null,
+    form.serviceType === "Drayage"
+      ? form.commodityFlags.join(", ") || null
+      : form.commodity || null,
     form.weightLb.trim() ? `${form.weightLb.trim()} lb` : null,
     form.packagingType ? `${form.packagingType}${form.packagingQuantity ? ` · ${form.packagingQuantity}` : ""}` : null,
     form.clientCompanyName.trim() || null,
@@ -1103,70 +1129,560 @@ function Reveal({ children }: { children: ReactNode }) {
   );
 }
 
-function LocationCard({
+const PORT_FIELDS = [
+  { key: "name", label: "Name", placeholder: "Search port name" },
+  { key: "city", label: "City", placeholder: "Search city" },
+  { key: "zip", label: "ZIP code", placeholder: "Search ZIP code" },
+  { key: "country", label: "Country", placeholder: "Country" },
+  { key: "state", label: "State", placeholder: "State" },
+  { key: "address", label: "Address", placeholder: "Address" },
+] as const;
+
+type PortFieldKey = (typeof PORT_FIELDS)[number]["key"];
+
+const EMPTY_PORT_TEXT: Record<PortFieldKey, string> = {
+  name: "",
+  city: "",
+  zip: "",
+  country: "",
+  state: "",
+  address: "",
+};
+
+function portText(port: PublicQuotePort): Record<PortFieldKey, string> {
+  return {
+    name: port.port_name,
+    city: port.city,
+    zip: port.zip_code,
+    country: port.country,
+    state: port.state_code,
+    address: port.address,
+  };
+}
+
+function locationFromPort(port: PublicQuotePort): LocationValue {
+  return {
+    country: port.country,
+    state: port.state_code,
+    city: port.city,
+    name: port.port_name,
+    address: port.address,
+    zip: port.zip_code,
+  };
+}
+
+function portFieldValue(port: PublicQuotePort, field: PortFieldKey): string {
+  return portText(port)[field];
+}
+
+function zipMatches(portZip: string, query: string): boolean {
+  const typed = query.trim().toUpperCase();
+  if (!typed) return true;
+  const stored = portZip.toUpperCase();
+  const compactTyped = typed.replace(/\s/g, "");
+  const compactStored = stored.replace(/\s/g, "");
+  if (stored.startsWith(typed) || compactStored.startsWith(compactTyped)) return true;
+  if (/^\d+$/.test(compactTyped) && /^\d+$/.test(compactStored)) {
+    return compactStored.replace(/^0+/, "").startsWith(compactTyped.replace(/^0+/, ""));
+  }
+  return false;
+}
+
+function portMatches(port: PublicQuotePort, text: Record<PortFieldKey, string>, ignore?: PortFieldKey): boolean {
+  return PORT_FIELDS.every((field) => {
+    if (field.key === ignore) return true;
+    const query = text[field.key].trim();
+    if (!query) return true;
+    if (field.key === "zip") return zipMatches(port.zip_code, query);
+    return portFieldValue(port, field.key).toLowerCase().includes(query.toLowerCase());
+  });
+}
+
+function PortLocationField({
   title,
   idPrefix,
   value,
-  states,
-  cities,
-  zips,
-  statesLoading,
-  citiesLoading,
-  zipsLoading,
-  onStateChange,
-  onCityChange,
-  onZipChange,
+  onChange,
 }: {
   title: string;
   idPrefix: string;
   value: LocationValue;
-  states: PublicQuoteStateOption[];
-  cities: string[];
-  zips: string[];
-  statesLoading: boolean;
-  citiesLoading: boolean;
-  zipsLoading: boolean;
-  onStateChange: (state: string) => void;
-  onCityChange: (city: string) => void;
-  onZipChange: (zip: string) => void;
+  onChange: (value: LocationValue) => void;
 }) {
-  const summary = placeWithZip(value);
+  const [ports, setPorts] = useState<PublicQuotePort[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [text, setText] = useState<Record<PortFieldKey, string>>(EMPTY_PORT_TEXT);
+  const [openField, setOpenField] = useState<PortFieldKey | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const sentKey = useRef("");
+
+  useEffect(() => {
+    let cancelled = false;
+    apiListPublicQuotePorts()
+      .then((rows) => {
+        if (!cancelled) setPorts(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load ports.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = `${value.zip}|${value.name}|${value.address}`;
+    if (key === sentKey.current) return;
+    sentKey.current = key;
+    if (!value.zip && !value.name && !value.city) {
+      setText(EMPTY_PORT_TEXT);
+      return;
+    }
+    setText({
+      name: value.name,
+      city: value.city,
+      zip: value.zip,
+      country: value.country,
+      state: value.state,
+      address: value.address,
+    });
+  }, [value.address, value.city, value.country, value.name, value.state, value.zip]);
+
+  useEffect(() => {
+    if (!openField) return;
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpenField(null);
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [openField]);
+
+  function commit(port: PublicQuotePort) {
+    const next = locationFromPort(port);
+    sentKey.current = `${next.zip}|${next.name}|${next.address}`;
+    setText(portText(port));
+    setOpenField(null);
+    onChange(next);
+  }
+
+  function applyText(next: Record<PortFieldKey, string>) {
+    const matched = ports.filter((port) => portMatches(port, next));
+    if (matched.length === 1 && PORT_FIELDS.every((field) => portFieldValue(matched[0], field.key) === next[field.key])) {
+      commit(matched[0]);
+      return;
+    }
+    setText(next);
+    if (value.name || value.zip) {
+      sentKey.current = "||";
+      onChange(EMPTY_LOCATION);
+    }
+  }
+
+  function chooseValue(field: PortFieldKey, exact: string) {
+    const next = { ...text, [field]: exact };
+    const matched = ports.filter((port) => portMatches(port, next));
+    if (matched.length === 1) {
+      commit(matched[0]);
+      return;
+    }
+    const cleaned = { ...next };
+    for (const item of PORT_FIELDS) {
+      if (item.key === field) continue;
+      const values = [...new Set(matched.map((port) => portFieldValue(port, item.key)))];
+      if (values.length === 1) cleaned[item.key] = values[0];
+      else if (cleaned[item.key] && !values.includes(cleaned[item.key])) cleaned[item.key] = "";
+    }
+    applyText(cleaned);
+    setOpenField(null);
+  }
+
+  function choosePort(port: PublicQuotePort) {
+    commit(port);
+  }
+
   return (
-    <div>
+    <div ref={rootRef}>
+      <p className={LABEL_CLASS}>{title}</p>
+      <div className="grid gap-2">
+        {PORT_FIELDS.map((field) => {
+          const pool = ports.filter((port) => portMatches(port, text, field.key));
+          const query = text[field.key].trim().toLowerCase();
+          const narrowed = pool.filter((port) => {
+            if (!query) return true;
+            if (field.key === "zip") return zipMatches(port.zip_code, text[field.key]);
+            return portFieldValue(port, field.key).toLowerCase().includes(query);
+          });
+          const portOptions = field.key === "name" || field.key === "address" ? narrowed : [];
+          const valueOptions =
+            field.key === "name" || field.key === "address"
+              ? []
+              : [...new Set(narrowed.map((port) => portFieldValue(port, field.key)))].sort();
+          const constrained = PORT_FIELDS.some((item) => item.key !== field.key && text[item.key].trim().length > 0);
+          const showList = openField === field.key && (query.length >= 1 || constrained);
+          return (
+            <div key={field.key} className={`relative ${openField === field.key ? "z-20" : ""}`}>
+              <label className={LABEL_CLASS} htmlFor={`${idPrefix}-${field.key}`}>
+                {field.label}
+              </label>
+              <input
+                id={`${idPrefix}-${field.key}`}
+                value={text[field.key]}
+                placeholder={field.placeholder}
+                autoComplete="off"
+                className={FIELD_CLASS}
+                onFocus={() => setOpenField(field.key)}
+                onChange={(event) => {
+                  const nextValue = field.key === "zip" || field.key === "state" || field.key === "country"
+                    ? event.target.value.toUpperCase()
+                    : event.target.value;
+                  setOpenField(field.key);
+                  applyText({ ...text, [field.key]: nextValue });
+                }}
+              />
+              {showList ? (
+                <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+                  {portOptions.map((port) => (
+                    <li key={`${port.zip_code}-${port.port_name}-${port.address}`}>
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        onClick={() => choosePort(port)}
+                      >
+                        <span className="font-semibold">{portFieldValue(port, field.key)}</span>
+                        <span className="mt-0.5 block truncate text-ledger-ink-2">
+                          {field.key === "name"
+                            ? `${port.city}, ${port.state_code} ${port.zip_code}`
+                            : `${port.port_name} · ${port.city}`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {valueOptions.map((option) => (
+                    <li key={option}>
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        onClick={() => chooseValue(field.key, option)}
+                      >
+                        {option}
+                      </button>
+                    </li>
+                  ))}
+                  {portOptions.length === 0 && valueOptions.length === 0 ? (
+                    <li className="px-3 py-2 text-sm text-ledger-ink-3">No matches.</li>
+                  ) : null}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {loadError ? (
+        <p className="mt-2 text-sm text-ledger-neg" role="alert">
+          {loadError}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ZipLocationField({
+  title,
+  idPrefix,
+  value,
+  onChange,
+}: {
+  title: string;
+  idPrefix: string;
+  value: LocationValue;
+  onChange: (value: LocationValue) => void;
+}) {
+  const [query, setQuery] = useState(value.zip);
+  const [matches, setMatches] = useState<PublicQuoteLocationMatch[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const summary = placeWithZip(value);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2 || (value.zip === term && value.state && value.city)) {
+      setMatches([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      apiLookupPublicQuoteZip(term)
+        .then((rows) => {
+          if (!cancelled) setMatches(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setMatches([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, value.city, value.state, value.zip]);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [open]);
+
+  return (
+    <div ref={rootRef}>
       <p className={LABEL_CLASS}>{title}</p>
       <div className="flex items-center gap-2 rounded-lg border border-ledger-rule bg-ledger-paper px-3 py-3">
         <MapPin className="h-4 w-4 shrink-0 text-ledger-mid" aria-hidden="true" />
-        <span className="truncate text-sm font-medium text-ledger-ink">{summary ?? "Select a location"}</span>
+        <span className="truncate text-sm font-medium text-ledger-ink">{summary ?? "Search a ZIP code"}</span>
       </div>
-      <div className="mt-3 space-y-2">
-        <SelectField
-          id={`${idPrefix}-state`}
-          label="State"
-          value={value.state}
-          disabled={statesLoading}
-          placeholder={statesLoading ? "Loading states…" : "State"}
-          options={states.map((state) => ({ value: state.code, label: `${state.name} (${state.code})` }))}
-          onChange={onStateChange}
-        />
-        <SelectField
-          id={`${idPrefix}-city`}
-          label="City"
-          value={value.city}
-          disabled={!value.state || citiesLoading}
-          placeholder={!value.state ? "City" : citiesLoading ? "Loading cities…" : "City"}
-          options={cities.map((city) => ({ value: city, label: city }))}
-          onChange={onCityChange}
-        />
-        <SelectField
+      <div className="relative mt-3">
+        <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
+          ZIP code
+          <span className="text-ledger-neg"> *</span>
+        </label>
+        <input
           id={`${idPrefix}-zip`}
-          label="ZIP code"
-          value={value.zip}
-          disabled={!value.city || zipsLoading}
-          placeholder={!value.city ? "ZIP code" : zipsLoading ? "Loading ZIP codes…" : "ZIP code"}
-          options={zips.map((zip) => ({ value: zip, label: zip }))}
-          onChange={onZipChange}
+          value={query}
+          autoComplete="postal-code"
+          placeholder="Type a ZIP code"
+          className={FIELD_CLASS}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            const next = event.target.value.toUpperCase();
+            setQuery(next);
+            setOpen(true);
+            onChange({ zip: "", state: "", city: "", country: "", name: "", address: "" });
+          }}
         />
+        {open && query.trim().length >= 2 ? (
+          <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+            {loading ? <li className="px-3 py-2 text-sm text-ledger-ink-3">Searching ZIP codes…</li> : null}
+            {!loading && matches.length === 0 ? (
+              <li className="px-3 py-2 text-sm text-ledger-ink-3">No ZIP codes match.</li>
+            ) : null}
+            {matches.map((item) => (
+              <li key={`${item.zip_code}-${item.city}-${item.state_code}`}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                  onClick={() => {
+                    onChange({
+                      state: item.state_code,
+                      city: item.city,
+                      zip: item.zip_code,
+                      country: "",
+                      name: "",
+                      address: "",
+                    });
+                    setQuery(item.zip_code);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="font-semibold">{item.zip_code}</span>
+                  <span className="truncate text-ledger-ink-2">
+                    {item.city}, {item.state_code}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <TextField id={`${idPrefix}-state`} label="State" value={value.state} required={false} readOnly onChange={() => undefined} />
+        <TextField id={`${idPrefix}-city`} label="City" value={value.city} required={false} readOnly onChange={() => undefined} />
+      </div>
+    </div>
+  );
+}
+
+function CompanyNameField({
+  query,
+  selectedName,
+  notListed,
+  companyName,
+  assignedBdm,
+  bdms,
+  onQueryChange,
+  onSelect,
+  onNotListedChange,
+  onCompanyNameChange,
+  onAssignedBdmChange,
+}: {
+  query: string;
+  selectedName: string;
+  notListed: boolean;
+  companyName: string;
+  assignedBdm: string;
+  bdms: string[];
+  onQueryChange: (value: string) => void;
+  onSelect: (customer: PublicQuoteCustomerOption) => void;
+  onNotListedChange: (checked: boolean) => void;
+  onCompanyNameChange: (value: string) => void;
+  onAssignedBdmChange: (value: string) => void;
+}) {
+  const [matches, setMatches] = useState<PublicQuoteCustomerOption[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (notListed || term.length < 2) {
+      setMatches([]);
+      setLoading(false);
+      setSearched(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      apiSearchPublicQuoteCustomers(term)
+        .then((rows) => {
+          if (!cancelled) {
+            setMatches(rows);
+            setSearched(true);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setMatches([]);
+            setSearched(true);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [notListed, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [open]);
+
+  const typed = query.trim().toLowerCase();
+  const exactMatch =
+    matches.some((item) => item.name_customer.trim().toLowerCase() === typed) ||
+    selectedName.trim().toLowerCase() === typed;
+  const missing = searched && !loading && !notListed && typed.length >= 2 && !exactMatch;
+
+  return (
+    <div ref={rootRef} className="space-y-3">
+      {notListed ? (
+        <TextField
+          id="client-company"
+          label="Company name"
+          value={companyName}
+          autoComplete="organization"
+          onChange={onCompanyNameChange}
+        />
+      ) : (
+        <div className="relative">
+          <label className={LABEL_CLASS} htmlFor="client-company">
+            Company name
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id="client-company"
+            value={query}
+            autoComplete="organization"
+            placeholder="Type to search a customer"
+            className={FIELD_CLASS}
+            onFocus={() => setOpen(true)}
+            onChange={(event) => {
+              onQueryChange(event.target.value);
+              setOpen(true);
+            }}
+          />
+          {open && query.trim().length >= 2 ? (
+            <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+              {loading ? <li className="px-3 py-2 text-sm text-ledger-ink-3">Searching customers…</li> : null}
+              {matches.map((item) => (
+                <li key={item.name_customer}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => {
+                      onSelect(item);
+                      setOpen(false);
+                    }}
+                  >
+                    {item.name_customer}
+                  </button>
+                </li>
+              ))}
+              {!loading && matches.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-ledger-ink-3">No customers match.</li>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
+      )}
+      {missing ? (
+        <label className="flex items-start gap-2 rounded-lg border border-ledger-rule bg-ledger-paper px-3 py-3 text-sm text-ledger-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={notListed}
+            onChange={(event) => onNotListedChange(event.target.checked)}
+          />
+          <span>This customer is not in the list. Enter the company name and assign a BDM.</span>
+        </label>
+      ) : null}
+      {notListed ? (
+        <div className="space-y-3">
+          <label className="flex items-start gap-2 text-sm text-ledger-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={notListed}
+              onChange={(event) => onNotListedChange(event.target.checked)}
+            />
+            <span>Customer is not listed. Company name and BDM stay open.</span>
+          </label>
+          <div>
+            <label className={LABEL_CLASS} htmlFor="assigned-bdm">
+              BDM
+              <span className="text-ledger-neg"> *</span>
+            </label>
+            <select
+              id="assigned-bdm"
+              value={assignedBdm}
+              className={FIELD_CLASS}
+              onChange={(event) => onAssignedBdmChange(event.target.value)}
+            >
+              <option value="">Select a BDM</option>
+              {bdms.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1228,26 +1744,40 @@ function ChipButton({
 }
 
 function StepControls({
+  onClear,
   showPrevious = false,
   onPrevious,
   showContinue = false,
   continueDisabled = false,
   onContinue,
+  showSubmit = false,
+  submitDisabled = false,
+  submitting = false,
 }: {
+  onClear: () => void;
   showPrevious?: boolean;
   onPrevious?: () => void;
   showContinue?: boolean;
   continueDisabled?: boolean;
   onContinue?: () => void;
+  showSubmit?: boolean;
+  submitDisabled?: boolean;
+  submitting?: boolean;
 }) {
   return (
-    <div className={`mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center ${showContinue ? "sm:justify-between" : ""}`}>
-      {showPrevious && onPrevious ? (
-        <button type="button" onClick={onPrevious} className={SECONDARY_BUTTON_CLASS}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back
+    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col-reverse gap-3 sm:flex-row">
+        {showPrevious && onPrevious ? (
+          <button type="button" onClick={onPrevious} className={SECONDARY_BUTTON_CLASS}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back
+          </button>
+        ) : null}
+        <button type="button" onClick={onClear} className={SECONDARY_BUTTON_CLASS}>
+          <Eraser className="h-4 w-4" aria-hidden="true" />
+          Clear
         </button>
-      ) : null}
+      </div>
       {showContinue && onContinue ? (
         <button
           type="button"
@@ -1256,6 +1786,16 @@ function StepControls({
           className={`${PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
         >
           Continue
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
+      {showSubmit ? (
+        <button
+          type="submit"
+          disabled={submitDisabled}
+          className={`${PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          {submitting ? "Saving quote…" : "Submit quote"}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
@@ -1284,12 +1824,14 @@ function PhoneField({
   idPrefix,
   prefix,
   number,
+  required = true,
   onPrefixChange,
   onNumberChange,
 }: {
   idPrefix: string;
   prefix: string;
   number: string;
+  required?: boolean;
   onPrefixChange: (value: string) => void;
   onNumberChange: (value: string) => void;
 }) {
@@ -1320,7 +1862,7 @@ function PhoneField({
     <div>
       <p className={LABEL_CLASS}>
         Phone
-        <span className="text-ledger-neg"> *</span>
+        {required ? <span className="text-ledger-neg"> *</span> : null}
       </p>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div ref={rootRef} className="relative">
@@ -1409,6 +1951,7 @@ function TextField({
   autoComplete,
   inputMode,
   required = true,
+  readOnly = false,
 }: {
   id: string;
   label: string;
@@ -1418,6 +1961,7 @@ function TextField({
   autoComplete?: string;
   inputMode?: "text" | "decimal" | "numeric" | "tel" | "email";
   required?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <div>
@@ -1431,49 +1975,10 @@ function TextField({
         value={value}
         autoComplete={autoComplete}
         inputMode={inputMode}
-        className={FIELD_CLASS}
+        readOnly={readOnly}
+        className={`${FIELD_CLASS} ${readOnly ? "bg-ledger-paper" : ""}`}
         onChange={(event) => onChange(event.target.value)}
       />
-    </div>
-  );
-}
-
-function SelectField({
-  id,
-  label,
-  value,
-  placeholder,
-  options,
-  onChange,
-  disabled = false,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  placeholder: string;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div>
-      <label className="sr-only" htmlFor={id}>
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        disabled={disabled}
-        className={`${FIELD_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

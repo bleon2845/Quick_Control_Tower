@@ -55,7 +55,10 @@ import type {
 } from "@/types/operational-overview";
 import type {
   PublicQuoteCreated,
+  PublicQuoteCustomerOption,
+  PublicQuoteLocationMatch,
   PublicQuotePayload,
+  PublicQuotePort,
   PublicQuoteStateOption,
 } from "@/types/public-quotes";
 
@@ -1367,6 +1370,53 @@ export async function apiListPublicQuoteZips(state: string, city: string): Promi
   if (!res.ok) throw new Error(await parseError(res));
   const data = (await res.json()) as { zips: string[] };
   return data.zips;
+}
+
+export async function apiLookupPublicQuoteZip(zipCode: string): Promise<PublicQuoteLocationMatch[]> {
+  const params = new URLSearchParams({ zip: zipCode });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/locations/lookup?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { locations: PublicQuoteLocationMatch[] };
+  return data.locations;
+}
+
+export async function apiListPublicQuotePorts(): Promise<PublicQuotePort[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/public-quotes/ports`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { ports: PublicQuotePort[] };
+  return data.ports;
+}
+
+export async function apiLookupPublicQuotePort(zipCode: string): Promise<PublicQuotePort[]> {
+  const params = new URLSearchParams({ zip: zipCode });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/ports/lookup?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { ports: PublicQuotePort[] };
+  return data.ports;
+}
+
+export async function apiSearchPublicQuoteCustomers(query: string): Promise<PublicQuoteCustomerOption[]> {
+  const params = new URLSearchParams({ q: query });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/customers?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { customers: PublicQuoteCustomerOption[] };
+  return data.customers;
+}
+
+export async function apiListPublicQuoteBdms(): Promise<string[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/public-quotes/bdms`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { bdms: string[] };
+  return data.bdms;
 }
 
 export async function apiSubmitPublicQuote(payload: PublicQuotePayload): Promise<PublicQuoteCreated> {

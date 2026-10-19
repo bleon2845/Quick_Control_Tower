@@ -6,11 +6,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from api.app.rate_limit import PUBLIC_QUOTE_SUBMIT_LIMIT, limit_auth
+from api.app.rate_limit import PUBLIC_QUOTE_LOOKUP_LIMIT, PUBLIC_QUOTE_SUBMIT_LIMIT, limit_auth
 from api.app.schemas.public_quotes import (
+    PublicQuoteBdmsResponse,
     PublicQuoteCitiesResponse,
     PublicQuoteCreate,
     PublicQuoteCreated,
+    PublicQuoteCustomer,
+    PublicQuoteCustomersResponse,
+    PublicQuoteLocationLookupResponse,
+    PublicQuoteLocationMatch,
+    PublicQuotePort,
+    PublicQuotePortsResponse,
     PublicQuoteState,
     PublicQuoteStatesResponse,
     PublicQuoteZipsResponse,
@@ -19,9 +26,14 @@ from services.public_freight_quotes import (
     PublicQuoteInput,
     PublicQuoteValidationError,
     create_public_freight_quote,
+    list_commercial_bdms,
     list_enabled_cities,
     list_enabled_states,
     list_enabled_zips,
+    list_locations_by_zip,
+    list_ports,
+    list_ports_by_zip,
+    search_quote_customers,
 )
 
 router = APIRouter(prefix="/public-quotes", tags=["public-quotes"])
@@ -42,15 +54,20 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         client_company_name=body.client_company_name,
         client_email=body.client_email,
         client_phone=body.client_phone,
-        executive_name=body.executive_name,
-        executive_email=body.executive_email,
-        executive_phone=body.executive_phone,
+        customer_not_in_catalog=body.customer_not_in_catalog,
+        assigned_bdm=body.assigned_bdm,
         origin_state=body.origin_state,
         origin_city=body.origin_city,
         origin_zip=body.origin_zip,
         destination_state=body.destination_state,
         destination_city=body.destination_city,
         destination_zip=body.destination_zip,
+        origin_country=body.origin_country,
+        origin_location_name=body.origin_location_name,
+        origin_address=body.origin_address,
+        destination_country=body.destination_country,
+        destination_location_name=body.destination_location_name,
+        destination_address=body.destination_address,
         service_type=body.service_type,
         equipment_type=body.equipment_type,
         commodity=body.commodity,
@@ -96,6 +113,69 @@ def quote_zips(
     except PublicQuoteValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PublicQuoteZipsResponse(zips=zips)
+
+
+@router.get("/locations/lookup", response_model=PublicQuoteLocationLookupResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_locations_by_zip(
+    request: Request,
+    zip_code: Annotated[str, Query(min_length=2, max_length=12, alias="zip")],
+) -> PublicQuoteLocationLookupResponse:
+    try:
+        locations = list_locations_by_zip(zip_code)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuoteLocationLookupResponse(
+        locations=[PublicQuoteLocationMatch(**item) for item in locations]
+    )
+
+
+@router.get("/ports", response_model=PublicQuotePortsResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_ports(request: Request) -> PublicQuotePortsResponse:
+    try:
+        ports = list_ports()
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuotePortsResponse(ports=[PublicQuotePort(**item) for item in ports])
+
+
+@router.get("/ports/lookup", response_model=PublicQuotePortsResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_ports_by_zip(
+    request: Request,
+    zip_code: Annotated[str, Query(min_length=2, max_length=12, alias="zip")],
+) -> PublicQuotePortsResponse:
+    try:
+        ports = list_ports_by_zip(zip_code)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuotePortsResponse(ports=[PublicQuotePort(**item) for item in ports])
+
+
+@router.get("/customers", response_model=PublicQuoteCustomersResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_customers(
+    request: Request,
+    q: Annotated[str, Query(min_length=2, max_length=80)],
+) -> PublicQuoteCustomersResponse:
+    try:
+        customers = search_quote_customers(q)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuoteCustomersResponse(
+        customers=[PublicQuoteCustomer(**item) for item in customers]
+    )
+
+
+@router.get("/bdms", response_model=PublicQuoteBdmsResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_bdms(request: Request) -> PublicQuoteBdmsResponse:
+    try:
+        bdms = list_commercial_bdms()
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuoteBdmsResponse(bdms=bdms)
 
 
 @router.post("", response_model=PublicQuoteCreated, status_code=201)

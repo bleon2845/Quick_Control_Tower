@@ -14,19 +14,24 @@ class PublicQuoteCreate(BaseModel):
     issued_at: datetime
     client_company_name: str = Field(min_length=1, max_length=160)
     client_email: str = Field(min_length=3, max_length=254)
-    client_phone: str = Field(min_length=7, max_length=30)
-    executive_name: str = Field(min_length=1, max_length=120)
-    executive_email: str = Field(min_length=3, max_length=254)
-    executive_phone: str = Field(min_length=7, max_length=30)
+    client_phone: str | None = Field(default=None, max_length=30)
+    customer_not_in_catalog: bool = False
+    assigned_bdm: str | None = Field(default=None, max_length=120)
     origin_state: str = Field(min_length=2, max_length=2)
     origin_city: str = Field(min_length=1, max_length=80)
     origin_zip: str = Field(min_length=3, max_length=12)
     destination_state: str = Field(min_length=2, max_length=2)
     destination_city: str = Field(min_length=1, max_length=80)
     destination_zip: str = Field(min_length=3, max_length=12)
+    origin_country: str | None = Field(default=None, max_length=40)
+    origin_location_name: str | None = Field(default=None, max_length=80)
+    origin_address: str | None = Field(default=None, max_length=120)
+    destination_country: str | None = Field(default=None, max_length=40)
+    destination_location_name: str | None = Field(default=None, max_length=80)
+    destination_address: str | None = Field(default=None, max_length=120)
     service_type: str = Field(min_length=2, max_length=40)
     equipment_type: str = Field(min_length=2, max_length=40)
-    commodity: str = Field(min_length=2, max_length=40)
+    commodity: str | None = Field(default=None, max_length=120)
     weight_lb: Decimal
     length_in: Decimal | None = None
     width_in: Decimal | None = None
@@ -57,3 +62,40 @@ class PublicQuoteCitiesResponse(BaseModel):
 
 class PublicQuoteZipsResponse(BaseModel):
     zips: list[str]
+
+
+class PublicQuoteCustomer(BaseModel):
+    name_customer: str
+    assigned_bdm: str
+
+
+class PublicQuoteCustomersResponse(BaseModel):
+    customers: list[PublicQuoteCustomer]
+
+
+class PublicQuoteBdmsResponse(BaseModel):
+    bdms: list[str]
+
+
+class PublicQuoteLocationMatch(BaseModel):
+    state_code: str
+    state_name: str
+    city: str
+    zip_code: str
+
+
+class PublicQuoteLocationLookupResponse(BaseModel):
+    locations: list[PublicQuoteLocationMatch]
+
+
+class PublicQuotePort(BaseModel):
+    country: str
+    state_code: str
+    city: str
+    port_name: str
+    address: str
+    zip_code: str
+
+
+class PublicQuotePortsResponse(BaseModel):
+    ports: list[PublicQuotePort]

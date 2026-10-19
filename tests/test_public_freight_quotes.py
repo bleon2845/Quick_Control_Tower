@@ -20,15 +20,20 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "client_company_name": "Acme Logistics",
         "client_email": "Ops@Acme.com",
         "client_phone": "305-555-0100",
-        "executive_name": "Ana Perez",
-        "executive_email": "ana@quick.us",
-        "executive_phone": "+1 305 555 0199",
+        "customer_not_in_catalog": True,
+        "assigned_bdm": "Juan Rojas",
         "origin_state": "fl",
         "origin_city": "Miami",
         "origin_zip": "33101",
         "destination_state": "TX",
         "destination_city": "Dallas",
         "destination_zip": "75201",
+        "origin_country": None,
+        "origin_location_name": None,
+        "origin_address": None,
+        "destination_country": None,
+        "destination_location_name": None,
+        "destination_address": None,
         "service_type": "FTL",
         "equipment_type": "Reefer",
         "commodity": "Reefer",
@@ -58,14 +63,82 @@ def test_quote_number_uses_the_customer_local_date() -> None:
     assert format_quote_number(7, issued) == "QCT-20261001-00007"
 
 
-def test_flatbed_step_deck_and_dry_van_require_dimensions() -> None:
+def test_equipment_does_not_require_dimensions() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     for equipment in ("Flatbed", "Step Deck", "Dry Van 53'"):
-        with pytest.raises(PublicQuoteValidationError, match="Dimensions"):
-            normalize_public_quote(
-                _quote(equipment_type=equipment),
-                now=issued,
-            )
+        quote = normalize_public_quote(_quote(equipment_type=equipment), now=issued)
+        assert quote.length_in is None
+
+
+def test_drayage_accepts_any_combination_of_flags() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    quote = normalize_public_quote(
+        _quote(
+            service_type="Drayage",
+            equipment_type="Container 40'",
+            commodity="Reefer, Bonded, Reefer",
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="UNITED STATES",
+            destination_location_name="Port of Whittier",
+            destination_address="2000 Anchorage Port Road",
+        ),
+        now=issued,
+    )
+    assert quote.commodity == "Bonded, Reefer"
+    blank = normalize_public_quote(
+        _quote(
+            service_type="Drayage",
+            equipment_type="OGG",
+            commodity=None,
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="UNITED STATES",
+            destination_location_name="Port of Whittier",
+            destination_address="2000 Anchorage Port Road",
+        ),
+        now=issued,
+    )
+    assert blank.commodity is None
+
+
+def test_equipment_follows_the_service() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    with pytest.raises(PublicQuoteValidationError, match="Equipment"):
+        normalize_public_quote(_quote(equipment_type="Container 20'"), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="port ZIP"):
+        normalize_public_quote(
+            _quote(service_type="Drayage", equipment_type="HC", commodity=None),
+            now=issued,
+        )
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    quote = normalize_public_quote(_quote(commodity="Hazmat Reefer"), now=issued)
+    assert quote.commodity == "Hazmat Reefer"
+
+
+def test_phone_is_optional_and_noncommercial_bdm_is_rejected() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    quote = normalize_public_quote(_quote(client_phone=None), now=issued)
+    assert quote.client_phone is None
+    assert quote.assigned_bdm == "JUAN ROJAS"
+    with pytest.raises(PublicQuoteValidationError, match="BDM"):
+        normalize_public_quote(_quote(assigned_bdm="Descartar"), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="BDM"):
+        normalize_public_quote(_quote(assigned_bdm="RENTA"), now=issued)
 
 
 def test_optional_equipment_accepts_blank_or_complete_dimensions() -> None:
