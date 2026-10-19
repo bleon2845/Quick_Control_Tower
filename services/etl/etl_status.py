@@ -27,6 +27,7 @@ from services.etl.sync_run_log import (
     PIPELINE_QUICKAPP_QUOTES,
     PIPELINE_QUICKBOOKS_QBO,
     PIPELINE_WAREHOUSE_STORAGE,
+    PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS,
 )
 
 EtlHealth = Literal["ok", "stale", "error", "never_run"]
@@ -137,6 +138,13 @@ ACTIVE_ETL_PIPELINES: tuple[EtlPipelineSpec, ...] = (
         "Bigin Activities",
         7,
         ((6, 35), (10, 5), (18, 35), (23, 35)),
+    ),
+    EtlPipelineSpec(
+        PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS,
+        "Vistas Finances",
+        "Finance dashboard views",
+        24,
+        ((10, 20),),
     ),
 )
 

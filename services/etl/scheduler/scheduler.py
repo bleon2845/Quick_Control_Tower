@@ -26,6 +26,8 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
   - sync_bigin_activities: +5 min respecto a deals
     = 06:35, 10:05, 18:35, 23:35 UTC
     = 01:35, 05:05, 13:35, 18:35 Colombia
+  - sync_finance_dashboard_snapshots: 10:20 UTC (diario) = 05:20 Colombia
+    (tras Bigin 10:00/10:05; antes de orders 11:00; corre aunque algún ETL haya fallado)
   - sync_easypost_weekly_rates: PAUSADO
 
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
@@ -94,6 +96,7 @@ _ASN_SUBPROCESS_TIMEOUT_S = 15 * 60
 _BIGIN_SUBPROCESS_TIMEOUT_S = 12 * 60
 _WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S = 15 * 60
 _PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S = 12 * 60
+_FINANCE_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 30 * 60
 
 
 def _run_etl_subprocess(
@@ -279,6 +282,18 @@ def _run_primus_quotes_job(logger: logging.Logger) -> None:
         module="services.etl.sync_primus_quotes",
         pipeline=PIPELINE_PRIMUS_QUOTES,
         timeout_s=_PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S,
+    )
+
+
+def _run_finance_dashboard_snapshots_job(logger: logging.Logger) -> None:
+    from services.etl.sync_run_log import PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_finance_dashboard_snapshots",
+        module="services.etl.sync_finance_dashboard_snapshots",
+        pipeline=PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS,
+        timeout_s=_FINANCE_DASHBOARD_SNAPSHOTS_TIMEOUT_S,
     )
 
 
@@ -521,6 +536,18 @@ def main() -> None:
         replace_existing=True,
         misfire_grace_time=300,
     )
+    # 05:20 Colombia = 10:20 UTC. Tras Bigin 10:00/10:05, antes de orders 11:00.
+    scheduler.add_job(
+        lambda: _run_finance_dashboard_snapshots_job(logger),
+        trigger="cron",
+        hour=10,
+        minute=20,
+        id="finance_dashboard_snapshots",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+        misfire_grace_time=600,
+    )
 
     logger.info(
         "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "
@@ -535,6 +562,7 @@ def main() -> None:
         "bigin deals 06:30/10:00/18:30/23:30 UTC "
         "(01:30/05:00/13:30/18:30 Colombia, fuera de orders :00); "
         "bigin activities +5 min; "
+        "finance dashboard snapshots 10:20 UTC (05:20 Colombia); "
         "easypost rates PAUSADO "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

@@ -59,6 +59,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
 | **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
+| **Activo** | `sync_finance_dashboard_snapshots` | Diario **10:20** | **05:20** | Tras Bigin 10:00/10:05; antes de orders 11:00. Corre aunque algún ETL haya fallado. Estado ETL: `finance_dashboard_snapshots` |
 | **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
 
 Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).
@@ -75,6 +76,7 @@ UTC 01:00  BI Smart services                             ← 20:00 Colombia día
      06:25  warehouse storage snapshot                   ← 01:25 Colombia
      06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
+     10:20  finance dashboard snapshots (JSON vistas)    ← 05:20 Colombia
      11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
      12:00  orders → orders_new
      12:30  ASN                                          ← 07:30 Colombia
@@ -360,6 +362,25 @@ El cargue Excel en Settings sigue como emergencia: mismos transforms; un archivo
 **Qué actualiza:** actividades Bigin → `bigin_activity`. Misma aislamiento en subprocess (timeout 12 min) que deals.
 
 **Manual:** `python -m services.etl.sync_bigin_activities`
+
+---
+
+### 3.11 `sync_finance_dashboard_snapshots`
+
+| | |
+|--|--|
+| **Estado** | Activo |
+| **Módulo Python** | `services/etl/sync_finance_dashboard_snapshots.py` |
+| **Cron** | `hour=10, minute=20` (diario) |
+| **Servidor (UTC)** | **10:20** |
+| **Colombia (UTC−5)** | **05:20** |
+| **Pipeline `etl_sync_run`** | `finance_dashboard_snapshots` |
+| **UI que alimenta** | [Finances](Finances.md) dashboard (cards, gráficas, meta de tablas) · panel **Estado ETL** |
+
+**Qué hace:** no llama APIs externas. Tras el lote de madrugada (QBO 06:00 → … → Bigin 06:35) y el Bigin de las 10:00 UTC, recalcula analytics derivadas y escribe JSON en `dashboard_snapshot` (últimos 18 meses + mes actual, filtros All). Calienta Redis (TTL 6 h, cubre el pico ~05:20–11:20 Colombia). **Corre aunque algún ETL del lote haya fallado.** `status=success` en Estado ETL = vistas creadas; `rows_upserted` = períodos escritos. Encaja entre Bigin 10:05 y orders 11:00 (timeout 30 min).
+
+**Manual:** `python -m services.etl.sync_finance_dashboard_snapshots`  
+Timeout subprocess **30 min**.
 
 ---
 
