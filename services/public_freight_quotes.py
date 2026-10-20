@@ -3,12 +3,14 @@
 Quotes are stored in ``usa_operation.public_freight_quotes``.
 The quote number is assigned by the database sequence.
 Validity is always 72 hours after the customer's issue timestamp.
-Origin and destination options come from enabled rows in ``public_quote_locations``,
-seeded from Primus shipper and consignee lanes.
+Origin and destination options come from enabled rows in ``public_quote_locations``.
+US ZIP codes are loaded from ``data/us_zip_codes.csv`` (GeoNames, geonames.org).
+Primus lanes add any extra city or Canadian postal code already in use.
 """
 
 from __future__ import annotations
 
+import csv
 import logging
 import re
 import threading
@@ -49,6 +51,23 @@ LOCAL_RATE_TYPES = ("Dedicated / Distribution", "LTL", "Airport Transfer", "FTL"
 DRAYAGE_FLAGS = ("Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle")
 NON_COMMERCIAL_ASSIGNED_BDM = frozenset({"DESCARTAR", "RENTA"})
 PACKAGING_TYPES = ("Pallet", "Boxes", "Skids", "Drums", "Crates")
+QUOTE_STATUSES = (
+    "Quoted",
+    "Awaiting a Response",
+    "Pending Review",
+    "Won",
+    "Lost",
+    "Cancelled",
+)
+LOCAL_STATE = "FL"
+PREPARER_EMAILS = (
+    "laura.aguirre@quick.us",
+    "brallan.leon@quick.us",
+    "juan.mesa@quick.us",
+    "maria.ferrer@quick.us",
+    "maribel.acosta@quick.us",
+    "santiago.dossman@quick.us",
+)
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _STATE_RE = re.compile(r"^[A-Z]{2}$")
@@ -57,6 +76,8 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "091_public_freight_quotes_customer_contact.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "092_public_quote_ports.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "094_public_freight_quotes_local_pricing.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "095_public_freight_quotes_preparer_status.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "096_public_quote_locations_us_zips.sql",
 )
 
 _schema_ready = False
@@ -73,6 +94,7 @@ class PublicQuoteInput:
     client_company_name: str
     client_email: str
     client_phone: str | None
+    preparer_email: str
     customer_not_in_catalog: bool
     assigned_bdm: str | None
     origin_state: str
@@ -98,8 +120,9 @@ class PublicQuoteInput:
     packaging_type: str
     packaging_quantity: int
     special_requirements: str | None
-    cost_amount: Decimal
+    cost_amount: Decimal | None
     sale_amount: Decimal
+    quote_status: str
 
 
 @dataclass(frozen=True)
@@ -109,6 +132,7 @@ class NormalizedPublicQuote:
     client_company_name: str
     client_email: str
     client_phone: str | None
+    preparer_email: str
     customer_not_in_catalog: bool
     assigned_bdm: str | None
     origin_state: str
@@ -134,8 +158,9 @@ class NormalizedPublicQuote:
     packaging_type: str
     packaging_quantity: int
     special_requirements: str | None
-    cost_amount: Decimal
+    cost_amount: Decimal | None
     sale_amount: Decimal
+    quote_status: str
 
 
 @dataclass(frozen=True)
@@ -171,6 +196,8 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         payload.height_in,
     )
     special = _optional_text(payload.special_requirements, field="Special requirements", max_len=2000)
+    service_type = _choice(payload.service_type, SERVICE_TYPES, field="Service type")
+    cost_amount = _money(payload.cost_amount, field="Cost", required=service_type != "Local")
 
     quote = NormalizedPublicQuote(
         issued_at=issued_at,
@@ -180,6 +207,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         ),
         client_email=_clean_email(payload.client_email, field="Customer email"),
         client_phone=_optional_phone(payload.client_phone, field="Customer phone"),
+        preparer_email=_preparer_email(payload.preparer_email),
         customer_not_in_catalog=bool(payload.customer_not_in_catalog),
         assigned_bdm=_assigned_bdm(
             payload.assigned_bdm,
@@ -201,7 +229,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
             payload.destination_location_name, field="Delivery name", max_len=80
         ),
         destination_address=_place_detail(payload.destination_address, field="Delivery address", max_len=120),
-        service_type=_choice(payload.service_type, SERVICE_TYPES, field="Service type"),
+        service_type=service_type,
         equipment_type=_equipment(payload.service_type, payload.equipment_type),
         rate_type=_rate_type(payload.service_type, payload.rate_type),
         commodity=_commodity(payload.service_type, payload.commodity),
@@ -212,10 +240,11 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         packaging_type=_choice(payload.packaging_type, PACKAGING_TYPES, field="Packaging"),
         packaging_quantity=_quantity(payload.packaging_quantity),
         special_requirements=special,
-        cost_amount=_positive_decimal(payload.cost_amount, field="Cost", maximum=MAX_MONEY_USD, unit="USD"),
+        cost_amount=cost_amount,
         sale_amount=_positive_decimal(
             payload.sale_amount, field="Sale value", maximum=MAX_MONEY_USD, unit="USD"
         ),
+        quote_status=_choice(payload.quote_status, QUOTE_STATUSES, field="Quote status"),
     )
     _validate_place_mode(quote)
     return quote
@@ -230,6 +259,7 @@ def ensure_public_freight_quote_schema() -> None:
         if _schema_ready:
             return
         _apply_schema()
+        _ensure_us_zip_catalog()
         _schema_ready = True
 
 
@@ -282,29 +312,70 @@ def list_enabled_zips(state_code: str, city: str) -> list[str]:
     return list(rows)
 
 
-def list_locations_by_zip(zip_prefix: str) -> list[dict[str, str]]:
+def list_locations_by_zip(zip_prefix: str, *, state_code: str | None = None) -> list[dict[str, str]]:
     """Enabled lanes whose ZIP starts with the typed prefix."""
     prefix = _zip_prefix(zip_prefix)
     if len(prefix) < 2:
         return []
+    state = _clean_state(state_code, field="State") if state_code else None
     ensure_public_freight_quote_schema()
     sql = text(
         """
         SELECT state_code, MIN(state_name) AS state_name, city, zip_code
         FROM public_quote_locations
-        WHERE enabled AND zip_code LIKE :prefix || '%'
+        WHERE enabled
+          AND zip_code LIKE :prefix || '%'
+          AND (:state_code IS NULL OR state_code = :state_code)
         GROUP BY state_code, city, zip_code
         ORDER BY zip_code, city
-        LIMIT 20
+        LIMIT 100
         """
     )
     with engine.connect() as conn:
-        rows = conn.execute(sql, {"prefix": prefix}).mappings().all()
+        rows = conn.execute(sql, {"prefix": prefix, "state_code": state}).mappings().all()
     return [
         {
             "state_code": row["state_code"],
             "state_name": row["state_name"],
             "city": row["city"],
+            "zip_code": row["zip_code"],
+        }
+        for row in rows
+    ]
+
+
+def search_cities(query: str, *, state_code: str | None = None) -> list[dict[str, str | int]]:
+    """Cities matching a name, optionally inside one state, with their ZIP count."""
+    term = " ".join((query or "").split())
+    if len(term) < 2 or len(term) > 80:
+        return []
+    state = _clean_state(state_code, field="State") if state_code else None
+    ensure_public_freight_quote_schema()
+    sql = text(
+        """
+        SELECT city, state_code, MIN(state_name) AS state_name,
+               COUNT(DISTINCT zip_code) AS zip_count,
+               MIN(zip_code) AS zip_code
+        FROM public_quote_locations
+        WHERE enabled
+          AND (:state_code IS NULL OR state_code = :state_code)
+          AND city ILIKE :pattern ESCAPE '\\'
+        GROUP BY city, state_code
+        ORDER BY city, state_code
+        LIMIT 30
+        """
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(
+            sql,
+            {"state_code": state, "pattern": _like_contains(term)},
+        ).mappings().all()
+    return [
+        {
+            "city": row["city"],
+            "state_code": row["state_code"],
+            "state_name": row["state_name"],
+            "zip_count": int(row["zip_count"]),
             "zip_code": row["zip_code"],
         }
         for row in rows
@@ -430,7 +501,7 @@ def create_public_freight_quote(
         """
         INSERT INTO public_freight_quotes (
             quote_number, issued_at, valid_until,
-            client_company_name, client_email, client_phone,
+            client_company_name, client_email, preparer_email, client_phone,
             customer_not_in_catalog, assigned_bdm,
             origin_state, origin_city, origin_zip,
             origin_country, origin_location_name, origin_address,
@@ -439,10 +510,10 @@ def create_public_freight_quote(
             service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
             packaging_type, packaging_quantity, special_requirements,
-            cost_amount, sale_amount, source_ip
+            cost_amount, sale_amount, quote_status, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
-            :client_company_name, :client_email, :client_phone,
+            :client_company_name, :client_email, :preparer_email, :client_phone,
             :customer_not_in_catalog, :assigned_bdm,
             :origin_state, :origin_city, :origin_zip,
             :origin_country, :origin_location_name, :origin_address,
@@ -451,7 +522,7 @@ def create_public_freight_quote(
             :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
             :packaging_type, :packaging_quantity, :special_requirements,
-            :cost_amount, :sale_amount, :source_ip
+            :cost_amount, :sale_amount, :quote_status, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -519,6 +590,7 @@ def create_public_freight_quote(
                 "valid_until": quote.valid_until,
                 "client_company_name": quote.client_company_name,
                 "client_email": quote.client_email,
+                "preparer_email": quote.preparer_email,
                 "client_phone": quote.client_phone,
                 "customer_not_in_catalog": quote.customer_not_in_catalog,
                 "assigned_bdm": quote.assigned_bdm,
@@ -547,6 +619,7 @@ def create_public_freight_quote(
                 "special_requirements": quote.special_requirements,
                 "cost_amount": quote.cost_amount,
                 "sale_amount": quote.sale_amount,
+                "quote_status": quote.quote_status,
                 "source_ip": (source_ip or "").strip() or None,
             },
         ).mappings().one()
@@ -557,6 +630,41 @@ def create_public_freight_quote(
         issued_at=row["issued_at"],
         valid_until=row["valid_until"],
     )
+
+
+def _ensure_us_zip_catalog() -> None:
+    """Insert every US ZIP once. Source: GeoNames postal codes (geonames.org)."""
+    path = Path(__file__).resolve().parents[1] / "data" / "us_zip_codes.csv"
+    if not path.is_file():
+        raise RuntimeError(f"Missing US ZIP catalog: {path}")
+    with path.open(encoding="utf-8", newline="") as handle:
+        payload = [
+            (row["state_code"], row["state_name"], row["city"], row["zip_code"])
+            for row in csv.DictReader(handle)
+        ]
+    with engine.begin() as conn:
+        ready = conn.execute(
+            text("SELECT 1 FROM public_quote_catalog_meta WHERE catalog_name = 'us_zips'")
+        ).first()
+        if ready:
+            return
+        from psycopg2.extras import execute_values
+
+        raw = conn.connection
+        dbapi = getattr(raw, "driver_connection", raw)
+        cursor = dbapi.cursor()
+        execute_values(
+            cursor,
+            """
+            INSERT INTO public_quote_locations (state_code, state_name, city, zip_code)
+            VALUES %s
+            ON CONFLICT (state_code, city, zip_code) DO NOTHING
+            """,
+            payload,
+            page_size=5000,
+        )
+        conn.execute(text("INSERT INTO public_quote_catalog_meta (catalog_name) VALUES ('us_zips')"))
+        logger.info("Loaded %s US ZIP codes into public_quote_locations", len(payload))
 
 
 def _apply_schema() -> None:
@@ -729,6 +837,13 @@ def _find_catalog_customer(conn, company_name: str) -> dict[str, str] | None:
     return {"name_customer": row["name_customer"], "assigned_bdm": row["assigned_bdm"]}
 
 
+def _preparer_email(value: str) -> str:
+    cleaned = _clean_email(value, field="Your email")
+    if cleaned not in PREPARER_EMAILS:
+        raise PublicQuoteValidationError("Your email is not a supported option.")
+    return cleaned
+
+
 def _clean_phone(value: str, *, field: str) -> str:
     cleaned = " ".join((value or "").split())
     digits = sum(character.isdigit() for character in cleaned)
@@ -806,6 +921,10 @@ def _validate_place_mode(quote: NormalizedPublicQuote) -> None:
         return
     if any(item is not None for item in details):
         raise PublicQuoteValidationError("Port details are only used for Drayage.")
+    if quote.service_type == "Local" and (
+        quote.origin_state != LOCAL_STATE or quote.destination_state != LOCAL_STATE
+    ):
+        raise PublicQuoteValidationError("Local pickup and delivery must be in Florida.")
 
 
 def _choice(value: str, allowed: tuple[str, ...], *, field: str) -> str:
@@ -821,6 +940,14 @@ def _quantity(value: int) -> int:
     if value < 1 or value > MAX_PACKAGING_QUANTITY:
         raise PublicQuoteValidationError("Packaging quantity must be between 1 and 99999.")
     return value
+
+
+def _money(value: Decimal | None, *, field: str, required: bool) -> Decimal | None:
+    if value is None:
+        if required:
+            raise PublicQuoteValidationError(f"{field} is required.")
+        return None
+    return _positive_decimal(value, field=field, maximum=MAX_MONEY_USD, unit="USD")
 
 
 def _positive_decimal(value: Decimal, *, field: str, maximum: Decimal, unit: str) -> Decimal:

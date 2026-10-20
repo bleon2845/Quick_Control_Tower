@@ -7,6 +7,7 @@ export interface PublicQuotePayload {
   issued_at: string;
   client_company_name: string;
   client_email: string;
+  preparer_email: string;
   client_phone: string | null;
   customer_not_in_catalog: boolean;
   assigned_bdm: string | null;
@@ -33,8 +34,9 @@ export interface PublicQuotePayload {
   packaging_type: string;
   packaging_quantity: number;
   special_requirements: string | null;
-  cost_amount: string;
+  cost_amount: string | null;
   sale_amount: string;
+  quote_status: string;
 }
 
 export interface PublicQuoteCreated {
@@ -46,6 +48,14 @@ export interface PublicQuoteCreated {
 export interface PublicQuoteCustomerOption {
   name_customer: string;
   assigned_bdm: string;
+}
+
+export interface PublicQuoteCityMatch {
+  city: string;
+  state_code: string;
+  state_name: string;
+  zip_count: number;
+  zip_code: string;
 }
 
 export interface PublicQuoteLocationMatch {

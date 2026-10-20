@@ -28,15 +28,20 @@ import {
 import {
   apiListPublicQuoteBdms,
   apiListPublicQuotePorts,
+  apiListPublicQuoteStates,
+  apiListPublicQuoteZips,
   apiLookupPublicQuoteZip,
+  apiSearchPublicQuoteCities,
   apiSearchPublicQuoteCustomers,
   apiSubmitPublicQuote,
 } from "@/lib/api";
 import type {
+  PublicQuoteCityMatch,
   PublicQuoteCreated,
   PublicQuoteCustomerOption,
   PublicQuoteLocationMatch,
   PublicQuotePort,
+  PublicQuoteStateOption,
 } from "@/types/public-quotes";
 import { dialCode, PHONE_COUNTRIES } from "@/components/quotes/phoneCountries";
 
@@ -95,6 +100,24 @@ const COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "Product", label: "Product", icon: Box },
 ];
 
+const PREPARER_EMAILS = [
+  "laura.aguirre@quick.us",
+  "brallan.leon@quick.us",
+  "juan.mesa@quick.us",
+  "maria.ferrer@quick.us",
+  "maribel.acosta@quick.us",
+  "santiago.dossman@quick.us",
+] as const;
+
+const QUOTE_STATUSES = [
+  "Quoted",
+  "Awaiting a Response",
+  "Pending Review",
+  "Won",
+  "Lost",
+  "Cancelled",
+] as const;
+
 const PACKAGING_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "Pallet", label: "Pallet", icon: Layers },
   { value: "Boxes", label: "Boxes", icon: Box },
@@ -138,6 +161,7 @@ interface QuoteFormState {
   customerNotListed: boolean;
   assignedBdm: string;
   clientEmail: string;
+  preparerEmail: string;
   clientPhonePrefix: string;
   clientPhone: string;
   origin: LocationValue;
@@ -156,6 +180,7 @@ interface QuoteFormState {
   specialRequirements: string;
   costAmount: string;
   saleAmount: string;
+  quoteStatus: string;
 }
 
 interface QuoteSummary {
@@ -171,6 +196,8 @@ interface QuoteSummary {
   rateType: string;
   cost: string;
   saleValue: string;
+  preparerEmail: string;
+  quoteStatus: string;
 }
 
 const EMPTY_LOCATION: LocationValue = { state: "", city: "", zip: "", country: "", name: "", address: "" };
@@ -182,6 +209,7 @@ const EMPTY_FORM: QuoteFormState = {
   customerNotListed: false,
   assignedBdm: "",
   clientEmail: "",
+  preparerEmail: "",
   clientPhonePrefix: "",
   clientPhone: "",
   origin: EMPTY_LOCATION,
@@ -200,12 +228,13 @@ const EMPTY_FORM: QuoteFormState = {
   specialRequirements: "",
   costAmount: "",
   saleAmount: "",
+  quoteStatus: "",
 };
 
 const STEP_COPY: Record<QuoteStep, { title: string; subtitle: string }> = {
   contact: {
     title: "General details",
-    subtitle: "Company name, email, and customer contact.",
+    subtitle: "Company, your email, and customer contact.",
   },
   route: {
     title: "Route and service",
@@ -279,6 +308,12 @@ function serviceFamily(service: string): "drayage" | "local" | "standard" {
   return "standard";
 }
 
+function locationForService(service: string, location: LocationValue, reset: boolean): LocationValue {
+  if (reset) return EMPTY_LOCATION;
+  if (service === "Local" && location.state && location.state !== "FL") return EMPTY_LOCATION;
+  return location;
+}
+
 function equipmentAllowed(service: string, equipment: string): boolean {
   if (!equipment) return false;
   if (service === "Drayage") return DRAYAGE_EQUIPMENT.some((item) => item.value === equipment);
@@ -312,7 +347,7 @@ function isGeneralComplete(form: QuoteFormState): boolean {
   const companyReady = form.customerNotListed
     ? isNamed(form.clientCompanyName, 2) && Boolean(form.assignedBdm)
     : form.customerFromCatalog && isNamed(form.clientCompanyName, 2);
-  return companyReady && isEmail(form.clientEmail) && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
+  return companyReady && isEmail(form.clientEmail) && PREPARER_EMAILS.includes(form.preparerEmail as (typeof PREPARER_EMAILS)[number]) && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
 }
 
 function isRouteComplete(form: QuoteFormState): boolean {
@@ -335,8 +370,11 @@ function isCargoComplete(form: QuoteFormState): boolean {
     areDimensionsReady(form) &&
     /^\d+$/.test(form.packagingQuantity) &&
     Number(form.packagingQuantity) >= 1 &&
-    isPositiveDecimal(form.costAmount) &&
-    isPositiveDecimal(form.saleAmount)
+    (form.serviceType === "Local"
+      ? !form.costAmount.trim() || isPositiveDecimal(form.costAmount)
+      : isPositiveDecimal(form.costAmount)) &&
+    isPositiveDecimal(form.saleAmount) &&
+    QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])
   );
 }
 
@@ -369,6 +407,8 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
     rateType: form.rateType,
     cost: form.costAmount.trim() ? `$${form.costAmount.trim()}` : "",
     saleValue: form.saleAmount.trim() ? `$${form.saleAmount.trim()}` : "",
+    preparerEmail: form.preparerEmail.trim(),
+    quoteStatus: form.quoteStatus,
   };
 }
 
@@ -388,6 +428,7 @@ export default function PublicQuotePage() {
   const validUntil = now ? new Date(now.getTime() + 72 * 60 * 60 * 1000) : null;
   const drayage = form.serviceType === "Drayage";
   const local = form.serviceType === "Local";
+  const ftl = form.serviceType === "FTL";
   const serviceSelected = Boolean(form.serviceType);
   const originComplete = isLocationComplete(form.origin, drayage);
   const destinationComplete = isLocationComplete(form.destination, drayage);
@@ -445,6 +486,7 @@ export default function PublicQuotePage() {
         issued_at: toOffsetIso(issuedAt),
         client_company_name: form.clientCompanyName.trim(),
         client_email: form.clientEmail.trim(),
+        preparer_email: form.preparerEmail.trim(),
         client_phone: phone,
         customer_not_in_catalog: form.customerNotListed,
         assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
@@ -471,8 +513,9 @@ export default function PublicQuotePage() {
         packaging_type: form.packagingType,
         packaging_quantity: Number(form.packagingQuantity),
         special_requirements: form.specialRequirements.trim() || null,
-        cost_amount: form.costAmount.trim(),
+        cost_amount: form.serviceType === "Local" && !form.costAmount.trim() ? null : form.costAmount.trim(),
         sale_amount: form.saleAmount.trim(),
+        quote_status: form.quoteStatus,
       });
       setSummary(buildSummary(form));
       setCreated(result);
@@ -505,6 +548,7 @@ export default function PublicQuotePage() {
         customerNotListed: false,
         assignedBdm: "",
         clientEmail: "",
+        preparerEmail: "",
         clientPhonePrefix: "",
         clientPhone: "",
       }));
@@ -532,6 +576,7 @@ export default function PublicQuotePage() {
         specialRequirements: "",
         costAmount: "",
         saleAmount: "",
+        quoteStatus: "",
       }));
     }
     setDraftKey((key) => key + 1);
@@ -653,6 +698,26 @@ export default function PublicQuotePage() {
                           autoComplete="email"
                           onChange={(value) => setForm((current) => ({ ...current, clientEmail: value }))}
                         />
+                        <div>
+                          <label className={LABEL_CLASS} htmlFor="preparer-email">
+                            Your email
+                            <span className="text-ledger-neg"> *</span>
+                          </label>
+                          <select
+                            id="preparer-email"
+                            value={form.preparerEmail}
+                            className={FIELD_CLASS}
+                            onChange={(event) => setForm((current) => ({ ...current, preparerEmail: event.target.value }))}
+                          >
+                            <option value="">Select your email</option>
+                            {PREPARER_EMAILS.map((email) => (
+                              <option key={email} value={email}>
+                                {email}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-1.5 text-xs text-ledger-ink-3">Email of the person completing this quote.</p>
+                        </div>
                         <PhoneField
                           idPrefix="client"
                           prefix={form.clientPhonePrefix}
@@ -715,8 +780,8 @@ export default function PublicQuotePage() {
                                     rateType: item.value === "Local" ? current.rateType : "",
                                     commodity: drayageBoundary ? "" : current.commodity,
                                     commodityFlags: drayageBoundary ? [] : current.commodityFlags,
-                                    origin: drayageBoundary ? EMPTY_LOCATION : current.origin,
-                                    destination: drayageBoundary ? EMPTY_LOCATION : current.destination,
+                                    origin: locationForService(item.value, current.origin, drayageBoundary),
+                                    destination: locationForService(item.value, current.destination, drayageBoundary),
                                   };
                                 })
                               }
@@ -734,10 +799,19 @@ export default function PublicQuotePage() {
                                 value={form.origin}
                                 onChange={(value) => updateLocation("origin", value)}
                               />
-                            ) : (
-                              <ZipLocationField
+                            ) : ftl ? (
+                              <FtlLocationField
                                 title="Pickup"
                                 idPrefix="origin"
+                                value={form.origin}
+                                onChange={(value) => updateLocation("origin", value)}
+                              />
+                            ) : (
+                              <ZipLocationField
+                                key={local ? "origin-fl" : "origin"}
+                                title="Pickup"
+                                idPrefix="origin"
+                                stateCode={local ? "FL" : undefined}
                                 value={form.origin}
                                 onChange={(value) => updateLocation("origin", value)}
                               />
@@ -751,10 +825,19 @@ export default function PublicQuotePage() {
                                   value={form.destination}
                                   onChange={(value) => updateLocation("destination", value)}
                                 />
-                              ) : (
-                                <ZipLocationField
+                              ) : ftl ? (
+                                <FtlLocationField
                                   title="Delivery"
                                   idPrefix="destination"
+                                  value={form.destination}
+                                  onChange={(value) => updateLocation("destination", value)}
+                                />
+                              ) : (
+                                <ZipLocationField
+                                  key={local ? "destination-fl" : "destination"}
+                                  title="Delivery"
+                                  idPrefix="destination"
+                                  stateCode={local ? "FL" : undefined}
                                   value={form.destination}
                                   onChange={(value) => updateLocation("destination", value)}
                                 />
@@ -941,13 +1024,17 @@ export default function PublicQuotePage() {
                         </div>
                       </div>
                       <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                        <TextField
-                          id="cost-amount"
-                          label="Cost"
-                          value={form.costAmount}
-                          inputMode="decimal"
-                          onChange={(value) => setForm((current) => ({ ...current, costAmount: moneyInput(value) }))}
-                        />
+                        <div>
+                          <TextField
+                            id="cost-amount"
+                            label="Cost"
+                            required={!local}
+                            value={form.costAmount}
+                            inputMode="decimal"
+                            onChange={(value) => setForm((current) => ({ ...current, costAmount: moneyInput(value) }))}
+                          />
+                          {local ? <p className="mt-1.5 text-xs text-ledger-ink-3">Optional for Local.</p> : null}
+                        </div>
                         <TextField
                           id="sale-amount"
                           label="Sale value"
@@ -970,6 +1057,25 @@ export default function PublicQuotePage() {
                             setForm((current) => ({ ...current, specialRequirements: event.target.value }))
                           }
                         />
+                      </div>
+                      <div className="mt-5 max-w-sm">
+                        <label className={LABEL_CLASS} htmlFor="quote-status">
+                          Quote status
+                          <span className="text-ledger-neg"> *</span>
+                        </label>
+                        <select
+                          id="quote-status"
+                          value={form.quoteStatus}
+                          className={FIELD_CLASS}
+                          onChange={(event) => setForm((current) => ({ ...current, quoteStatus: event.target.value }))}
+                        >
+                          <option value="">Select a status</option>
+                          {QUOTE_STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       </div>
                       <StepControls
@@ -1022,10 +1128,14 @@ function validateForm(form: QuoteFormState): string | null {
     return "Enter the packaging quantity.";
   }
   if (form.serviceType === "Local" && !form.rateType) return "Select the rate type.";
-  if (!isPositiveDecimal(form.costAmount)) return "Enter the cost.";
+  if (form.serviceType !== "Local" && !isPositiveDecimal(form.costAmount)) return "Enter the cost.";
+  if (form.serviceType === "Local" && form.costAmount.trim() && !isPositiveDecimal(form.costAmount)) {
+    return "Enter a valid cost.";
+  }
   if (!isPositiveDecimal(form.saleAmount)) return "Enter the sale value.";
+  if (!QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])) return "Select the quote status.";
   if (!isGeneralComplete(form)) {
-    return "Select the customer, or mark the customer as not listed, and add the company email.";
+    return "Select the customer, add the company email, and add your email.";
   }
   return null;
 }
@@ -1182,6 +1292,8 @@ function SuccessCard({
     ["Rate type", summary.rateType],
     ["Cost", summary.cost],
     ["Sale value", summary.saleValue],
+    ["Your email", summary.preparerEmail],
+    ["Quote status", summary.quoteStatus],
   ].filter(([, value]) => Boolean(value));
 
   return (
@@ -1491,7 +1603,7 @@ function PortLocationField({
   );
 }
 
-function ZipLocationField({
+function FtlLocationField({
   title,
   idPrefix,
   value,
@@ -1499,6 +1611,328 @@ function ZipLocationField({
 }: {
   title: string;
   idPrefix: string;
+  value: LocationValue;
+  onChange: (value: LocationValue) => void;
+}) {
+  const [states, setStates] = useState<PublicQuoteStateOption[]>([]);
+  const [stateText, setStateText] = useState(value.state);
+  const [cityText, setCityText] = useState(value.city);
+  const [zipText, setZipText] = useState(value.zip);
+  const [cities, setCities] = useState<PublicQuoteCityMatch[]>([]);
+  const [cityZips, setCityZips] = useState<string[]>([]);
+  const [zipMatches, setZipMatches] = useState<PublicQuoteLocationMatch[]>([]);
+  const [open, setOpen] = useState<"state" | "city" | "zip" | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const sentKey = useRef("");
+  const selectedState = states.find(
+    (item) =>
+      item.code.toLowerCase() === stateText.trim().toLowerCase() ||
+      item.name.toLowerCase() === stateText.trim().toLowerCase(),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    apiListPublicQuoteStates()
+      .then((rows) => {
+        if (!cancelled) setStates(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Locations are unavailable right now.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = `${value.state}|${value.city}|${value.zip}`;
+    if (key === sentKey.current) return;
+    sentKey.current = key;
+    if (!value.state && !value.city && !value.zip) {
+      setStateText("");
+      setCityText("");
+      setZipText("");
+      setCityZips([]);
+      return;
+    }
+    setStateText(value.state);
+    setCityText(value.city);
+    setZipText(value.zip);
+  }, [value.city, value.state, value.zip]);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(null);
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [open]);
+
+  useEffect(() => {
+    const term = cityText.trim();
+    if (term.length < 2 || (value.city === term && value.state && value.zip)) {
+      setCities([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiSearchPublicQuoteCities(term, selectedState?.code)
+        .then((rows) => {
+          if (!cancelled) setCities(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setCities([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cityText, selectedState?.code, value.city, value.state, value.zip]);
+
+  useEffect(() => {
+    const term = zipText.trim();
+    if (cityZips.length > 0 || term.length < 2 || (value.zip === term && value.state && value.city)) {
+      setZipMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiLookupPublicQuoteZip(term, selectedState?.code)
+        .then((rows) => {
+          if (cancelled) return;
+          if (rows.length === 1 && rows[0].zip_code === term) {
+            commit({ state: rows[0].state_code, city: rows[0].city, zip: rows[0].zip_code });
+            return;
+          }
+          setZipMatches(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setZipMatches([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cityZips.length, selectedState?.code, value.city, value.state, value.zip, zipText]);
+
+  useEffect(() => {
+    if (cityZips.length < 2 || zipText.trim().length < 3) return;
+    const matches = cityZips.filter((zip) => zip.startsWith(zipText.trim()));
+    if (matches.length !== 1) return;
+    commit({ state: selectedState?.code || stateText, city: cityText, zip: matches[0] });
+  }, [cityText, cityZips, selectedState?.code, stateText, zipText]);
+
+  function commit(next: { state: string; city: string; zip: string }) {
+    sentKey.current = `${next.state}|${next.city}|${next.zip}`;
+    setStateText(next.state);
+    setCityText(next.city);
+    setZipText(next.zip);
+    setOpen(null);
+    setCities([]);
+    setZipMatches([]);
+    setCityZips([]);
+    onChange({ ...EMPTY_LOCATION, state: next.state, city: next.city, zip: next.zip });
+  }
+
+  function clearCommitted() {
+    if (!value.state && !value.city && !value.zip) return;
+    sentKey.current = "||";
+    onChange(EMPTY_LOCATION);
+  }
+
+  function chooseState(option: PublicQuoteStateOption) {
+    setStateText(option.code);
+    setOpen(null);
+    if (value.state && value.state !== option.code) {
+      setCityText("");
+      setZipText("");
+      setCityZips([]);
+      clearCommitted();
+    }
+  }
+
+  function chooseCity(match: PublicQuoteCityMatch) {
+    setCityText(match.city);
+    setStateText(match.state_code);
+    setCities([]);
+    setOpen(null);
+    if (match.zip_count === 1) {
+      commit({ state: match.state_code, city: match.city, zip: match.zip_code });
+      return;
+    }
+    setZipText("");
+    clearCommitted();
+    apiListPublicQuoteZips(match.state_code, match.city)
+      .then((zips) => {
+        if (zips.length === 1) {
+          commit({ state: match.state_code, city: match.city, zip: zips[0] });
+          return;
+        }
+        setCityZips(zips);
+        setOpen("zip");
+      })
+      .catch(() => setLoadError("Locations are unavailable right now."));
+  }
+
+  const stateOptions = states.filter((item) => {
+    const query = stateText.trim().toLowerCase();
+    if (!query) return true;
+    return item.code.toLowerCase().includes(query) || item.name.toLowerCase().includes(query);
+  });
+  const visibleZips = cityZips.filter((zip) => zip.startsWith(zipText.trim()));
+
+  return (
+    <div ref={rootRef}>
+      <p className="text-sm font-semibold text-ledger-ink">{title}</p>
+      <div className="mt-3 grid gap-3">
+        <div className="relative">
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-state`}>
+            State
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-state`}
+            value={stateText}
+            placeholder="Search state"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpen("state")}
+            onChange={(event) => {
+              const next = event.target.value;
+              setStateText(next);
+              setOpen("state");
+              setCityZips([]);
+              if (value.zip) {
+                setCityText("");
+                setZipText("");
+                clearCommitted();
+              }
+            }}
+          />
+          {open === "state" && stateOptions.length > 0 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {stateOptions.map((option) => (
+                <li key={option.code}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => chooseState(option)}
+                  >
+                    {option.code} — {option.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className="relative">
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-city`}>
+            City
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-city`}
+            value={cityText}
+            placeholder="Search city"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpen("city")}
+            onChange={(event) => {
+              setCityText(event.target.value);
+              setOpen("city");
+              setCityZips([]);
+              setZipText("");
+              clearCommitted();
+            }}
+          />
+          {open === "city" && cityText.trim().length >= 2 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {cities.map((option) => (
+                <li key={`${option.state_code}-${option.city}`}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => chooseCity(option)}
+                  >
+                    {option.city}, {option.state_code}
+                  </button>
+                </li>
+              ))}
+              {cities.length === 0 ? <li className="px-3 py-2 text-sm text-ledger-ink-3">No matches.</li> : null}
+            </ul>
+          ) : null}
+        </div>
+        <div className="relative">
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
+            ZIP code
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-zip`}
+            value={zipText}
+            placeholder="Search ZIP code"
+            inputMode="numeric"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpen("zip")}
+            onChange={(event) => {
+              setZipText(event.target.value.replace(/\D/g, "").slice(0, 10));
+              setOpen("zip");
+              clearCommitted();
+            }}
+          />
+          {open === "zip" && (visibleZips.length > 0 || zipMatches.length > 0) ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {cityZips.length > 0
+                ? visibleZips.map((zip) => (
+                    <li key={zip}>
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        onClick={() => commit({ state: selectedState?.code || stateText, city: cityText, zip })}
+                      >
+                        {zip}
+                      </button>
+                    </li>
+                  ))
+                : zipMatches.map((match) => (
+                    <li key={`${match.state_code}-${match.city}-${match.zip_code}`}>
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        onClick={() => commit({ state: match.state_code, city: match.city, zip: match.zip_code })}
+                      >
+                        {match.zip_code} — {match.city}, {match.state_code}
+                      </button>
+                    </li>
+                  ))}
+            </ul>
+          ) : null}
+        </div>
+      </div>
+      {loadError ? (
+        <p className="mt-2 text-sm text-ledger-neg" role="alert">
+          {loadError}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ZipLocationField({
+  title,
+  idPrefix,
+  stateCode,
+  value,
+  onChange,
+}: {
+  title: string;
+  idPrefix: string;
+  stateCode?: string;
   value: LocationValue;
   onChange: (value: LocationValue) => void;
 }) {
@@ -1519,7 +1953,7 @@ function ZipLocationField({
     let cancelled = false;
     setLoading(true);
     const timer = window.setTimeout(() => {
-      apiLookupPublicQuoteZip(term)
+      apiLookupPublicQuoteZip(term, stateCode)
         .then((rows) => {
           if (!cancelled) setMatches(rows);
         })
@@ -1534,7 +1968,7 @@ function ZipLocationField({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, value.city, value.state, value.zip]);
+  }, [query, stateCode, value.city, value.state, value.zip]);
 
   useEffect(() => {
     if (!open) return;
@@ -1561,7 +1995,7 @@ function ZipLocationField({
           id={`${idPrefix}-zip`}
           value={query}
           autoComplete="postal-code"
-          placeholder="Type a ZIP code"
+          placeholder={stateCode === "FL" ? "Type a Florida ZIP code" : "Type a ZIP code"}
           className={FIELD_CLASS}
           onFocus={() => setOpen(true)}
           onChange={(event) => {
@@ -1575,7 +2009,9 @@ function ZipLocationField({
           <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
             {loading ? <li className="px-3 py-2 text-sm text-ledger-ink-3">Searching ZIP codes…</li> : null}
             {!loading && matches.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-ledger-ink-3">No ZIP codes match.</li>
+              <li className="px-3 py-2 text-sm text-ledger-ink-3">
+                {stateCode === "FL" ? "No Florida ZIP codes match." : "No ZIP codes match."}
+              </li>
             ) : null}
             {matches.map((item) => (
               <li key={`${item.zip_code}-${item.city}-${item.state_code}`}>

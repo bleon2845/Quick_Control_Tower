@@ -23,7 +23,11 @@ ALTER TABLE public_freight_quotes DROP CONSTRAINT IF EXISTS public_freight_quote
 
 ALTER TABLE public_freight_quotes
     ADD CONSTRAINT public_freight_quotes_commodity_chk
-    CHECK (commodity IN ('General Cargo', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product'));
+    CHECK (
+        commodity IS NULL
+        OR commodity IN ('General Cargo', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product')
+        OR commodity ~ '^(Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle)(, (Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle))*$'
+    );
 
 ALTER TABLE public_freight_quotes DROP CONSTRAINT IF EXISTS public_freight_quotes_dimensions_chk;
 

@@ -19,6 +19,7 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "issued_at": datetime(2026, 10, 1, 16, 7, tzinfo=UTC),
         "client_company_name": "Acme Logistics",
         "client_email": "Ops@Acme.com",
+        "preparer_email": "Laura.Aguirre@quick.us",
         "client_phone": "305-555-0100",
         "customer_not_in_catalog": True,
         "assigned_bdm": "Juan Rojas",
@@ -47,6 +48,7 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "rate_type": None,
         "cost_amount": Decimal("1500"),
         "sale_amount": Decimal("1890.50"),
+        "quote_status": "Quoted",
     }
     payload.update(overrides)
     return PublicQuoteInput(**payload)  # type: ignore[arg-type]
@@ -57,6 +59,7 @@ def test_validity_is_72_hours_after_issue_time() -> None:
     quote = normalize_public_quote(_quote(issued_at=issued), now=issued)
     assert quote.valid_until == issued + timedelta(hours=72)
     assert quote.client_email == "ops@acme.com"
+    assert quote.preparer_email == "laura.aguirre@quick.us"
     assert quote.origin_state == "FL"
     assert quote.special_requirements == "Keep at 34 F"
     assert quote.cost_amount == Decimal("1500.00")
@@ -141,11 +144,32 @@ def test_equipment_follows_the_service() -> None:
             service_type="Local",
             equipment_type="Truck 26",
             rate_type="Airport Transfer",
+            destination_state="FL",
+            destination_city="Orlando",
+            destination_zip="32801",
         ),
         now=issued,
     )
     assert local.equipment_type == "Truck 26"
     assert local.rate_type == "Airport Transfer"
+    blank_cost = normalize_public_quote(
+        _quote(
+            service_type="Local",
+            equipment_type="Van",
+            rate_type="FTL",
+            destination_state="FL",
+            destination_city="Miami",
+            destination_zip="33101",
+            cost_amount=None,
+        ),
+        now=issued,
+    )
+    assert blank_cost.cost_amount is None
+    with pytest.raises(PublicQuoteValidationError, match="Florida"):
+        normalize_public_quote(
+            _quote(service_type="Local", equipment_type="Van", rate_type="FTL"),
+            now=issued,
+        )
     with pytest.raises(PublicQuoteValidationError, match="Rate type"):
         normalize_public_quote(_quote(service_type="Local", equipment_type="Van"), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="Rate type"):
@@ -193,12 +217,25 @@ def test_issue_time_must_be_close_to_the_server_clock() -> None:
         normalize_public_quote(_quote(issued_at=issued), now=issued + timedelta(hours=3))
 
 
+def test_quote_status_uses_the_current_options() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    for status in ("Quoted", "Awaiting a Response", "Pending Review", "Won", "Lost", "Cancelled"):
+        quote = normalize_public_quote(_quote(quote_status=status), now=issued)
+        assert quote.quote_status == status
+    with pytest.raises(PublicQuoteValidationError, match="Quote status"):
+        normalize_public_quote(_quote(quote_status="Pending Quotation"), now=issued)
+
+
 def test_weight_and_quantity_must_be_positive() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     with pytest.raises(PublicQuoteValidationError, match="weight"):
         normalize_public_quote(_quote(weight_lb=Decimal("0")), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="Cost"):
         normalize_public_quote(_quote(cost_amount=Decimal("0")), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="Cost"):
+        normalize_public_quote(_quote(cost_amount=None), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="Your email"):
+        normalize_public_quote(_quote(preparer_email="ops@acme.com"), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="Sale value"):
         normalize_public_quote(_quote(sale_amount=Decimal("-1")), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="quantity"):

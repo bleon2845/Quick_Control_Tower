@@ -55,6 +55,7 @@ import type {
 } from "@/types/operational-overview";
 import type {
   PublicQuoteCreated,
+  PublicQuoteCityMatch,
   PublicQuoteCustomerOption,
   PublicQuoteLocationMatch,
   PublicQuotePayload,
@@ -1361,6 +1362,21 @@ export async function apiListPublicQuoteCities(state: string): Promise<string[]>
   return data.cities;
 }
 
+export async function apiSearchPublicQuoteCities(
+  query: string,
+  stateCode?: string,
+): Promise<PublicQuoteCityMatch[]> {
+  const params = new URLSearchParams({ q: query });
+  if (stateCode) params.set("state", stateCode);
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/locations/cities/search?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { cities: PublicQuoteCityMatch[] };
+  return data.cities;
+}
+
 export async function apiListPublicQuoteZips(state: string, city: string): Promise<string[]> {
   const params = new URLSearchParams({ state, city });
   const res = await apiFetch(
@@ -1372,8 +1388,12 @@ export async function apiListPublicQuoteZips(state: string, city: string): Promi
   return data.zips;
 }
 
-export async function apiLookupPublicQuoteZip(zipCode: string): Promise<PublicQuoteLocationMatch[]> {
+export async function apiLookupPublicQuoteZip(
+  zipCode: string,
+  stateCode?: string,
+): Promise<PublicQuoteLocationMatch[]> {
   const params = new URLSearchParams({ zip: zipCode });
+  if (stateCode) params.set("state", stateCode);
   const res = await apiFetch(
     `${resolveApiBaseUrl()}/api/public-quotes/locations/lookup?${params.toString()}`,
     { cache: "no-store" },

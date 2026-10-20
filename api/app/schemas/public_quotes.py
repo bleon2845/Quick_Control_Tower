@@ -14,6 +14,7 @@ class PublicQuoteCreate(BaseModel):
     issued_at: datetime
     client_company_name: str = Field(min_length=1, max_length=160)
     client_email: str = Field(min_length=3, max_length=254)
+    preparer_email: str = Field(min_length=3, max_length=254)
     client_phone: str | None = Field(default=None, max_length=30)
     customer_not_in_catalog: bool = False
     assigned_bdm: str | None = Field(default=None, max_length=120)
@@ -40,8 +41,9 @@ class PublicQuoteCreate(BaseModel):
     packaging_type: str = Field(min_length=2, max_length=40)
     packaging_quantity: int = Field(ge=1, le=99999)
     special_requirements: str | None = Field(default=None, max_length=2000)
-    cost_amount: Decimal
     sale_amount: Decimal
+    cost_amount: Decimal | None = None
+    quote_status: str = Field(min_length=2, max_length=40)
 
 
 class PublicQuoteCreated(BaseModel):
@@ -78,6 +80,18 @@ class PublicQuoteCustomersResponse(BaseModel):
 
 class PublicQuoteBdmsResponse(BaseModel):
     bdms: list[str]
+
+
+class PublicQuoteCityMatch(BaseModel):
+    city: str
+    state_code: str
+    state_name: str
+    zip_count: int
+    zip_code: str
+
+
+class PublicQuoteCitySearchResponse(BaseModel):
+    cities: list[PublicQuoteCityMatch]
 
 
 class PublicQuoteLocationMatch(BaseModel):

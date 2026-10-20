@@ -10,6 +10,8 @@ from api.app.rate_limit import PUBLIC_QUOTE_LOOKUP_LIMIT, PUBLIC_QUOTE_SUBMIT_LI
 from api.app.schemas.public_quotes import (
     PublicQuoteBdmsResponse,
     PublicQuoteCitiesResponse,
+    PublicQuoteCityMatch,
+    PublicQuoteCitySearchResponse,
     PublicQuoteCreate,
     PublicQuoteCreated,
     PublicQuoteCustomer,
@@ -33,6 +35,7 @@ from services.public_freight_quotes import (
     list_locations_by_zip,
     list_ports,
     list_ports_by_zip,
+    search_cities,
     search_quote_customers,
 )
 
@@ -53,6 +56,7 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         issued_at=body.issued_at,
         client_company_name=body.client_company_name,
         client_email=body.client_email,
+        preparer_email=body.preparer_email,
         client_phone=body.client_phone,
         customer_not_in_catalog=body.customer_not_in_catalog,
         assigned_bdm=body.assigned_bdm,
@@ -81,6 +85,7 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         special_requirements=body.special_requirements,
         cost_amount=body.cost_amount,
         sale_amount=body.sale_amount,
+        quote_status=body.quote_status,
     )
 
 
@@ -106,6 +111,20 @@ def quote_cities(
     return PublicQuoteCitiesResponse(cities=cities)
 
 
+@router.get("/locations/cities/search", response_model=PublicQuoteCitySearchResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_cities_search(
+    request: Request,
+    q: Annotated[str, Query(min_length=2, max_length=80)],
+    state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
+) -> PublicQuoteCitySearchResponse:
+    try:
+        cities = search_cities(q, state_code=state)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuoteCitySearchResponse(cities=[PublicQuoteCityMatch(**item) for item in cities])
+
+
 @router.get("/locations/zips", response_model=PublicQuoteZipsResponse)
 def quote_zips(
     state: Annotated[str, Query(min_length=2, max_length=2)],
@@ -123,9 +142,10 @@ def quote_zips(
 def quote_locations_by_zip(
     request: Request,
     zip_code: Annotated[str, Query(min_length=2, max_length=12, alias="zip")],
+    state: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
 ) -> PublicQuoteLocationLookupResponse:
     try:
-        locations = list_locations_by_zip(zip_code)
+        locations = list_locations_by_zip(zip_code, state_code=state)
     except PublicQuoteValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PublicQuoteLocationLookupResponse(
