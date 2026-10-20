@@ -19,6 +19,8 @@ from api.app.schemas.public_quotes import (
     PublicQuoteLocationLookupResponse,
     PublicQuoteLocationMatch,
     PublicQuotePort,
+    PublicQuotePlaceMatch,
+    PublicQuotePlaceSearchResponse,
     PublicQuotePortsResponse,
     PublicQuoteState,
     PublicQuoteStatesResponse,
@@ -36,6 +38,7 @@ from services.public_freight_quotes import (
     list_ports,
     list_ports_by_zip,
     search_cities,
+    search_places,
     search_quote_customers,
 )
 
@@ -72,6 +75,7 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         destination_country=body.destination_country,
         destination_location_name=body.destination_location_name,
         destination_address=body.destination_address,
+        drayage_port_side=body.drayage_port_side,
         service_type=body.service_type,
         equipment_type=body.equipment_type,
         rate_type=body.rate_type,
@@ -123,6 +127,22 @@ def quote_cities_search(
     except PublicQuoteValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PublicQuoteCitySearchResponse(cities=[PublicQuoteCityMatch(**item) for item in cities])
+
+
+@router.get("/locations/places", response_model=PublicQuotePlaceSearchResponse)
+@limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
+def quote_places(
+    request: Request,
+    country: Annotated[str | None, Query(max_length=40)] = None,
+    state: Annotated[str | None, Query(max_length=2)] = None,
+    city: Annotated[str | None, Query(max_length=80)] = None,
+    zip_code: Annotated[str | None, Query(max_length=12, alias="zip")] = None,
+) -> PublicQuotePlaceSearchResponse:
+    try:
+        places = search_places(country=country, state_code=state, city=city, zip_prefix=zip_code)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PublicQuotePlaceSearchResponse(places=[PublicQuotePlaceMatch(**item) for item in places])
 
 
 @router.get("/locations/zips", response_model=PublicQuoteZipsResponse)

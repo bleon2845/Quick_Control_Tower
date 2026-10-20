@@ -59,6 +59,7 @@ import type {
   PublicQuoteCustomerOption,
   PublicQuoteLocationMatch,
   PublicQuotePayload,
+  PublicQuotePlaceMatch,
   PublicQuotePort,
   PublicQuoteStateOption,
 } from "@/types/public-quotes";
@@ -1375,6 +1376,26 @@ export async function apiSearchPublicQuoteCities(
   if (!res.ok) throw new Error(await parseError(res));
   const data = (await res.json()) as { cities: PublicQuoteCityMatch[] };
   return data.cities;
+}
+
+export async function apiSearchPublicQuotePlaces(filters: {
+  country?: string;
+  stateCode?: string;
+  city?: string;
+  zipCode?: string;
+}): Promise<PublicQuotePlaceMatch[]> {
+  const params = new URLSearchParams();
+  if (filters.country) params.set("country", filters.country);
+  if (filters.stateCode) params.set("state", filters.stateCode);
+  if (filters.city) params.set("city", filters.city);
+  if (filters.zipCode) params.set("zip", filters.zipCode);
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/public-quotes/locations/places?${params.toString()}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { places: PublicQuotePlaceMatch[] };
+  return data.places;
 }
 
 export async function apiListPublicQuoteZips(state: string, city: string): Promise<string[]> {

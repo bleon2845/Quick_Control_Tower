@@ -252,4 +252,20 @@ ALTER TABLE public_freight_quotes
             AND destination_location_name IS NOT NULL
             AND destination_address IS NOT NULL
         )
+        OR (
+            origin_country IS NOT NULL
+            AND origin_location_name IS NOT NULL
+            AND origin_address IS NOT NULL
+            AND destination_country IS NOT NULL
+            AND destination_address IS NOT NULL
+            AND destination_location_name IS NULL
+        )
+        OR (
+            destination_country IS NOT NULL
+            AND destination_location_name IS NOT NULL
+            AND destination_address IS NOT NULL
+            AND origin_country IS NOT NULL
+            AND origin_address IS NOT NULL
+            AND origin_location_name IS NULL
+        )
     );

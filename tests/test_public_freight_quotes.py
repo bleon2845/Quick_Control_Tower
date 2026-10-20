@@ -7,6 +7,7 @@ from services.public_freight_quotes import (
     PublicQuoteInput,
     PublicQuoteValidationError,
     format_quote_number,
+    freight_quote_list_filters,
     normalize_public_quote,
 )
 
@@ -35,6 +36,7 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "destination_country": None,
         "destination_location_name": None,
         "destination_address": None,
+        "drayage_port_side": None,
         "service_type": "FTL",
         "equipment_type": "Reefer",
         "commodity": "Reefer",
@@ -95,13 +97,16 @@ def test_drayage_accepts_any_combination_of_flags() -> None:
             destination_state="AK",
             destination_city="Whittier",
             destination_zip="99693",
-            destination_country="UNITED STATES",
-            destination_location_name="Port of Whittier",
-            destination_address="2000 Anchorage Port Road",
+            destination_country="United States",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
         ),
         now=issued,
     )
     assert quote.commodity == "Bonded, Reefer"
+    assert quote.destination_country == "UNITED STATES"
+    assert quote.destination_location_name is None
     blank = normalize_public_quote(
         _quote(
             service_type="Drayage",
@@ -117,8 +122,9 @@ def test_drayage_accepts_any_combination_of_flags() -> None:
             destination_city="Whittier",
             destination_zip="99693",
             destination_country="UNITED STATES",
-            destination_location_name="Port of Whittier",
-            destination_address="2000 Anchorage Port Road",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
         ),
         now=issued,
     )
@@ -129,7 +135,7 @@ def test_equipment_follows_the_service() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     with pytest.raises(PublicQuoteValidationError, match="Equipment"):
         normalize_public_quote(_quote(equipment_type="Container 20'"), now=issued)
-    with pytest.raises(PublicQuoteValidationError, match="port ZIP"):
+    with pytest.raises(PublicQuoteValidationError, match="port"):
         normalize_public_quote(
             _quote(service_type="Drayage", equipment_type="HC", commodity=None),
             now=issued,
@@ -224,6 +230,22 @@ def test_quote_status_uses_the_current_options() -> None:
         assert quote.quote_status == status
     with pytest.raises(PublicQuoteValidationError, match="Quote status"):
         normalize_public_quote(_quote(quote_status="Pending Quotation"), now=issued)
+
+
+def test_freight_quote_list_filters_keep_the_month_and_reject_unknown_lines() -> None:
+    year, month, email, service = freight_quote_list_filters(
+        year=2026,
+        month=10,
+        preparer_email=" Laura.Aguirre@quick.us ",
+        service_type="FTL",
+    )
+    assert (year, month, email, service) == (2026, 10, "laura.aguirre@quick.us", "FTL")
+    assert freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type=None)[2:] == (
+        None,
+        None,
+    )
+    with pytest.raises(PublicQuoteValidationError, match="Business line"):
+        freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type="LTL")
 
 
 def test_weight_and_quantity_must_be_positive() -> None:

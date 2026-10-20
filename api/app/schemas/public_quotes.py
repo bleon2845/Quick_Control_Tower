@@ -26,10 +26,11 @@ class PublicQuoteCreate(BaseModel):
     destination_zip: str = Field(min_length=3, max_length=12)
     origin_country: str | None = Field(default=None, max_length=40)
     origin_location_name: str | None = Field(default=None, max_length=80)
-    origin_address: str | None = Field(default=None, max_length=120)
+    origin_address: str | None = Field(default=None, max_length=200)
     destination_country: str | None = Field(default=None, max_length=40)
     destination_location_name: str | None = Field(default=None, max_length=80)
-    destination_address: str | None = Field(default=None, max_length=120)
+    destination_address: str | None = Field(default=None, max_length=200)
+    drayage_port_side: str | None = Field(default=None, max_length=20)
     service_type: str = Field(min_length=2, max_length=40)
     equipment_type: str = Field(min_length=2, max_length=40)
     rate_type: str | None = Field(default=None, max_length=40)
@@ -92,6 +93,18 @@ class PublicQuoteCityMatch(BaseModel):
 
 class PublicQuoteCitySearchResponse(BaseModel):
     cities: list[PublicQuoteCityMatch]
+
+
+class PublicQuotePlaceMatch(BaseModel):
+    country: str
+    state_code: str
+    state_name: str
+    city: str
+    zip_code: str
+
+
+class PublicQuotePlaceSearchResponse(BaseModel):
+    places: list[PublicQuotePlaceMatch]
 
 
 class PublicQuoteLocationMatch(BaseModel):

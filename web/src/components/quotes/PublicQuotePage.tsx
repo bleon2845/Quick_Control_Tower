@@ -34,9 +34,11 @@ import {
   apiSearchPublicQuoteCities,
   apiSearchPublicQuoteCustomers,
   apiSubmitPublicQuote,
+  apiUpdateFreightQuote,
 } from "@/lib/api";
 import type {
   PublicQuoteCityMatch,
+  FreightQuoteDetail,
   PublicQuoteCreated,
   PublicQuoteCustomerOption,
   PublicQuoteLocationMatch,
@@ -130,7 +132,7 @@ const FIELD_CLASS =
   "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
 
 const PRIMARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-md bg-[#141414] px-6 py-3 text-sm font-semibold text-white transition hover:bg-black active:scale-[0.98]";
+  "inline-flex items-center justify-center gap-2 rounded-md bg-[#141414] px-6 py-3 text-sm font-semibold text-[#f4f1e8] transition hover:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#d9d4c8] disabled:text-[#1c1b19]";
 
 const SECONDARY_BUTTON_CLASS =
   "inline-flex items-center justify-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-5 py-3 text-sm font-semibold text-ledger-ink transition hover:border-ledger-ink active:scale-[0.98]";
@@ -166,6 +168,7 @@ interface QuoteFormState {
   clientPhone: string;
   origin: LocationValue;
   destination: LocationValue;
+  portSide: "" | "pickup" | "delivery";
   serviceType: string;
   equipmentType: string;
   rateType: string;
@@ -214,6 +217,7 @@ const EMPTY_FORM: QuoteFormState = {
   clientPhone: "",
   origin: EMPTY_LOCATION,
   destination: EMPTY_LOCATION,
+  portSide: "",
   serviceType: "",
   equipmentType: "",
   rateType: "",
@@ -229,6 +233,102 @@ const EMPTY_FORM: QuoteFormState = {
   costAmount: "",
   saleAmount: "",
   quoteStatus: "",
+};
+
+function isDrayageFlag(value: string): value is (typeof DRAYAGE_FLAGS)[number] {
+  return (DRAYAGE_FLAGS as readonly string[]).includes(value);
+}
+
+function splitStoredPhone(value: string | null): { prefix: string; number: string } {
+  const cleaned = (value || "").trim();
+  if (!cleaned) return { prefix: "", number: "" };
+  const match = cleaned.match(/^(\+\d+)\s+(.+)$/);
+  if (!match) return { prefix: "", number: cleaned.replace(/\D/g, "") };
+  const dial = match[1].slice(1);
+  const country =
+    PHONE_COUNTRIES.find((item) => item.dial === dial && item.iso === "US") ??
+    PHONE_COUNTRIES.find((item) => item.dial === dial);
+  return { prefix: country?.iso ?? "", number: match[2].replace(/\D/g, "") };
+}
+
+function locationFromQuote(
+  state: string,
+  city: string,
+  zip: string,
+  country: string | null,
+  name: string | null,
+  address: string | null,
+): LocationValue {
+  return {
+    state: state || "",
+    city: city || "",
+    zip: zip || "",
+    country: country || "",
+    name: name || "",
+    address: address || "",
+  };
+}
+
+function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
+  const phone = splitStoredPhone(quote.client_phone);
+  const drayage = quote.service_type === "Drayage";
+  const flags = drayage
+    ? (quote.commodity || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(isDrayageFlag)
+    : [];
+  return {
+    clientCompanyName: quote.client_company_name,
+    companyQuery: quote.client_company_name,
+    customerFromCatalog: !quote.customer_not_in_catalog,
+    customerNotListed: quote.customer_not_in_catalog,
+    assignedBdm: quote.customer_not_in_catalog ? quote.assigned_bdm || "" : "",
+    clientEmail: quote.client_email || "",
+    preparerEmail: quote.preparer_email || "",
+    clientPhonePrefix: phone.prefix,
+    clientPhone: phone.number,
+    origin: locationFromQuote(
+      quote.origin_state,
+      quote.origin_city,
+      quote.origin_zip,
+      quote.origin_country,
+      quote.origin_location_name,
+      quote.origin_address,
+    ),
+    destination: locationFromQuote(
+      quote.destination_state,
+      quote.destination_city,
+      quote.destination_zip,
+      quote.destination_country,
+      quote.destination_location_name,
+      quote.destination_address,
+    ),
+    portSide: quote.drayage_port_side === "delivery" ? "delivery" : quote.drayage_port_side === "pickup" ? "pickup" : "",
+    serviceType: quote.service_type,
+    equipmentType: quote.equipment_type,
+    rateType: quote.rate_type || "",
+    commodity: drayage ? "" : quote.commodity || "",
+    commodityFlags: flags,
+    weightLb: quote.weight_lb || "",
+    lengthIn: quote.length_in || "",
+    widthIn: quote.width_in || "",
+    heightIn: quote.height_in || "",
+    packagingType: quote.packaging_type,
+    packagingQuantity: String(quote.packaging_quantity ?? ""),
+    specialRequirements: quote.special_requirements || "",
+    costAmount: quote.cost_amount || "",
+    saleAmount: quote.sale_amount || "",
+    quoteStatus: quote.quote_status || "",
+  };
+}
+
+type PublicQuotePageProps = {
+  variant?: "public" | "platform";
+  layout?: "wizard" | "sheet";
+  editing?: FreightQuoteDetail | null;
+  onSaved?: () => void;
+  onCreateNew?: () => void;
 };
 
 const STEP_COPY: Record<QuoteStep, { title: string; subtitle: string }> = {
@@ -350,12 +450,24 @@ function isGeneralComplete(form: QuoteFormState): boolean {
   return companyReady && isEmail(form.clientEmail) && PREPARER_EMAILS.includes(form.preparerEmail as (typeof PREPARER_EMAILS)[number]) && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
 }
 
+function isInlandComplete(location: LocationValue): boolean {
+  return Boolean(location.country && location.state && location.city && location.zip && location.address.trim());
+}
+
+function isSideComplete(form: QuoteFormState, side: "origin" | "destination"): boolean {
+  const location = form[side];
+  if (form.serviceType !== "Drayage") return isLocationComplete(location, false);
+  if (form.portSide !== "pickup" && form.portSide !== "delivery") return false;
+  const portHere =
+    (form.portSide === "pickup" && side === "origin") || (form.portSide === "delivery" && side === "destination");
+  return portHere ? isLocationComplete(location, true) : isInlandComplete(location);
+}
+
 function isRouteComplete(form: QuoteFormState): boolean {
-  const drayage = form.serviceType === "Drayage";
   const rateReady = form.serviceType !== "Local" || Boolean(form.rateType);
   return (
-    isLocationComplete(form.origin, drayage) &&
-    isLocationComplete(form.destination, drayage) &&
+    isSideComplete(form, "origin") &&
+    isSideComplete(form, "destination") &&
     Boolean(form.serviceType && form.equipmentType) &&
     rateReady
   );
@@ -412,11 +524,21 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
   };
 }
 
-export default function PublicQuotePage() {
-  const [form, setForm] = useState<QuoteFormState>(EMPTY_FORM);
+export default function PublicQuotePage({
+  variant = "public",
+  layout = "wizard",
+  editing = null,
+  onSaved,
+  onCreateNew,
+}: PublicQuotePageProps) {
+  const platform = variant === "platform";
+  const sheet = layout === "sheet";
+  const [form, setForm] = useState<QuoteFormState>(() => (editing ? formFromQuote(editing) : EMPTY_FORM));
   const [now, setNow] = useState<Date | null>(null);
   const [bdms, setBdms] = useState<string[]>([]);
-  const [equipmentExpanded, setEquipmentExpanded] = useState(false);
+  const [equipmentExpanded, setEquipmentExpanded] = useState(() =>
+    Boolean(editing && MORE_EQUIPMENT.some((item) => item.value === editing.equipment_type)),
+  );
   const [step, setStep] = useState<QuoteStep>("contact");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -430,12 +552,15 @@ export default function PublicQuotePage() {
   const local = form.serviceType === "Local";
   const ftl = form.serviceType === "FTL";
   const serviceSelected = Boolean(form.serviceType);
-  const originComplete = isLocationComplete(form.origin, drayage);
-  const destinationComplete = isLocationComplete(form.destination, drayage);
+  const originComplete = isSideComplete(form, "origin");
+  const destinationComplete = isSideComplete(form, "destination");
+  const portPickup = drayage && form.portSide === "pickup";
+  const portDelivery = drayage && form.portSide === "delivery";
   const routeComplete = isRouteComplete(form);
   const cargoComplete = isCargoComplete(form);
   const contactComplete = isGeneralComplete(form);
   const quoteReady = routeComplete && cargoComplete && contactComplete;
+  const submitLabel = editing ? "Save changes" : "Submit quote";
   const stepCopy = STEP_COPY[step];
   const moreSelected = MORE_EQUIPMENT.some((item) => item.value === form.equipmentType);
 
@@ -469,7 +594,7 @@ export default function PublicQuotePage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!now || submitting || !quoteReady) return;
+    if (submitting || !quoteReady || (!editing && !now)) return;
     const clientError = validateForm(form);
     if (clientError) {
       setFormError(clientError);
@@ -477,13 +602,11 @@ export default function PublicQuotePage() {
     }
     setSubmitting(true);
     setFormError(null);
-    const issuedAt = new Date();
     const phone = isPrefixedPhone(form.clientPhonePrefix, form.clientPhone)
       ? composePhone(form.clientPhonePrefix, form.clientPhone)
       : null;
-    try {
-      const result = await apiSubmitPublicQuote({
-        issued_at: toOffsetIso(issuedAt),
+    const payload = {
+        issued_at: editing ? editing.issued_at : toOffsetIso(new Date()),
         client_company_name: form.clientCompanyName.trim(),
         client_email: form.clientEmail.trim(),
         preparer_email: form.preparerEmail.trim(),
@@ -494,14 +617,15 @@ export default function PublicQuotePage() {
         origin_city: form.origin.city,
         origin_zip: form.origin.zip,
         origin_country: drayage ? form.origin.country : null,
-        origin_location_name: drayage ? form.origin.name : null,
+        origin_location_name: portPickup ? form.origin.name : null,
         origin_address: drayage ? form.origin.address : null,
         destination_state: form.destination.state,
         destination_city: form.destination.city,
         destination_zip: form.destination.zip,
         destination_country: drayage ? form.destination.country : null,
-        destination_location_name: drayage ? form.destination.name : null,
+        destination_location_name: portDelivery ? form.destination.name : null,
         destination_address: drayage ? form.destination.address : null,
+        drayage_port_side: drayage ? form.portSide : null,
         service_type: form.serviceType,
         equipment_type: form.equipmentType,
         rate_type: local ? form.rateType : null,
@@ -516,9 +640,18 @@ export default function PublicQuotePage() {
         cost_amount: form.serviceType === "Local" && !form.costAmount.trim() ? null : form.costAmount.trim(),
         sale_amount: form.saleAmount.trim(),
         quote_status: form.quoteStatus,
-      });
+    };
+    try {
+      const result = editing
+        ? await apiUpdateFreightQuote(editing.quote_number, payload)
+        : await apiSubmitPublicQuote(payload);
+      if (sheet) {
+        onSaved?.();
+        return;
+      }
       setSummary(buildSummary(form));
       setCreated(result);
+      onSaved?.();
     } catch (error: unknown) {
       setFormError(error instanceof Error ? error.message : "The quote could not be saved.");
     } finally {
@@ -535,6 +668,9 @@ export default function PublicQuotePage() {
     setEquipmentExpanded(false);
     setStep("contact");
     setDraftKey((key) => key + 1);
+    onCreateNew?.();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function clearSection() {
@@ -558,6 +694,7 @@ export default function PublicQuotePage() {
         ...current,
         origin: EMPTY_LOCATION,
         destination: EMPTY_LOCATION,
+        portSide: "",
         serviceType: "",
         equipmentType: "",
         rateType: "",
@@ -605,43 +742,61 @@ export default function PublicQuotePage() {
   }
 
   return (
-    <div className="qct-public relative min-h-screen overflow-hidden bg-ledger-paper pt-24 text-ledger-ink">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(28,27,25,0.16)_1px,transparent_1px)] bg-[size:22px_22px] opacity-40" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(253,212,2,0.22),transparent_62%)]" />
-      <RouteBackdrop originLabel={shortPlace(form.origin) ?? "Pickup"} destinationLabel={shortPlace(form.destination) ?? "Delivery"} />
+    <div
+      className={
+        platform
+          ? "relative text-ledger-ink"
+          : "qct-public relative min-h-screen overflow-hidden bg-ledger-paper pt-24 text-ledger-ink"
+      }
+    >
+      {platform ? null : (
+        <>
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(28,27,25,0.16)_1px,transparent_1px)] bg-[size:22px_22px] opacity-40" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(253,212,2,0.22),transparent_62%)]" />
+          <RouteBackdrop originLabel={shortPlace(form.origin) ?? "Pickup"} destinationLabel={shortPlace(form.destination) ?? "Delivery"} />
+        </>
+      )}
 
-      <div className="relative mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">QUICK QUOTES</p>
-          <StepNav
-            current={step}
-            contactComplete={contactComplete}
-            routeComplete={routeComplete}
-            cargoComplete={cargoComplete}
-          />
-        </div>
+      <div className={platform ? "relative" : "relative mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8"}>
+        {sheet ? null : (
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">
+              {platform ? (editing ? `Editing ${editing.quote_number}` : "New quote") : "QUICK QUOTES"}
+            </p>
+            <StepNav
+              current={step}
+              contactComplete={contactComplete}
+              routeComplete={routeComplete}
+              cargoComplete={cargoComplete}
+            />
+          </div>
+        )}
 
         {created && summary ? (
           <SuccessCard
             created={created}
             summary={summary}
             copied={copied}
+            updated={Boolean(editing)}
+            platform={platform}
             onCopy={copyQuoteNumber}
             onReset={resetForm}
           />
         ) : (
           <>
-            <div className="mt-8 max-w-xl">
-              <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
-                {stepCopy.title}
-              </h1>
-              <p className="mt-3 text-base text-ledger-ink-2">{stepCopy.subtitle}</p>
-            </div>
+            {sheet ? null : (
+              <div className="mt-8 max-w-xl">
+                <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
+                  {stepCopy.title}
+                </h1>
+                <p className="mt-3 text-base text-ledger-ink-2">{stepCopy.subtitle}</p>
+              </div>
+            )}
 
-            <form onSubmit={onSubmit} noValidate className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <form onSubmit={onSubmit} noValidate className={sheet ? "mt-4 grid gap-6" : "mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"}>
               <div className="space-y-5">
                 <Reveal key={`${step}-${draftKey}`}>
-                  {step === "contact" ? (
+                  {sheet || step === "contact" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
                       <p className="mt-1 text-sm text-ledger-ink-2">Customer contact for this quote.</p>
@@ -749,14 +904,16 @@ export default function PublicQuotePage() {
                           {validUntil ? formatDateTime(validUntil) : "—"}
                         </p>
                       </div>
-                      <StepControls onClear={clearSection} showContinue continueDisabled={!contactComplete} onContinue={continueStep} />
+                      {sheet ? null : (
+                        <StepControls onClear={clearSection} showContinue continueDisabled={!contactComplete} onContinue={continueStep} />
+                      )}
                     </section>
                   ) : null}
 
-                  {step === "route" ? (
+                  {sheet || step === "route" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">Route and service</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Service first, then pickup and delivery by ZIP.</p>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Service first, then pickup and delivery.</p>
                       <div className="mt-6">
                         <p className={LABEL_CLASS}>Service</p>
                         <div className="flex flex-wrap gap-2">
@@ -780,6 +937,7 @@ export default function PublicQuotePage() {
                                     rateType: item.value === "Local" ? current.rateType : "",
                                     commodity: drayageBoundary ? "" : current.commodity,
                                     commodityFlags: drayageBoundary ? [] : current.commodityFlags,
+                                    portSide: drayageBoundary ? "" : current.portSide,
                                     origin: locationForService(item.value, current.origin, drayageBoundary),
                                     destination: locationForService(item.value, current.destination, drayageBoundary),
                                   };
@@ -789,11 +947,59 @@ export default function PublicQuotePage() {
                           ))}
                         </div>
                       </div>
-                      {serviceSelected ? (
+                      {drayage ? (
+                        <div className="mt-6">
+                          <p className={LABEL_CLASS}>Where is the port?</p>
+                          <div className="flex flex-wrap gap-2">
+                            <ChipButton
+                              icon={MapPin}
+                              label="Pickup"
+                              selected={form.portSide === "pickup"}
+                              onClick={() =>
+                                setForm((current) =>
+                                  current.portSide === "pickup"
+                                    ? current
+                                    : {
+                                        ...current,
+                                        portSide: "pickup",
+                                        origin: EMPTY_LOCATION,
+                                        destination: EMPTY_LOCATION,
+                                      },
+                                )
+                              }
+                            />
+                            <ChipButton
+                              icon={MapPin}
+                              label="Delivery"
+                              selected={form.portSide === "delivery"}
+                              onClick={() =>
+                                setForm((current) =>
+                                  current.portSide === "delivery"
+                                    ? current
+                                    : {
+                                        ...current,
+                                        portSide: "delivery",
+                                        origin: EMPTY_LOCATION,
+                                        destination: EMPTY_LOCATION,
+                                      },
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+                      {serviceSelected && (!drayage || form.portSide) ? (
                         <Reveal>
                           <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_auto_1fr] lg:items-start">
-                            {drayage ? (
+                            {portPickup ? (
                               <PortLocationField
+                                title="Pickup"
+                                idPrefix="origin"
+                                value={form.origin}
+                                onChange={(value) => updateLocation("origin", value)}
+                              />
+                            ) : drayage ? (
+                              <InlandLocationField
                                 title="Pickup"
                                 idPrefix="origin"
                                 value={form.origin}
@@ -817,9 +1023,16 @@ export default function PublicQuotePage() {
                               />
                             )}
                             <ArrowRight className="mx-auto hidden h-5 w-5 text-ledger-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
-                            {originComplete ? (
-                              drayage ? (
+                            {drayage || originComplete ? (
+                              portDelivery ? (
                                 <PortLocationField
+                                  title="Delivery"
+                                  idPrefix="destination"
+                                  value={form.destination}
+                                  onChange={(value) => updateLocation("destination", value)}
+                                />
+                              ) : drayage ? (
+                                <InlandLocationField
                                   title="Delivery"
                                   idPrefix="destination"
                                   value={form.destination}
@@ -905,18 +1118,20 @@ export default function PublicQuotePage() {
                           ) : null}
                         </Reveal>
                       ) : null}
-                      <StepControls
-                        onClear={clearSection}
-                        showPrevious
-                        onPrevious={previousStep}
-                        showContinue
-                        continueDisabled={!routeComplete}
-                        onContinue={continueStep}
-                      />
+                      {sheet ? null : (
+                        <StepControls
+                          onClear={clearSection}
+                          showPrevious
+                          onPrevious={previousStep}
+                          showContinue
+                          continueDisabled={!routeComplete}
+                          onContinue={continueStep}
+                        />
+                      )}
                     </section>
                   ) : null}
 
-                  {step === "cargo" ? (
+                  {sheet || step === "cargo" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">Cargo specifications</h2>
                       <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, cost, and sale value.</p>
@@ -1080,11 +1295,13 @@ export default function PublicQuotePage() {
                       </div>
                       <StepControls
                         onClear={clearSection}
-                        showPrevious
+                        showClear={!sheet}
+                        showPrevious={!sheet}
                         onPrevious={previousStep}
                         showSubmit
-                        submitDisabled={!quoteReady || submitting || !now}
+                        submitDisabled={!quoteReady || submitting || (!editing && !now)}
                         submitting={submitting}
+                        submitLabel={sheet ? "Confirm changes" : submitLabel}
                       />
                     </section>
                   ) : null}
@@ -1097,13 +1314,16 @@ export default function PublicQuotePage() {
                 ) : null}
               </div>
 
-              <RequestPanel
-                form={form}
-                currentStep={step}
-                quoteReady={step === "cargo" && quoteReady}
-                submitting={submitting}
-                canSubmit={Boolean(now) && step === "cargo" && quoteReady}
-              />
+              {sheet ? null : (
+                <RequestPanel
+                  form={form}
+                  currentStep={step}
+                  quoteReady={step === "cargo" && quoteReady}
+                  submitting={submitting}
+                  canSubmit={(Boolean(editing) || Boolean(now)) && step === "cargo" && quoteReady}
+                  submitLabel={submitLabel}
+                />
+              )}
             </form>
           </>
         )}
@@ -1113,11 +1333,14 @@ export default function PublicQuotePage() {
 }
 
 function validateForm(form: QuoteFormState): string | null {
-  if (!isLocationComplete(form.origin, form.serviceType === "Drayage")) {
-    return form.serviceType === "Drayage" ? "Select the pickup port ZIP." : "Select the pickup ZIP.";
+  if (form.serviceType === "Drayage" && form.portSide !== "pickup" && form.portSide !== "delivery") {
+    return "Select whether the port is pickup or delivery.";
   }
-  if (!isLocationComplete(form.destination, form.serviceType === "Drayage")) {
-    return form.serviceType === "Drayage" ? "Select the delivery port ZIP." : "Select the delivery ZIP.";
+  if (!isSideComplete(form, "origin")) {
+    return form.portSide === "pickup" ? "Select the pickup port." : "Complete the pickup location.";
+  }
+  if (!isSideComplete(form, "destination")) {
+    return form.portSide === "delivery" ? "Select the delivery port." : "Complete the delivery location.";
   }
   if (!form.serviceType || !form.equipmentType) return "Select the service and equipment.";
   if (form.serviceType !== "Drayage" && !form.commodity) return "Select the commodity.";
@@ -1168,7 +1391,7 @@ function StepNav({
                 active
                   ? "bg-quick-yellow text-[#141414]"
                   : complete
-                    ? "bg-ledger-ink text-white"
+                    ? "bg-ledger-ink text-[#f4f1e8]"
                     : "border border-ledger-rule bg-ledger-surface text-ledger-ink-3"
               }`}
             >
@@ -1211,12 +1434,14 @@ function RequestPanel({
   quoteReady,
   submitting,
   canSubmit,
+  submitLabel,
 }: {
   form: QuoteFormState;
   currentStep: QuoteStep;
   quoteReady: boolean;
   submitting: boolean;
   canSubmit: boolean;
+  submitLabel: string;
 }) {
   const origin = shortPlace(form.origin) ?? "Pickup";
   const destination = shortPlace(form.destination) ?? "Delivery";
@@ -1257,8 +1482,8 @@ function RequestPanel({
       )}
       {details.length > 0 && !quoteReady ? <p className="mt-3 text-sm font-medium">{nextHint}</p> : null}
       {quoteReady ? (
-        <button type="submit" className="mt-6 flex w-full items-center justify-center gap-2 rounded-md bg-[#141414] px-5 py-3 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50" disabled={submitting || !canSubmit}>
-          {submitting ? "Saving quote…" : "Submit quote"}
+        <button type="submit" className={`${PRIMARY_BUTTON_CLASS} mt-6 flex w-full`} disabled={submitting || !canSubmit}>
+          {submitting ? "Saving quote…" : submitLabel}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
@@ -1270,12 +1495,16 @@ function SuccessCard({
   created,
   summary,
   copied,
+  updated,
+  platform,
   onCopy,
   onReset,
 }: {
   created: PublicQuoteCreated;
   summary: QuoteSummary;
   copied: boolean;
+  updated: boolean;
+  platform: boolean;
   onCopy: () => void;
   onReset: () => void;
 }) {
@@ -1301,7 +1530,9 @@ function SuccessCard({
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-quick-yellow text-[#141414]">
         <Check className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-4 font-serif text-3xl font-normal text-ledger-ink">Your quote is in</h2>
+      <h2 className="mt-4 font-serif text-3xl font-normal text-ledger-ink">
+        {updated ? "Quote updated" : "Your quote is in"}
+      </h2>
       <p className="mt-2 text-sm text-ledger-ink-2">
         Valid for 72 hours, until {formatDateTime(new Date(created.valid_until))}.
       </p>
@@ -1321,11 +1552,13 @@ function SuccessCard({
         ))}
       </dl>
       <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row">
-        <Link href="/" className={SECONDARY_BUTTON_CLASS}>
-          Back to home
-        </Link>
+        {platform ? null : (
+          <Link href="/" className={SECONDARY_BUTTON_CLASS}>
+            Back to home
+          </Link>
+        )}
         <button type="button" onClick={onReset} className={PRIMARY_BUTTON_CLASS}>
-          Start another quote
+          {platform ? "New quote" : "Start another quote"}
         </button>
       </div>
     </section>
@@ -1342,6 +1575,427 @@ function Reveal({ children }: { children: ReactNode }) {
   return (
     <div ref={ref} className="scroll-mt-24 animate-slide-up">
       {children}
+    </div>
+  );
+}
+
+const INLAND_COUNTRIES = ["UNITED STATES", "CANADA"] as const;
+const CA_PROVINCES = new Set(["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"]);
+
+function countryForState(code: string): string {
+  return CA_PROVINCES.has(code.toUpperCase()) ? "CANADA" : "UNITED STATES";
+}
+
+function countryMatchesQuery(country: (typeof INLAND_COUNTRIES)[number], query: string): boolean {
+  if (!query) return true;
+  const aliases = country === "CANADA" ? ["CANADA", "CA"] : ["UNITED STATES", "USA", "US"];
+  return aliases.some((alias) => alias.startsWith(query) || (query.length >= 3 && alias.includes(query)));
+}
+
+function selectedInlandCountry(typed: string): string | null {
+  const query = typed.trim().toUpperCase();
+  if (query.length < 2) return null;
+  const matches = INLAND_COUNTRIES.filter((country) => countryMatchesQuery(country, query));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function InlandLocationField({
+  title,
+  idPrefix,
+  value,
+  onChange,
+}: {
+  title: string;
+  idPrefix: string;
+  value: LocationValue;
+  onChange: (value: LocationValue) => void;
+}) {
+  const [text, setText] = useState({
+    zip: value.zip,
+    country: value.country,
+    city: value.city,
+    state: value.state,
+    address: value.address,
+  });
+  const [states, setStates] = useState<PublicQuoteStateOption[]>([]);
+  const [cities, setCities] = useState<PublicQuoteCityMatch[]>([]);
+  const [cityZips, setCityZips] = useState<string[]>([]);
+  const [zipMatches, setZipMatches] = useState<PublicQuoteLocationMatch[]>([]);
+  const [openField, setOpenField] = useState<"zip" | "country" | "city" | "state" | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const sentKey = useRef("");
+  const addressRef = useRef(value.address);
+  addressRef.current = text.address;
+  const countryFilter = selectedInlandCountry(text.country);
+  const selectedState = states.find(
+    (item) =>
+      item.code.toLowerCase() === text.state.trim().toLowerCase() ||
+      item.name.toLowerCase() === text.state.trim().toLowerCase(),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    apiListPublicQuoteStates()
+      .then((rows) => {
+        if (!cancelled) setStates(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Locations are unavailable right now.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = `${value.zip}|${value.country}|${value.city}|${value.state}|${value.address}`;
+    if (key === sentKey.current) return;
+    sentKey.current = key;
+    if (!value.zip && !value.city && !value.state && !value.address) {
+      setText({ zip: "", country: "", city: "", state: "", address: "" });
+      return;
+    }
+    setText({
+      zip: value.zip,
+      country: value.country,
+      city: value.city,
+      state: value.state,
+      address: value.address,
+    });
+  }, [value.address, value.city, value.country, value.state, value.zip]);
+
+  useEffect(() => {
+    if (!openField) return;
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpenField(null);
+    }
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, [openField]);
+
+  useEffect(() => {
+    const term = text.city.trim();
+    if (term.length < 2 || (value.city === term && value.state && value.zip)) {
+      setCities([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiSearchPublicQuoteCities(term, selectedState?.code)
+        .then((rows) => {
+          if (cancelled) return;
+          const narrowed = countryFilter ? rows.filter((row) => countryForState(row.state_code) === countryFilter) : rows;
+          setCities(narrowed);
+        })
+        .catch(() => {
+          if (!cancelled) setCities([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [countryFilter, selectedState?.code, text.city, value.city, value.state, value.zip]);
+
+  useEffect(() => {
+    const term = text.zip.trim();
+    if (cityZips.length > 0 || term.length < 2 || (value.zip === term && value.state && value.city)) {
+      setZipMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiLookupPublicQuoteZip(term, selectedState?.code)
+        .then((rows) => {
+          if (cancelled) return;
+          const narrowed = rows.filter((row) => {
+            if (countryFilter && countryForState(row.state_code) !== countryFilter) return false;
+            return true;
+          });
+          if (narrowed.length === 1 && narrowed[0].zip_code.toUpperCase() === term.toUpperCase()) {
+            commitPlace(narrowed[0].state_code, narrowed[0].city, narrowed[0].zip_code);
+            return;
+          }
+          setZipMatches(narrowed);
+        })
+        .catch(() => {
+          if (!cancelled) setZipMatches([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cityZips.length, countryFilter, selectedState?.code, text.zip, value.city, value.state, value.zip]);
+
+  useEffect(() => {
+    if (cityZips.length < 2) return;
+    const term = text.zip.trim().toUpperCase();
+    if (term.length < 3 || !selectedState) return;
+    const matches = cityZips.filter((zip) => zip.toUpperCase().startsWith(term));
+    if (matches.length !== 1) return;
+    commitPlace(selectedState.code, text.city, matches[0]);
+  }, [cityZips, selectedState, text.city, text.zip]);
+
+  function commitPlace(state: string, city: string, zip: string, address = addressRef.current) {
+    const next = {
+      ...EMPTY_LOCATION,
+      state,
+      city,
+      zip,
+      country: countryForState(state),
+      address,
+    };
+    sentKey.current = `${next.zip}|${next.country}|${next.city}|${next.state}|${next.address}`;
+    setText({ zip: next.zip, country: next.country, city: next.city, state: next.state, address });
+    setOpenField(null);
+    setCities([]);
+    setZipMatches([]);
+    setCityZips([]);
+    onChange(next);
+  }
+
+  function clearCommitted() {
+    if (!value.state && !value.city && !value.zip) return;
+    sentKey.current = "||||";
+    onChange(EMPTY_LOCATION);
+  }
+
+  function chooseCountry(country: string) {
+    setText((current) => ({
+      ...current,
+      country,
+      state: current.state && countryForState(current.state) === country ? current.state : "",
+      city: current.state && countryForState(current.state) === country ? current.city : "",
+      zip: current.state && countryForState(current.state) === country ? current.zip : "",
+    }));
+    setOpenField(null);
+    if (value.state && countryForState(value.state) !== country) {
+      setCityZips([]);
+      clearCommitted();
+    }
+  }
+
+  function chooseState(option: PublicQuoteStateOption) {
+    setText((current) => ({
+      ...current,
+      state: option.code,
+      country: countryForState(option.code),
+      city: "",
+      zip: "",
+    }));
+    setCityZips([]);
+    setOpenField(null);
+    clearCommitted();
+  }
+
+  function chooseCity(match: PublicQuoteCityMatch) {
+    setText((current) => ({
+      ...current,
+      city: match.city,
+      state: match.state_code,
+      country: countryForState(match.state_code),
+      zip: "",
+    }));
+    setCities([]);
+    setOpenField(null);
+    if (match.zip_count === 1) {
+      commitPlace(match.state_code, match.city, match.zip_code);
+      return;
+    }
+    clearCommitted();
+    apiListPublicQuoteZips(match.state_code, match.city)
+      .then((zips) => {
+        if (zips.length === 1) {
+          commitPlace(match.state_code, match.city, zips[0]);
+          return;
+        }
+        setCityZips(zips);
+        setOpenField("zip");
+      })
+      .catch(() => setLoadError("Locations are unavailable right now."));
+  }
+
+  const stateOptions = states.filter((item) => {
+    if (countryFilter && countryForState(item.code) !== countryFilter) return false;
+    const query = text.state.trim().toLowerCase();
+    if (!query) return true;
+    return item.code.toLowerCase().includes(query) || item.name.toLowerCase().includes(query);
+  });
+  const countryOptions = INLAND_COUNTRIES.filter((country) => countryMatchesQuery(country, text.country.trim().toUpperCase()));
+  const zipOptions = cityZips.length
+    ? cityZips
+        .filter((zip) => zip.toUpperCase().startsWith(text.zip.trim().toUpperCase()))
+        .map((zip) => ({ zip, city: text.city, state: selectedState?.code || text.state }))
+    : zipMatches.map((match) => ({ zip: match.zip_code, city: match.city, state: match.state_code }));
+
+  return (
+    <div ref={rootRef}>
+      <p className={LABEL_CLASS}>{title}</p>
+      <div className="grid gap-2">
+        <div className={`relative ${openField === "zip" ? "z-20" : ""}`}>
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
+            ZIP code
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-zip`}
+            value={text.zip}
+            placeholder="Search ZIP code"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpenField("zip")}
+            onChange={(event) => {
+              setText((current) => ({ ...current, zip: event.target.value.toUpperCase() }));
+              setOpenField("zip");
+              clearCommitted();
+            }}
+          />
+          {openField === "zip" && zipOptions.length > 0 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {zipOptions.map((option) => (
+                <li key={`${option.state}-${option.city}-${option.zip}`}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => commitPlace(option.state, option.city, option.zip)}
+                  >
+                    {option.zip} — {option.city}, {option.state}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className={`relative ${openField === "country" ? "z-20" : ""}`}>
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-country`}>
+            Country
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-country`}
+            value={text.country}
+            placeholder="Country"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpenField("country")}
+            onChange={(event) => {
+              setText((current) => ({ ...current, country: event.target.value.toUpperCase() }));
+              setOpenField("country");
+            }}
+          />
+          {openField === "country" && countryOptions.length > 0 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {countryOptions.map((country) => (
+                <li key={country}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => chooseCountry(country)}
+                  >
+                    {country}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className={`relative ${openField === "city" ? "z-20" : ""}`}>
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-city`}>
+            City
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-city`}
+            value={text.city}
+            placeholder="Search city"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpenField("city")}
+            onChange={(event) => {
+              setText((current) => ({ ...current, city: event.target.value }));
+              setOpenField("city");
+              setCityZips([]);
+              clearCommitted();
+            }}
+          />
+          {openField === "city" && cities.length > 0 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {cities.map((match) => (
+                <li key={`${match.state_code}-${match.city}`}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => chooseCity(match)}
+                  >
+                    {match.city}, {match.state_code}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className={`relative ${openField === "state" ? "z-20" : ""}`}>
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-state`}>
+            State
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-state`}
+            value={text.state}
+            placeholder="Search state"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onFocus={() => setOpenField("state")}
+            onChange={(event) => {
+              setText((current) => ({ ...current, state: event.target.value.toUpperCase() }));
+              setOpenField("state");
+              setCityZips([]);
+              clearCommitted();
+            }}
+          />
+          {openField === "state" && stateOptions.length > 0 ? (
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+              {stateOptions.map((option) => (
+                <li key={option.code}>
+                  <button
+                    type="button"
+                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    onClick={() => chooseState(option)}
+                  >
+                    {option.code} — {option.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div>
+          <label className={LABEL_CLASS} htmlFor={`${idPrefix}-address`}>
+            Address
+            <span className="text-ledger-neg"> *</span>
+          </label>
+          <input
+            id={`${idPrefix}-address`}
+            value={text.address}
+            placeholder="Type the street address"
+            autoComplete="off"
+            className={FIELD_CLASS}
+            onChange={(event) => {
+              const address = event.target.value;
+              addressRef.current = address;
+              setText((current) => ({ ...current, address }));
+              if (value.state && value.city && value.zip && value.country) {
+                const next = { ...value, name: "", address };
+                sentKey.current = `${next.zip}|${next.country}|${next.city}|${next.state}|${next.address}`;
+                onChange(next);
+              }
+            }}
+          />
+        </div>
+        {loadError ? <p className="text-sm text-ledger-neg">{loadError}</p> : null}
+      </div>
     </div>
   );
 }
@@ -2286,6 +2940,7 @@ function ChipButton({
 
 function StepControls({
   onClear,
+  showClear = true,
   showPrevious = false,
   onPrevious,
   showContinue = false,
@@ -2294,8 +2949,10 @@ function StepControls({
   showSubmit = false,
   submitDisabled = false,
   submitting = false,
+  submitLabel = "Submit quote",
 }: {
   onClear: () => void;
+  showClear?: boolean;
   showPrevious?: boolean;
   onPrevious?: () => void;
   showContinue?: boolean;
@@ -2304,6 +2961,7 @@ function StepControls({
   showSubmit?: boolean;
   submitDisabled?: boolean;
   submitting?: boolean;
+  submitLabel?: string;
 }) {
   return (
     <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -2314,17 +2972,19 @@ function StepControls({
             Back
           </button>
         ) : null}
-        <button type="button" onClick={onClear} className={SECONDARY_BUTTON_CLASS}>
-          <Eraser className="h-4 w-4" aria-hidden="true" />
-          Clear
-        </button>
+        {showClear ? (
+          <button type="button" onClick={onClear} className={SECONDARY_BUTTON_CLASS}>
+            <Eraser className="h-4 w-4" aria-hidden="true" />
+            Clear
+          </button>
+        ) : null}
       </div>
       {showContinue && onContinue ? (
         <button
           type="button"
           onClick={onContinue}
           disabled={continueDisabled}
-          className={`${PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+          className={PRIMARY_BUTTON_CLASS}
         >
           Continue
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -2334,9 +2994,9 @@ function StepControls({
         <button
           type="submit"
           disabled={submitDisabled}
-          className={`${PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
+          className={PRIMARY_BUTTON_CLASS}
         >
-          {submitting ? "Saving quote…" : "Submit quote"}
+          {submitting ? "Saving quote…" : submitLabel}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
