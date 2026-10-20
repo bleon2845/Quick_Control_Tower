@@ -17,6 +17,7 @@ import {
   MapPin,
   MoreHorizontal,
   Package,
+  Plane,
   Ship,
   Snowflake,
   TrainFront,
@@ -41,7 +42,7 @@ import { dialCode, PHONE_COUNTRIES } from "@/components/quotes/phoneCountries";
 
 const SERVICE_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "FTL", label: "FTL", icon: Truck },
-  { value: "LTL", label: "LTL", icon: Package },
+  { value: "Local", label: "Local", icon: Package },
   { value: "Intermodal", label: "Intermodal", icon: TrainFront },
   { value: "Drayage", label: "Drayage", icon: Ship },
   { value: "PTL", label: "PTL", icon: Container },
@@ -60,6 +61,20 @@ const MORE_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> 
   { value: "Sprinter Van", label: "Sprinter", icon: Truck },
   { value: "Box Truck", label: "Box truck", icon: Package },
   { value: "Conestoga", label: "Conestoga", icon: Archive },
+];
+
+const LOCAL_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> = [
+  { value: "Flatbed", label: "Flatbed", icon: Layers },
+  { value: "Trailer", label: "Trailer", icon: Container },
+  { value: "Truck 26", label: "Truck 26", icon: Truck },
+  { value: "Van", label: "Van", icon: Package },
+];
+
+const LOCAL_RATE_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
+  { value: "Dedicated / Distribution", label: "Dedicated / Distribution", icon: Truck },
+  { value: "LTL", label: "LTL", icon: Package },
+  { value: "Airport Transfer", label: "Airport Transfer", icon: Plane },
+  { value: "FTL", label: "FTL", icon: Truck },
 ];
 
 const DRAYAGE_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> = [
@@ -129,6 +144,7 @@ interface QuoteFormState {
   destination: LocationValue;
   serviceType: string;
   equipmentType: string;
+  rateType: string;
   commodity: string;
   commodityFlags: string[];
   weightLb: string;
@@ -138,6 +154,8 @@ interface QuoteFormState {
   packagingType: string;
   packagingQuantity: string;
   specialRequirements: string;
+  costAmount: string;
+  saleAmount: string;
 }
 
 interface QuoteSummary {
@@ -150,6 +168,9 @@ interface QuoteSummary {
   weight: string;
   packaging: string;
   quantity: string;
+  rateType: string;
+  cost: string;
+  saleValue: string;
 }
 
 const EMPTY_LOCATION: LocationValue = { state: "", city: "", zip: "", country: "", name: "", address: "" };
@@ -167,6 +188,7 @@ const EMPTY_FORM: QuoteFormState = {
   destination: EMPTY_LOCATION,
   serviceType: "",
   equipmentType: "",
+  rateType: "",
   commodity: "",
   commodityFlags: [],
   weightLb: "",
@@ -176,6 +198,8 @@ const EMPTY_FORM: QuoteFormState = {
   packagingType: "",
   packagingQuantity: "",
   specialRequirements: "",
+  costAmount: "",
+  saleAmount: "",
 };
 
 const STEP_COPY: Record<QuoteStep, { title: string; subtitle: string }> = {
@@ -189,7 +213,7 @@ const STEP_COPY: Record<QuoteStep, { title: string; subtitle: string }> = {
   },
   cargo: {
     title: "Cargo specifications",
-    subtitle: "Commodity, weight, packaging, and anything the load needs.",
+    subtitle: "Commodity, weight, packaging, cost, and sale value.",
   },
 };
 
@@ -241,6 +265,27 @@ function isNamed(value: string, minLength: number): boolean {
   return length >= minLength && length <= 160;
 }
 
+function moneyInput(value: string): string {
+  const cleaned = value.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  const whole = (dot === -1 ? cleaned : cleaned.slice(0, dot)).slice(0, 8);
+  if (dot === -1) return whole;
+  return `${whole}.${cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 2)}`;
+}
+
+function serviceFamily(service: string): "drayage" | "local" | "standard" {
+  if (service === "Drayage") return "drayage";
+  if (service === "Local") return "local";
+  return "standard";
+}
+
+function equipmentAllowed(service: string, equipment: string): boolean {
+  if (!equipment) return false;
+  if (service === "Drayage") return DRAYAGE_EQUIPMENT.some((item) => item.value === equipment);
+  if (service === "Local") return LOCAL_EQUIPMENT.some((item) => item.value === equipment);
+  return [...PRIMARY_EQUIPMENT, ...MORE_EQUIPMENT].some((item) => item.value === equipment);
+}
+
 function isLocationComplete(location: LocationValue, drayage: boolean): boolean {
   if (!location.state || !location.city || !location.zip) return false;
   if (!drayage) return true;
@@ -272,10 +317,12 @@ function isGeneralComplete(form: QuoteFormState): boolean {
 
 function isRouteComplete(form: QuoteFormState): boolean {
   const drayage = form.serviceType === "Drayage";
+  const rateReady = form.serviceType !== "Local" || Boolean(form.rateType);
   return (
     isLocationComplete(form.origin, drayage) &&
     isLocationComplete(form.destination, drayage) &&
-    Boolean(form.serviceType && form.equipmentType)
+    Boolean(form.serviceType && form.equipmentType) &&
+    rateReady
   );
 }
 
@@ -287,12 +334,14 @@ function isCargoComplete(form: QuoteFormState): boolean {
     isPositiveDecimal(form.weightLb) &&
     areDimensionsReady(form) &&
     /^\d+$/.test(form.packagingQuantity) &&
-    Number(form.packagingQuantity) >= 1
+    Number(form.packagingQuantity) >= 1 &&
+    isPositiveDecimal(form.costAmount) &&
+    isPositiveDecimal(form.saleAmount)
   );
 }
 
 function equipmentLabel(value: string): string {
-  return [...PRIMARY_EQUIPMENT, ...MORE_EQUIPMENT, ...DRAYAGE_EQUIPMENT].find((item) => item.value === value)?.label ?? value;
+  return [...PRIMARY_EQUIPMENT, ...MORE_EQUIPMENT, ...DRAYAGE_EQUIPMENT, ...LOCAL_EQUIPMENT].find((item) => item.value === value)?.label ?? value;
 }
 
 function shortPlace(location: LocationValue): string | null {
@@ -317,6 +366,9 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
     weight: `${form.weightLb.trim()} lb`,
     packaging: form.packagingType,
     quantity: form.packagingQuantity,
+    rateType: form.rateType,
+    cost: form.costAmount.trim() ? `$${form.costAmount.trim()}` : "",
+    saleValue: form.saleAmount.trim() ? `$${form.saleAmount.trim()}` : "",
   };
 }
 
@@ -335,6 +387,7 @@ export default function PublicQuotePage() {
 
   const validUntil = now ? new Date(now.getTime() + 72 * 60 * 60 * 1000) : null;
   const drayage = form.serviceType === "Drayage";
+  const local = form.serviceType === "Local";
   const serviceSelected = Boolean(form.serviceType);
   const originComplete = isLocationComplete(form.origin, drayage);
   const destinationComplete = isLocationComplete(form.destination, drayage);
@@ -409,6 +462,7 @@ export default function PublicQuotePage() {
         destination_address: drayage ? form.destination.address : null,
         service_type: form.serviceType,
         equipment_type: form.equipmentType,
+        rate_type: local ? form.rateType : null,
         commodity: drayage ? form.commodityFlags.join(", ") || null : form.commodity,
         weight_lb: form.weightLb.trim(),
         length_in: decimalOrNull(form.lengthIn),
@@ -417,6 +471,8 @@ export default function PublicQuotePage() {
         packaging_type: form.packagingType,
         packaging_quantity: Number(form.packagingQuantity),
         special_requirements: form.specialRequirements.trim() || null,
+        cost_amount: form.costAmount.trim(),
+        sale_amount: form.saleAmount.trim(),
       });
       setSummary(buildSummary(form));
       setCreated(result);
@@ -460,6 +516,7 @@ export default function PublicQuotePage() {
         destination: EMPTY_LOCATION,
         serviceType: "",
         equipmentType: "",
+        rateType: "",
       }));
     } else {
       setForm((current) => ({
@@ -473,6 +530,8 @@ export default function PublicQuotePage() {
         packagingType: "",
         packagingQuantity: "",
         specialRequirements: "",
+        costAmount: "",
+        saleAmount: "",
       }));
     }
     setDraftKey((key) => key + 1);
@@ -644,15 +703,20 @@ export default function PublicQuotePage() {
                               selected={form.serviceType === item.value}
                               onClick={() =>
                                 setForm((current) => {
-                                  const crossing = (item.value === "Drayage") !== (current.serviceType === "Drayage");
+                                  const nextFamily = serviceFamily(item.value);
+                                  const currentFamily = serviceFamily(current.serviceType);
+                                  const drayageBoundary = (nextFamily === "drayage") !== (currentFamily === "drayage");
                                   return {
                                     ...current,
                                     serviceType: item.value,
-                                    equipmentType: crossing ? "" : current.equipmentType,
-                                    commodity: crossing ? "" : current.commodity,
-                                    commodityFlags: crossing ? [] : current.commodityFlags,
-                                    origin: crossing ? EMPTY_LOCATION : current.origin,
-                                    destination: crossing ? EMPTY_LOCATION : current.destination,
+                                    equipmentType: equipmentAllowed(item.value, current.equipmentType)
+                                      ? current.equipmentType
+                                      : "",
+                                    rateType: item.value === "Local" ? current.rateType : "",
+                                    commodity: drayageBoundary ? "" : current.commodity,
+                                    commodityFlags: drayageBoundary ? [] : current.commodityFlags,
+                                    origin: drayageBoundary ? EMPTY_LOCATION : current.origin,
+                                    destination: drayageBoundary ? EMPTY_LOCATION : current.destination,
                                   };
                                 })
                               }
@@ -708,7 +772,7 @@ export default function PublicQuotePage() {
                           <div className="mt-6">
                             <p className={LABEL_CLASS}>Equipment</p>
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                              {(drayage ? DRAYAGE_EQUIPMENT : PRIMARY_EQUIPMENT).map((item) => (
+                              {(drayage ? DRAYAGE_EQUIPMENT : local ? LOCAL_EQUIPMENT : PRIMARY_EQUIPMENT).map((item) => (
                                 <OptionButton
                                   key={item.value}
                                   icon={item.icon}
@@ -717,7 +781,7 @@ export default function PublicQuotePage() {
                                   onClick={() => setForm((current) => ({ ...current, equipmentType: item.value }))}
                                 />
                               ))}
-                              {drayage ? null : (
+                              {drayage || local ? null : (
                                 <OptionButton
                                   icon={MoreHorizontal}
                                   label="More"
@@ -726,7 +790,7 @@ export default function PublicQuotePage() {
                                 />
                               )}
                             </div>
-                            {!drayage && (equipmentExpanded || moreSelected) ? (
+                            {!drayage && !local && (equipmentExpanded || moreSelected) ? (
                               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
                                 {MORE_EQUIPMENT.map((item) => (
                                   <OptionButton
@@ -740,6 +804,22 @@ export default function PublicQuotePage() {
                               </div>
                             ) : null}
                           </div>
+                          {local && form.equipmentType ? (
+                            <div className="mt-6">
+                              <p className={LABEL_CLASS}>Rate type</p>
+                              <div className="flex flex-wrap gap-2">
+                                {LOCAL_RATE_TYPES.map((item) => (
+                                  <ChipButton
+                                    key={item.value}
+                                    icon={item.icon}
+                                    label={item.label}
+                                    selected={form.rateType === item.value}
+                                    onClick={() => setForm((current) => ({ ...current, rateType: item.value }))}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
                         </Reveal>
                       ) : null}
                       <StepControls
@@ -756,7 +836,7 @@ export default function PublicQuotePage() {
                   {step === "cargo" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">Cargo specifications</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, and special requirements.</p>
+                      <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, cost, and sale value.</p>
                       <div className="mt-6">
                       <p className={LABEL_CLASS}>Commodity</p>
                       {drayage ? (
@@ -860,6 +940,22 @@ export default function PublicQuotePage() {
                           />
                         </div>
                       </div>
+                      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                        <TextField
+                          id="cost-amount"
+                          label="Cost"
+                          value={form.costAmount}
+                          inputMode="decimal"
+                          onChange={(value) => setForm((current) => ({ ...current, costAmount: moneyInput(value) }))}
+                        />
+                        <TextField
+                          id="sale-amount"
+                          label="Sale value"
+                          value={form.saleAmount}
+                          inputMode="decimal"
+                          onChange={(value) => setForm((current) => ({ ...current, saleAmount: moneyInput(value) }))}
+                        />
+                      </div>
                       <div className="mt-5">
                         <label className={LABEL_CLASS} htmlFor="special-requirements">
                           Special requirements
@@ -925,6 +1021,9 @@ function validateForm(form: QuoteFormState): string | null {
   if (!/^\d+$/.test(form.packagingQuantity) || Number(form.packagingQuantity) < 1) {
     return "Enter the packaging quantity.";
   }
+  if (form.serviceType === "Local" && !form.rateType) return "Select the rate type.";
+  if (!isPositiveDecimal(form.costAmount)) return "Enter the cost.";
+  if (!isPositiveDecimal(form.saleAmount)) return "Enter the sale value.";
   if (!isGeneralComplete(form)) {
     return "Select the customer, or mark the customer as not listed, and add the company email.";
   }
@@ -1019,12 +1118,15 @@ function RequestPanel({
         : "Ready to send";
   const details = [
     form.equipmentType && form.serviceType ? `${equipmentLabel(form.equipmentType)} · ${form.serviceType}` : null,
+    form.rateType || null,
     form.serviceType === "Drayage"
       ? form.commodityFlags.join(", ") || null
       : form.commodity || null,
     form.weightLb.trim() ? `${form.weightLb.trim()} lb` : null,
     form.packagingType ? `${form.packagingType}${form.packagingQuantity ? ` · ${form.packagingQuantity}` : ""}` : null,
     form.clientCompanyName.trim() || null,
+    form.costAmount.trim() ? `Cost $${form.costAmount.trim()}` : null,
+    form.saleAmount.trim() ? `Sale $${form.saleAmount.trim()}` : null,
   ].filter((item): item is string => Boolean(item));
 
   return (
@@ -1077,7 +1179,10 @@ function SuccessCard({
     ["Weight", summary.weight],
     ["Packaging", summary.packaging],
     ["Quantity", summary.quantity],
-  ] as const;
+    ["Rate type", summary.rateType],
+    ["Cost", summary.cost],
+    ["Sale value", summary.saleValue],
+  ].filter(([, value]) => Boolean(value));
 
   return (
     <section className="mt-10 animate-slide-up rounded-xl border border-t-[3px] border-ledger-rule border-t-quick-yellow bg-ledger-surface p-6 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-8" aria-live="polite">

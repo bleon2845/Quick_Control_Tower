@@ -70,6 +70,7 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         destination_address=body.destination_address,
         service_type=body.service_type,
         equipment_type=body.equipment_type,
+        rate_type=body.rate_type,
         commodity=body.commodity,
         weight_lb=body.weight_lb,
         length_in=body.length_in,
@@ -78,6 +79,8 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         packaging_type=body.packaging_type,
         packaging_quantity=body.packaging_quantity,
         special_requirements=body.special_requirements,
+        cost_amount=body.cost_amount,
+        sale_amount=body.sale_amount,
     )
 
 

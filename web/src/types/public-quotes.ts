@@ -24,6 +24,7 @@ export interface PublicQuotePayload {
   destination_address: string | null;
   service_type: string;
   equipment_type: string;
+  rate_type: string | null;
   commodity: string | null;
   weight_lb: string;
   length_in: string | null;
@@ -32,6 +33,8 @@ export interface PublicQuotePayload {
   packaging_type: string;
   packaging_quantity: number;
   special_requirements: string | null;
+  cost_amount: string;
+  sale_amount: string;
 }
 
 export interface PublicQuoteCreated {

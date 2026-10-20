@@ -27,9 +27,10 @@ QUOTE_VALIDITY = timedelta(hours=72)
 ISSUED_AT_TOLERANCE = timedelta(hours=2)
 MAX_WEIGHT_LB = Decimal("200000")
 MAX_DIMENSION_IN = Decimal("1200")
+MAX_MONEY_USD = Decimal("99999999.99")
 MAX_PACKAGING_QUANTITY = 99_999
 
-SERVICE_TYPES = ("FTL", "LTL", "Intermodal", "Drayage", "PTL")
+SERVICE_TYPES = ("FTL", "Local", "Intermodal", "Drayage", "PTL")
 EQUIPMENT_TYPES = (
     "Dry Van 53'",
     "Reefer",
@@ -43,6 +44,8 @@ EQUIPMENT_TYPES = (
 )
 COMMODITIES = ("General Cargo", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
 DRAYAGE_EQUIPMENT = ("Container 20'", "Container 40'", "HC", "Flat Rack", "OGG")
+LOCAL_EQUIPMENT = ("Flatbed", "Trailer", "Truck 26", "Van")
+LOCAL_RATE_TYPES = ("Dedicated / Distribution", "LTL", "Airport Transfer", "FTL")
 DRAYAGE_FLAGS = ("Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle")
 NON_COMMERCIAL_ASSIGNED_BDM = frozenset({"DESCARTAR", "RENTA"})
 PACKAGING_TYPES = ("Pallet", "Boxes", "Skids", "Drums", "Crates")
@@ -53,6 +56,7 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "083_public_freight_quotes.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "091_public_freight_quotes_customer_contact.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "092_public_quote_ports.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "094_public_freight_quotes_local_pricing.sql",
 )
 
 _schema_ready = False
@@ -85,6 +89,7 @@ class PublicQuoteInput:
     destination_address: str | None
     service_type: str
     equipment_type: str
+    rate_type: str | None
     commodity: str | None
     weight_lb: Decimal
     length_in: Decimal | None
@@ -93,6 +98,8 @@ class PublicQuoteInput:
     packaging_type: str
     packaging_quantity: int
     special_requirements: str | None
+    cost_amount: Decimal
+    sale_amount: Decimal
 
 
 @dataclass(frozen=True)
@@ -118,6 +125,7 @@ class NormalizedPublicQuote:
     destination_address: str | None
     service_type: str
     equipment_type: str
+    rate_type: str | None
     commodity: str | None
     weight_lb: Decimal
     length_in: Decimal | None
@@ -126,6 +134,8 @@ class NormalizedPublicQuote:
     packaging_type: str
     packaging_quantity: int
     special_requirements: str | None
+    cost_amount: Decimal
+    sale_amount: Decimal
 
 
 @dataclass(frozen=True)
@@ -193,6 +203,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         destination_address=_place_detail(payload.destination_address, field="Delivery address", max_len=120),
         service_type=_choice(payload.service_type, SERVICE_TYPES, field="Service type"),
         equipment_type=_equipment(payload.service_type, payload.equipment_type),
+        rate_type=_rate_type(payload.service_type, payload.rate_type),
         commodity=_commodity(payload.service_type, payload.commodity),
         weight_lb=weight_lb,
         length_in=length_in,
@@ -201,6 +212,10 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         packaging_type=_choice(payload.packaging_type, PACKAGING_TYPES, field="Packaging"),
         packaging_quantity=_quantity(payload.packaging_quantity),
         special_requirements=special,
+        cost_amount=_positive_decimal(payload.cost_amount, field="Cost", maximum=MAX_MONEY_USD, unit="USD"),
+        sale_amount=_positive_decimal(
+            payload.sale_amount, field="Sale value", maximum=MAX_MONEY_USD, unit="USD"
+        ),
     )
     _validate_place_mode(quote)
     return quote
@@ -421,9 +436,10 @@ def create_public_freight_quote(
             origin_country, origin_location_name, origin_address,
             destination_state, destination_city, destination_zip,
             destination_country, destination_location_name, destination_address,
-            service_type, equipment_type, commodity, weight_lb,
+            service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
-            packaging_type, packaging_quantity, special_requirements, source_ip
+            packaging_type, packaging_quantity, special_requirements,
+            cost_amount, sale_amount, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
             :client_company_name, :client_email, :client_phone,
@@ -432,9 +448,10 @@ def create_public_freight_quote(
             :origin_country, :origin_location_name, :origin_address,
             :destination_state, :destination_city, :destination_zip,
             :destination_country, :destination_location_name, :destination_address,
-            :service_type, :equipment_type, :commodity, :weight_lb,
+            :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
-            :packaging_type, :packaging_quantity, :special_requirements, :source_ip
+            :packaging_type, :packaging_quantity, :special_requirements,
+            :cost_amount, :sale_amount, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -519,6 +536,7 @@ def create_public_freight_quote(
                 "destination_address": quote.destination_address,
                 "service_type": quote.service_type,
                 "equipment_type": quote.equipment_type,
+                "rate_type": quote.rate_type,
                 "commodity": quote.commodity,
                 "weight_lb": quote.weight_lb,
                 "length_in": quote.length_in,
@@ -527,6 +545,8 @@ def create_public_freight_quote(
                 "packaging_type": quote.packaging_type,
                 "packaging_quantity": quote.packaging_quantity,
                 "special_requirements": quote.special_requirements,
+                "cost_amount": quote.cost_amount,
+                "sale_amount": quote.sale_amount,
                 "source_ip": (source_ip or "").strip() or None,
             },
         ).mappings().one()
@@ -735,7 +755,19 @@ def _equipment(service: str, equipment: str) -> str:
     service_name = _choice(service, SERVICE_TYPES, field="Service type")
     if service_name == "Drayage":
         return _choice(equipment, DRAYAGE_EQUIPMENT, field="Equipment type")
+    if service_name == "Local":
+        return _choice(equipment, LOCAL_EQUIPMENT, field="Equipment type")
     return _choice(equipment, EQUIPMENT_TYPES, field="Equipment type")
+
+
+def _rate_type(service: str, value: str | None) -> str | None:
+    service_name = _choice(service, SERVICE_TYPES, field="Service type")
+    cleaned = (value or "").strip()
+    if service_name != "Local":
+        if cleaned:
+            raise PublicQuoteValidationError("Rate type is only used for Local.")
+        return None
+    return _choice(cleaned, LOCAL_RATE_TYPES, field="Rate type")
 
 
 def _commodity(service: str, value: str | None) -> str | None:

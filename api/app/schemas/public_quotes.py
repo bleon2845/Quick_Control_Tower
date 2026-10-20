@@ -31,6 +31,7 @@ class PublicQuoteCreate(BaseModel):
     destination_address: str | None = Field(default=None, max_length=120)
     service_type: str = Field(min_length=2, max_length=40)
     equipment_type: str = Field(min_length=2, max_length=40)
+    rate_type: str | None = Field(default=None, max_length=40)
     commodity: str | None = Field(default=None, max_length=120)
     weight_lb: Decimal
     length_in: Decimal | None = None
@@ -39,6 +40,8 @@ class PublicQuoteCreate(BaseModel):
     packaging_type: str = Field(min_length=2, max_length=40)
     packaging_quantity: int = Field(ge=1, le=99999)
     special_requirements: str | None = Field(default=None, max_length=2000)
+    cost_amount: Decimal
+    sale_amount: Decimal
 
 
 class PublicQuoteCreated(BaseModel):

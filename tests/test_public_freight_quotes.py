@@ -44,6 +44,9 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "packaging_type": "Pallet",
         "packaging_quantity": 12,
         "special_requirements": "  Keep at 34 F  ",
+        "rate_type": None,
+        "cost_amount": Decimal("1500"),
+        "sale_amount": Decimal("1890.50"),
     }
     payload.update(overrides)
     return PublicQuoteInput(**payload)  # type: ignore[arg-type]
@@ -56,6 +59,9 @@ def test_validity_is_72_hours_after_issue_time() -> None:
     assert quote.client_email == "ops@acme.com"
     assert quote.origin_state == "FL"
     assert quote.special_requirements == "Keep at 34 F"
+    assert quote.cost_amount == Decimal("1500.00")
+    assert quote.sale_amount == Decimal("1890.50")
+    assert quote.rate_type is None
 
 
 def test_quote_number_uses_the_customer_local_date() -> None:
@@ -128,6 +134,22 @@ def test_equipment_follows_the_service() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     quote = normalize_public_quote(_quote(commodity="Hazmat Reefer"), now=issued)
     assert quote.commodity == "Hazmat Reefer"
+    with pytest.raises(PublicQuoteValidationError, match="Equipment"):
+        normalize_public_quote(_quote(service_type="Local", equipment_type="Dry Van 53'"), now=issued)
+    local = normalize_public_quote(
+        _quote(
+            service_type="Local",
+            equipment_type="Truck 26",
+            rate_type="Airport Transfer",
+        ),
+        now=issued,
+    )
+    assert local.equipment_type == "Truck 26"
+    assert local.rate_type == "Airport Transfer"
+    with pytest.raises(PublicQuoteValidationError, match="Rate type"):
+        normalize_public_quote(_quote(service_type="Local", equipment_type="Van"), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="Rate type"):
+        normalize_public_quote(_quote(rate_type="FTL"), now=issued)
 
 
 def test_phone_is_optional_and_noncommercial_bdm_is_rejected() -> None:
@@ -175,5 +197,9 @@ def test_weight_and_quantity_must_be_positive() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     with pytest.raises(PublicQuoteValidationError, match="weight"):
         normalize_public_quote(_quote(weight_lb=Decimal("0")), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="Cost"):
+        normalize_public_quote(_quote(cost_amount=Decimal("0")), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="Sale value"):
+        normalize_public_quote(_quote(sale_amount=Decimal("-1")), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="quantity"):
         normalize_public_quote(_quote(packaging_quantity=0), now=issued)
