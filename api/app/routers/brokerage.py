@@ -7,10 +7,12 @@ import time
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from api.app.dependencies import AuthContext, require_company_user
+from api.app.routers.public_quotes import _to_input
+from api.app.schemas.public_quotes import PublicQuoteCreate, PublicQuoteCreated
 from api.app.services.brokerage.common import BrokerageFilterParams, ModeCode, resolve_period
 from api.app.services.brokerage.dashboard_service import (
     build_brokerage_charts,
@@ -22,6 +24,13 @@ from api.app.services.brokerage.data_service import invalidate_brokerage_data_ca
 from api.app.services.kpi.observability import record_latency_ms
 from services.brokerage_analysis import build_quotes_vs_booked
 from services.brokerage_quotes_panel import build_transport_quotes_panel
+from services.public_freight_quotes import (
+    PublicQuoteNotFoundError,
+    PublicQuoteValidationError,
+    get_freight_quote,
+    list_freight_quotes,
+    update_public_freight_quote,
+)
 
 router = APIRouter(prefix="/brokerage", tags=["brokerage"])
 
@@ -155,4 +164,61 @@ async def brokerage_stream(
         event_generator(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/freight-quotes")
+def brokerage_freight_quotes(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    year: Annotated[int, Query(ge=2020, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    preparer_email: Annotated[str, Query(max_length=254)] = "",
+    service_type: Annotated[str, Query(max_length=40)] = "",
+) -> dict:
+    del auth
+    try:
+        return list_freight_quotes(
+            year=year,
+            month=month,
+            preparer_email=preparer_email or None,
+            service_type=service_type or None,
+        )
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/freight-quotes/{quote_number}")
+def brokerage_freight_quote(
+    quote_number: str,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    del auth
+    try:
+        return get_freight_quote(quote_number)
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PublicQuoteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.put("/freight-quotes/{quote_number}", response_model=PublicQuoteCreated)
+def brokerage_update_freight_quote(
+    quote_number: str,
+    body: PublicQuoteCreate,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> PublicQuoteCreated:
+    try:
+        stored = update_public_freight_quote(
+            quote_number,
+            _to_input(body),
+            edited_by=auth.user.email,
+        )
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PublicQuoteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return PublicQuoteCreated(
+        quote_number=stored.quote_number,
+        issued_at=stored.issued_at,
+        valid_until=stored.valid_until,
     )

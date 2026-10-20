@@ -14,6 +14,7 @@ import {
   Home,
   LayoutDashboard,
   LineChart,
+  List,
   Package,
   PackageOpen,
   Receipt,
@@ -70,6 +71,12 @@ const settingsItems: NavItem[] = [
   { href: SETTINGS_ETL_STATUS_PATH, labelKey: "sidebar.settingsEtlStatus", icon: Activity },
 ];
 
+const brokerageItems: NavItem[] = [
+  { href: `${BROKERAGE_PATH}/dashboard`, labelKey: "sidebar.brokerageDashboard", icon: LayoutDashboard },
+  { href: `${BROKERAGE_PATH}/quotes`, labelKey: "sidebar.brokerageQuotes", icon: ClipboardList },
+  { href: `${BROKERAGE_PATH}/quote-list`, labelKey: "sidebar.brokerageQuoteList", icon: List },
+];
+
 type SidebarProps = {
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -98,6 +105,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const [kpiOpen, setKpiOpen] = useState(kpiActive);
   const [financesOpen, setFinancesOpen] = useState(financesActive);
   const [warehouseOpen, setWarehouseOpen] = useState(warehouseActive);
+  const [brokerageOpen, setBrokerageOpen] = useState(brokerageActive);
   const [settingsOpen, setSettingsOpen] = useState(settingsActive);
 
   useEffect(() => {
@@ -116,6 +124,10 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
     if (pathname.startsWith(OPERATIONAL_OVERVIEW_PATH) || pathname.startsWith(WAREHOUSE_PATH)) {
       setWarehouseOpen(true);
     }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname.startsWith(BROKERAGE_PATH)) setBrokerageOpen(true);
   }, [pathname]);
 
   useEffect(() => {
@@ -255,16 +267,15 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         warehouseItems,
       )}
 
-      <Link
-        href={BROKERAGE_PATH}
-        prefetch
-        onClick={() => setPendingHref(BROKERAGE_PATH)}
-        className={linkClass(BROKERAGE_PATH, brokerageActive)}
-        title={collapsed ? t("sidebar.brokerage") : undefined}
-      >
-        <Container className="h-5 w-5 shrink-0 text-quick-yellow" />
-        {!collapsed && <span>{t("sidebar.brokerage")}</span>}
-      </Link>
+      {renderExpandableSection(
+        BROKERAGE_PATH,
+        "sidebar.brokerage",
+        Container,
+        brokerageOpen,
+        setBrokerageOpen,
+        brokerageActive,
+        brokerageItems,
+      )}
 
       <Link
         href={RATES_PATH}

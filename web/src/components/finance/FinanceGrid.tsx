@@ -20,9 +20,15 @@ type FinanceGridProps = {
   rows: Record<string, unknown>[];
   columns: string[];
   emptyLabel?: string;
+  onRowClicked?: (row: Record<string, unknown>) => void;
 };
 
-function FinanceGridInner({ rows, columns, emptyLabel = "No data available." }: FinanceGridProps) {
+function FinanceGridInner({
+  rows,
+  columns,
+  emptyLabel = "No data available.",
+  onRowClicked,
+}: FinanceGridProps) {
   const columnDefs = useMemo(() => buildFinanceColumnDefs(columns), [columns]);
   const defaultColDef = useMemo(() => financeDefaultColDef, []);
   const rowClassRules = useMemo(() => financeRowClassRules(columns), [columns]);
@@ -50,6 +56,13 @@ function FinanceGridInner({ rows, columns, emptyLabel = "No data available." }: 
               columns.map((col) => String(params.data?.[col] ?? "")).join("|")
             }
             overlayNoRowsTemplate={`<span class="ops-grid-empty">${emptyLabel}</span>`}
+            onRowClicked={
+              onRowClicked
+                ? (event) => {
+                    if (event.data) onRowClicked(event.data);
+                  }
+                : undefined
+            }
           />
         </div>
       </div>

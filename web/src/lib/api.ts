@@ -54,6 +54,8 @@ import type {
   OperationalOverviewSummary,
 } from "@/types/operational-overview";
 import type {
+  FreightQuoteDetail,
+  FreightQuoteList,
   PublicQuoteCreated,
   PublicQuoteCityMatch,
   PublicQuoteCustomerOption,
@@ -1458,6 +1460,51 @@ export async function apiListPublicQuoteBdms(): Promise<string[]> {
   if (!res.ok) throw new Error(await parseError(res));
   const data = (await res.json()) as { bdms: string[] };
   return data.bdms;
+}
+
+export async function apiListFreightQuotes(filters: {
+  year: number;
+  month: number;
+  preparerEmail?: string;
+  serviceType?: string;
+}): Promise<FreightQuoteList> {
+  const params = new URLSearchParams({
+    year: String(filters.year),
+    month: String(filters.month),
+  });
+  if (filters.preparerEmail) params.set("preparer_email", filters.preparerEmail);
+  if (filters.serviceType) params.set("service_type", filters.serviceType);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/freight-quotes?${params.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<FreightQuoteList>;
+}
+
+export async function apiGetFreightQuote(quoteNumber: string): Promise<FreightQuoteDetail> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/freight-quotes/${encodeURIComponent(quoteNumber)}`,
+    { cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<FreightQuoteDetail>;
+}
+
+export async function apiUpdateFreightQuote(
+  quoteNumber: string,
+  payload: PublicQuotePayload,
+): Promise<PublicQuoteCreated> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/freight-quotes/${encodeURIComponent(quoteNumber)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<PublicQuoteCreated>;
 }
 
 export async function apiSubmitPublicQuote(payload: PublicQuotePayload): Promise<PublicQuoteCreated> {

@@ -28,6 +28,8 @@ Control operativo de shipments Primus: facturación y margen, pendientes de book
 |------|------|
 | UI layout | `/platform/brokerage` |
 | UI dashboard | `/platform/brokerage/dashboard` |
+| UI quote form | `/platform/brokerage/quotes` |
+| UI quote list | `/platform/brokerage/quote-list` |
 | API | `/api/brokerage/*` |
 
 Autenticación: rol **company** (`require_company_user`). Usuarios `client` son redirigidos fuera del módulo.
@@ -42,7 +44,12 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 | `GET` | `/api/brokerage/tables` | Booking, tránsito (+ status filters), clientes, ranking |
 | `GET` | `/api/brokerage/quotes` | Quotes vs booked (paginado, Primus cost quotes) |
 | `GET` | `/api/brokerage/quotes-panel` | Pestaña Quotes: tarjetas LTL/FTL/Dedicated/Transfer/Drayage + tabla unificada Primus+QuickApp |
+| `GET` | `/api/brokerage/freight-quotes` | Registro de cotizaciones del formulario. Filtros: `year`, `month` (mes de emisión, America/New_York), `preparer_email`, `service_type` |
+| `GET` | `/api/brokerage/freight-quotes/{quote_number}` | Cotización completa para editarla |
+| `PUT` | `/api/brokerage/freight-quotes/{quote_number}` | Actualiza la cotización. Conserva número, fecha de emisión y vigencia. Guarda `edited_at` y `edited_by` |
 | `GET` | `/api/brokerage/stream` | SSE: `summary` → `charts` → `tables` → `done` |
+
+En Drayage, `drayage_port_side` (`pickup` o `delivery`) marca el extremo que es puerto. El otro extremo usa ZIP, país, ciudad y estado del catálogo, y la dirección la escribe el usuario.
 | `POST` | `/api/brokerage/cache/invalidate` | Invalida caché en memoria del dataset |
 
 ### Query filters
