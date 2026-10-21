@@ -75,6 +75,7 @@ def refresh_all_quickbooks_derived_analytics(
             "quickbooks_commercial_ytd": 0,
             "quickbooks_newcustomer_by_bdm": 0,
             "quickbooks_newcustomer_summary_by_bdm": 0,
+            "quickbooks_customer_inactive_bl_snapshot": 0,
         }
 
     if on_progress is not None:
@@ -107,12 +108,24 @@ def refresh_all_quickbooks_derived_analytics(
         periods,
         eng=eng,
     )
+    if on_progress is not None:
+        on_progress("Refreshing inactive customer snapshot…")
+    from services.finance_customer_inactive_bl import (
+        inactive_snapshot_periods_for_sync,
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+
+    inactive_count = refresh_customer_inactive_bl_snapshot_for_periods(
+        inactive_snapshot_periods_for_sync(periods, eng=eng),
+        eng=eng,
+    )
     return {
         "quickbooks_analytics": qb_count,
         "quickbooks_customer_analytics": customer_count,
         "quickbooks_customer_bl_analytics": customer_bl_count,
         "quickbooks_commercial_ytd": commercial_count,
         "quickbooks_newcustomer_by_bdm": 0,
+        "quickbooks_customer_inactive_bl_snapshot": inactive_count,
     }
 
 
@@ -178,6 +191,18 @@ def refresh_all_quickbooks_derived_analytics_from_scratch(
 
     bl_distribution_count = refresh_newcustomer_bl_distribution_from_scratch(eng=eng)
 
+    if on_progress is not None:
+        on_progress("Refreshing inactive customer snapshot…")
+    from services.finance_customer_inactive_bl import (
+        inactive_snapshot_periods_for_sync,
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+
+    inactive_count = refresh_customer_inactive_bl_snapshot_for_periods(
+        inactive_snapshot_periods_for_sync(eng=eng),
+        eng=eng,
+    )
+
     return {
         "quickbooks_analytics": qb_count,
         "quickbooks_customer_analytics": customer_count,
@@ -186,6 +211,7 @@ def refresh_all_quickbooks_derived_analytics_from_scratch(
         "quickbooks_newcustomer_by_bdm": newcustomer_count,
         "quickbooks_newcustomer_summary_by_bdm": summary_count,
         "quickbooks_newcustomer_bl_distribution": bl_distribution_count,
+        "quickbooks_customer_inactive_bl_snapshot": inactive_count,
         "periods_discovered": len(periods),
     }
 
@@ -271,6 +297,18 @@ def refresh_bdm_dependent_analytics_from_scratch(
                 eng=eng,
             )
 
+    if on_progress is not None:
+        on_progress("Refreshing inactive customer snapshot…")
+    from services.finance_customer_inactive_bl import (
+        inactive_snapshot_periods_for_sync,
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+
+    inactive_count = refresh_customer_inactive_bl_snapshot_for_periods(
+        inactive_snapshot_periods_for_sync(eng=eng),
+        eng=eng,
+    )
+
     return {
         "quickbooks_customer_analytics": customer_count,
         "quickbooks_customer_bl_analytics": customer_bl_count,
@@ -278,4 +316,5 @@ def refresh_bdm_dependent_analytics_from_scratch(
         "quickbooks_newcustomer_by_bdm": newcustomer_count,
         "quickbooks_newcustomer_summary_by_bdm": summary_count,
         "quickbooks_newcustomer_bl_distribution": bl_distribution_count,
+        "quickbooks_customer_inactive_bl_snapshot": inactive_count,
     }

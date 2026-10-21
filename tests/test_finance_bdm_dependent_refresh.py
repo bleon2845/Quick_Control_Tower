@@ -11,6 +11,14 @@ def test_bdm_refresh_skips_newcustomers_when_manual_source(monkeypatch) -> None:
         lambda **kwargs: {"updated": 0, "inserted": 0, "backfilled": 0},
     )
     monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.refresh_customer_inactive_bl_snapshot_for_periods",
+        lambda *args, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.inactive_snapshot_periods_for_sync",
+        lambda *args, **kwargs: frozenset({(2026, 10)}),
+    )
+    monkeypatch.setattr(
         "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
@@ -72,6 +80,14 @@ def test_bdm_refresh_adds_missing_newcustomers_without_scratch(monkeypatch) -> N
     monkeypatch.setattr(
         "services.finance_assigned_bdm_catalog.apply_assigned_bdm_catalog",
         lambda **kwargs: {"updated": 0, "inserted": 0, "backfilled": 0},
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.refresh_customer_inactive_bl_snapshot_for_periods",
+        lambda *args, **kwargs: 0,
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.inactive_snapshot_periods_for_sync",
+        lambda *args, **kwargs: frozenset({(2026, 10)}),
     )
     monkeypatch.setattr(
         "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",

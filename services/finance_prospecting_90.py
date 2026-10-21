@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
+from datetime import date
+
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -40,6 +43,21 @@ def _empty_amounts() -> dict[str, float]:
     return {bl: 0.0 for bl in INCOME_ROWS}
 
 
+def _month_bounds(year: int, month: int) -> tuple[date, date]:
+    last_day = monthrange(int(year), int(month))[1]
+    return date(int(year), int(month), 1), date(int(year), int(month), last_day)
+
+
+def _closing_in_month(series: pd.Series, *, year: int, month: int) -> pd.Series:
+    closing = pd.to_datetime(series, errors="coerce")
+    if closing.empty:
+        return pd.Series(False, index=series.index)
+    tz = getattr(closing.dt, "tz", None)
+    if tz is not None:
+        closing = closing.dt.tz_convert("UTC")
+    return (closing.dt.year == int(year)) & (closing.dt.month == int(month))
+
+
 def prospecting_90_amounts_from_deals(
     deals_df: pd.DataFrame,
     *,
@@ -47,14 +65,11 @@ def prospecting_90_amounts_from_deals(
     month: int | None = None,
 ) -> dict[str, float]:
     """
-    Suma amount de todos los deals abiertos bucket 90%, por BL Finances.
-
-    No filtra por mes de creación ni por mes de análisis. ``year`` / ``month``
-    se aceptan por compatibilidad y se ignoran.
+    Suma amount de deals abiertos bucket 90% cuya ``closing_date`` cae en el
+    mes de Analysis (año/mes de Budget Compliance).
     """
-    del year, month
     amounts = _empty_amounts()
-    if deals_df is None or deals_df.empty:
+    if deals_df is None or deals_df.empty or year is None or month is None:
         return amounts
 
     open_part, _closed = split_open_closed(deals_df)
@@ -62,6 +77,14 @@ def prospecting_90_amounts_from_deals(
         return amounts
 
     open_part = open_part.copy()
+    if "closing_date" not in open_part.columns:
+        return amounts
+    open_part = open_part.loc[
+        _closing_in_month(open_part["closing_date"], year=year, month=month)
+    ].copy()
+    if open_part.empty:
+        return amounts
+
     open_part["_prob_bucket"] = open_part.get(
         "probability", pd.Series(index=open_part.index)
     ).map(_bucket_probability_pct)
@@ -85,21 +108,34 @@ def prospecting_90_amounts_from_deals(
     return amounts
 
 
-def _load_open_pipeline_deals(*, eng: Engine | None = None) -> pd.DataFrame:
+def _load_open_pipeline_deals(
+    *,
+    year: int | None = None,
+    month: int | None = None,
+    eng: Engine | None = None,
+) -> pd.DataFrame:
     db = eng or engine
+    params: dict[str, object] = {}
+    month_filter = ""
+    if year is not None and month is not None:
+        start, end = _month_bounds(year, month)
+        month_filter = "WHERE closing_date >= :start AND closing_date <= :end"
+        params = {"start": start, "end": end}
     sql = text(
-        """
+        f"""
         SELECT
             business_line_normalized,
             amount,
             probability,
             stage,
-            created_time
+            created_time,
+            closing_date
         FROM bigin_deal_analytics
+        {month_filter}
         """
     )
     with db.connect() as conn:
-        rows = conn.execute(sql).mappings().all()
+        rows = conn.execute(sql, params).mappings().all()
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame([dict(row) for row in rows])
@@ -112,10 +148,9 @@ def prospecting_90_amounts_by_finance_bl(
     deals_df: pd.DataFrame | None = None,
     eng: Engine | None = None,
 ) -> dict[str, float]:
-    del year, month
     if deals_df is None:
         try:
-            deals_df = _load_open_pipeline_deals(eng=eng)
+            deals_df = _load_open_pipeline_deals(year=year, month=month, eng=eng)
         except Exception:
             return _empty_amounts()
-    return prospecting_90_amounts_from_deals(deals_df)
+    return prospecting_90_amounts_from_deals(deals_df, year=year, month=month)

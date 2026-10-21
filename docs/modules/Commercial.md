@@ -121,7 +121,7 @@ psql $DATABASE_URL -f scripts/046_bigin_commercial_perf.sql
 - No confundir con **Commercial Performance YTD** en Finances (`quickbooks_commercial_ytd`).
 - La UI lee `bigin_deal_analytics` (no API Bigin live en runtime).
 - Funciones no migradas: `build_owner_line_matrix`, `style_commercial_matrix`.
-- Deals abiertos al **90%** (mismo universo que las tarjetas Business Prospecting, por `created_time` del mes) alimentan **PROSP. 90%**, **CLOSING + DEALS** y **% COMPL. + (DEALS 90%)** en Budget Compliance de Finances.
+- Deals abiertos al **90%** con **`closing_date` en el mes de Analysis** alimentan **PROSP. 90%**, **CLOSING + DEALS** y **% COMPL. + (DEALS 90%)** en Budget Compliance de Finances (detalle en [`Finances.md`](Finances.md)).
 
 ## Referencias
 

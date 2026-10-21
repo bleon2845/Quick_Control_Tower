@@ -289,16 +289,40 @@ def refresh_customer_inactive_bl_snapshot(
     return len(records)
 
 
+def inactive_snapshot_periods_for_sync(
+    affected_periods: frozenset[tuple[int, int]] | set[tuple[int, int]] | None = None,
+    *,
+    eng: Engine | None = None,
+) -> frozenset[tuple[int, int]]:
+    """Meses a reconstruir en el ETL: afectados + mes abierto + default día 10."""
+    periods = {(int(year), int(month)) for year, month in (affected_periods or ())}
+    try:
+        from services.finance_closed_month import open_finance_month
+
+        periods.add(open_finance_month(eng=eng))
+    except Exception:
+        pass
+    try:
+        from services.finance_view_context import calendar_default_analysis_period
+
+        periods.add(calendar_default_analysis_period())
+    except Exception:
+        pass
+    return frozenset(periods)
+
+
 def refresh_customer_inactive_bl_snapshot_for_periods(
     affected_periods: frozenset[tuple[int, int]] | set[tuple[int, int]],
     *,
     eng: Engine | None = None,
 ) -> int:
-    periods = sorted({(int(y), int(m)) for y, m in affected_periods})
+    periods = sorted({(int(year), int(month)) for year, month in affected_periods})
     if not periods:
         return 0
-    year, month = periods[-1]
-    return refresh_customer_inactive_bl_snapshot(year=year, month=month, eng=eng)
+    total = 0
+    for year, month in periods:
+        total += refresh_customer_inactive_bl_snapshot(year=year, month=month, eng=eng)
+    return total
 
 
 def load_customer_inactive_bl_snapshot(*, eng: Engine | None = None) -> pd.DataFrame:

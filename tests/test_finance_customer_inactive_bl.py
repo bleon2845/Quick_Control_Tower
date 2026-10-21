@@ -165,6 +165,36 @@ def test_customer_inactive_bl_for_display_priority_order(monkeypatch) -> None:
     assert display.iloc[0]["Prior Month Amount"] == format_number(1000.0, decimals=0)
 
 
+def test_refresh_inactive_snapshot_for_periods_runs_each_month(monkeypatch) -> None:
+    from services.finance_customer_inactive_bl import (
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+
+    seen: list[tuple[int, int]] = []
+    monkeypatch.setattr(
+        "services.finance_customer_inactive_bl.refresh_customer_inactive_bl_snapshot",
+        lambda *, year, month, eng=None: seen.append((year, month)) or 3,
+    )
+    total = refresh_customer_inactive_bl_snapshot_for_periods({(2026, 9), (2026, 10)})
+    assert seen == [(2026, 9), (2026, 10)]
+    assert total == 6
+
+
+def test_inactive_snapshot_periods_for_sync_includes_open_and_default(monkeypatch) -> None:
+    from services.finance_customer_inactive_bl import inactive_snapshot_periods_for_sync
+
+    monkeypatch.setattr(
+        "services.finance_closed_month.open_finance_month",
+        lambda **kwargs: (2026, 10),
+    )
+    monkeypatch.setattr(
+        "services.finance_view_context.calendar_default_analysis_period",
+        lambda today=None: (2026, 10),
+    )
+    periods = inactive_snapshot_periods_for_sync({(2026, 9)})
+    assert periods == frozenset({(2026, 9), (2026, 10)})
+
+
 def test_filter_customer_inactive_bl() -> None:
     from services.finance_customer_inactive_bl import filter_customer_inactive_bl
 

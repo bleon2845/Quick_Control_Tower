@@ -318,7 +318,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `quickbooks_qbo` |
 | **UI que alimenta** | [Finances](Finances.md) |
 
-**Qué actualiza:** P&L Detail de QBO (Blue Jay + Quick Logistics) → `quickbooks` con las mismas transformaciones que Analysis (Business Line, Name Customer). Incluye costos y gastos. FACTURADO / clientes siguen usando solo Invoice, Credit Memo y Sales Receipt.
+**Qué actualiza:** P&L Detail de QBO (Blue Jay + Quick Logistics) → `quickbooks` con las mismas transformaciones que Analysis (Business Line, Name Customer). Incluye costos y gastos. FACTURADO / clientes siguen usando solo Invoice, Credit Memo y Sales Receipt. Tras el load recalcula analytics derivadas, incluido `quickbooks_customer_inactive_bl_snapshot` (Not Yet Invoiced).
 
 **OAuth:** el access token vive solo en memoria (~1 h). Intuit rota el refresh token en cada renovación; la fila vigente se guarda en `quickbooks_oauth_token` (script `082_quickbooks_oauth_token.sql`). `.env` (`QB_*_REFRESH_TOKEN`) solo siembra la tabla si aún no hay fila (`ON CONFLICT DO NOTHING`). Un reconnect manual (token nuevo en `.env` distinto al de BD) se reintenta una vez tras `invalid_grant` y se persiste si Intuit lo acepta. Local y el scheduler de `od-quick-usa` leen la misma RDS: no hace falta copiar el refresh a mano.
 
@@ -377,7 +377,7 @@ El cargue Excel en Settings sigue como emergencia: mismos transforms; un archivo
 | **Pipeline `etl_sync_run`** | `finance_dashboard_snapshots` |
 | **UI que alimenta** | [Finances](Finances.md) dashboard (cards, gráficas, meta de tablas) · panel **Estado ETL** |
 
-**Qué hace:** no llama APIs externas. Tras el lote de madrugada (QBO 06:00 → … → Bigin 06:35) y el Bigin de las 10:00 UTC, recalcula analytics derivadas y escribe JSON en `dashboard_snapshot` (últimos 18 meses + mes actual, filtros All). Calienta Redis (TTL 6 h, cubre el pico ~05:20–11:20 Colombia). **Corre aunque algún ETL del lote haya fallado.** `status=success` en Estado ETL = vistas creadas; `rows_upserted` = períodos escritos. Encaja entre Bigin 10:05 y orders 11:00 (timeout 30 min).
+**Qué hace:** no llama APIs externas. Tras el lote de madrugada (QBO 06:00 → … → Bigin 06:35) y el Bigin de las 10:00 UTC, recalcula analytics derivadas (incluye `quickbooks_customer_inactive_bl_snapshot`) y escribe JSON en `dashboard_snapshot` (últimos 18 meses + mes actual, filtros All). Calienta Redis (TTL 6 h, cubre el pico ~05:20–11:20 Colombia). **Corre aunque algún ETL del lote haya fallado.** `status=success` en Estado ETL = vistas creadas; `rows_upserted` = períodos escritos. Encaja entre Bigin 10:05 y orders 11:00 (timeout 30 min).
 
 **Manual:** `python -m services.etl.sync_finance_dashboard_snapshots`  
 Timeout subprocess **30 min**.

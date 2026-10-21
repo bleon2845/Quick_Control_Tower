@@ -440,7 +440,7 @@ Línea **INTERSTATE INLAND FREIGHT**:
 - Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
 - Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD. El 12 oct 2026 **no** es festivo (octubre 2026 = 22 hábiles lun–vie).
 - Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
-- **PROSP. 90%** = monto de **todos** los deals abiertos de Commercial KPIs con probabilidad 90% (pipeline vivo; no filtra por mes de creación ni por mes de análisis). Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. Tras Close Month la columna queda en 0 para ese mes.
+- **PROSP. 90%** = monto de deals Bigin **abiertos** con probabilidad **90%** cuya **`closing_date`** (Closing_Date del ETL `sync_bigin_deals` → `bigin_deal` / `bigin_deal_analytics`) cae en el **mes de Analysis** de Budget Compliance. Esa fecha es el cierre previsto del deal; no se usa `created_time`. Sin `closing_date`, o con fecha de otro mes, el deal no entra. Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. Tras Close Month la columna queda en 0 para ese mes. Implementación: `services/finance_prospecting_90.py`.
 - **CLOSING + DEALS** = CLOSING FORECAST + PROSP. 90%.
 - **% COMPL. + (DEALS 90%)** = CLOSING + DEALS / BUDGET. Tras Close Month, PROSP. 90% = 0 y las dos columnas nuevas coinciden con CLOSING FORECAST y % COMPL. FORECAST.
 
@@ -498,7 +498,7 @@ Heatmap **Customers by Business Line** (`customerBlHeatmap`): mismas filas que l
 | Título UI | `table` API | Columnas fijas |
 |-----------|-------------|----------------|
 | Month-over-Month Invoiced Customers | `mom_customers` | Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, meses, Total. En el **mes abierto** (el siguiente al último Close Month, o el mes calendario si no hay cierre) el mes se desdobla en **`{Mon YYYY} Invoiced`**, **`{Mon YYYY} In Progress`** y **`{Mon YYYY} Total`** (Invoiced + In Progress). Tras **Close Month**, ese bloque pasa al mes siguiente y el mes cerrado vuelve a una sola columna facturada. In Progress = Primus LTL/FTL abiertos (`Third Party`) + QuickApp del mes (`Empresa`); WH QUICK no se reparte por cliente. |
-| Customers Not Yet Invoiced vs Previous Month | `inactive_customers` | Priority, Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, Prior Month Amount |
+| Customers Not Yet Invoiced vs Previous Month | `inactive_customers` | Priority, Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, Prior Month Amount. Snapshot `quickbooks_customer_inactive_bl_snapshot`: se reconstruye en el ETL QBO (~01:00 Colombia), en el job de vistas 05:20 y en Analysis. |
 | Customer Summary | `customers` | Name Customer, **BDM**, **ASSIGNED BDM**, Business Line, meses facturados, Total (sin el desdoble In Progress del mes abierto) |
 
 Implementación: `services/finance_customer_summary.py`, `services/finance_mom_customers.py`, `services/finance_customer_inactive_bl.py`, `api/app/services/finance/tables_service.py`. El mes abierto lo resuelve `open_finance_month()` en `services/finance_closed_month.py`. Si el snapshot no trae `assigned_bdm`, se completa desde el catálogo al armar la tabla.
