@@ -19,6 +19,7 @@ __all__ = [
     "public_app_base_url",
     "send_auth_code_email",
     "send_password_reset_code_email",
+    "send_plain_email",
     "send_user_invite_email",
     "smtp_settings_summary",
 ]
@@ -138,6 +139,11 @@ def _send_email(*, to_addr: str, subject: str, body: str) -> None:
         raise RuntimeError(f"Error de red al enviar correo: {exc}") from exc
 
     logger.info("Auth email sent to %s via %s", to_addr, smtp_settings_summary())
+
+
+def send_plain_email(*, to_addr: str, subject: str, body: str) -> None:
+    """Send one plain-text message with the configured SMTP account."""
+    _send_email(to_addr=to_addr, subject=subject, body=body)
 
 
 def send_auth_code_email(*, to_addr: str, code: str) -> None:

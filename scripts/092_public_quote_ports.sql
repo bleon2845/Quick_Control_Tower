@@ -216,7 +216,8 @@ ALTER TABLE public_freight_quotes
         equipment_type IN (
             'Dry Van 53''', 'Reefer', 'Flatbed', 'Step Deck', 'Lowboy', 'RGN',
             'Sprinter Van', 'Box Truck', 'Conestoga',
-            'Container 20''', 'Container 40''', 'HC', 'Flat Rack', 'OGG'
+            'Container 20''', 'Container 40''', 'HC', 'Flat Rack', 'OGG',
+            'Trailer', 'Truck 26', 'Van'
         )
     );
 
@@ -233,7 +234,7 @@ ALTER TABLE public_freight_quotes
             service_type = 'Drayage'
             AND (
                 commodity IS NULL
-                OR commodity ~ '^(Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle)(, (Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle))*$'
+                OR commodity ~ '^(General Cargo|Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle)(, (General Cargo|Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle))*$'
             )
         )
     );

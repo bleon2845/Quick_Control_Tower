@@ -105,6 +105,28 @@ def test_drayage_accepts_any_combination_of_flags() -> None:
         now=issued,
     )
     assert quote.commodity == "Bonded, Reefer"
+    general = normalize_public_quote(
+        _quote(
+            service_type="Drayage",
+            equipment_type="Container 40'",
+            commodity="Reefer, General Cargo",
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="United States",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
+        ),
+        now=issued,
+    )
+    assert general.commodity == "General Cargo, Reefer"
     assert quote.destination_country == "UNITED STATES"
     assert quote.destination_location_name is None
     blank = normalize_public_quote(
@@ -252,6 +274,31 @@ def test_weight_and_quantity_must_be_positive() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     with pytest.raises(PublicQuoteValidationError, match="weight"):
         normalize_public_quote(_quote(weight_lb=Decimal("0")), now=issued)
+    with pytest.raises(PublicQuoteValidationError, match="weight"):
+        normalize_public_quote(_quote(weight_lb=None), now=issued)
+    optional = normalize_public_quote(
+        _quote(
+            service_type="Drayage",
+            equipment_type="Container 40'",
+            commodity=None,
+            weight_lb=None,
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="UNITED STATES",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
+        ),
+        now=issued,
+    )
+    assert optional.weight_lb is None
     with pytest.raises(PublicQuoteValidationError, match="Cost"):
         normalize_public_quote(_quote(cost_amount=Decimal("0")), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="Cost"):

@@ -48,9 +48,11 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 | `GET` | `/api/brokerage/freight-quotes/{quote_number}` | Cotización completa para editarla |
 | `PUT` | `/api/brokerage/freight-quotes/{quote_number}` | Actualiza la cotización. Conserva número, fecha de emisión y vigencia. Guarda `edited_at` y `edited_by` |
 | `GET` | `/api/brokerage/stream` | SSE: `summary` → `charts` → `tables` → `done` |
+| `POST` | `/api/brokerage/cache/invalidate` | Invalida caché en memoria del dataset |
 
 En Drayage, `drayage_port_side` (`pickup` o `delivery`) marca el extremo que es puerto. El otro extremo usa ZIP, país, ciudad y estado del catálogo, y la dirección la escribe el usuario.
-| `POST` | `/api/brokerage/cache/invalidate` | Invalida caché en memoria del dataset |
+
+Al crear una cotización, el API envía un correo a `preparer_email` (Your email), por el SMTP ya configurado. Drayage usa el mensaje de tarifa (ruta, equipo y Sale Value). Los demás servicios envían el detalle completo. Si el correo no sale, la cotización queda guardada. Una edición no reenvía ese aviso. En Drayage, Commodity incluye General Cargo junto con las demás opciones, y el peso es opcional.
 
 ### Query filters
 

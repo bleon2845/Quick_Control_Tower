@@ -48,7 +48,7 @@ COMMODITIES = ("General Cargo", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
 DRAYAGE_EQUIPMENT = ("Container 20'", "Container 40'", "HC", "Flat Rack", "OGG")
 LOCAL_EQUIPMENT = ("Flatbed", "Trailer", "Truck 26", "Van")
 LOCAL_RATE_TYPES = ("Dedicated / Distribution", "LTL", "Airport Transfer", "FTL")
-DRAYAGE_FLAGS = ("Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle")
+DRAYAGE_FLAGS = ("General Cargo", "Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle")
 NON_COMMERCIAL_ASSIGNED_BDM = frozenset({"DESCARTAR", "RENTA"})
 PACKAGING_TYPES = ("Pallet", "Boxes", "Skids", "Drums", "Crates")
 QUOTE_STATUSES = (
@@ -83,6 +83,7 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "095_public_freight_quotes_preparer_status.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "096_public_quote_locations_us_zips.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "097_public_freight_quotes_drayage_side_audit.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "098_public_freight_quotes_drayage_optional_weight.sql",
 )
 
 _schema_ready = False
@@ -123,7 +124,7 @@ class PublicQuoteInput:
     equipment_type: str
     rate_type: str | None
     commodity: str | None
-    weight_lb: Decimal
+    weight_lb: Decimal | None
     length_in: Decimal | None
     width_in: Decimal | None
     height_in: Decimal | None
@@ -162,7 +163,7 @@ class NormalizedPublicQuote:
     equipment_type: str
     rate_type: str | None
     commodity: str | None
-    weight_lb: Decimal
+    weight_lb: Decimal | None
     length_in: Decimal | None
     width_in: Decimal | None
     height_in: Decimal | None
@@ -194,12 +195,6 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         raise RuntimeError("now must be timezone-aware")
 
     issued_at = _aware_issue_time(payload.issued_at, now=now)
-    weight_lb = _positive_decimal(
-        payload.weight_lb,
-        field="Total weight",
-        maximum=MAX_WEIGHT_LB,
-        unit="lb",
-    )
     length_in, width_in, height_in = _dimensions(
         payload.equipment_type,
         payload.length_in,
@@ -208,6 +203,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
     )
     special = _optional_text(payload.special_requirements, field="Special requirements", max_len=2000)
     service_type = _choice(payload.service_type, SERVICE_TYPES, field="Service type")
+    weight_lb = _weight(payload.weight_lb, required=service_type != "Drayage")
     cost_amount = _money(payload.cost_amount, field="Cost", required=service_type != "Local")
 
     quote = NormalizedPublicQuote(
@@ -656,11 +652,22 @@ def create_public_freight_quote(
         ).mappings().one()
 
     logger.info("public freight quote stored quote_number=%s", row["quote_number"])
-    return StoredPublicQuote(
+    stored = StoredPublicQuote(
         quote_number=row["quote_number"],
         issued_at=row["issued_at"],
         valid_until=row["valid_until"],
     )
+    _notify_quote_created(quote, stored)
+    return stored
+
+
+def _notify_quote_created(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> None:
+    try:
+        from services.freight_quote_email import notify_freight_quote_created
+
+        notify_freight_quote_created(quote, stored)
+    except Exception:
+        logger.exception("Freight quote %s was stored but the notice could not be sent", stored.quote_number)
 
 
 _QUOTE_NUMBER_RE = re.compile(r"^QCT-\d{8}-\d{5}$")
@@ -1389,6 +1396,14 @@ def _quantity(value: int) -> int:
     if value < 1 or value > MAX_PACKAGING_QUANTITY:
         raise PublicQuoteValidationError("Packaging quantity must be between 1 and 99999.")
     return value
+
+
+def _weight(value: Decimal | None, *, required: bool) -> Decimal | None:
+    if value is None:
+        if required:
+            raise PublicQuoteValidationError("Total weight is required.")
+        return None
+    return _positive_decimal(value, field="Total weight", maximum=MAX_WEIGHT_LB, unit="lb")
 
 
 def _money(value: Decimal | None, *, field: str, required: bool) -> Decimal | None:

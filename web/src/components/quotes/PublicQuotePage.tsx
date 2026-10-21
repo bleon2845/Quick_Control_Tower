@@ -92,7 +92,7 @@ const DRAYAGE_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon 
   { value: "OGG", label: "OGG", icon: Package },
 ];
 
-const DRAYAGE_FLAGS = ["Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle"] as const;
+const DRAYAGE_FLAGS = ["General Cargo", "Bonded", "Hazmat", "Reefer", "Overweight", "Residential", "Pre-pull", "Tri-axle"] as const;
 
 const COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "General Cargo", label: "General cargo", icon: Package },
@@ -478,7 +478,9 @@ function isCargoComplete(form: QuoteFormState): boolean {
   return (
     commodityReady &&
     Boolean(form.packagingType) &&
-    isPositiveDecimal(form.weightLb) &&
+    (form.serviceType === "Drayage"
+      ? !form.weightLb.trim() || isPositiveDecimal(form.weightLb)
+      : isPositiveDecimal(form.weightLb)) &&
     areDimensionsReady(form) &&
     /^\d+$/.test(form.packagingQuantity) &&
     Number(form.packagingQuantity) >= 1 &&
@@ -513,7 +515,7 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
     serviceType: form.serviceType,
     equipmentType: equipmentLabel(form.equipmentType),
     commodity: form.serviceType === "Drayage" ? form.commodityFlags.join(", ") || "None" : form.commodity,
-    weight: `${form.weightLb.trim()} lb`,
+    weight: form.weightLb.trim() ? `${form.weightLb.trim()} lb` : "",
     packaging: form.packagingType,
     quantity: form.packagingQuantity,
     rateType: form.rateType,
@@ -630,7 +632,7 @@ export default function PublicQuotePage({
         equipment_type: form.equipmentType,
         rate_type: local ? form.rateType : null,
         commodity: drayage ? form.commodityFlags.join(", ") || null : form.commodity,
-        weight_lb: form.weightLb.trim(),
+        weight_lb: form.serviceType === "Drayage" && !form.weightLb.trim() ? null : form.weightLb.trim(),
         length_in: decimalOrNull(form.lengthIn),
         width_in: decimalOrNull(form.widthIn),
         height_in: decimalOrNull(form.heightIn),
@@ -1176,6 +1178,7 @@ export default function PublicQuotePage({
                         <TextField
                           id="weight-lb"
                           label="Weight (lb)"
+                          required={!drayage}
                           value={form.weightLb}
                           inputMode="decimal"
                           onChange={(value) => setForm((current) => ({ ...current, weightLb: value }))}
@@ -1345,7 +1348,10 @@ function validateForm(form: QuoteFormState): string | null {
   if (!form.serviceType || !form.equipmentType) return "Select the service and equipment.";
   if (form.serviceType !== "Drayage" && !form.commodity) return "Select the commodity.";
   if (!form.packagingType) return "Select the packaging.";
-  if (!isPositiveDecimal(form.weightLb)) return "Enter the total weight in pounds.";
+  if (form.serviceType !== "Drayage" && !isPositiveDecimal(form.weightLb)) return "Enter the total weight in pounds.";
+  if (form.serviceType === "Drayage" && form.weightLb.trim() && !isPositiveDecimal(form.weightLb)) {
+    return "Enter the total weight in pounds.";
+  }
   if (!areDimensionsReady(form)) return "Enter length, width, and height together.";
   if (!/^\d+$/.test(form.packagingQuantity) || Number(form.packagingQuantity) < 1) {
     return "Enter the packaging quantity.";

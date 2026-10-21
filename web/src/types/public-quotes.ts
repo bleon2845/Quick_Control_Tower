@@ -28,7 +28,7 @@ export interface PublicQuotePayload {
   equipment_type: string;
   rate_type: string | null;
   commodity: string | null;
-  weight_lb: string;
+  weight_lb: string | null;
   length_in: string | null;
   width_in: string | null;
   height_in: string | null;

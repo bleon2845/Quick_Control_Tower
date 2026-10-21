@@ -35,7 +35,7 @@ class PublicQuoteCreate(BaseModel):
     equipment_type: str = Field(min_length=2, max_length=40)
     rate_type: str | None = Field(default=None, max_length=40)
     commodity: str | None = Field(default=None, max_length=120)
-    weight_lb: Decimal
+    weight_lb: Decimal | None = None
     length_in: Decimal | None = None
     width_in: Decimal | None = None
     height_in: Decimal | None = None
