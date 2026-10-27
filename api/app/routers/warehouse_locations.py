@@ -15,7 +15,9 @@ from services.warehouse_storage_occupancy import load_storage_occupancy
 router = APIRouter(prefix="/warehouse/locations", tags=["warehouse-locations"])
 
 
-@router.get("/")
+# No trailing slash. Next strips it before proxying, and a slash redirect
+# would send the browser to http://api:8000, which it cannot resolve.
+@router.get("")
 def get_warehouse_locations(
     auth: Annotated[AuthContext, Depends(require_company_user)],
 ) -> dict[str, Any]:

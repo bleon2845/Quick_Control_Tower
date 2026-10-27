@@ -56,3 +56,43 @@ function hashCode(code: string): number {
   }
   return hash >>> 0;
 }
+
+export type StepDirection = "left" | "right" | "up" | "down";
+
+/**
+ * Next location from (column, level) on the same aisle.
+ * Left/right walks every pallet position along the beam; up/down changes beam
+ * and keeps the pallet position when the level exists.
+ */
+export function stepLocation(
+  aisle: AisleLayout,
+  column: number,
+  level: string,
+  direction: StepDirection,
+): { column: number; level: string } | null {
+  const beam = level.charAt(0);
+  const position = Number(level.slice(1));
+  if (direction === "left" || direction === "right") {
+    const onBeam = aisle.levels
+      .filter((item) => item.charAt(0) === beam)
+      .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    const order: Array<{ column: number; level: string }> = [];
+    for (let col = 1; col <= aisle.columns; col += 1) {
+      for (const item of onBeam) order.push({ column: col, level: item });
+    }
+    const index = order.findIndex((item) => item.column === column && item.level === level);
+    if (index < 0) return null;
+    return order[index + (direction === "right" ? 1 : -1)] ?? null;
+  }
+  const beams: string[] = [];
+  for (const item of aisle.levels) {
+    if (!beams.includes(item.charAt(0))) beams.push(item.charAt(0));
+  }
+  const next = beams[beams.indexOf(beam) + (direction === "up" ? 1 : -1)];
+  if (!next) return null;
+  const candidates = aisle.levels
+    .filter((item) => item.charAt(0) === next)
+    .sort((a, b) => Math.abs(Number(a.slice(1)) - position) - Math.abs(Number(b.slice(1)) - position));
+  const target = candidates[0];
+  return target ? { column, level: target } : null;
+}

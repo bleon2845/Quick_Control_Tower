@@ -29,10 +29,18 @@ export const STORAGE_SLOT: SlotSize = {
   height: 1.45,
 };
 
+/** Wood pallet under every location. Cartons stack on top only when occupied. */
+export const PALLET_THICKNESS = 0.14;
+export const CARGO_HEIGHT = 0.9;
+/** Placeholder until each SKU sends its TiHi. Each layer is one tier of cartons. */
+export const DEFAULT_TIHI_LAYERS = 3;
+export const CARTON_LAYER_HEIGHT = 0.3;
+
 /** Distance from one picking face to the next. Leaves room for the aisle label. */
 const AISLE_ROW_PITCH = 5.8;
 const LAYOUT_MARGIN_X = 6;
-const LAYOUT_MARGIN_Z = 4;
+/** Room in front of the racks for the dock doors and the forklift lane. */
+const LAYOUT_MARGIN_Z = 16;
 const LAYOUT_END_PAD = 6;
 
 const LEVEL_PATTERN = /^[A-Z]\d+$/;
@@ -49,9 +57,11 @@ export function layoutFromCatalog(aisles: readonly CatalogAisle[]): WarehouseLay
   if (aisles.length === 0) {
     throw new Error("Layout: catalog has no aisles");
   }
+  // Seen from the docks (looking toward +Z) +X is on the left, so the first aisle
+  // gets the largest X and the aisles read left to right from the dock doors.
   const placed: AisleLayout[] = aisles.map((aisle, index) => ({
     id: aisle.id,
-    origin: { x: LAYOUT_MARGIN_X + index * AISLE_ROW_PITCH, z: LAYOUT_MARGIN_Z },
+    origin: { x: LAYOUT_MARGIN_X + (aisles.length - 1 - index) * AISLE_ROW_PITCH, z: LAYOUT_MARGIN_Z },
     orientation: "z",
     columns: aisle.columns,
     levels: [...aisle.levels],
@@ -75,23 +85,6 @@ export function layoutFromCatalog(aisles: readonly CatalogAisle[]): WarehouseLay
     building: {
       width: maxX + LAYOUT_END_PAD,
       depth: maxZ + LAYOUT_END_PAD,
-    },
-  };
-}
-
-export function warehouseFocus(layout: WarehouseLayout): { target: Vec3; camera: Vec3 } {
-  const target = {
-    x: layout.building.width / 2,
-    y: 6,
-    z: layout.building.depth / 2,
-  };
-  const span = Math.max(layout.building.width, layout.building.depth, 40);
-  return {
-    target,
-    camera: {
-      x: target.x - span * 0.42,
-      y: span * 0.38,
-      z: target.z + span * 0.62,
     },
   };
 }
@@ -181,45 +174,214 @@ export function slotPosition(
     metrics.upright / 2 +
     parts.slotIndex * slot.width +
     slot.width / 2;
-  const boxHeight = slot.height * 0.52;
   return worldPoint(
     aisle,
     along,
     metrics.depth / 2,
-    deckTopY(parts.beamIndex, slot.height) + boxHeight / 2 + 0.01,
+    deckTopY(parts.beamIndex, slot.height) + PALLET_THICKNESS + CARGO_HEIGHT / 2,
   );
 }
 
-/** Camera framed on one aisle from the picking side. Occupancy will be read from this view. */
-export function aisleEntry(aisle: AisleLayout, slot: SlotSize): { target: Vec3; camera: Vec3 } {
-  const metrics = rackMetrics(aisle, slot);
-  const bounds = aisleBounds(aisle, slot, 0);
-  const target = {
-    x: (bounds.x0 + bounds.x1) / 2,
-    y: Math.min(metrics.rackHeight * 0.42, 4.5),
-    z: (bounds.z0 + bounds.z1) / 2,
+/** The yard sits one dock height below the warehouse floor, like a real dock well. */
+export const GROUND_Y = -1.2;
+const THREE_DEG = Math.PI / 180;
+export const DOOR_WIDTH = 3.2;
+export const DOOR_HEIGHT = 3.6;
+/** Depth of the inbound/outbound staging apron painted behind the dock wall. */
+export const STAGING_DEPTH = 12;
+
+export type CameraPose = { target: Vec3; camera: Vec3 };
+export type TourStep = CameraPose & { duration: number };
+export type ViewPreset = "exterior" | "overview" | "docks" | "top" | "neighborhood";
+
+export type BuildingShell = {
+  width: number;
+  depth: number;
+  roofY: number;
+  /** Dock door centers along X, on the front wall (z = 0). */
+  docks: number[];
+  /** Dock indexes with a trailer backed in. */
+  docked: Set<number>;
+  /** Open door the guided tour walks through. */
+  tourDock: number;
+  /** Free door the animated truck backs into, or -1. */
+  arrivalDock: number;
+};
+
+export function buildingShell(layout: WarehouseLayout): BuildingShell {
+  let rackHeight = 0;
+  for (const aisle of layout.aisles) {
+    rackHeight = Math.max(rackHeight, rackMetrics(aisle, layout.slot).rackHeight);
+  }
+  const width = layout.building.width;
+  const usable = Math.max(width - 8, DOOR_WIDTH);
+  const count = Math.max(2, Math.min(16, Math.floor(usable / 5)));
+  const docks: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    docks.push(4 + DOOR_WIDTH / 2 + ((usable - DOOR_WIDTH) * index) / Math.max(count - 1, 1));
+  }
+  const docked = new Set<number>();
+  docks.forEach((_, index) => {
+    if (index % 3 === 0 || index % 5 === 4) docked.add(index);
+  });
+  const free = docks.findIndex((_, index) => !docked.has(index));
+  const arrival = docks.findIndex((_, index) => !docked.has(index) && index !== free);
+  return {
+    width,
+    depth: layout.building.depth,
+    roofY: Math.max(8.5, rackHeight + 2.2),
+    docks,
+    docked,
+    tourDock: free >= 0 ? free : 0,
+    arrivalDock: arrival,
   };
-  const distance = Math.max(16, metrics.length * 0.42);
-  const camera =
-    aisle.orientation === "z"
-      ? { x: target.x - distance * 0.7, y: target.y + distance * 0.34, z: target.z + distance * 0.72 }
-      : { x: target.x + distance * 0.72, y: target.y + distance * 0.34, z: target.z - distance * 0.7 };
-  return { target, camera };
 }
 
-export function aisleFocus(aisle: AisleLayout, slot: SlotSize): { target: Vec3; camera: Vec3 } {
+function viewSpan(layout: WarehouseLayout): number {
+  return Math.max(layout.building.width, layout.building.depth, 40);
+}
+
+export function warehouseFocus(layout: WarehouseLayout): CameraPose {
+  return viewPreset(layout, "overview");
+}
+
+export function viewPreset(layout: WarehouseLayout, preset: ViewPreset): CameraPose {
+  const width = layout.building.width;
+  const depth = layout.building.depth;
+  const span = viewSpan(layout);
+  switch (preset) {
+    case "exterior":
+      // Down the real truck court, along the dock face.
+      return {
+        camera: { x: width + 26, y: 8, z: -20 },
+        target: { x: width * 0.35, y: 2.5, z: -2 },
+      };
+    case "neighborhood":
+      return {
+        camera: { x: width / 2 - 260, y: 290, z: -360 },
+        target: { x: width / 2, y: 0, z: depth * 0.3 },
+      };
+    case "docks":
+      return {
+        camera: { x: width * 0.62, y: 5.4, z: STAGING_DEPTH + 2.6 },
+        target: { x: width * 0.42, y: 1.2, z: 1 },
+      };
+    case "top":
+      return {
+        camera: { x: width / 2, y: span * 1.2, z: depth / 2 - span * 0.03 },
+        target: { x: width / 2, y: 0, z: depth / 2 },
+      };
+    case "overview":
+    default:
+      return {
+        camera: { x: width * 0.5 - span * 0.12, y: span * 0.5, z: -span * 0.32 },
+        target: { x: width / 2, y: 0, z: depth * 0.48 },
+      };
+  }
+}
+
+/** Distance along the aisle to the center of a location. */
+export function slotAlong(aisle: AisleLayout, slot: SlotSize, column: number, level: string): number {
   const metrics = rackMetrics(aisle, slot);
-  const bounds = aisleBounds(aisle, slot, 0);
-  const target = {
-    x: (bounds.x0 + bounds.x1) / 2,
-    y: metrics.rackHeight * 0.38,
-    z: (bounds.z0 + bounds.z1) / 2,
+  const parts = levelParts(level, aisle.levels);
+  return (column - 1) * metrics.pitch + metrics.upright / 2 + parts.slotIndex * slot.width + slot.width / 2;
+}
+
+/** Facing the picking face square on, far enough to see every beam. */
+export function aisleFrontal(aisle: AisleLayout, slot: SlotSize, along?: number, fovDeg = 50): CameraPose {
+  const metrics = rackMetrics(aisle, slot);
+  const at = along ?? Math.min(metrics.length / 2, 9);
+  const half = THREE_DEG * (fovDeg / 2);
+  const distance = ((metrics.rackHeight / 2 + 1) / Math.tan(half)) * 1.22;
+  const y = metrics.rackHeight * 0.48;
+  return {
+    camera: worldPoint(aisle, at, -distance, y),
+    target: worldPoint(aisle, at, 0, y),
   };
-  const camera =
-    aisle.orientation === "z"
-      ? { x: target.x - 16, y: target.y + 11, z: target.z + 18 }
-      : { x: target.x + 18, y: target.y + 11, z: target.z - 16 };
-  return { target, camera };
+}
+
+/** Eye level in the lane, looking down the aisle. */
+export function aisleWalk(aisle: AisleLayout, slot: SlotSize, along: number): CameraPose {
+  return {
+    camera: worldPoint(aisle, along, -2.2, 1.7),
+    target: worldPoint(aisle, along + 6, -0.7, 1.9),
+  };
+}
+
+/** Close, slightly oblique view of one location, like a picker standing in front of it. */
+export function slotView(aisle: AisleLayout, slot: SlotSize, column: number, level: string): CameraPose {
+  const metrics = rackMetrics(aisle, slot);
+  const parts = levelParts(level, aisle.levels);
+  const along = slotAlong(aisle, slot, column, level);
+  const y = deckTopY(parts.beamIndex, slot.height) + PALLET_THICKNESS + CARGO_HEIGHT / 2;
+  return {
+    camera: worldPoint(aisle, along - 1.7, -4.2, Math.min(y + 0.9, metrics.rackHeight + 0.5)),
+    target: worldPoint(aisle, along, metrics.depth * 0.3, y),
+  };
+}
+
+/** Yard → dock door → staging → aisle fronts → down the first aisle → up to the overview. */
+export function warehouseTour(layout: WarehouseLayout): TourStep[] {
+  const shell = buildingShell(layout);
+  const width = layout.building.width;
+  const door = shell.docks[shell.tourDock] ?? width / 2;
+  const first = layout.aisles[0];
+  const last = layout.aisles[layout.aisles.length - 1] ?? first;
+  const steps: TourStep[] = [
+    { ...viewPreset(layout, "exterior"), duration: 3 },
+    {
+      camera: { x: door - 6, y: 5, z: -22 },
+      target: { x: door, y: 1.5, z: 0 },
+      duration: 5,
+    },
+    {
+      camera: { x: door, y: 2.2, z: -4 },
+      target: { x: door, y: 1.8, z: 8 },
+      duration: 4,
+    },
+    {
+      camera: { x: door, y: 2.0, z: 4 },
+      target: { x: door + 4, y: 1.2, z: 14 },
+      duration: 3.5,
+    },
+    { ...viewPreset(layout, "docks"), duration: 4 },
+  ];
+  if (first && last) {
+    const metrics = rackMetrics(first, layout.slot);
+    steps.push({
+      camera: { x: first.origin.x - 3, y: 3, z: first.origin.z - 4 },
+      target: { x: last.origin.x, y: 1.8, z: first.origin.z + 4 },
+      duration: 4,
+    });
+    const walkEnd = Math.max(metrics.length - 6, 2);
+    steps.push({ ...aisleWalk(first, layout.slot, 0), duration: 3 });
+    steps.push({
+      ...aisleWalk(first, layout.slot, walkEnd),
+      duration: Math.max(5, Math.min(walkEnd / 1.6, 18)),
+    });
+  }
+  steps.push({ ...viewPreset(layout, "overview"), duration: 5 });
+  return steps;
+}
+
+/** Dolly along the face of one aisle, then walk it at eye level. */
+export function aisleTour(aisle: AisleLayout, slot: SlotSize): TourStep[] {
+  const metrics = rackMetrics(aisle, slot);
+  const start = Math.min(metrics.length / 2, 7);
+  const end = Math.max(metrics.length - start, start);
+  const dolly = Math.max(5, Math.min((end - start) / 2.2, 22));
+  const walkEnd = Math.max(metrics.length - 6, 2);
+  return [
+    { ...aisleFrontal(aisle, slot, start), duration: 2.5 },
+    { ...aisleFrontal(aisle, slot, end), duration: dolly },
+    { ...aisleWalk(aisle, slot, -3), duration: 4 },
+    { ...aisleWalk(aisle, slot, walkEnd), duration: Math.max(5, Math.min(walkEnd / 1.6, 20)) },
+    { ...aisleFrontal(aisle, slot, start), duration: 4 },
+  ];
+}
+
+export function aisleFocus(aisle: AisleLayout, slot: SlotSize): CameraPose {
+  return aisleFrontal(aisle, slot);
 }
 
 export function aisleLabelPoint(aisle: AisleLayout, slot: SlotSize): Vec3 {
@@ -238,7 +400,7 @@ export function aisleLabelPoint(aisle: AisleLayout, slot: SlotSize): Vec3 {
   };
 }
 
-function beamOrder(levels: readonly string[]): string[] {
+export function beamOrder(levels: readonly string[]): string[] {
   const beams: string[] = [];
   for (const level of levels) {
     const beam = parseLevel(level).beam;

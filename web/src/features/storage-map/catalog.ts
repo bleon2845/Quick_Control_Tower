@@ -12,7 +12,7 @@ async function readError(res: Response): Promise<string> {
 }
 
 export async function fetchWarehouseLocationCatalog(): Promise<WarehouseLocationCatalog> {
-  const res = await fetch(`${resolveApiBaseUrl()}/api/warehouse/locations/`, {
+  const res = await fetch(`${resolveApiBaseUrl()}/api/warehouse/locations`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",

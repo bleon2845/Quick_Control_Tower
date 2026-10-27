@@ -315,6 +315,36 @@
   color: var(--ledger-ink-2);
 }
 
+/*
+ * Dark islands inside the ledger theme (the 3D storage map). They keep white text and
+ * dark form fields; the remaps above would otherwise paint dark ink on black.
+ */
+[data-theme="ledger"] .qct-dark {
+  color-scheme: dark;
+  scrollbar-color: #3a3a3a transparent;
+}
+
+[data-theme="ledger"] .qct-dark .text-white {
+  color: #ffffff;
+}
+
+[data-theme="ledger"] .qct-dark [class*="border-white/"] {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="ledger"] .qct-dark select,
+[data-theme="ledger"] .qct-dark input:not([type="checkbox"]):not([type="radio"]) {
+  color-scheme: dark;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme="ledger"] .qct-dark select:focus,
+[data-theme="ledger"] .qct-dark input:not([type="checkbox"]):not([type="radio"]):focus {
+  border-color: #fdd402;
+}
+
 html:has([data-theme="ledger"]) {
   color-scheme: light;
 }
