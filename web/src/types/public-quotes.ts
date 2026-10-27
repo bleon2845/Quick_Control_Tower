@@ -36,8 +36,9 @@ export interface PublicQuotePayload {
   packaging_quantity: number;
   special_requirements: string | null;
   cost_amount: string | null;
-  sale_amount: string;
+  sale_amount: string | null;
   quote_status: string;
+  price_confirmed: boolean | null;
 }
 
 export interface PublicQuoteCreated {
@@ -97,11 +98,24 @@ export interface FreightQuoteListItem {
   quote_status: string | null;
 }
 
+export interface FreightQuoteCount {
+  key: string;
+  count: number;
+}
+
+export interface FreightQuoteMonthSummary {
+  total: number;
+  by_service: FreightQuoteCount[];
+  by_preparer: FreightQuoteCount[];
+  by_status: FreightQuoteCount[];
+}
+
 export interface FreightQuoteList {
   year: number;
   month: number;
   preparers: string[];
   services: string[];
+  summary: FreightQuoteMonthSummary;
   quotes: FreightQuoteListItem[];
 }
 
@@ -144,4 +158,5 @@ export interface FreightQuoteDetail {
   cost_amount: string | null;
   sale_amount: string | null;
   quote_status: string | null;
+  price_confirmed: boolean | null;
 }

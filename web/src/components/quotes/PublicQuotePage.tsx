@@ -18,6 +18,7 @@ import {
   MoreHorizontal,
   Package,
   Plane,
+  Shield,
   Ship,
   Snowflake,
   TrainFront,
@@ -102,6 +103,12 @@ const COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "Product", label: "Product", icon: Box },
 ];
 
+const LOCAL_COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
+  COMMODITIES[0],
+  { value: "Bonded", label: "Bonded", icon: Shield },
+  ...COMMODITIES.slice(1),
+];
+
 const PREPARER_EMAILS = [
   "laura.aguirre@quick.us",
   "brallan.leon@quick.us",
@@ -119,6 +126,8 @@ const QUOTE_STATUSES = [
   "Lost",
   "Cancelled",
 ] as const;
+
+const PRICE_PENDING_STATUS = "Working On The Price";
 
 const PACKAGING_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "Pallet", label: "Pallet", icon: Layers },
@@ -184,6 +193,7 @@ interface QuoteFormState {
   costAmount: string;
   saleAmount: string;
   quoteStatus: string;
+  priceAvailable: boolean | null;
 }
 
 interface QuoteSummary {
@@ -233,6 +243,7 @@ const EMPTY_FORM: QuoteFormState = {
   costAmount: "",
   saleAmount: "",
   quoteStatus: "",
+  priceAvailable: null,
 };
 
 function isDrayageFlag(value: string): value is (typeof DRAYAGE_FLAGS)[number] {
@@ -320,6 +331,7 @@ function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
     costAmount: quote.cost_amount || "",
     saleAmount: quote.sale_amount || "",
     quoteStatus: quote.quote_status || "",
+    priceAvailable: drayage ? quote.price_confirmed : null,
   };
 }
 
@@ -473,10 +485,25 @@ function isRouteComplete(form: QuoteFormState): boolean {
   );
 }
 
+function priceIsPending(form: QuoteFormState): boolean {
+  return form.serviceType === "Drayage" && form.priceAvailable === false;
+}
+
 function isCargoComplete(form: QuoteFormState): boolean {
   const commodityReady = form.serviceType === "Drayage" || Boolean(form.commodity);
+  const awaitingPrice = priceIsPending(form);
+  const priceChosen = form.serviceType !== "Drayage" || form.priceAvailable !== null;
+  const costReady =
+    form.serviceType === "Local" || awaitingPrice
+      ? !form.costAmount.trim() || isPositiveDecimal(form.costAmount)
+      : isPositiveDecimal(form.costAmount);
+  const saleReady = awaitingPrice || isPositiveDecimal(form.saleAmount);
+  const statusReady = awaitingPrice
+    ? form.quoteStatus === PRICE_PENDING_STATUS
+    : QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number]);
   return (
     commodityReady &&
+    priceChosen &&
     Boolean(form.packagingType) &&
     (form.serviceType === "Drayage"
       ? !form.weightLb.trim() || isPositiveDecimal(form.weightLb)
@@ -484,11 +511,9 @@ function isCargoComplete(form: QuoteFormState): boolean {
     areDimensionsReady(form) &&
     /^\d+$/.test(form.packagingQuantity) &&
     Number(form.packagingQuantity) >= 1 &&
-    (form.serviceType === "Local"
-      ? !form.costAmount.trim() || isPositiveDecimal(form.costAmount)
-      : isPositiveDecimal(form.costAmount)) &&
-    isPositiveDecimal(form.saleAmount) &&
-    QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])
+    costReady &&
+    saleReady &&
+    statusReady
   );
 }
 
@@ -639,9 +664,13 @@ export default function PublicQuotePage({
         packaging_type: form.packagingType,
         packaging_quantity: Number(form.packagingQuantity),
         special_requirements: form.specialRequirements.trim() || null,
-        cost_amount: form.serviceType === "Local" && !form.costAmount.trim() ? null : form.costAmount.trim(),
-        sale_amount: form.saleAmount.trim(),
+        cost_amount:
+          (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
+            ? null
+            : form.costAmount.trim(),
+        sale_amount: priceIsPending(form) ? null : form.saleAmount.trim(),
         quote_status: form.quoteStatus,
+        price_confirmed: drayage ? form.priceAvailable : null,
     };
     try {
       const result = editing
@@ -700,6 +729,8 @@ export default function PublicQuotePage({
         serviceType: "",
         equipmentType: "",
         rateType: "",
+        priceAvailable: null,
+        quoteStatus: current.quoteStatus === PRICE_PENDING_STATUS ? "" : current.quoteStatus,
       }));
     } else {
       setForm((current) => ({
@@ -716,6 +747,7 @@ export default function PublicQuotePage({
         costAmount: "",
         saleAmount: "",
         quoteStatus: "",
+        priceAvailable: null,
       }));
     }
     setDraftKey((key) => key + 1);
@@ -937,7 +969,15 @@ export default function PublicQuotePage({
                                       ? current.equipmentType
                                       : "",
                                     rateType: item.value === "Local" ? current.rateType : "",
-                                    commodity: drayageBoundary ? "" : current.commodity,
+                                    priceAvailable: item.value === "Drayage" ? current.priceAvailable : null,
+                                    quoteStatus:
+                                      item.value !== "Drayage" && current.quoteStatus === PRICE_PENDING_STATUS
+                                        ? ""
+                                        : current.quoteStatus,
+                                    commodity:
+                                      drayageBoundary || (item.value !== "Local" && current.commodity === "Bonded")
+                                        ? ""
+                                        : current.commodity,
                                     commodityFlags: drayageBoundary ? [] : current.commodityFlags,
                                     portSide: drayageBoundary ? "" : current.portSide,
                                     origin: locationForService(item.value, current.origin, drayageBoundary),
@@ -1162,8 +1202,8 @@ export default function PublicQuotePage({
                           </div>
                         </>
                       ) : (
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                        {COMMODITIES.map((item) => (
+                      <div className={`grid grid-cols-2 gap-3 ${local ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
+                        {(local ? LOCAL_COMMODITIES : COMMODITIES).map((item) => (
                           <OptionButton
                             key={item.value}
                             icon={item.icon}
@@ -1241,21 +1281,68 @@ export default function PublicQuotePage({
                           />
                         </div>
                       </div>
+                      {drayage ? (
+                        <div className="mt-5">
+                          <p className={LABEL_CLASS}>
+                            Price available?
+                            <span className="text-ledger-neg"> *</span>
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <ChipButton
+                              icon={Check}
+                              label="Yes"
+                              selected={form.priceAvailable === true}
+                              onClick={() =>
+                                setForm((current) => ({
+                                  ...current,
+                                  priceAvailable: true,
+                                  quoteStatus:
+                                    current.quoteStatus === PRICE_PENDING_STATUS ? "" : current.quoteStatus,
+                                }))
+                              }
+                            />
+                            <ChipButton
+                              icon={Eraser}
+                              label="No"
+                              selected={form.priceAvailable === false}
+                              onClick={() =>
+                                setForm((current) => ({
+                                  ...current,
+                                  priceAvailable: false,
+                                  saleAmount: "",
+                                  quoteStatus: PRICE_PENDING_STATUS,
+                                }))
+                              }
+                            />
+                          </div>
+                          {form.priceAvailable === false ? (
+                            <p className="mt-1.5 text-xs text-ledger-ink-3">
+                              Sale value can stay empty. The status stays Working On The Price until a sale value is assigned.
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <div className="mt-5 grid gap-4 sm:grid-cols-2">
                         <div>
                           <TextField
                             id="cost-amount"
                             label="Cost"
-                            required={!local}
+                            required={!local && !priceIsPending(form)}
                             value={form.costAmount}
                             inputMode="decimal"
                             onChange={(value) => setForm((current) => ({ ...current, costAmount: moneyInput(value) }))}
                           />
-                          {local ? <p className="mt-1.5 text-xs text-ledger-ink-3">Optional for Local.</p> : null}
+                          {local || priceIsPending(form) ? (
+                            <p className="mt-1.5 text-xs text-ledger-ink-3">
+                              {local ? "Optional for Local." : "Optional until the price is available."}
+                            </p>
+                          ) : null}
                         </div>
                         <TextField
                           id="sale-amount"
                           label="Sale value"
+                          required={!priceIsPending(form)}
+                          readOnly={priceIsPending(form)}
                           value={form.saleAmount}
                           inputMode="decimal"
                           onChange={(value) => setForm((current) => ({ ...current, saleAmount: moneyInput(value) }))}
@@ -1284,10 +1371,14 @@ export default function PublicQuotePage({
                         <select
                           id="quote-status"
                           value={form.quoteStatus}
+                          disabled={drayage && (form.priceAvailable !== true || !isPositiveDecimal(form.saleAmount))}
                           className={FIELD_CLASS}
                           onChange={(event) => setForm((current) => ({ ...current, quoteStatus: event.target.value }))}
                         >
-                          <option value="">Select a status</option>
+                          <option value="">{priceIsPending(form) ? PRICE_PENDING_STATUS : "Select a status"}</option>
+                          {priceIsPending(form) ? (
+                            <option value={PRICE_PENDING_STATUS}>{PRICE_PENDING_STATUS}</option>
+                          ) : null}
                           {QUOTE_STATUSES.map((status) => (
                             <option key={status} value={status}>
                               {status}
@@ -1357,12 +1448,23 @@ function validateForm(form: QuoteFormState): string | null {
     return "Enter the packaging quantity.";
   }
   if (form.serviceType === "Local" && !form.rateType) return "Select the rate type.";
-  if (form.serviceType !== "Local" && !isPositiveDecimal(form.costAmount)) return "Enter the cost.";
-  if (form.serviceType === "Local" && form.costAmount.trim() && !isPositiveDecimal(form.costAmount)) {
+  if (form.serviceType === "Drayage" && form.priceAvailable === null) {
+    return "Confirm whether the price is already available.";
+  }
+  if (form.serviceType !== "Local" && !priceIsPending(form) && !isPositiveDecimal(form.costAmount)) return "Enter the cost.";
+  if ((form.serviceType === "Local" || priceIsPending(form)) && form.costAmount.trim() && !isPositiveDecimal(form.costAmount)) {
     return "Enter a valid cost.";
   }
-  if (!isPositiveDecimal(form.saleAmount)) return "Enter the sale value.";
-  if (!QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])) return "Select the quote status.";
+  if (!priceIsPending(form) && !isPositiveDecimal(form.saleAmount)) return "Enter the sale value.";
+  if (priceIsPending(form) && form.quoteStatus !== PRICE_PENDING_STATUS) {
+    return "Quote status stays Working On The Price until a sale value is assigned.";
+  }
+  if (
+    !priceIsPending(form) &&
+    !QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])
+  ) {
+    return "Select the quote status.";
+  }
   if (!isGeneralComplete(form)) {
     return "Select the customer, add the company email, and add your email.";
   }

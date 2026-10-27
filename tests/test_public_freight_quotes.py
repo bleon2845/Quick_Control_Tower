@@ -8,6 +8,7 @@ from services.public_freight_quotes import (
     PublicQuoteValidationError,
     format_quote_number,
     freight_quote_list_filters,
+    freight_quote_month_summary,
     normalize_public_quote,
 )
 
@@ -53,6 +54,8 @@ def _quote(**overrides: object) -> PublicQuoteInput:
         "quote_status": "Quoted",
     }
     payload.update(overrides)
+    if payload.get("service_type") == "Drayage" and "price_confirmed" not in overrides:
+        payload["price_confirmed"] = True
     return PublicQuoteInput(**payload)  # type: ignore[arg-type]
 
 
@@ -151,6 +154,57 @@ def test_drayage_accepts_any_combination_of_flags() -> None:
         now=issued,
     )
     assert blank.commodity is None
+    pending = normalize_public_quote(
+        _quote(
+            service_type="Drayage",
+            equipment_type="Container 40'",
+            commodity=None,
+            price_confirmed=False,
+            sale_amount=None,
+            cost_amount=None,
+            quote_status="Quoted",
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="UNITED STATES",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
+        ),
+        now=issued,
+    )
+    assert pending.sale_amount is None
+    assert pending.price_confirmed is False
+    assert pending.quote_status == "Working On The Price"
+    with pytest.raises(PublicQuoteValidationError, match="once the price is assigned"):
+        normalize_public_quote(
+            _quote(
+                service_type="Drayage",
+                equipment_type="Container 40'",
+                price_confirmed=True,
+                quote_status="Working On The Price",
+                origin_state="AK",
+                origin_city="Anchorage",
+                origin_zip="99501",
+                origin_country="UNITED STATES",
+                origin_location_name="Port of Anchorage",
+                origin_address="2000 Anchorage Port Road",
+                destination_state="AK",
+                destination_city="Whittier",
+                destination_zip="99693",
+                destination_country="UNITED STATES",
+                destination_location_name=None,
+                destination_address="100 Harbor Road",
+                drayage_port_side="pickup",
+            ),
+            now=issued,
+        )
 
 
 def test_equipment_follows_the_service() -> None:
@@ -180,6 +234,21 @@ def test_equipment_follows_the_service() -> None:
     )
     assert local.equipment_type == "Truck 26"
     assert local.rate_type == "Airport Transfer"
+    bonded = normalize_public_quote(
+        _quote(
+            service_type="Local",
+            equipment_type="Van",
+            rate_type="LTL",
+            commodity="Bonded",
+            destination_state="FL",
+            destination_city="Miami",
+            destination_zip="33101",
+        ),
+        now=issued,
+    )
+    assert bonded.commodity == "Bonded"
+    with pytest.raises(PublicQuoteValidationError, match="Commodity"):
+        normalize_public_quote(_quote(commodity="Bonded"), now=issued)
     blank_cost = normalize_public_quote(
         _quote(
             service_type="Local",
@@ -268,6 +337,43 @@ def test_freight_quote_list_filters_keep_the_month_and_reject_unknown_lines() ->
     )
     with pytest.raises(PublicQuoteValidationError, match="Business line"):
         freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type="LTL")
+
+
+def test_month_summary_counts_every_line_user_and_status() -> None:
+    summary = freight_quote_month_summary(
+        [
+            {
+                "service_type": "Drayage",
+                "preparer_email": "Laura.Aguirre@quick.us",
+                "quote_status": "Won",
+            },
+            {
+                "service_type": "Drayage",
+                "preparer_email": "juan.mesa@quick.us",
+                "quote_status": "Quoted",
+            },
+            {
+                "service_type": "FTL",
+                "preparer_email": "laura.aguirre@quick.us",
+                "quote_status": "Lost",
+            },
+        ]
+    )
+    assert summary["total"] == 3
+    by_service = {item["key"]: item["count"] for item in summary["by_service"]}  # type: ignore[index,union-attr]
+    by_preparer = {item["key"]: item["count"] for item in summary["by_preparer"]}  # type: ignore[index,union-attr]
+    by_status = {item["key"]: item["count"] for item in summary["by_status"]}  # type: ignore[index,union-attr]
+    assert by_service["Drayage"] == 2
+    assert by_service["FTL"] == 1
+    assert by_service["Local"] == 0
+    assert by_preparer["laura.aguirre@quick.us"] == 2
+    assert by_preparer["juan.mesa@quick.us"] == 1
+    assert "brallan.leon@quick.us" not in by_preparer
+    assert by_status["Won"] == 1
+    assert by_status["Working On The Price"] == 0
+    assert by_status["Quoted"] == 1
+    assert by_status["Lost"] == 1
+    assert by_status["Cancelled"] == 0
 
 
 def test_weight_and_quantity_must_be_positive() -> None:

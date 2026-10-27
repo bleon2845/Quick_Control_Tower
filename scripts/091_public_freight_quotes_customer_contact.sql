@@ -25,7 +25,7 @@ ALTER TABLE public_freight_quotes
     ADD CONSTRAINT public_freight_quotes_commodity_chk
     CHECK (
         commodity IS NULL
-        OR commodity IN ('General Cargo', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product')
+        OR commodity IN ('General Cargo', 'Bonded', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product')
         OR commodity ~ '^(General Cargo|Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle)(, (General Cargo|Bonded|Hazmat|Reefer|Overweight|Residential|Pre-pull|Tri-axle))*$'
     );
 

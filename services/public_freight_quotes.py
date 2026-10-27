@@ -45,6 +45,7 @@ EQUIPMENT_TYPES = (
     "Conestoga",
 )
 COMMODITIES = ("General Cargo", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
+LOCAL_COMMODITIES = ("General Cargo", "Bonded", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
 DRAYAGE_EQUIPMENT = ("Container 20'", "Container 40'", "HC", "Flat Rack", "OGG")
 LOCAL_EQUIPMENT = ("Flatbed", "Trailer", "Truck 26", "Van")
 LOCAL_RATE_TYPES = ("Dedicated / Distribution", "LTL", "Airport Transfer", "FTL")
@@ -59,6 +60,7 @@ QUOTE_STATUSES = (
     "Lost",
     "Cancelled",
 )
+PRICE_PENDING_STATUS = "Working On The Price"
 LOCAL_STATE = "FL"
 PORT_SIDES = ("pickup", "delivery")
 _CA_PROVINCES = frozenset(
@@ -72,6 +74,9 @@ PREPARER_EMAILS = (
     "maribel.acosta@quick.us",
     "santiago.dossman@quick.us",
 )
+# Still a valid preparer on the form. Hidden from the quote-list user card and filter.
+_LIST_PREPARERS = tuple(email for email in PREPARER_EMAILS if email != "brallan.leon@quick.us")
+_STATUS_SUMMARY = QUOTE_STATUSES + (PRICE_PENDING_STATUS,)
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _STATE_RE = re.compile(r"^[A-Z]{2}$")
@@ -84,6 +89,7 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "096_public_quote_locations_us_zips.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "097_public_freight_quotes_drayage_side_audit.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "098_public_freight_quotes_drayage_optional_weight.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "100_public_freight_quotes_drayage_price_pending.sql",
 )
 
 _schema_ready = False
@@ -132,8 +138,9 @@ class PublicQuoteInput:
     packaging_quantity: int
     special_requirements: str | None
     cost_amount: Decimal | None
-    sale_amount: Decimal
+    sale_amount: Decimal | None
     quote_status: str
+    price_confirmed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -171,8 +178,9 @@ class NormalizedPublicQuote:
     packaging_quantity: int
     special_requirements: str | None
     cost_amount: Decimal | None
-    sale_amount: Decimal
+    sale_amount: Decimal | None
     quote_status: str
+    price_confirmed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -204,7 +212,12 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
     special = _optional_text(payload.special_requirements, field="Special requirements", max_len=2000)
     service_type = _choice(payload.service_type, SERVICE_TYPES, field="Service type")
     weight_lb = _weight(payload.weight_lb, required=service_type != "Drayage")
-    cost_amount = _money(payload.cost_amount, field="Cost", required=service_type != "Local")
+    sale_amount, quote_status, price_confirmed = _confirmed_price(service_type, payload)
+    cost_amount = _money(
+        payload.cost_amount,
+        field="Cost",
+        required=service_type != "Local" and price_confirmed is not False,
+    )
 
     quote = NormalizedPublicQuote(
         issued_at=issued_at,
@@ -249,10 +262,9 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         packaging_quantity=_quantity(payload.packaging_quantity),
         special_requirements=special,
         cost_amount=cost_amount,
-        sale_amount=_positive_decimal(
-            payload.sale_amount, field="Sale value", maximum=MAX_MONEY_USD, unit="USD"
-        ),
-        quote_status=_choice(payload.quote_status, QUOTE_STATUSES, field="Quote status"),
+        sale_amount=sale_amount,
+        quote_status=quote_status,
+        price_confirmed=price_confirmed,
     )
     if quote.service_type == "Drayage" and quote.drayage_port_side == "pickup":
         quote = replace(
@@ -585,7 +597,7 @@ def create_public_freight_quote(
             service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
             packaging_type, packaging_quantity, special_requirements,
-            cost_amount, sale_amount, quote_status, source_ip
+            cost_amount, sale_amount, quote_status, price_confirmed, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
             :client_company_name, :client_email, :preparer_email, :client_phone,
@@ -598,7 +610,7 @@ def create_public_freight_quote(
             :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
             :packaging_type, :packaging_quantity, :special_requirements,
-            :cost_amount, :sale_amount, :quote_status, :source_ip
+            :cost_amount, :sale_amount, :quote_status, :price_confirmed, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -647,6 +659,7 @@ def create_public_freight_quote(
                 "cost_amount": quote.cost_amount,
                 "sale_amount": quote.sale_amount,
                 "quote_status": quote.quote_status,
+                "price_confirmed": quote.price_confirmed,
                 "source_ip": (source_ip or "").strip() or None,
             },
         ).mappings().one()
@@ -695,6 +708,34 @@ def freight_quote_list_filters(
     return year, month, email, service
 
 
+def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, object]:
+    """Counts for one issue month, before the user and business-line filters."""
+    services = {service: 0 for service in SERVICE_TYPES}
+    preparers = {email: 0 for email in _LIST_PREPARERS}
+    statuses = {status: 0 for status in _STATUS_SUMMARY}
+    for row in rows:
+        service = str(row.get("service_type") or "")
+        if service:
+            services[service] = services.get(service, 0) + 1
+        email = str(row.get("preparer_email") or "").strip().lower()
+        if email and email in preparers:
+            preparers[email] = preparers.get(email, 0) + 1
+        status = str(row.get("quote_status") or "")
+        if status:
+            statuses[status] = statuses.get(status, 0) + 1
+
+    def packed(counts: dict[str, int], order: tuple[str, ...]) -> list[dict[str, object]]:
+        keys = list(order) + [key for key in counts if key not in order]
+        return [{"key": key, "count": counts[key]} for key in keys]
+
+    return {
+        "total": len(rows),
+        "by_service": packed(services, SERVICE_TYPES),
+        "by_preparer": packed(preparers, _LIST_PREPARERS),
+        "by_status": packed(statuses, _STATUS_SUMMARY),
+    }
+
+
 def list_freight_quotes(
     *,
     year: int,
@@ -725,6 +766,7 @@ def list_freight_quotes(
     with engine.connect() as conn:
         rows = conn.execute(sql, {"zone": _QUOTE_LIST_ZONE, "year": year, "month": month}).mappings().all()
     preparers = sorted({str(row["preparer_email"]).lower() for row in rows if row["preparer_email"]})
+    summary = freight_quote_month_summary([dict(row) for row in rows])
     matched = [
         row
         for row in rows
@@ -734,8 +776,9 @@ def list_freight_quotes(
     return {
         "year": year,
         "month": month,
-        "preparers": sorted(set(PREPARER_EMAILS) | set(preparers)),
+        "preparers": sorted((set(_LIST_PREPARERS) | set(preparers)) - {"brallan.leon@quick.us"}),
         "services": list(SERVICE_TYPES),
+        "summary": summary,
         "quotes": [_quote_list_item(row) for row in matched],
     }
 
@@ -756,7 +799,7 @@ def get_freight_quote(quote_number: str) -> dict[str, object]:
                service_type, equipment_type, rate_type, commodity, weight_lb,
                length_in, width_in, height_in,
                packaging_type, packaging_quantity, special_requirements,
-               cost_amount, sale_amount, quote_status
+               cost_amount, sale_amount, quote_status, price_confirmed
         FROM public_freight_quotes
         WHERE quote_number = :quote_number
         """
@@ -814,7 +857,8 @@ def update_public_freight_quote(
             special_requirements = :special_requirements,
             cost_amount = :cost_amount,
             sale_amount = :sale_amount,
-            quote_status = :quote_status
+            quote_status = :quote_status,
+            price_confirmed = :price_confirmed
         WHERE quote_number = :quote_number
         RETURNING quote_number, issued_at, valid_until
         """
@@ -873,6 +917,7 @@ def update_public_freight_quote(
                 "cost_amount": quote.cost_amount,
                 "sale_amount": quote.sale_amount,
                 "quote_status": quote.quote_status,
+                "price_confirmed": quote.price_confirmed,
             },
         ).mappings().one()
     logger.info("public freight quote updated quote_number=%s", number)
@@ -1029,6 +1074,7 @@ def _quote_detail(row) -> dict[str, object]:
         "cost_amount": _money_text(row["cost_amount"]),
         "sale_amount": _money_text(row["sale_amount"]),
         "quote_status": row["quote_status"],
+        "price_confirmed": row["price_confirmed"],
     }
 
 
@@ -1288,7 +1334,8 @@ def _rate_type(service: str, value: str | None) -> str | None:
 def _commodity(service: str, value: str | None) -> str | None:
     service_name = _choice(service, SERVICE_TYPES, field="Service type")
     if service_name != "Drayage":
-        return _choice(value or "", COMMODITIES, field="Commodity")
+        allowed = LOCAL_COMMODITIES if service_name == "Local" else COMMODITIES
+        return _choice(value or "", allowed, field="Commodity")
     cleaned = " ".join((value or "").replace(";", ",").split())
     if not cleaned:
         return None
@@ -1396,6 +1443,37 @@ def _quantity(value: int) -> int:
     if value < 1 or value > MAX_PACKAGING_QUANTITY:
         raise PublicQuoteValidationError("Packaging quantity must be between 1 and 99999.")
     return value
+
+
+def _confirmed_price(
+    service_type: str, payload: PublicQuoteInput
+) -> tuple[Decimal | None, str, bool | None]:
+    """Drayage without a price stays on Working On The Price until a sale value is stored."""
+    if service_type != "Drayage":
+        if payload.price_confirmed is not None:
+            raise PublicQuoteValidationError("Price confirmation is only used for Drayage.")
+        if payload.sale_amount is None:
+            raise PublicQuoteValidationError("Sale value is required.")
+        return (
+            _positive_decimal(payload.sale_amount, field="Sale value", maximum=MAX_MONEY_USD, unit="USD"),
+            _choice(payload.quote_status, QUOTE_STATUSES, field="Quote status"),
+            None,
+        )
+    if payload.price_confirmed is None:
+        raise PublicQuoteValidationError("Confirm whether the price is already available.")
+    if not payload.price_confirmed:
+        if payload.sale_amount is not None:
+            raise PublicQuoteValidationError("Leave the sale value empty until the price is available.")
+        return None, PRICE_PENDING_STATUS, False
+    if payload.sale_amount is None:
+        raise PublicQuoteValidationError("Sale value is required.")
+    if payload.quote_status == PRICE_PENDING_STATUS:
+        raise PublicQuoteValidationError("Select the quote status once the price is assigned.")
+    return (
+        _positive_decimal(payload.sale_amount, field="Sale value", maximum=MAX_MONEY_USD, unit="USD"),
+        _choice(payload.quote_status, QUOTE_STATUSES, field="Quote status"),
+        True,
+    )
 
 
 def _weight(value: Decimal | None, *, required: bool) -> Decimal | None:

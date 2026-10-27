@@ -16,6 +16,7 @@ ALTER TABLE public_freight_quotes
             'Pending Review',
             'Won',
             'Lost',
-            'Cancelled'
+            'Cancelled',
+            'Working On The Price'
         )
     );

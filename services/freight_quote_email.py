@@ -36,7 +36,7 @@ def quote_created_message(
 ) -> tuple[str, str, str]:
     """Recipient, subject, and plain-text body for a newly stored quote."""
     subject = f"Quick Control Tower — quote {stored.quote_number}"
-    if quote.service_type == "Drayage":
+    if quote.service_type == "Drayage" and quote.sale_amount is not None:
         return quote.preparer_email, subject, _drayage_body(quote)
     lines = [
         "A freight quote was registered in Quick Control Tower.",

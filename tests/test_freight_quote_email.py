@@ -113,6 +113,7 @@ def test_drayage_email_uses_the_rate_message() -> None:
         cost_amount=Decimal("400"),
         sale_amount=Decimal("470"),
         quote_status="Quoted",
+        price_confirmed=True,
     )
     quote = normalize_public_quote(payload, now=datetime(2026, 10, 1, 16, 7, tzinfo=UTC))
     stored = StoredPublicQuote(

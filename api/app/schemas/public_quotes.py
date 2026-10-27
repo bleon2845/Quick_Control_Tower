@@ -42,9 +42,10 @@ class PublicQuoteCreate(BaseModel):
     packaging_type: str = Field(min_length=2, max_length=40)
     packaging_quantity: int = Field(ge=1, le=99999)
     special_requirements: str | None = Field(default=None, max_length=2000)
-    sale_amount: Decimal
+    sale_amount: Decimal | None = None
     cost_amount: Decimal | None = None
     quote_status: str = Field(min_length=2, max_length=40)
+    price_confirmed: bool | None = None
 
 
 class PublicQuoteCreated(BaseModel):

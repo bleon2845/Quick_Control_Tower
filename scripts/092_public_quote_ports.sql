@@ -228,7 +228,12 @@ ALTER TABLE public_freight_quotes
     CHECK (
         (
             service_type <> 'Drayage'
+            AND service_type <> 'Local'
             AND commodity IN ('General Cargo', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product')
+        )
+        OR (
+            service_type = 'Local'
+            AND commodity IN ('General Cargo', 'Bonded', 'Hazmat', 'Hazmat Reefer', 'Reefer', 'Product')
         )
         OR (
             service_type = 'Drayage'
