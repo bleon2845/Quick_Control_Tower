@@ -1,6 +1,9 @@
 "use client";
 
+import type { EChartsOption } from "echarts";
+import type { CallbackDataParams } from "echarts/types/dist/shared";
 import type {
+  CommercialBusinessLineHeatmap,
   CommercialDealsCreatedChart,
   CommercialMonthlyManagementOwner,
   CommercialPipelineRow,
@@ -699,6 +702,103 @@ export function monthlyManagementOption(
           color: WON_PCT_GREEN,
         },
         z: 5,
+      },
+    ],
+  };
+}
+
+function heatmapAmountLabel(amount: number): string {
+  if (!Number.isFinite(amount) || amount === 0) return "$0";
+  if (Math.abs(amount) >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(amount) >= 1_000) return `$${formatNumber(Math.round(amount / 1000))}k`;
+  return `$${formatNumber(Math.round(amount))}`;
+}
+
+export function businessLineHeatmapOption(matrix: CommercialBusinessLineHeatmap): EChartsOption {
+  const owners = matrix.owners ?? [];
+  const bls = matrix.businessLines ?? [];
+  const counts = matrix.counts ?? [];
+  const amounts = matrix.amounts ?? [];
+  const maxAmount = Math.max(
+    1,
+    ...amounts.flatMap((row) => row.map((v) => Number(v) || 0)),
+  );
+  const data: [number, number, number][] = [];
+  owners.forEach((_, yi) => {
+    bls.forEach((_, xi) => {
+      const count = Number(counts[yi]?.[xi] ?? 0);
+      const amount = Number(amounts[yi]?.[xi] ?? 0);
+      const visual = count <= 0 && amount <= 0 ? -1 : (amount / maxAmount) * 100;
+      data.push([xi, yi, visual]);
+    });
+  });
+
+  return {
+    tooltip: {
+      ...tooltipStyle(),
+      position: "top",
+      formatter: (p: unknown) => {
+        const tuple = (p as { value?: [number, number, number] }).value;
+        if (!tuple) return "";
+        const [xi, yi] = tuple;
+        const count = Number(counts[yi]?.[xi] ?? 0);
+        const amount = Number(amounts[yi]?.[xi] ?? 0);
+        return `${owners[yi] ?? ""} · ${bls[xi] ?? ""}<br/>${formatNumber(count)} deals<br/>$${formatNumber(Math.round(amount))}`;
+      },
+    },
+    grid: { left: 132, right: 24, top: 16, bottom: 88, containLabel: false },
+    xAxis: {
+      type: "category",
+      data: bls,
+      splitArea: { show: true },
+      axisTick: { alignWithLabel: true },
+      axisLabel: { color: LEDGER_COLORS.ink2, fontSize: 10, fontWeight: 700 },
+    },
+    yAxis: {
+      type: "category",
+      data: owners,
+      splitArea: { show: true },
+      inverse: true,
+      axisLabel: { color: LEDGER_COLORS.ink, fontSize: 11, fontWeight: 600 },
+    },
+    visualMap: {
+      type: "piecewise",
+      pieces: [
+        { lt: 0, color: LEDGER_COLORS.neutralBg, label: "—" },
+        { gte: 0, lt: 33, color: LEDGER_COLORS.negBg, label: "< 33%" },
+        { gte: 33, lt: 66, color: LEDGER_COLORS.midBg, label: "33–66%" },
+        { gte: 66, color: LEDGER_COLORS.posBg, label: "≥ 66%" },
+      ],
+      calculable: false,
+      orient: "horizontal",
+      left: "center",
+      bottom: 4,
+      itemWidth: 14,
+      itemHeight: 10,
+      textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
+    },
+    series: [
+      {
+        type: "heatmap",
+        data,
+        itemStyle: { borderColor: LEDGER_COLORS.surface, borderWidth: 2 },
+        label: {
+          show: true,
+          formatter: (p: CallbackDataParams) => {
+            const tuple = p.value as [number, number, number] | undefined;
+            if (!tuple) return "";
+            const [xi, yi] = tuple;
+            const count = Number(counts[yi]?.[xi] ?? 0);
+            const amount = Number(amounts[yi]?.[xi] ?? 0);
+            if (count <= 0 && amount <= 0) return "";
+            return `${formatNumber(count)}\n(${heatmapAmountLabel(amount)})`;
+          },
+          fontSize: 10,
+          lineHeight: 13,
+          fontWeight: "bold",
+          color: LEDGER_COLORS.ink,
+        },
+        emphasis: { itemStyle: { shadowBlur: 6 } },
       },
     ],
   };

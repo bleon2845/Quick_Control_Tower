@@ -709,43 +709,99 @@ def build_closed_won_lost_cards(pool: pd.DataFrame) -> list[dict[str, object]]:
     return cards
 
 
-def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
-    """
-    Filas = comercial (nombre limpio, sin prefijos), columnas = líneas de negocio + opcional OTHER.
-    Solo conteos (sin filas TOTAL del otro matrix).
-    """
+def _display_business_line(name: str) -> str:
+    return "MULTILINE" if name == "MULTILINEA" else name
+
+
+def _owner_line_count_amount_pivots(pool: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Count and amount pivots: rows = owner, columns = business line (canonical)."""
     line_cols = list(BUSINESS_LINE_COLUMNS)
+    empty = pd.DataFrame(index=pd.Index([], name="owner_name"))
     if pool.empty:
-        display = [("MULTILINE" if c == "MULTILINEA" else c) for c in line_cols]
-        return pd.DataFrame(columns=["Comercial"] + display + ["OTHER"])
+        return empty, empty
 
     d = pool.copy()
     d["owner_name"] = d["owner_name"].fillna("(sin owner)").astype(str).str.strip()
     d["owner_name"] = d["owner_name"].replace("", "(sin owner)")
     d["bl"] = d["business_line_normalized"].fillna("OTHER").astype(str).str.upper()
     d["bl"] = d["bl"].where(d["bl"].isin(line_cols), "OTHER")
+    if "amount" in d.columns:
+        d["amount"] = pd.to_numeric(d["amount"], errors="coerce").fillna(0.0)
+    else:
+        d["amount"] = 0.0
 
-    pivot = d.groupby(["owner_name", "bl"], dropna=False).size().unstack(fill_value=0)
-    for c in line_cols:
-        if c not in pivot.columns:
-            pivot[c] = 0
+    counts = d.groupby(["owner_name", "bl"], dropna=False).size().unstack(fill_value=0)
+    amounts = d.groupby(["owner_name", "bl"], dropna=False)["amount"].sum().unstack()
+    amounts = amounts.fillna(0.0)
+
     display_cols = list(line_cols)
-    if "OTHER" in pivot.columns and pivot["OTHER"].sum() > 0:
+    if "OTHER" in counts.columns and int(counts["OTHER"].sum()) > 0:
         display_cols = line_cols + ["OTHER"]
-    elif "OTHER" in pivot.columns:
-        pivot = pivot.drop(columns=["OTHER"], errors="ignore")
 
-    pivot = pivot[[c for c in display_cols if c in pivot.columns]]
-    for c in pivot.columns:
-        pivot[c] = pivot[c].astype(int)
-    row_total = pivot.sum(axis=1)
-    pivot = pivot.assign(_row_total=row_total).sort_values("_row_total", ascending=False).drop(
-        columns=["_row_total"]
-    )
-    pivot = pivot.reset_index().rename(columns={"owner_name": "Comercial"})
-    if "MULTILINEA" in pivot.columns:
-        pivot = pivot.rename(columns={"MULTILINEA": "MULTILINE"})
-    return pivot
+    counts = counts.reindex(columns=display_cols, fill_value=0).fillna(0).astype(int)
+    amounts = amounts.reindex(index=counts.index, columns=display_cols, fill_value=0.0).fillna(0.0)
+    order = counts.sum(axis=1).sort_values(ascending=False).index
+    return counts.reindex(order), amounts.reindex(order)
+
+
+def build_owner_line_count_pivot(pool: pd.DataFrame) -> pd.DataFrame:
+    """
+    Filas = comercial (nombre limpio, sin prefijos), columnas = líneas de negocio + opcional OTHER.
+    Solo conteos (sin filas TOTAL del otro matrix).
+    """
+    line_cols = list(BUSINESS_LINE_COLUMNS)
+    display = [_display_business_line(c) for c in line_cols]
+    counts, _amounts = _owner_line_count_amount_pivots(pool)
+    if counts.empty:
+        return pd.DataFrame(columns=["Comercial"] + display + ["OTHER"])
+    pivot = counts.reset_index().rename(columns={"owner_name": "Comercial"})
+    rename = {c: _display_business_line(c) for c in pivot.columns if c != "Comercial"}
+    return pivot.rename(columns=rename)
+
+
+def build_owner_line_heatmap(pool: pd.DataFrame) -> dict[str, object]:
+    """BDM × Business Line heatmap: deal counts and total amount per cell."""
+    line_cols = list(BUSINESS_LINE_COLUMNS)
+    default_bls = [_display_business_line(c) for c in line_cols]
+    counts, amounts = _owner_line_count_amount_pivots(pool)
+    if counts.empty:
+        return {
+            "owners": [],
+            "businessLines": default_bls,
+            "counts": [],
+            "amounts": [],
+        }
+    display_bls = [_display_business_line(str(c)) for c in counts.columns]
+    return {
+        "owners": [str(v) for v in counts.index.tolist()],
+        "businessLines": display_bls,
+        "counts": counts.astype(int).values.tolist(),
+        "amounts": [[round(float(v), 2) for v in row] for row in amounts.values.tolist()],
+    }
+
+
+def build_owner_line_heatmap_export(matrix: dict[str, object]) -> pd.DataFrame:
+    """CSV rows: Comercial + count and amount per business line."""
+    owners = list(matrix.get("owners") or [])
+    bls = [str(c) for c in list(matrix.get("businessLines") or [])]
+    counts = list(matrix.get("counts") or [])
+    amounts = list(matrix.get("amounts") or [])
+    rows: list[dict[str, object]] = []
+    for i, owner in enumerate(owners):
+        row: dict[str, object] = {"Comercial": owner}
+        count_row = counts[i] if i < len(counts) else []
+        amount_row = amounts[i] if i < len(amounts) else []
+        for j, bl in enumerate(bls):
+            row[bl] = int(count_row[j]) if j < len(count_row) else 0
+            raw_amt = amount_row[j] if j < len(amount_row) else 0
+            row[f"{bl} Amount"] = round(float(raw_amt or 0), 2)
+        rows.append(row)
+    if not rows:
+        cols = ["Comercial"]
+        for bl in bls:
+            cols.extend([bl, f"{bl} Amount"])
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(rows)
 
 
 def _week_label_created(ts: pd.Timestamp) -> str:

@@ -213,16 +213,16 @@ export default function CommercialDashboard() {
 
           {chartsReady && <MonthlyManagementSection data={data?.monthlyManagement} />}
 
-          <PriorityWorkTablePanel
-            filters={appliedFilters}
-            totalRows={data?.priorityWorkMeta?.totalRows ?? 0}
-            fetchPage={fetchTablePage}
-          />
-
           <BusinessLineCombinedPanel
             filters={appliedFilters}
             openTotalRows={data?.businessLineOpenMeta?.totalRows ?? 0}
             closedTotalRows={data?.businessLineClosedMeta?.totalRows ?? 0}
+            fetchPage={fetchTablePage}
+          />
+
+          <PriorityWorkTablePanel
+            filters={appliedFilters}
+            totalRows={data?.priorityWorkMeta?.totalRows ?? 0}
             fetchPage={fetchTablePage}
           />
 

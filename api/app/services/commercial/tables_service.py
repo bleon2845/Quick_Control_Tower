@@ -14,7 +14,8 @@ from api.app.services.finance.serialize import df_page_payload
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
-    build_owner_line_count_pivot,
+    build_owner_line_heatmap,
+    build_owner_line_heatmap_export,
     closed_won_lost_in_calendar,
     enrich_deals_for_display,
     prepare_closed_deals_ranked,
@@ -141,7 +142,20 @@ def _detail_df(part: pd.DataFrame) -> pd.DataFrame:
     return enriched[cols]
 
 
+def _business_line_heatmap(params: CommercialFilterParams, *, open_funnel: bool) -> dict[str, object]:
+    raw = load_commercial_analytics(params.open_block, params.closed_block)
+    if raw.empty:
+        return build_owner_line_heatmap(pd.DataFrame())
+    open_part, closed_part = _open_closed_parts(raw, params)
+    pool = prepare_open_funnel_pool(open_part) if open_funnel else closed_part
+    return build_owner_line_heatmap(pool)
+
+
 def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
+    if table in ("business_line_open", "business_line_closed"):
+        matrix = _business_line_heatmap(params, open_funnel=table == "business_line_open")
+        return build_owner_line_heatmap_export(matrix)
+
     raw = load_commercial_analytics(params.open_block, params.closed_block)
     if raw.empty:
         return pd.DataFrame()
@@ -150,11 +164,6 @@ def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
 
     if table == "priority_work":
         return _priority_work_df(_priority_work_source(raw, params))
-    if table == "business_line_open":
-        pool = prepare_open_funnel_pool(open_part)
-        return build_owner_line_count_pivot(pool)
-    if table == "business_line_closed":
-        return build_owner_line_count_pivot(closed_part)
     if table == "won_accounts":
         return _won_lost_df(closed_part, won=True)
     if table == "lost_accounts":
@@ -199,11 +208,15 @@ def build_commercial_table(
     params_hash = filters_hash(f"{params.filters_hash()}|{table}|{page}|{page_size}")
 
     def builder() -> dict[str, Any]:
-        df = _table_df(params, table)
-        payload = df_page_payload(df, page=page, page_size=page_size)
         if table in ("business_line_open", "business_line_closed"):
+            matrix = _business_line_heatmap(params, open_funnel=table == "business_line_open")
+            df = build_owner_line_heatmap_export(matrix)
+            payload = df_page_payload(df, page=page, page_size=page_size)
             payload["heatmap"] = True
-        return payload
+            payload["heatmapMatrix"] = matrix
+            return payload
+        df = _table_df(params, table)
+        return df_page_payload(df, page=page, page_size=page_size)
 
     return with_commercial_cache(
         section=f"table_{table}",

@@ -262,6 +262,13 @@ export type CommercialDashboard = {
   cached?: boolean;
 };
 
+export type CommercialBusinessLineHeatmap = {
+  owners: string[];
+  businessLines: string[];
+  counts: number[][];
+  amounts: number[][];
+};
+
 export type CommercialTablePage = {
   columns: string[];
   rows: Record<string, string>[];
@@ -269,6 +276,7 @@ export type CommercialTablePage = {
   page: number;
   pageSize: number;
   heatmap?: boolean;
+  heatmapMatrix?: CommercialBusinessLineHeatmap;
 };
 
 export type CommercialZone = "summary" | "charts" | "tables_meta";

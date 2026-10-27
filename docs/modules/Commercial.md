@@ -64,13 +64,13 @@ Dos bloques independientes (paridad con la UI anterior):
 | Key | Sección |
 |-----|-------------------|
 | `priority_work` | Priority Work (open deals; columnas: Client, Business Line, …; sin Deal duplicado; Probability 50/75/90 con colores ops) |
-| `business_line_open` | Pivot open funnel (heatmap; Comercial sin prefijos) |
-| `business_line_closed` | Pivot closed (heatmap) |
+| `business_line_open` | Heatmap Open Funnel: deals + amount por BDM × Business Line |
+| `business_line_closed` | Heatmap Closed Deals: deals + amount por BDM × Business Line |
 | `won_accounts` | Closed Won accounts |
 | `lost_accounts` | Closed Lost accounts |
 | `closed_detail` | Closed deals verification |
 
-Orden Open Operation: Ranking → Priority Work → Won vs Invoiced → Business Line → Deals Created (Summary/Detail; target 80 / 20).
+Orden Open Operation: Ranking → Priority Work → Won vs Invoiced → Deals Created → Pipeline → Activity → Monthly Management → Business Line Heatmaps (Open Funnel + Closed Deals, visibles, no desplegable).
 
 ## Pipeline by Commercial
 
