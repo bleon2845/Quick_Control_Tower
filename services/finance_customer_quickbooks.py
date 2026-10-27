@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -19,16 +20,71 @@ from services.finance_customer_name_normalize import (
     normalize_commercial_bdm_name,
 )
 
-CUSTOMER_COLUMNS: tuple[str, ...] = ("NAME CUSTOMER", "BDM", "ASSIGNED BDM")
+CUSTOMER_REQUIRED_COLUMNS: tuple[str, ...] = ("NAME CUSTOMER", "BDM", "ASSIGNED BDM")
+CUSTOMER_OPTIONAL_COLUMNS: tuple[str, ...] = (
+    "CUSTOMER PROFILE",
+    "INDUSTRY",
+    "ORIGIN COUNTRY",
+    "CUSTOMER LANGUAGE",
+    "REGION",
+)
+CUSTOMER_COLUMNS: tuple[str, ...] = CUSTOMER_REQUIRED_COLUMNS + CUSTOMER_OPTIONAL_COLUMNS
 COL_ASSIGNED_BDM = "ASSIGNED BDM"
+_FILE_COLUMNS_ATTR = "customer_file_columns"
 _HEADER_ALIASES: dict[str, str] = {
     "BDM ASSIGNED": COL_ASSIGNED_BDM,
     "ASSIGNED_BDM": COL_ASSIGNED_BDM,
+    "CLIENTE": "NAME CUSTOMER",
+    "NAME_CUSTOMER": "NAME CUSTOMER",
+    "PERFIL DEL CLIENTE": "CUSTOMER PROFILE",
+    "CUSTOMER_PROFILE": "CUSTOMER PROFILE",
+    "INDUSTRIA": "INDUSTRY",
+    "PAIS ORIGEN": "ORIGIN COUNTRY",
+    "ORIGIN_COUNTRY": "ORIGIN COUNTRY",
+    "IDIOMA": "CUSTOMER LANGUAGE",
+    "CUSTOMER_LANGUAGE": "CUSTOMER LANGUAGE",
 }
+_COLUMN_TO_DB: dict[str, str] = {
+    "NAME CUSTOMER": "name_customer",
+    "BDM": "bdm",
+    "ASSIGNED BDM": "assigned_bdm",
+    "CUSTOMER PROFILE": "customer_profile",
+    "INDUSTRY": "industry",
+    "ORIGIN COUNTRY": "origin_country",
+    "CUSTOMER LANGUAGE": "customer_language",
+    "REGION": "region",
+}
+_UPDATE_DB_COLUMNS: tuple[str, ...] = (
+    "bdm",
+    "assigned_bdm",
+    "customer_profile",
+    "industry",
+    "origin_country",
+    "customer_language",
+    "region",
+)
 
-_TEMPLATE_ROWS: tuple[tuple[str, str, str], ...] = (
-    ("Example Customer LLC", "John Smith", "John Smith"),
-    ("Another Client Inc", "CORPORATIVO", "Jane Doe"),
+_TEMPLATE_ROWS: tuple[tuple[str, ...], ...] = (
+    (
+        "Example Customer LLC",
+        "John Smith",
+        "John Smith",
+        "Shipper",
+        "Retail",
+        "USA",
+        "English",
+        "Southeast",
+    ),
+    (
+        "Another Client Inc",
+        "CORPORATIVO",
+        "Jane Doe",
+        "Consignee",
+        "Food",
+        "Colombia",
+        "Spanish",
+        "Andean",
+    ),
 )
 
 
@@ -66,6 +122,7 @@ def ensure_customer_quickbooks_schema(
     _run_sql_script(root / "071_customer_assigned_bdm.sql", db)
     _run_sql_script(root / "072_customer_quickbooks_unique_name_norm.sql", db)
     _run_sql_script(root / "090_customer_quickbooks_profile.sql", db)
+    _run_sql_script(root / "099_customer_quickbooks_audit.sql", db)
     if seed_assigned_bdm and _assigned_bdm_catalog_is_empty(db):
         from services.finance_assigned_bdm_catalog import apply_assigned_bdm_catalog
 
@@ -88,7 +145,9 @@ def _assigned_bdm_catalog_is_empty(db: Engine) -> bool:
 
 
 def _normalize_header(value: Any) -> str:
-    return re.sub(r"\s+", " ", str(value or "").strip().upper())
+    raw = re.sub(r"\s+", " ", str(value or "").strip().upper())
+    folded = unicodedata.normalize("NFKD", raw)
+    return "".join(ch for ch in folded if not unicodedata.combining(ch))
 
 
 def _read_customer_grid(file_bytes: bytes, *, filename: str) -> pd.DataFrame:
@@ -113,18 +172,20 @@ def parse_customer_file(file_bytes: bytes, *, filename: str) -> pd.DataFrame:
     for col in raw.columns:
         key = _normalize_header(col)
         key = _HEADER_ALIASES.get(key, key)
-        if key in CUSTOMER_COLUMNS:
+        if key in CUSTOMER_COLUMNS and key not in rename_map.values():
             rename_map[col] = key
-    missing = [c for c in CUSTOMER_COLUMNS if c not in rename_map.values()]
+    present = tuple(col for col in CUSTOMER_COLUMNS if col in rename_map.values())
+    missing = [col for col in CUSTOMER_REQUIRED_COLUMNS if col not in present]
     if missing:
         found = ", ".join(str(c) for c in raw.columns)
         raise ValueError(
             f"Missing required columns: {', '.join(missing)}. Columns found: {found}"
         )
 
-    return raw.rename(columns={k: v for k, v in rename_map.items()}).loc[
-        :, list(CUSTOMER_COLUMNS)
-    ].copy()
+    working = raw.rename(columns={k: v for k, v in rename_map.items()})
+    frame = pd.DataFrame({col: working[col] if col in working.columns else "" for col in CUSTOMER_COLUMNS})
+    frame.attrs[_FILE_COLUMNS_ATTR] = present
+    return frame
 
 
 def _is_missing(value: Any) -> bool:
@@ -140,9 +201,9 @@ def validate_customer_df(
     *,
     existing_lookup: dict[str, str] | None = None,
 ) -> tuple[bool, list[str]]:
+    del existing_lookup
     errors: list[str] = []
     seen: dict[str, int] = {}
-    catalog = existing_lookup or {}
 
     for idx, row in df.iterrows():
         row_label = int(idx) + 2
@@ -163,18 +224,8 @@ def validate_customer_df(
                 )
             else:
                 seen[key] = row_label
-            if key in catalog:
-                errors.append(_already_exists_message(name, catalog[key], row_label))
 
     return (len(errors) == 0, errors)
-
-
-def _already_exists_message(name: str, catalog_name: str, row_label: int) -> str:
-    if name.strip() != catalog_name.strip():
-        return (
-            f"Row {row_label}: Customer {name!r} already exists as {catalog_name!r}."
-        )
-    return f"Row {row_label}: Customer {name!r} already exists."
 
 
 def catalog_conflicts_for_names(
@@ -193,26 +244,46 @@ def catalog_conflicts_for_names(
     return conflicts
 
 
+def _present_file_columns(df: pd.DataFrame) -> frozenset[str]:
+    stored = df.attrs.get(_FILE_COLUMNS_ATTR)
+    if stored:
+        return frozenset(str(item) for item in stored)
+    return frozenset(str(col) for col in df.columns)
+
+
+def _cell_text(value: Any) -> str:
+    if _is_missing(value):
+        return ""
+    return str(value).strip()
+
+
 def normalize_customer_df(df: pd.DataFrame) -> pd.DataFrame:
+    present = _present_file_columns(df)
     rows: list[dict[str, str]] = []
     for _, row in df.iterrows():
-        name = str(row["NAME CUSTOMER"]).strip()
-        bdm = str(row["BDM"]).strip()
-        assigned = str(row.get(COL_ASSIGNED_BDM) or "").strip()
-        if name and bdm and assigned:
-            rows.append(
-                {
-                    "name_customer": canonicalize_customer_name(name),
-                    "bdm": bdm,
-                    "assigned_bdm": assigned,
-                }
+        name = _cell_text(row.get("NAME CUSTOMER"))
+        bdm = _cell_text(row.get("BDM"))
+        assigned = _cell_text(row.get(COL_ASSIGNED_BDM))
+        if not (name and bdm and assigned):
+            continue
+        record: dict[str, str] = {
+            "name_customer": canonicalize_customer_name(name),
+            "bdm": bdm,
+            "assigned_bdm": assigned,
+        }
+        for column in CUSTOMER_OPTIONAL_COLUMNS:
+            record[_COLUMN_TO_DB[column]] = (
+                _cell_text(row.get(column)) if column in present else ""
             )
+        rows.append(record)
     frame = pd.DataFrame(rows)
     if frame.empty:
         return frame
-    commercial_names = (
-        frame["bdm"].astype(str).tolist() + frame["assigned_bdm"].astype(str).tolist()
-    )
+    commercial_names = [
+        str(value)
+        for value in (*frame["bdm"].tolist(), *frame["assigned_bdm"].tolist())
+        if value
+    ]
     bdm_map = build_customer_name_canonical_map(commercial_names)
     frame["bdm"] = frame["bdm"].map(
         lambda value: normalize_commercial_bdm_name(value, canonical_map=bdm_map)
@@ -220,10 +291,33 @@ def normalize_customer_df(df: pd.DataFrame) -> pd.DataFrame:
     frame["assigned_bdm"] = frame["assigned_bdm"].map(
         lambda value: normalize_commercial_bdm_name(value, canonical_map=bdm_map)
     )
+    frame.attrs[_FILE_COLUMNS_ATTR] = tuple(present)
     return frame
 
 
-def upsert_customer_rows(df: pd.DataFrame, *, eng: Engine | None = None) -> int:
+def _insert_sql() -> Any:
+    return text(
+        """
+        INSERT INTO customer_quickbooks (
+            name_customer, bdm, assigned_bdm,
+            customer_profile, industry, origin_country, customer_language, region,
+            created_at, created_by, updated_at, updated_by
+        )
+        VALUES (
+            :name_customer, :bdm, :assigned_bdm,
+            :customer_profile, :industry, :origin_country, :customer_language, :region,
+            now(), :actor, now(), :actor
+        )
+        """
+    )
+
+
+def upsert_customer_rows(
+    df: pd.DataFrame,
+    *,
+    eng: Engine | None = None,
+    actor: str = "",
+) -> int:
     ensure_customer_quickbooks_schema(eng)
     normalized = normalize_customer_df(df)
     if normalized.empty:
@@ -231,30 +325,53 @@ def upsert_customer_rows(df: pd.DataFrame, *, eng: Engine | None = None) -> int:
 
     db = eng or engine
     existing_names = load_customer_name_spelling_lookup(eng=db)
-    conflicts = catalog_conflicts_for_names(
-        normalized["name_customer"].astype(str).tolist(),
-        existing_names,
-    )
-    if conflicts:
-        listed = ", ".join(repr(name) for name in conflicts)
-        raise ValueError(
-            "Customer already exists and cannot be assigned again: "
-            f"{listed}."
-        )
-
-    sql = text(
-        """
-        INSERT INTO customer_quickbooks (name_customer, bdm, assigned_bdm, updated_at)
-        VALUES (:name_customer, :bdm, :assigned_bdm, now())
-        """
-    )
+    actor_label = str(actor or "").strip()
+    present = _present_file_columns(normalized)
+    writable = {"bdm", "assigned_bdm"} | {
+        _COLUMN_TO_DB[column] for column in CUSTOMER_OPTIONAL_COLUMNS if column in present
+    }
+    insert_sql = _insert_sql()
     records = normalized.to_dict(orient="records")
     with db.begin() as conn:
         for record in records:
-            conn.execute(sql, record)
-            existing_names[customer_name_lookup_key(record["name_customer"])] = str(
-                record["name_customer"]
-            )
+            name = str(record["name_customer"])
+            key = customer_name_lookup_key(name)
+            stored_name = existing_names.get(key)
+            if stored_name:
+                assignments = ["updated_at = now()", "updated_by = :actor"]
+                params: dict[str, Any] = {
+                    "actor": actor_label,
+                    "original_name": stored_name,
+                }
+                for column in _UPDATE_DB_COLUMNS:
+                    if column not in writable:
+                        continue
+                    assignments.append(f"{column} = :{column}")
+                    params[column] = str(record.get(column) or "")
+                conn.execute(
+                    text(
+                        "UPDATE customer_quickbooks SET "
+                        + ", ".join(assignments)
+                        + " WHERE name_customer = :original_name"
+                    ),
+                    params,
+                )
+            else:
+                conn.execute(
+                    insert_sql,
+                    {
+                        "name_customer": name,
+                        "bdm": record["bdm"],
+                        "assigned_bdm": record["assigned_bdm"],
+                        "customer_profile": record.get("customer_profile") or "",
+                        "industry": record.get("industry") or "",
+                        "origin_country": record.get("origin_country") or "",
+                        "customer_language": record.get("customer_language") or "",
+                        "region": record.get("region") or "",
+                        "actor": actor_label,
+                    },
+                )
+                existing_names[key] = name
     return len(records)
 
 

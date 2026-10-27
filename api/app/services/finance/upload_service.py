@@ -30,7 +30,6 @@ from services.finance_budget import (
 )
 from services.finance_customer_quickbooks import (
     build_customer_template_csv,
-    load_customer_name_spelling_lookup,
     parse_customer_file,
     upsert_customer_rows,
     validate_customer_df,
@@ -68,6 +67,13 @@ TemplateKind = Literal["budget", "customer", "newcustomer", "warehouse_tariff"]
 
 def _session_row_count(frame: pd.DataFrame | None) -> int:
     return len(frame) if frame is not None else 0
+
+
+def _actor_email(user_id: int) -> str:
+    from services.app_auth_store import find_user_by_id
+
+    user = find_user_by_id(user_id)
+    return str(getattr(user, "email", "") or "").strip()
 
 
 def _warehouse_status(count_fn: Any) -> dict[str, Any]:
@@ -188,10 +194,7 @@ def upload_finance_file(
 
     if kind == "customer":
         raw = parse_customer_file(file_bytes, filename=filename)
-        ok, errors = validate_customer_df(
-            raw,
-            existing_lookup=load_customer_name_spelling_lookup(),
-        )
+        ok, errors = validate_customer_df(raw)
         if not ok:
             session.customer_pending = None
             raise ValueError("\n".join(errors))
@@ -243,13 +246,10 @@ def commit_customer_update(user_id: int) -> dict[str, Any]:
     session = get_session(user_id)
     if session.customer_pending is None:
         raise ValueError("No customer file pending. Upload a customer file first.")
-    ok, errors = validate_customer_df(
-        session.customer_pending,
-        existing_lookup=load_customer_name_spelling_lookup(),
-    )
+    ok, errors = validate_customer_df(session.customer_pending)
     if not ok:
         raise ValueError("\n".join(errors))
-    updated = upsert_customer_rows(session.customer_pending)
+    updated = upsert_customer_rows(session.customer_pending, actor=_actor_email(user_id))
     bdm_counts = refresh_bdm_dependent_analytics_from_scratch()
     session.customer_pending = None
     clear_analysis_outputs(session)

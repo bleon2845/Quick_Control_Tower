@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Download, Loader2, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Loader2, Upload, Users, X } from "lucide-react";
 import FinanceAnalysisProgress from "@/components/finance/FinanceAnalysisProgress";
 import LedgerSelect from "@/components/finance/LedgerSelect";
 import {
   apiCloseFinanceMonth,
   apiCommitFinanceBudget,
-  apiCommitFinanceCustomer,
   apiCommitFinanceNewCustomer,
   apiClearFinanceSystemFiles,
   apiDownloadFinanceTemplate,
@@ -479,6 +479,13 @@ export default function FinancesSettingsPage() {
       <div>
         <h2 className="text-xl font-bold text-white">{t("finance.settingsTitle")}</h2>
         <p className="mt-1 text-sm text-quick-gray-light">{t("finance.settingsSubtitle")}</p>
+        <Link
+          href="/platform/finances/settings/customers"
+          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow hover:bg-quick-yellow/10"
+        >
+          <Users className="h-3.5 w-3.5" />
+          {t("finance.customerCatalog.openCatalog")}
+        </Link>
       </div>
 
       {actionError && (
@@ -629,7 +636,7 @@ export default function FinancesSettingsPage() {
         <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-quick-yellow">
           {t("finance.databaseUpdates")}
         </h3>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           <div className="glass-card p-4">
             <p className="mb-2 font-semibold text-white">Budget</p>
             <button
@@ -667,49 +674,6 @@ export default function FinancesSettingsPage() {
               className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
             >
               {committing === "budget" ? "Updating…" : "Update Budget Database"}
-            </button>
-          </div>
-
-          <div className="glass-card p-4">
-            <p className="mb-2 font-semibold text-white">Customers</p>
-            <p className="mb-3 text-xs text-quick-gray-light">
-              Only new customers are accepted. If a name already exists, that entry is rejected.
-            </p>
-            <button
-              type="button"
-              onClick={() => downloadTemplate("customer", "customer_quickbooks_template.csv")}
-              className="mb-3 inline-flex items-center gap-1 text-xs text-quick-yellow hover:underline"
-            >
-              <Download className="h-3 w-3" /> Template
-            </button>
-            <UploadSlot
-              label="Customer file"
-              accept=".csv,.xlsx,.xls"
-              loaded={status?.customerPending.loaded}
-              rows={status?.customerPending.rows}
-              justLoadedRows={uploadedRows.customer ?? null}
-              loading={uploading === "customer"}
-              loadingLabel={uploading === "customer" ? uploadMessage : undefined}
-              onUpload={(f) => handleUpload("customer", f)}
-            />
-            <button
-              type="button"
-              disabled={!status?.customerPending.loaded || committing === "customer"}
-              onClick={async () => {
-                if (!isAuthenticated || committing) return;
-                setCommitting("customer");
-                setActionError(null);
-                try {
-                  const accepted = await apiCommitFinanceCustomer();
-                  await followJob(accepted);
-                } catch (e) {
-                  setActionError(e instanceof Error ? e.message : "Update failed");
-                  setCommitting(null);
-                }
-              }}
-              className="mt-3 w-full rounded-lg border border-quick-yellow/40 px-3 py-2 text-xs font-semibold text-quick-yellow disabled:opacity-40"
-            >
-              {committing === "customer" ? "Updating…" : "Update Customer Database"}
             </button>
           </div>
 

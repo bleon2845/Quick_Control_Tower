@@ -26,6 +26,9 @@ import type {
   FinanceDashboard,
   FinanceFilterState,
   FinanceMeta,
+  FinanceCustomerCatalogResponse,
+  FinanceCustomerCatalogRow,
+  FinanceCustomerCatalogWrite,
   FinanceTableKey,
   FinanceTablePage,
   FinanceUploadStatus,
@@ -906,6 +909,50 @@ export async function apiCloseFinanceMonth(
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/close-month`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiListFinanceCustomers(filters?: {
+  customer?: string;
+  bdm?: string;
+  assignedBdm?: string;
+}): Promise<FinanceCustomerCatalogResponse> {
+  const params = new URLSearchParams();
+  if (filters?.customer) params.set("customer", filters.customer);
+  if (filters?.bdm) params.set("bdm", filters.bdm);
+  if (filters?.assignedBdm) params.set("assignedBdm", filters.assignedBdm);
+  const query = params.toString();
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/finance/catalog/customers${query ? `?${query}` : ""}`,
+    { credentials: "include" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCreateFinanceCustomer(
+  body: FinanceCustomerCatalogWrite,
+): Promise<{ ok: boolean; row: FinanceCustomerCatalogRow }> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/catalog/customers`, {
+    method: "POST",
+    headers: authHeaders(),
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiUpdateFinanceCustomer(
+  body: FinanceCustomerCatalogWrite,
+): Promise<{ ok: boolean; row: FinanceCustomerCatalogRow }> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/catalog/customers`, {
+    method: "PUT",
+    headers: authHeaders(),
     credentials: "include",
     body: JSON.stringify(body),
   });

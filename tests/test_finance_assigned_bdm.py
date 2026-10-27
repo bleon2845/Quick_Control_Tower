@@ -41,8 +41,21 @@ def test_parse_customer_file_accepts_bdm_assigned_alias() -> None:
         "Acme LLC,CORPORATIVO,Mauricio Castro\n"
     ).encode("utf-8")
     parsed = parse_customer_file(raw, filename="customers.csv")
-    assert list(parsed.columns) == ["NAME CUSTOMER", "BDM", "ASSIGNED BDM"]
+    assert list(parsed.columns) == list(CUSTOMER_COLUMNS)
     assert parsed.iloc[0]["ASSIGNED BDM"] == "Mauricio Castro"
+    assert parsed.iloc[0]["CUSTOMER PROFILE"] == ""
+    assert "CUSTOMER PROFILE" not in parsed.attrs["customer_file_columns"]
+
+
+def test_parse_customer_file_reads_profile_columns() -> None:
+    raw = (
+        "NAME CUSTOMER,BDM,ASSIGNED BDM,CUSTOMER PROFILE,INDUSTRY,"
+        "ORIGIN COUNTRY,CUSTOMER LANGUAGE,REGION\n"
+        "Acme LLC,CORPORATIVO,Mauricio Castro,Shipper,Retail,USA,English,Southeast\n"
+    ).encode("utf-8")
+    parsed = parse_customer_file(raw, filename="customers.csv")
+    assert parsed.iloc[0]["CUSTOMER PROFILE"] == "Shipper"
+    assert parsed.iloc[0]["REGION"] == "Southeast"
 
 
 def test_validate_customer_df_requires_assigned_bdm() -> None:

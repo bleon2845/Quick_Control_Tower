@@ -215,6 +215,12 @@
   color: var(--ledger-ink);
 }
 
+/* Ink-filled buttons keep cream text; `.text-white` remap would hide the label. */
+[data-theme="ledger"] button.bg-ledger-ink,
+[data-theme="ledger"] button[class*="bg-ledger-ink"] {
+  color: #f4f1e8;
+}
+
 [data-theme="ledger"] [class*="text-quick-gray-light"] {
   color: var(--ledger-ink-2);
 }
@@ -255,6 +261,19 @@
   background-color: var(--ledger-surface) !important;
   color: var(--ledger-ink) !important;
   border: 1px solid var(--ledger-rule-soft) !important;
+}
+
+[data-theme="ledger"] .fin-table.fin-table-catalog thead th {
+  font-size: 10px !important;
+  letter-spacing: 0.04em;
+  padding: 8px 10px;
+}
+
+[data-theme="ledger"] .fin-table.fin-table-catalog tbody td {
+  font-weight: 400 !important;
+  font-size: 0.75rem !important;
+  line-height: 1.35;
+  padding: 6px 10px;
 }
 
 [data-theme="ledger"] .fin-table tbody tr:hover td {
@@ -377,5 +396,18 @@ html:has([data-theme="ledger"]) {
 [data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,
 [data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-cell {
   border-bottom: 2px solid #fdd402 !important;
+}
+
+[data-theme="ledger"] table.fin-table.fin-table-catalog thead th {
+  font-size: 10px !important;
+  letter-spacing: 0.04em;
+  padding: 8px 10px;
+}
+
+[data-theme="ledger"] table.fin-table.fin-table-catalog tbody td {
+  font-weight: 400 !important;
+  font-size: 0.75rem !important;
+  line-height: 1.35;
+  padding: 6px 10px;
 }
 

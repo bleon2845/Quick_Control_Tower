@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from services.finance_business_line import extract_name_customer
 from services.finance_customer_name_normalize import customer_name_lookup_key
@@ -59,7 +58,7 @@ def test_validate_customer_df_rejects_normalized_name_duplicates() -> None:
     assert sum("Duplicate" in msg for msg in errors) == 2
 
 
-def test_validate_customer_df_rejects_existing_catalog_customers() -> None:
+def test_validate_customer_df_allows_existing_catalog_customers() -> None:
     df = pd.DataFrame(
         {
             "NAME CUSTOMER": [
@@ -78,31 +77,85 @@ def test_validate_customer_df_rejects_existing_catalog_customers() -> None:
         ),
     }
     ok, errors = validate_customer_df(df, existing_lookup=lookup)
-    assert not ok
-    assert any("Customer 'LT INTERNATIONAL' already exists." in msg for msg in errors)
-    assert any(
-        "already exists as 'TAGGART INTERNATIONAL,LTD'" in msg for msg in errors
-    )
-    assert not any("Brand New LLC" in msg for msg in errors)
+    assert ok
+    assert errors == []
 
 
-def test_upsert_customer_rows_rejects_existing_catalog_customers(
-    monkeypatch,
-) -> None:
+class _FakeResult:
+    rowcount = 1
+
+
+class _FakeConn:
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def execute(self, sql, params=None):
+        del params
+        self.statements.append(str(sql))
+        return _FakeResult()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class _FakeDb:
+    def __init__(self) -> None:
+        self.conn = _FakeConn()
+
+    def begin(self):
+        return self.conn
+
+
+def test_upsert_customer_rows_updates_existing_catalog_customers(monkeypatch) -> None:
     monkeypatch.setattr(
         "services.finance_customer_quickbooks.ensure_customer_quickbooks_schema",
-        lambda eng=None: None,
+        lambda eng=None, seed_assigned_bdm=True: None,
     )
     monkeypatch.setattr(
         "services.finance_customer_quickbooks.load_customer_name_spelling_lookup",
         lambda eng=None: {customer_name_lookup_key("Acme"): "Acme"},
     )
+    db = _FakeDb()
     df = pd.DataFrame(
         {
             "NAME CUSTOMER": ["Acme"],
             "BDM": ["CORPORATIVO"],
             "ASSIGNED BDM": ["Juan Rojas"],
+            "CUSTOMER PROFILE": ["Shipper"],
+            "INDUSTRY": ["Retail"],
+            "ORIGIN COUNTRY": ["USA"],
+            "CUSTOMER LANGUAGE": ["English"],
+            "REGION": ["Southeast"],
         }
     )
-    with pytest.raises(ValueError, match="already exists"):
-        upsert_customer_rows(df)
+    updated = upsert_customer_rows(df, eng=db, actor="finance@quick.com")
+    assert updated == 1
+    sql = " ".join(db.conn.statements)
+    assert "UPDATE customer_quickbooks" in sql
+    assert "INSERT INTO customer_quickbooks" not in sql
+
+
+def test_upsert_customer_rows_inserts_new_catalog_customers(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "services.finance_customer_quickbooks.ensure_customer_quickbooks_schema",
+        lambda eng=None, seed_assigned_bdm=True: None,
+    )
+    monkeypatch.setattr(
+        "services.finance_customer_quickbooks.load_customer_name_spelling_lookup",
+        lambda eng=None: {},
+    )
+    db = _FakeDb()
+    df = pd.DataFrame(
+        {
+            "NAME CUSTOMER": ["Brand New LLC"],
+            "BDM": ["CORPORATIVO"],
+            "ASSIGNED BDM": ["Juan Rojas"],
+        }
+    )
+    inserted = upsert_customer_rows(df, eng=db, actor="finance@quick.com")
+    assert inserted == 1
+    sql = " ".join(db.conn.statements)
+    assert "INSERT INTO customer_quickbooks" in sql

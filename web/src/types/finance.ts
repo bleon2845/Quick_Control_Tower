@@ -266,3 +266,40 @@ export type FinanceAnalysisErrorDetail = {
 };
 
 export type FinanceZone = "summary" | "charts" | "tables_meta";
+
+export type FinanceCustomerCatalogRow = {
+  nameCustomer: string;
+  bdm: string;
+  assignedBdm: string;
+  customerProfile: string;
+  industry: string;
+  originCountry: string;
+  customerLanguage: string;
+  region: string;
+  createdAt: string | null;
+  createdBy: string;
+  updatedAt: string | null;
+  updatedBy: string;
+};
+
+export type FinanceCustomerCatalogResponse = {
+  rows: FinanceCustomerCatalogRow[];
+  totalRows: number;
+  filters: {
+    customers: string[];
+    bdms: string[];
+    assignedBdms: string[];
+  };
+};
+
+export type FinanceCustomerCatalogWrite = {
+  nameCustomer: string;
+  bdm: string;
+  assignedBdm: string;
+  customerProfile: string;
+  industry: string;
+  originCountry: string;
+  customerLanguage: string;
+  region: string;
+  originalNameCustomer?: string;
+};

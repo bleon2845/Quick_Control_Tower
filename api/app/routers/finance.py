@@ -109,6 +109,18 @@ class FinanceCloseMonthRequest(BaseModel):
     month: int = Field(..., ge=1, le=12)
 
 
+class FinanceCustomerCatalogWrite(BaseModel):
+    nameCustomer: str
+    bdm: str
+    assignedBdm: str
+    customerProfile: str
+    industry: str
+    originCountry: str
+    customerLanguage: str
+    region: str
+    originalNameCustomer: str | None = None
+
+
 @router.post("/cache/invalidate")
 def invalidate_finance_cache(
     auth: Annotated[AuthContext, Depends(require_company_user)],
@@ -116,6 +128,66 @@ def invalidate_finance_cache(
     del auth
     invalidate_finance_response_cache()
     return {"ok": True}
+
+
+def _customer_catalog_http_error(error: Exception) -> None:
+    from services.finance_customer_catalog import CustomerCatalogError
+
+    if isinstance(error, CustomerCatalogError):
+        message = str(error)
+        status_code = 404 if "not found" in message.lower() else 409 if "already exists" in message.lower() else 400
+        raise HTTPException(status_code=status_code, detail=message) from error
+    raise error
+
+
+@router.get("/catalog/customers")
+def finance_customer_catalog_list(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    customer: str = Query(""),
+    bdm: str = Query(""),
+    assignedBdm: str = Query(""),
+) -> dict:
+    del auth
+    from services.finance_customer_catalog import list_customer_catalog
+
+    return list_customer_catalog(customer=customer, bdm=bdm, assigned_bdm=assignedBdm)
+
+
+@router.post("/catalog/customers")
+def finance_customer_catalog_create(
+    body: FinanceCustomerCatalogWrite,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    from services.finance_customer_catalog import create_customer_catalog_row
+
+    try:
+        row = create_customer_catalog_row(body.model_dump(), actor=auth.user.email)
+    except Exception as error:
+        _customer_catalog_http_error(error)
+        raise
+    invalidate_finance_response_cache()
+    return {"ok": True, "row": row}
+
+
+@router.put("/catalog/customers")
+def finance_customer_catalog_update(
+    body: FinanceCustomerCatalogWrite,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    from services.finance_customer_catalog import update_customer_catalog_row
+
+    original = (body.originalNameCustomer or "").strip()
+    try:
+        row = update_customer_catalog_row(
+            original,
+            body.model_dump(),
+            actor=auth.user.email,
+        )
+    except Exception as error:
+        _customer_catalog_http_error(error)
+        raise
+    invalidate_finance_response_cache()
+    return {"ok": True, "row": row}
 
 
 @router.get("/meta")
