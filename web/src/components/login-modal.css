@@ -1,0 +1,418 @@
+/* Animated sign-in modal (LoginModal.tsx). Quick corporate palette: #141414 / #FDD402. */
+
+.qct-login-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #1d1d1d, #161616);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(253, 212, 2, 0.06);
+  animation: qct-login-card-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  transition: border-color 0.6s ease, box-shadow 0.6s ease;
+}
+
+.qct-login-card::before {
+  content: "";
+  position: absolute;
+  inset: -40% -40% auto;
+  height: 260px;
+  background: radial-gradient(closest-side, rgba(253, 212, 2, 0.16), transparent);
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.qct-login-card[data-state="success"] {
+  border-color: rgba(253, 212, 2, 0.45);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 60px rgba(253, 212, 2, 0.18);
+}
+
+.qct-login-card[data-state="success"]::before {
+  opacity: 1;
+  transform: translateY(120px) scale(1.6);
+}
+
+.qct-login-card[data-shake="true"] {
+  animation: qct-login-shake 0.45s ease;
+}
+
+@keyframes qct-login-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qct-login-shake {
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(9px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(4px); }
+}
+
+/* Step change: each view slides in from the right. */
+.qct-login-view {
+  animation: qct-login-view-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes qct-login-view-in {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Header tile and pulsing rings */
+.qct-login-tile {
+  position: relative;
+  box-shadow: 0 10px 30px rgba(253, 212, 2, 0.25);
+}
+
+.qct-login-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 20px;
+  border: 2px solid rgba(253, 212, 2, 0.5);
+  opacity: 0;
+  animation: qct-login-ring 1.6s ease-out infinite;
+}
+
+.qct-login-ring + .qct-login-ring {
+  animation-delay: 0.5s;
+}
+
+@keyframes qct-login-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* Inputs */
+.qct-login-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0f0f0f;
+  color: #ffffff;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.qct-login-input::placeholder {
+  color: rgba(136, 136, 136, 0.55);
+}
+
+.qct-login-input:focus {
+  border-color: #fdd402;
+  box-shadow: 0 0 0 4px rgba(253, 212, 2, 0.14);
+}
+
+.qct-login-primary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  background: #fdd402;
+  color: #141414;
+  padding: 0.8rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(253, 212, 2, 0.18);
+  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.qct-login-primary:hover:not(:disabled) {
+  background: #fee566;
+}
+
+.qct-login-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.qct-login-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.qct-login-secondary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #ffffff;
+  padding: 0.8rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.qct-login-secondary:hover {
+  border-color: rgba(253, 212, 2, 0.5);
+  color: #fdd402;
+}
+
+.qct-login-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 2px solid rgba(20, 20, 20, 0.25);
+  border-top-color: #141414;
+  animation: qct-login-spin 0.7s linear infinite;
+}
+
+@keyframes qct-login-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* OTP boxes: one real input sits on top; the boxes only draw the digits. */
+.qct-login-otp {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.qct-login-otp-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: text;
+  font-size: 16px; /* avoids iOS zoom on focus */
+}
+
+.qct-login-box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #2a2a2a;
+  background: #0f0f0f;
+  color: #ffffff;
+  font-family: var(--font-outfit), system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 600;
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.3s ease, color 0.3s ease,
+    transform 0.3s ease;
+}
+
+.qct-login-box::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #fdd402;
+  transform: scaleX(0);
+  transition: transform 0.3s ease;
+}
+
+.qct-login-box[data-filled="true"] {
+  border-color: #3a3a3a;
+}
+
+.qct-login-box[data-filled="true"]::before {
+  transform: scaleX(1);
+}
+
+.qct-login-box[data-filled="true"] span {
+  animation: qct-login-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.6) both;
+}
+
+@keyframes qct-login-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.qct-login-otp[data-focused="true"] .qct-login-box[data-active="true"] {
+  border-color: #fdd402;
+  box-shadow: 0 0 0 4px rgba(253, 212, 2, 0.14);
+}
+
+.qct-login-otp[data-focused="true"] .qct-login-box[data-active="true"]::after {
+  content: "";
+  width: 2px;
+  height: 26px;
+  background: #fdd402;
+  animation: qct-login-blink 1s step-end infinite;
+}
+
+@keyframes qct-login-blink {
+  50% { opacity: 0; }
+}
+
+/* Verifying: a yellow sheen sweeps across the boxes. */
+.qct-login-otp[data-state="verifying"] .qct-login-box {
+  border-color: rgba(253, 212, 2, 0.5);
+}
+
+.qct-login-otp[data-state="verifying"] .qct-login-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(253, 212, 2, 0.35) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: qct-login-sweep 1s linear infinite;
+}
+
+@keyframes qct-login-sweep {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+.qct-login-otp[data-state="ok"] .qct-login-box {
+  border-color: #fdd402;
+  background: rgba(253, 212, 2, 0.12);
+  color: #fdd402;
+  transform: translateY(-4px);
+}
+
+.qct-login-otp[data-state="error"] .qct-login-box {
+  border-color: #ff5c5c;
+  background: rgba(255, 92, 92, 0.08);
+  color: #ff5c5c;
+}
+
+.qct-login-otp[data-state="error"] .qct-login-box::before {
+  background: #ff5c5c;
+}
+
+/* Success view */
+.qct-login-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+  border-radius: 18px;
+  background: #fdd402;
+  color: #141414;
+  box-shadow: 0 0 0 8px rgba(253, 212, 2, 0.12), 0 12px 40px rgba(253, 212, 2, 0.35);
+  animation: qct-login-check-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
+}
+
+.qct-login-check .qct-login-ring {
+  inset: -8px;
+  border-radius: 24px;
+  animation-delay: 0.5s;
+}
+
+.qct-login-check .qct-login-ring + .qct-login-ring {
+  animation-delay: 1s;
+}
+
+.qct-login-check path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: qct-login-draw 0.5s 0.35s ease-out forwards;
+}
+
+@keyframes qct-login-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qct-login-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+.qct-login-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.qct-login-progress span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  background: #fdd402;
+  animation: qct-login-fill var(--qct-login-redirect, 1.6s) ease-out forwards;
+}
+
+@keyframes qct-login-fill {
+  to { width: 100%; }
+}
+
+.qct-login-burst {
+  position: absolute;
+  left: 50%;
+  top: 120px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.qct-login-burst i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: qct-login-fly 1s ease-out forwards;
+}
+
+@keyframes qct-login-fly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(140deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qct-login-card,
+  .qct-login-card *,
+  .qct-login-card::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .qct-login-burst {
+    display: none;
+  }
+}

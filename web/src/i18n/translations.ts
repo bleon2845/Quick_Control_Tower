@@ -212,6 +212,9 @@ export const translations = {
       otpChecking: "Verificando código...",
       back: "Volver",
       setupPassword: "¿Tiene un código de acceso? Crear contraseña",
+      successTitle: "Verificación exitosa",
+      successBody: "Bienvenido, {email}. Abriendo su panel…",
+      redirecting: "Redirigiendo…",
     },
     setupPassword: {
       title: "Crear contraseña",
@@ -1502,6 +1505,9 @@ export const translations = {
       otpChecking: "Verifying code...",
       back: "Back",
       setupPassword: "Have an access code? Create your password",
+      successTitle: "Verified successfully",
+      successBody: "Welcome, {email}. Opening your dashboard…",
+      redirecting: "Redirecting…",
     },
     setupPassword: {
       title: "Create password",
