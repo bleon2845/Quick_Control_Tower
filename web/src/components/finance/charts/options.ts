@@ -340,14 +340,41 @@ export function ytdBlHeatmapOption(
   });
 }
 
+function withCustomerBlColumnTotals(
+  chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
+): NonNullable<FinanceDashboard["customerBlHeatmap"]> {
+  const labels = [...chart.blLabels];
+  if (labels.length === 0) return chart;
+  if (labels.some((label) => label.toLowerCase() === "total")) return chart;
+  const values = chart.values.map((row) => [...row]);
+  const growthMatrix =
+    chart.growthPctValues?.map((row) => [...row]) ??
+    values.map((row) => row.map(() => null as number | null));
+  const colCount = values[0]?.length ?? 0;
+  const totals = Array.from({ length: colCount }, (_, monthIdx) =>
+    values.reduce((sum, row) => sum + (Number(row[monthIdx]) || 0), 0),
+  );
+  const totalGrowth: Array<number | null> = totals.map((current, monthIdx) => {
+    if (monthIdx === 0) return null;
+    const previous = totals[monthIdx - 1] ?? 0;
+    if (previous === 0) return current === 0 ? 0 : null;
+    return ((current - previous) / previous) * 100;
+  });
+  labels.push("Total");
+  values.push(totals);
+  growthMatrix.push(totalGrowth);
+  return { ...chart, blLabels: labels, values, growthPctValues: growthMatrix };
+}
+
 export function customerBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
   _palette?: FinanceChartPalette,
 ): EChartsOption {
+  const withTotals = withCustomerBlColumnTotals(chart);
   const growthMatrix =
-    chart.growthPctValues ?? chart.values.map((row) => row.map(() => null));
+    withTotals.growthPctValues ?? withTotals.values.map((row) => row.map(() => null));
   const data: [number, number, number][] = [];
-  chart.values.forEach((row, yi) => {
+  withTotals.values.forEach((row, yi) => {
     row.forEach((_count, xi) => {
       const growth = growthMatrix[yi]?.[xi];
       const visual =
@@ -357,21 +384,21 @@ export function customerBlHeatmapOption(
   });
 
   return heatmapChartOption({
-    months: chart.months,
-    blLabels: chart.blLabels,
+    months: withTotals.months,
+    blLabels: withTotals.blLabels,
     data,
     gridLeft: 128,
     yAxisInverse: true,
     visualMap: heatmapPiecewiseVisualMap(GROWTH_PIECES),
     tooltip: (xi, yi) => {
-      const count = chart.values[yi]?.[xi];
+      const count = withTotals.values[yi]?.[xi];
       if (count == null) return "";
       const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
       const growthLine = growthText ? `<br/>MoM growth: ${growthText}` : "";
-      return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: ${count} customers${growthLine}`;
+      return `${withTotals.blLabels[yi]}<br/>${withTotals.months[xi]}: ${count} customers${growthLine}`;
     },
     label: (xi, yi) => {
-      const count = chart.values[yi]?.[xi];
+      const count = withTotals.values[yi]?.[xi];
       if (count == null) return "";
       const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
       return heatmapTwoLineLabel(String(count), growthText);

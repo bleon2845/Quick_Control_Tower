@@ -59,7 +59,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
 | **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
-| **Activo** | `sync_finance_dashboard_snapshots` | Diario **10:20** | **05:20** | Tras Bigin 10:00/10:05; antes de orders 11:00. Corre aunque algún ETL haya fallado. Estado ETL: `finance_dashboard_snapshots` |
+| **Activo** | `sync_finance_dashboard_snapshots` | Diario **10:20** | **05:20** | Mes default + último Analysis + Not Yet Invoiced. Sin from_scratch ni 18 meses. Corre aunque algún ETL haya fallado. |
 | **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
 
 Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).
@@ -377,7 +377,7 @@ El cargue Excel en Settings sigue como emergencia: mismos transforms; un archivo
 | **Pipeline `etl_sync_run`** | `finance_dashboard_snapshots` |
 | **UI que alimenta** | [Finances](Finances.md) dashboard (cards, gráficas, meta de tablas) · panel **Estado ETL** |
 
-**Qué hace:** no llama APIs externas. Tras el lote de madrugada (QBO 06:00 → … → Bigin 06:35) y el Bigin de las 10:00 UTC, recalcula analytics derivadas (incluye `quickbooks_customer_inactive_bl_snapshot`) y escribe JSON en `dashboard_snapshot` (últimos 18 meses + mes actual, filtros All). Calienta Redis (TTL 6 h, cubre el pico ~05:20–11:20 Colombia). **Corre aunque algún ETL del lote haya fallado.** `status=success` en Estado ETL = vistas creadas; `rows_upserted` = períodos escritos. Encaja entre Bigin 10:05 y orders 11:00 (timeout 30 min).
+**Qué hace:** no llama APIs externas. Tras el lote de madrugada y el Bigin 10:00/10:05 UTC, refresca `quickbooks_customer_inactive_bl_snapshot` (Not Yet Invoiced) y escribe JSON en `dashboard_snapshot` **solo del mes default (regla día 10) y del último Analysis** (filtros All). No hace `from_scratch` de analytics QBO ni 18 meses (eso era timeout 30 min). Calienta Redis (TTL 6 h, cubre el pico ~05:20–11:20 Colombia). **Corre aunque algún ETL del lote haya fallado.** `status=success` en Estado ETL = vistas creadas; `rows_upserted` = períodos escritos. Encaja entre Bigin 10:05 y orders 11:00 (timeout 30 min). El stream de Finances **no** se invalida con Bigin 13:30/18:30.
 
 **Manual:** `python -m services.etl.sync_finance_dashboard_snapshots`  
 Timeout subprocess **30 min**.

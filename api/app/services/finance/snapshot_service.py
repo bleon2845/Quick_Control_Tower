@@ -187,4 +187,5 @@ def read_finance_snapshot_stream(
         module="finance",
         snapshot_key=key,
         expected_token=token,
+        require_fresh_token=False,
     )

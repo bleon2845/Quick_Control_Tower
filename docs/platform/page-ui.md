@@ -38,9 +38,9 @@ Definidos en `globals.css` bajo `[data-theme="ledger"]` y en Tailwind `ledger.*`
 | Valores, cuerpo, tablas, botones | Inter | `font-sans` |
 | Marca / landing | Outfit | `font-display` |
 
-**Casing.** El kicker de página y el label de tarjeta van en mayúsculas. El `h1` y el `h2` de sección no. El título de panel de tabla no fuerza mayúsculas.
+**Casing.** El kicker de página y el label de tarjeta van en MAYÚSCULAS. El `h1` de página y los títulos de modal van en **Title Case** (primera letra de cada palabra): `Customer Catalog`, no `Customer catalog`. Subtítulos en sentence case. El título de panel de tabla no fuerza mayúsculas.
 
-**Botón primario:** fondo `ledger-ink`, texto `#F4F1E8` (no `text-white`: el remap Ledger lo vuelve tinta). **Secundario:** superficie blanca, borde `ledger-rule`, radio 6 px.
+**Botón primario:** clase `btn-primary` (fondo ink, texto `#F4F1E8`). Nunca `bg-ledger-ink` + `text-white`: el remap Ledger convierte `.text-white` en tinta y el label desaparece sobre el botón negro. **Secundario:** `btn-secondary` (superficie blanca, borde `ledger-rule`).
 
 ---
 

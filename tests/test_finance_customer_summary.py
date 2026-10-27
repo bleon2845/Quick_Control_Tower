@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from services.finance_bl_lines import BL_FTL, BL_LTL, BL_TRANSFER, canonical_bl_name
 from services.finance_business_line import (
@@ -168,6 +169,11 @@ def test_build_customer_bl_count_heatmap_buckets_customers_by_bl_count() -> None
     assert one_growth[0] is None
     assert one_growth[1] == -50.0
     assert one_growth[2] == 100.0
+    assert labels[-1] == "Total"
+    assert counts[-1] == [3, 1, 2]
+    assert growth[-1][0] is None
+    assert growth[-1][1] == pytest.approx(-200.0 / 3.0)
+    assert growth[-1][2] == 100.0
     assert BL_TRANSFER not in labels
     assert BL_FTL not in labels
 

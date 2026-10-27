@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from functools import partial
@@ -36,7 +37,10 @@ from api.app.services.finance.charts_service import build_finance_charts, build_
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.meta_service import build_finance_meta
 from api.app.services.finance.response_cache import invalidate_finance_response_cache
-from api.app.services.finance.snapshot_service import read_finance_snapshot_stream
+from api.app.services.finance.snapshot_service import (
+    finance_params_for_period,
+    read_finance_snapshot_stream,
+)
 from api.app.services.finance.summary_service import build_finance_summary
 from api.app.services.finance.tables_service import TableKey, build_finance_table, build_finance_tables_meta
 from api.app.services.finance.upload_service import (
@@ -50,6 +54,7 @@ from services.finance_closed_month import close_finance_month
 from api.app.services.kpi.observability import record_latency_ms
 
 router = APIRouter(prefix="/finance", tags=["finance"])
+logger = logging.getLogger("qct.finance.api")
 
 
 def _accepted_job(record: JobRecord, *, reused: bool = False) -> JSONResponse:
@@ -441,6 +446,16 @@ def finance_close_month(
         body.month,
         closed_by=auth.user.email,
     )
+    try:
+        from api.app.services.snapshot.keys import finance_snapshot_key
+        from api.app.services.snapshot.store import delete_module_snapshots
+
+        delete_module_snapshots(
+            "finance",
+            snapshot_key=finance_snapshot_key(finance_params_for_period(body.year, body.month)),
+        )
+    except Exception:
+        logger.exception("Failed deleting finance snapshot after close-month")
     invalidate_finance_response_cache()
     return {"ok": True, **closed}
 

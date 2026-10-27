@@ -271,7 +271,7 @@ No `active:scale` en el card. No glow amarillo en series.
 |-----------------|----------|--------|------|--------|-----|----------|
 | `Total Invoiced by Month` | `YTD monthly totals with compliance overlay` | `ytdMonthlyTotalOption` | combo | 380 | `finance-ytd-monthly` | combo |
 | `Invoiced by Business Line` | toggle Summary (monto + compliance %) / Clients (conteo + avg $/cliente); mes actual = closing forecast en Summary | `ytdBlHeatmapOption` | heatmap | 360 | `finance-ytd-heatmap` / `finance-ytd-heatmap-clients` | bar |
-| `Customers by Business Line` | filas 1..N Business Lines × mes; conteo + Δ% MoM; color por crecimiento | `customerBlHeatmapOption` | heatmap | 360 | `finance-customer-heatmap` | bar |
+| `Customers by Business Line` | filas 1..N Business Lines × mes + fila Total (suma de columna); conteo + Δ% MoM; color por crecimiento | `customerBlHeatmapOption` | heatmap | 380 | `finance-customer-heatmap` | bar |
 | `Commercial Performance YTD` | `Sales by BDM and month ($K)` | `bdmGroupedBarOption` | grouped bar | 380 | `finance-commercial-ytd` | bar |
 | `New Customers YTD` | `New sales by BDM and month ($K)` | `bdmGroupedBarOption` + counts | grouped bar | 380 | `finance-newcustomer-ytd` | bar |
 | `WON Quotes History` | `Monthly WON count and invoice value (YTD)` | `quotesWonHistoryOption` | combo | 380 | `finance-quotes-won` | combo |

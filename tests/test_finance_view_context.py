@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from services.finance_view_context import (
+    FINANCE_REFRESH_TOKEN_ETL_PIPELINES,
     calendar_default_analysis_period,
     get_finance_refresh_token,
     load_last_analysis_period,
@@ -188,6 +189,12 @@ def test_get_finance_refresh_token_changes_when_synced_at_changes(
 
     assert token_a != token_b
     assert "sync:" in token_a
+
+
+def test_finance_refresh_token_etl_pipelines_exclude_bigin() -> None:
+    assert "bigin_deals" not in FINANCE_REFRESH_TOKEN_ETL_PIPELINES
+    assert "quickbooks_qbo" in FINANCE_REFRESH_TOKEN_ETL_PIPELINES
+    assert "primus_finance_daily" in FINANCE_REFRESH_TOKEN_ETL_PIPELINES
 
 
 def test_build_finance_data_status_manual_quickbooks_and_automatic_sources(

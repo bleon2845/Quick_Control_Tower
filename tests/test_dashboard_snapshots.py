@@ -59,6 +59,54 @@ def test_successful_period_count_ignores_errors() -> None:
     assert _successful_period_count(snapshots) == 1
 
 
+def test_finance_dashboard_snapshots_job_builds_default_periods(
+    monkeypatch,
+) -> None:
+    from services.etl.sync_finance_dashboard_snapshots import run_sync
+
+    built: list[tuple[int, int]] = []
+    warmed: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        "services.etl.sync_finance_dashboard_snapshots.begin_etl_sync",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "services.etl.sync_finance_dashboard_snapshots.finish_etl_sync",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        "services.etl.sync_finance_dashboard_snapshots._refresh_inactive_for_periods",
+        lambda periods: 4,
+    )
+
+    def _fake_build(year: int, month: int):
+        built.append((year, month))
+        return {"year": year, "month": month}
+
+    monkeypatch.setattr(
+        "api.app.services.finance.snapshot_service.build_finance_snapshots_for_period",
+        _fake_build,
+    )
+    monkeypatch.setattr(
+        "api.app.services.finance.warm_cache.default_finance_warm_periods",
+        lambda: [(2026, 10), (2026, 9)],
+    )
+
+    def _fake_warm(*, periods=None):
+        warmed["periods"] = list(periods or [])
+
+    monkeypatch.setattr(
+        "api.app.services.finance.warm_cache.warm_finance_caches",
+        _fake_warm,
+    )
+
+    count = run_sync(triggered_by="test")
+    assert count == 2
+    assert built == [(2026, 10), (2026, 9)]
+    assert warmed["periods"] == [(2026, 10), (2026, 9)]
+
+
 def test_kpi_filter_json_includes_tab() -> None:
     params = KpiFilterParams(client="ACME")
     payload = kpi_filter_json(params, tab="return")

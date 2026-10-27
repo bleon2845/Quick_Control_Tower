@@ -1,9 +1,10 @@
 """Vistas JSON de Finances (``dashboard_snapshot``) tras el lote ETL de madrugada.
 
 Corre a las **10:20 UTC (05:20 Colombia)**, después del lote de madrugada y
-del Bigin 10:00/10:05, **aunque algún ETL haya fallado**: arma summary, charts y
-tables_meta con lo que haya en PostgreSQL. El resultado queda en
-``etl_sync_run`` (pipeline ``finance_dashboard_snapshots``) para Estado ETL.
+del Bigin 10:00/10:05, **aunque algún ETL haya fallado**. No reconstruye
+analytics QBO desde cero ni 18 meses: solo el snapshot de clientes no
+facturados y el JSON del mes default (regla día 10) más el último Analysis.
+El resultado queda en ``etl_sync_run`` (pipeline ``finance_dashboard_snapshots``).
 """
 
 from __future__ import annotations
@@ -26,9 +27,6 @@ from services.etl.sync_run_log import (
 
 logger = logging.getLogger("qct.etl.finance_dashboard_snapshots")
 
-# Meses hacia atrás (además del mes actual) que se precalculan para la vista.
-FINANCE_SNAPSHOT_MONTHS_BACK = 18
-
 
 def _successful_period_count(snapshots: object) -> int:
     if not isinstance(snapshots, list):
@@ -40,10 +38,35 @@ def _successful_period_count(snapshots: object) -> int:
     )
 
 
+def _refresh_inactive_for_periods(periods: list[tuple[int, int]]) -> int:
+    from services.finance_customer_inactive_bl import (
+        inactive_snapshot_periods_for_sync,
+        refresh_customer_inactive_bl_snapshot_for_periods,
+    )
+
+    targets = inactive_snapshot_periods_for_sync(set(periods))
+    return refresh_customer_inactive_bl_snapshot_for_periods(targets)
+
+
+def _build_period_snapshots(periods: list[tuple[int, int]]) -> list[dict]:
+    from api.app.services.finance.snapshot_service import build_finance_snapshots_for_period
+
+    snapshots: list[dict] = []
+    for year, month in periods:
+        try:
+            snapshots.append(build_finance_snapshots_for_period(year, month))
+        except Exception as exc:
+            logger.exception("Finance snapshot failed for %s-%02d", year, month)
+            snapshots.append({"year": year, "month": month, "error": str(exc)})
+    return snapshots
+
+
 def run_sync(*, triggered_by: str = "manual") -> int:
-    """Refresca analytics derivadas + snapshots Finances y calienta Redis."""
-    from api.app.services.finance.warm_cache import warm_finance_caches
-    from api.app.services.snapshot.builder import refresh_module_snapshots
+    """Refresca Not Yet Invoiced, JSON del mes visible y Redis."""
+    from api.app.services.finance.warm_cache import (
+        default_finance_warm_periods,
+        warm_finance_caches,
+    )
 
     batch_id = uuid4()
     begin_etl_sync(
@@ -52,12 +75,16 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         batch_id=batch_id,
     )
     try:
-        result = refresh_module_snapshots(
-            "finance",
-            verbose=True,
-            months_back=FINANCE_SNAPSHOT_MONTHS_BACK,
+        periods = default_finance_warm_periods()
+        if not periods:
+            raise RuntimeError("No finance snapshot periods resolved")
+        inactive_rows = _refresh_inactive_for_periods(periods)
+        logger.info(
+            "Inactive customer snapshot refreshed (%s rows) for %s",
+            inactive_rows,
+            periods,
         )
-        snapshots = result.get("finance", {}).get("snapshots") or []
+        snapshots = _build_period_snapshots(periods)
         rows = _successful_period_count(snapshots)
         failed = [
             row
@@ -69,7 +96,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                 "No finance dashboard snapshots were written"
                 + (f" ({len(failed)} period error(s))" if failed else "")
             )
-        warm_finance_caches()
+        warm_finance_caches(periods=periods)
         finish_etl_sync(
             PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS,
             status="success",

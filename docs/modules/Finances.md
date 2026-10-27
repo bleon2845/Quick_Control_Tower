@@ -36,10 +36,11 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 | `/platform/finances` | `FinancesDashboard.tsx` | Dashboard principal (KPIs, charts, tablas) |
 | `/platform/finances/billing` | `FinancesBillingPage.tsx` | Billing Warehouse (Inbound, Storage, Outbound) |
 | `/platform/finances/settings` | `FinancesSettingsPage.tsx` | Cargue de archivos y ejecución de Analysis |
+| `/platform/finances/settings/customers` | `FinancesCustomersPage.tsx` | Catálogo de clientes (`customer_quickbooks`): listado, filtros, alta, edición y carga masiva CSV/Excel. Visible para cualquier usuario company. |
 
 **Auth:** solo usuarios `company` (`require_company_user`).
 
-**Carga rápida:** el front usa `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` (`GET /snapshot/stream`). Un job diario **05:20 Colombia** (`finance_dashboard_snapshots`) arma las vistas JSON después del lote ETL y Bigin 05:00, **aunque algún ETL haya fallado**. El resultado aparece en **Settings → Estado ETL**. Redis de respuestas Finances dura 6 h (cubre hasta ~11:20) y se calienta al terminar el job. Filtros distintos de All caen a cálculo en vivo. Analysis también refresca el snapshot del mes analizado.
+**Carga rápida:** el front usa `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` (`GET /snapshot/stream`). Un job diario **05:20 Colombia** (`finance_dashboard_snapshots`) arma las vistas JSON del **mes default (regla día 10)** y del último Analysis, más el snapshot de Not Yet Invoiced. **No** recalcula analytics QBO desde cero ni 18 meses. Corre después del lote ETL y Bigin 05:00, **aunque algún ETL haya fallado**. El stream sirve ese JSON aunque Bigin de la tarde o QBO hayan corrido después (PROSP. 90% queda el de las 05:20). Close Month borra el JSON de ese mes para forzar recálculo. Redis dura 6 h y se calienta al terminar el job. Filtros distintos de All caen a cálculo en vivo. Analysis también refresca el snapshot del mes analizado.
 
 ---
 
@@ -55,7 +56,12 @@ GET  /stream          → SSE summary → charts → tables_meta → done (cálc
 GET  /snapshot/stream → mismo SSE leyendo `dashboard_snapshot` (fallback a vivo)
 POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
+GET  /catalog/customers        ?customer=&bdm=&assignedBdm=
+POST /catalog/customers        alta (todos los campos de negocio obligatorios)
+PUT  /catalog/customers        edición; body.originalNameCustomer identifica la fila; campos de perfil pueden ir vacíos (se puede actualizar un solo campo)
 ```
+
+**Catálogo de clientes:** tabla `customer_quickbooks` con perfil (`090`) y auditoría `created_at` / `created_by` / `updated_at` / `updated_by` (`scripts/099_customer_quickbooks_audit.sql`). Crear y actualizar (modal o archivo) graban el email del usuario. Filtros: Cliente, BDM, BDM asignado. El archivo masivo no reconstruye analytics QBO salvo BDM-dependent; invalida la caché Redis de Finances.
 
 ---
 
@@ -87,7 +93,7 @@ POST /analysis/run
 | `quick_logistics` | Quick Logistics | `parse_finance_register` | 2 — requiere Blue Jay cargado |
 | `primus` | Primus (opcional) | `parse_primus_file` | Override manual; fuente preferida = API ETL 06:15 UTC / 01:15 Colombia |
 | `budget` | Budget file | `parse_budget_file` + commit | Independiente |
-| `customer` | Customer file | `parse_customer_file` + commit | Independiente |
+| `customer` | Customer file (UI en **Customers**, no Settings) | `parse_customer_file` + upsert (alta y update) | Independiente |
 | `newcustomer` | New customer by BDM | `parse_newcustomer_by_bdm_file` + commit | Independiente |
 | `warehouse_tariff` | Tarifario warehouse | `parse_warehouse_tariff_file` + upsert inmediato | Independiente; reemplaza filas de los clientes del archivo |
 
@@ -227,10 +233,11 @@ Tras cargar los tres archivos de sistema, el usuario ejecuta **Analysis** (`POST
 | `/platform/finances/dashboard` | `FinancesDashboard.tsx` |
 | `/platform/finances/billing` | `FinancesBillingPage.tsx` (`WarehouseBillingSection`) |
 | `/platform/finances/settings` | `FinancesSettingsPage.tsx` |
+| `/platform/finances/settings/customers` | `FinancesCustomersPage.tsx` |
 
 ## Diseño
 
-Chrome Ledger: [page-ui.md](../platform/page-ui.md), tarjetas [cards-ui.md](../platform/cards-ui.md), gráficas `qct-ledger` / `LEDGER_COLORS`, tablas [tables-ui.md](../platform/tables-ui.md).
+Chrome Ledger: [page-ui.md](../platform/page-ui.md), tarjetas [cards-ui.md](../platform/cards-ui.md), gráficas `qct-ledger` / `LEDGER_COLORS`, tablas [tables-ui.md](../platform/tables-ui.md). Acciones: `btn-primary` (no `text-white` sobre fondo ink). Títulos de página en Title Case.
 
 En Settings, Analysis Month y el mes de Warehouse pallets no usan el `<select>` nativo (en Windows el listado se pintaba negro). Usan `LedgerSelect`: lista blanca en el primer clic.
 | Hook dashboard | `useFinanceProgressiveDashboard.ts` |
@@ -440,7 +447,7 @@ Línea **INTERSTATE INLAND FREIGHT**:
 - Tabla PostgreSQL: **`finance_holidays`** (`scripts/035_finance_holidays.sql`).
 - Al primer uso se siembran las fechas de ``US_HOLIDAYS``; Budget Compliance y **Work Days** leen desde BD. El 12 oct 2026 **no** es festivo (octubre 2026 = 22 hábiles lun–vie).
 - Columnas de cierre en resumen BL: **CLOSING FORECAST** = (ACCUMULATED TOTAL / Cutoff Days) × Remaining Working Days; **% COMPLIANCE FORECAST** = CLOSING FORECAST / BUDGET.
-- **PROSP. 90%** = monto de deals Bigin **abiertos** con probabilidad **90%** cuya **`closing_date`** (Closing_Date del ETL `sync_bigin_deals` → `bigin_deal` / `bigin_deal_analytics`) cae en el **mes de Analysis** de Budget Compliance. Esa fecha es el cierre previsto del deal; no se usa `created_time`. Sin `closing_date`, o con fecha de otro mes, el deal no entra. Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. Tras Close Month la columna queda en 0 para ese mes. Implementación: `services/finance_prospecting_90.py`.
+- **PROSP. 90%** = monto de deals Bigin **abiertos** con probabilidad **90%** cuya **`closing_date`** (Closing_Date del ETL `sync_bigin_deals` → `bigin_deal` / `bigin_deal_analytics`) cae en el **mes de Analysis** de Budget Compliance. Esa fecha es el cierre previsto del deal; no se usa `created_time`. Sin `closing_date`, o con fecha de otro mes, el deal no entra. Mapeo de BL: LOCAL→TRANSFER, DEDICATED→DEDICATED, DRAYAGE→DRAYAGE, LTL→LTL, FTL→FTL, WAREHOUSE/FULFILLMENT→WH QUICK. MULTILINEA y OTHER no se asignan. En modo snapshot la columna es la del job **05:20** (tras Bigin 05:00); los Bigin de 13:30/18:30 no recargan Finances. Tras Close Month la columna queda en 0 para ese mes. Implementación: `services/finance_prospecting_90.py`.
 - **CLOSING + DEALS** = CLOSING FORECAST + PROSP. 90%.
 - **% COMPL. + (DEALS 90%)** = CLOSING + DEALS / BUDGET. Tras Close Month, PROSP. 90% = 0 y las dos columnas nuevas coinciden con CLOSING FORECAST y % COMPL. FORECAST.
 
@@ -491,7 +498,7 @@ Ambas opciones llaman a `refresh_all_quickbooks_derived_analytics_from_scratch()
 
 ### Customers (dashboard)
 
-Heatmap **Customers by Business Line** (`customerBlHeatmap`): mismas filas que las tarjetas (1 Business Line … N Business Lines), no TRANSFER/LTL/etc. Cada mes cuenta clientes distintos facturados (`amount > 0`) según cuántas BL distintas facturaron ese mes, con Δ% MoM. Color por crecimiento (—, < 0%, 0–10%, ≥ 10%). **Invoiced by Business Line** tiene toggle **Summary** (monto + compliance %) y **Clients** (conteo + avg $/cliente por BL).
+Heatmap **Customers by Business Line** (`customerBlHeatmap`): mismas filas que las tarjetas (1 Business Line … N Business Lines), no TRANSFER/LTL/etc. Cada mes cuenta clientes distintos facturados (`amount > 0`) según cuántas BL distintas facturaron ese mes, con Δ% MoM. Color por crecimiento (—, < 0%, 0–10%, ≥ 10%). Última fila **Total**: suma de la columna (clientes distintos facturados ese mes) y su Δ% MoM. **Invoiced by Business Line** tiene toggle **Summary** (monto + compliance %) y **Clients** (conteo + avg $/cliente por BL).
 
 **BDM** = comercial de la transacción (a menudo `CORPORATIVO`). **ASSIGNED BDM** = dueño de cuenta en el catálogo `customer_quickbooks` (`scripts/071_customer_assigned_bdm.sql`). En las tablas siguientes, **ASSIGNED BDM** se muestra **inmediatamente después de BDM**.
 
@@ -503,7 +510,7 @@ Heatmap **Customers by Business Line** (`customerBlHeatmap`): mismas filas que l
 
 Implementación: `services/finance_customer_summary.py`, `services/finance_mom_customers.py`, `services/finance_customer_inactive_bl.py`, `api/app/services/finance/tables_service.py`. El mes abierto lo resuelve `open_finance_month()` en `services/finance_closed_month.py`. Si el snapshot no trae `assigned_bdm`, se completa desde el catálogo al armar la tabla.
 
-Carga de catálogo: **Settings → Database updates → Customers**. Columnas `NAME CUSTOMER`, `BDM`, `ASSIGNED BDM`. Solo se aceptan **clientes nuevos**; si el nombre ya existe, la fila se rechaza.
+Carga masiva: **Finances → Customers** (plantilla, descarga del catálogo y archivo). Columnas: `NAME CUSTOMER`, `BDM`, `ASSIGNED BDM`, `CUSTOMER PROFILE`, `INDUSTRY`, `ORIGIN COUNTRY`, `CUSTOMER LANGUAGE`, `REGION`. `NAME CUSTOMER` + `BDM` + `ASSIGNED BDM` son obligatorios. Si el nombre ya existe se **actualiza**; si no, se crea. Columnas de perfil ausentes no se pisan en un update. El commit reconstruye analytics dependientes de BDM. Settings ya no tiene el uploader de clientes.
 
 ---
 

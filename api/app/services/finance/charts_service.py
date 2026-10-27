@@ -153,12 +153,18 @@ def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
     if display.empty:
         return {"columns": [], "rows": []}
 
+    columns = [str(col) for col in display.columns]
     rows: list[dict[str, str]] = []
     for _, row in display.iterrows():
-        rows.append({str(k): "" if pd.isna(v) else str(v) for k, v in row.items()})
+        rows.append(
+            {
+                col: "" if pd.isna(row[col]) else str(row[col])
+                for col in columns
+            }
+        )
 
     return {
-        "columns": [str(c) for c in display.columns],
+        "columns": columns,
         "rows": rows,
     }
 

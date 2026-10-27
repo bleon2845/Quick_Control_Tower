@@ -29,6 +29,15 @@ from services.etl.sync_run_log import (
 )
 from services.finance_db import load_finance_snapshot_meta
 
+# Bigin no entra: PROSP. 90% queda el de las 05:20. Un Bigin a las 13:30/18:30
+# no debe invalidar las vistas JSON ni forzar recálculo en vivo de Finances.
+FINANCE_REFRESH_TOKEN_ETL_PIPELINES: tuple[str, ...] = (
+    PIPELINE_BI_SMART_SERVICES_REPORT,
+    PIPELINE_FINANCE_PRIMUS_FILE,
+    PIPELINE_QUICKBOOKS_QBO,
+    PIPELINE_PRIMUS_FINANCE_DAILY,
+)
+
 _CO_TZ = ZoneInfo("America/Bogota")
 
 
@@ -192,16 +201,15 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
         SELECT COALESCE(MAX(started_at)::text, '') AS stamp
         FROM etl_sync_run
         WHERE pipeline LIKE 'finance_analysis_%'
-           OR pipeline = 'bi_smart_services_report_all'
-           OR pipeline = 'finance_primus_file'
-           OR pipeline = 'bigin_deals'
-           OR pipeline = 'quickbooks_qbo'
-           OR pipeline = 'primus_finance_daily'
+           OR pipeline IN :pipelines
         """
-    )
+    ).bindparams(bindparam("pipelines", expanding=True))
     try:
         with db.connect() as conn:
-            stamp = conn.execute(etl_sql).scalar()
+            stamp = conn.execute(
+                etl_sql,
+                {"pipelines": list(FINANCE_REFRESH_TOKEN_ETL_PIPELINES)},
+            ).scalar()
         if stamp:
             parts.append(f"etl:{stamp}")
     except Exception:

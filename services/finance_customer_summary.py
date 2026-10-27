@@ -358,7 +358,7 @@ def build_customer_bl_count_heatmap(
     year: int,
     through_month: int,
 ) -> tuple[list[str], list[str], list[list[int]], list[list[float | None]]]:
-    """Matriz 1..N Business Lines × mes: clientes facturados según cuántas BL tienen."""
+    """Matriz 1..N Business Lines × mes + fila Total (suma de clientes facturados)."""
     month_cap = max(1, min(int(through_month), 12))
     months = [_period_label(int(year), month) for month in range(1, month_cap + 1)]
     labels = [_bl_count_card_title(n) for n in range(1, MAX_BUSINESS_LINES + 1)]
@@ -400,6 +400,22 @@ def build_customer_bl_count_heatmap(
             previous = value
         counts.append(row_counts)
         growth.append(row_growth)
+    if counts:
+        col_totals = [
+            int(sum(row[month_idx] for row in counts))
+            for month_idx in range(len(months))
+        ]
+        total_growth: list[float | None] = []
+        previous_total: int | None = None
+        for value in col_totals:
+            if previous_total is None:
+                total_growth.append(None)
+            else:
+                total_growth.append(_month_growth_pct(float(value), float(previous_total)))
+            previous_total = value
+        labels.append("Total")
+        counts.append(col_totals)
+        growth.append(total_growth)
     return labels, months, counts, growth
 
 

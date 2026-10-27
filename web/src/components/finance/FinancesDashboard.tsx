@@ -414,6 +414,7 @@ export default function FinancesDashboard() {
                   {data.ytdExecutedTable && data.ytdExecutedTable.rows.length > 0 && (
                     <FinanceDataTable
                       title="YTD invoiced by business line"
+                      columns={data.ytdExecutedTable.columns}
                       rows={data.ytdExecutedTable.rows}
                       totalRows={data.ytdExecutedTable.rows.length}
                       downloadFilename="finance-ytd-executed.csv"
@@ -569,14 +570,14 @@ export default function FinancesDashboard() {
                 <ChartCard
                   title="Customers by Business Line"
                   subtitle="Customers invoiced each month by number of business lines (MoM growth %)"
-                  height={360}
+                  height={380}
                   className="mb-6"
                   exportFilename="finance-customer-heatmap"
                   empty={!customerHeatmapOption}
                   emptyMessage="No customer heatmap data."
                 >
                   {customerHeatmapOption && (
-                    <LazyEChart option={customerHeatmapOption} height={360} skeletonVariant="bar" />
+                    <LazyEChart option={customerHeatmapOption} height={380} skeletonVariant="bar" />
                   )}
                 </ChartCard>
               ) : (

@@ -52,6 +52,14 @@ def test_build_ytd_executed_analysis_table_avg_growth() -> None:
         }
     )
     table = build_ytd_executed_analysis_table(ytd)
+    assert list(table.columns) == [
+        "BL",
+        "Jan 2026",
+        "Feb 2026",
+        "Feb 2026 Δ%",
+        "Avg Growth %",
+        "Mar 2026",
+    ]
     assert table.loc[0, "Avg Growth %"] == 50.0
     assert table.loc[0, "Mar 2026"] == 200.0
     assert "Mar 2026 Δ%" not in table.columns

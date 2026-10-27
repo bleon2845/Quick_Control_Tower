@@ -7,12 +7,14 @@ import {
   growthCellTone,
   isGrowthColumn,
   isLabelColumn,
+  resolveFinanceTableColumns,
   toneClassName,
 } from "@/lib/financeTableFormat";
 
 type FinanceDataTableProps = {
   title: string;
   rows: Record<string, unknown>[];
+  columns?: string[];
   totalRows?: number;
   downloadFilename?: string;
   fetchAllRowsForExport?: (signal: AbortSignal) => Promise<Record<string, unknown>[]>;
@@ -28,12 +30,16 @@ function isTotalRow(row: Record<string, unknown>, columns: string[]): boolean {
 function FinanceDataTableInner({
   title,
   rows,
+  columns: columnsProp,
   totalRows,
   downloadFilename,
   fetchAllRowsForExport,
   normalizeFinance = false,
 }: FinanceDataTableProps) {
-  const columns = useMemo(() => (rows[0] ? Object.keys(rows[0]) : []), [rows]);
+  const columns = useMemo(
+    () => resolveFinanceTableColumns(rows, columnsProp),
+    [columnsProp, rows],
+  );
 
   if (!rows.length) {
     return (

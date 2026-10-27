@@ -82,12 +82,23 @@ def upsert_snapshot_section(
         conn.commit()
 
 
+def _decode_snapshot_payload(payload: Any) -> dict[str, Any] | None:
+    if isinstance(payload, str):
+        return json.loads(payload)
+    if isinstance(payload, dict):
+        return payload
+    if payload is None:
+        return None
+    return dict(payload)
+
+
 def read_snapshot_section(
     *,
     module: ModuleName,
     snapshot_key: str,
     section: str,
     expected_token: str,
+    require_fresh_token: bool = True,
     eng: Engine | None = None,
 ) -> dict[str, Any] | None:
     ensure_dashboard_snapshot_schema(eng=eng)
@@ -108,7 +119,8 @@ def read_snapshot_section(
         return None
 
     stored_token = str(row["source_token"] or "")
-    if expected_token and stored_token != expected_token:
+    token_mismatch = bool(expected_token) and stored_token != expected_token
+    if token_mismatch and require_fresh_token:
         logger.warning(
             "Snapshot token mismatch for %s/%s/%s — stale snapshot",
             module,
@@ -118,13 +130,18 @@ def read_snapshot_section(
         record_snapshot_access(module=module, hit=False, stale=True)
         return None
 
-    record_snapshot_access(module=module, hit=True)
-    payload = row["payload"]
-    if isinstance(payload, str):
-        return json.loads(payload)
-    if isinstance(payload, dict):
-        return payload
-    return dict(payload)
+    if token_mismatch:
+        logger.warning(
+            "Snapshot token mismatch for %s/%s/%s — serving last built view",
+            module,
+            snapshot_key,
+            section,
+        )
+        record_snapshot_access(module=module, hit=True, stale=True)
+    else:
+        record_snapshot_access(module=module, hit=True)
+
+    return _decode_snapshot_payload(row["payload"])
 
 
 def read_snapshot_stream_sections(
@@ -132,6 +149,7 @@ def read_snapshot_stream_sections(
     module: ModuleName,
     snapshot_key: str,
     expected_token: str,
+    require_fresh_token: bool = True,
     eng: Engine | None = None,
 ) -> dict[StreamSection, dict[str, Any] | None]:
     sections: dict[StreamSection, dict[str, Any] | None] = {}
@@ -141,6 +159,7 @@ def read_snapshot_stream_sections(
             snapshot_key=snapshot_key,
             section=section,
             expected_token=expected_token,
+            require_fresh_token=require_fresh_token,
             eng=eng,
         )
     return sections

@@ -12,7 +12,7 @@ User opens page  →  GET .../snapshot/stream  →  read JSON (fallback to live 
 
 Finances web defaults to snapshot mode (`NEXT_PUBLIC_FINANCE_API_MODE=snapshot`). KPI Inbound/Outbound stay on live SSE unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`.
 
-A scheduler job at **10:20 UTC (05:20 Colombia)** runs `python -m services.etl.sync_finance_dashboard_snapshots` after the overnight finance ETL batch and Bigin 10:00/10:05, **even if some of those ETLs failed**. Pipeline `finance_dashboard_snapshots` is listed on **ETL status**; `success` means the JSON views were written. Redis warm at 05:20 lasts ~6 h (through the 11:00 Colombia peak).
+A scheduler job at **10:20 UTC (05:20 Colombia)** runs `python -m services.etl.sync_finance_dashboard_snapshots` after the overnight finance ETL batch and Bigin 10:00/10:05, **even if some of those ETLs failed**. It refreshes Not Yet Invoiced and writes JSON only for the default analysis month (QBO day-10 rule) plus the last Analysis month — not 18 months and not a full QBO analytics rebuild. Pipeline `finance_dashboard_snapshots` is listed on **ETL status**; `success` means the JSON views were written. Redis warm at 05:20 lasts ~6 h (through the 11:00 Colombia peak). The finance snapshot stream serves that JSON even if Bigin ran later the same day.
 
 ## Database
 
