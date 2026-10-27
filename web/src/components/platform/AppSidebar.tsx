@@ -14,7 +14,6 @@ import {
   Home,
   LayoutDashboard,
   LineChart,
-  List,
   Package,
   PackageOpen,
   Receipt,
@@ -74,7 +73,6 @@ const settingsItems: NavItem[] = [
 const brokerageItems: NavItem[] = [
   { href: `${BROKERAGE_PATH}/dashboard`, labelKey: "sidebar.brokerageDashboard", icon: LayoutDashboard },
   { href: `${BROKERAGE_PATH}/quotes`, labelKey: "sidebar.brokerageQuotes", icon: ClipboardList },
-  { href: `${BROKERAGE_PATH}/quote-list`, labelKey: "sidebar.brokerageQuoteList", icon: List },
 ];
 
 type SidebarProps = {

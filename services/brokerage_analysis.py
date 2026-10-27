@@ -430,9 +430,9 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
             if str(v).strip()
         }
     )
-    lineas = sorted(
-        {str(v) for v in prepared.get("linea", pd.Series(dtype=object)).dropna().unique() if v in {"LTL", "FTL"}}
-    )
+    from services.finance_bl_lines import TRANSPORT_QUOTE_LINES
+
+    lineas = list(TRANSPORT_QUOTE_LINES)
     min_d = prepared["book_date_iso"].dropna().min() if not prepared.empty else None
     max_d = prepared["book_date_iso"].dropna().max() if not prepared.empty else None
     years: set[int] = set()

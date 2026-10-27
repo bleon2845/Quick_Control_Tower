@@ -3,6 +3,7 @@
 from services.brokerage_quotes_panel import (
     _format_quote_status,
     _parse_stop_locations,
+    _selected_quote_line,
     apply_primus_duplicate_status,
     classify_primus_quote_line,
     primus_duplicate_fingerprint,
@@ -59,6 +60,15 @@ def test_apply_primus_duplicate_keeps_lowest_id_when_no_service() -> None:
     by_id = {r["quoteId"]: r for r in rows}
     assert by_id["78619"]["status"] == "Quoted"
     assert by_id["78634"]["status"] == "Duplicated"
+
+
+def test_selected_quote_line() -> None:
+    assert _selected_quote_line("ALL") is None
+    assert _selected_quote_line("") is None
+    assert _selected_quote_line(None) is None
+    assert _selected_quote_line("ltl") == "LTL"
+    assert _selected_quote_line("DEDICATED") == "DEDICATED"
+    assert _selected_quote_line("Drayage") == "DRAYAGE"
 
 
 def test_format_quote_status() -> None:

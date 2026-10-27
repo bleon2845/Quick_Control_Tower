@@ -12,17 +12,16 @@ import pandas as pd
 from sqlalchemy import text
 
 from services.database import engine
-from services.finance_bl_lines import BL_DEDICATED, BL_DRAYAGE, BL_TRANSFER
+from services.finance_bl_lines import (
+    BL_DEDICATED,
+    BL_DRAYAGE,
+    BL_TRANSFER,
+    TRANSPORT_QUOTE_LINES,
+)
 from services.finance_newcustomer_gauges import card_ranking_colors
 
 # Card order in the Quotes tab.
-QUOTE_CARD_LINES: tuple[str, ...] = (
-    "LTL",
-    "FTL",
-    BL_DEDICATED,
-    BL_TRANSFER,
-    BL_DRAYAGE,
-)
+QUOTE_CARD_LINES: tuple[str, ...] = TRANSPORT_QUOTE_LINES
 
 _TRANSFER_TIPOS = frozenset({"AIRPORT TRANSFER", "FTL", "LTL"})
 _DEDICATED_TIPOS = frozenset({"DEDICATED", "DISTRIBUTION"})
@@ -393,6 +392,14 @@ def _format_quote_status(raw: str | None) -> str | None:
     return text_val.replace("_", " ").title()
 
 
+def _selected_quote_line(mode: str | None) -> str | None:
+    """None means ALL; otherwise a Quotes card line (LTL/FTL/DEDICATED/…)."""
+    raw = str(mode or "").strip().upper()
+    if not raw or raw == "ALL":
+        return None
+    return raw
+
+
 def primus_duplicate_fingerprint(row: dict[str, Any]) -> tuple[Any, ...]:
     """
     Fingerprint for Primus quote duplicates.
@@ -445,7 +452,9 @@ def apply_primus_duplicate_status(rows: list[dict[str, Any]]) -> list[dict[str, 
     return rows
 
 
-def build_transport_quotes_cards(*, year: int, month: int) -> list[dict[str, Any]]:
+def build_transport_quotes_cards(
+    *, year: int, month: int, mode: str | None = None
+) -> list[dict[str, Any]]:
     """
     Summary cards: Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage.
 
@@ -545,8 +554,15 @@ def build_transport_quotes_cards(*, year: int, month: int) -> list[dict[str, Any
             bucket["quote_count"] += 1.0
             bucket["quote_value"] += float(row["quote_value"] or 0)
 
+    selected = _selected_quote_line(mode)
+    card_lines = (
+        tuple(line for line in QUOTE_CARD_LINES if line == selected)
+        if selected
+        else QUOTE_CARD_LINES
+    )
+
     cards: list[dict[str, Any]] = []
-    for line in QUOTE_CARD_LINES:
+    for line in card_lines:
         source = "Primus" if line in {"LTL", "FTL"} else "QuickApp"
         series = primus_by_line if source == "Primus" else qa_by_line
         by_month = series.get(line, {})
@@ -606,6 +622,7 @@ def build_transport_quotes_table(
     month: int,
     page: int = 1,
     page_size: int = 100,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     """
     Unified quote rows for the selected month: Primus + QuickApp.
@@ -728,6 +745,9 @@ def build_transport_quotes_table(
             r.get("quoteId") or "",
         )
     )
+    selected = _selected_quote_line(mode)
+    if selected:
+        rows = [row for row in rows if str(row.get("line") or "") == selected]
     total = len(rows)
     offset = (page - 1) * page_size
     page_rows = rows[offset : offset + page_size]
@@ -757,11 +777,12 @@ def build_transport_quotes_panel(
     month: int,
     page: int = 1,
     page_size: int = 100,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "cards": build_transport_quotes_cards(year=year, month=month),
+        "cards": build_transport_quotes_cards(year=year, month=month, mode=mode),
         "table": build_transport_quotes_table(
-            year=year, month=month, page=page, page_size=page_size
+            year=year, month=month, page=page, page_size=page_size, mode=mode
         ),
         "lastSync": build_quotes_last_sync(),
         "year": year,

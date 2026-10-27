@@ -119,7 +119,11 @@ def brokerage_quotes_panel(
     del auth
     year, month = resolve_period(params.year, params.month)
     return build_transport_quotes_panel(
-        year=year, month=month, page=page, page_size=pageSize
+        year=year,
+        month=month,
+        page=page,
+        page_size=pageSize,
+        mode=params.mode,
     )
 
 

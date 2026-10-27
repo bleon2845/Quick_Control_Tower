@@ -11,6 +11,7 @@ import FinanceMetricCard, {
 } from "@/components/finance/FinanceMetricCard";
 import { blIcon } from "@/components/finance/financeIcons";
 import { SectionTitle } from "@/components/kpi/KpiCard";
+import TransportFreightQuotes from "@/components/brokerage/TransportFreightQuotes";
 import TransportQuotesMethodologyNotice from "@/components/brokerage/TransportQuotesMethodologyNotice";
 import { accentToStatus } from "@/lib/financeStatus";
 import {
@@ -124,6 +125,7 @@ export default function TransportQuotesTab({ filters }: TransportQuotesTabProps)
 
   return (
     <div className="space-y-4">
+      <TransportFreightQuotes embedded />
       <TransportQuotesMethodologyNotice />
       <SectionTitle>{t("brokerage.quotes.cardsTitle")}</SectionTitle>
       <FinanceMetricCardRow>

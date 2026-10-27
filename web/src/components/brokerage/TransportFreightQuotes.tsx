@@ -3,12 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import FinanceGrid from "@/components/finance/FinanceGrid";
+import QuoteMonthSummary from "@/components/brokerage/QuoteMonthSummary";
+import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
 import ModulePageHeader from "@/components/platform/ModulePageHeader";
 import PublicQuotePage from "@/components/quotes/PublicQuotePage";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetFreightQuote, apiListFreightQuotes } from "@/lib/api";
 import type { FreightQuoteDetail, FreightQuoteList } from "@/types/public-quotes";
+
+const LEDGER_EXPORT_CLASS =
+  "inline-flex items-center gap-1.5 rounded-[3px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:cursor-not-allowed disabled:opacity-50";
 
 const FIELD_CLASS =
   "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
@@ -24,8 +29,8 @@ function formatIssued(value: string): string {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export default function TransportFreightQuotes() {
-  const { t } = useTranslation();
+export default function TransportFreightQuotes({ embedded = false }: { embedded?: boolean }) {
+  const { t, locale } = useTranslation();
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const [monthValue, setMonthValue] = useState(currentMonthValue);
@@ -39,6 +44,13 @@ export default function TransportFreightQuotes() {
   const [opening, setOpening] = useState(false);
 
   const [year, month] = monthValue.split("-").map((part) => Number(part));
+  const monthLabel = useMemo(() => {
+    if (!year || !month) return "";
+    return new Intl.DateTimeFormat(locale === "es" ? "es" : "en", {
+      month: "long",
+      year: "numeric",
+    }).format(new Date(year, month - 1, 1));
+  }, [locale, month, year]);
 
   useEffect(() => {
     if (!authLoading && user?.userType === "client") {
@@ -129,14 +141,33 @@ export default function TransportFreightQuotes() {
 
   return (
     <div className="w-full">
-      <ModulePageHeader
-        kicker={t("sidebar.brokerage")}
-        title={t("brokerage.freightQuotes.title")}
-        subtitle={t("brokerage.freightQuotes.subtitle")}
-      />
+      {embedded ? null : (
+        <ModulePageHeader
+          kicker={t("sidebar.brokerage")}
+          title={t("brokerage.freightQuotes.title")}
+          subtitle={t("brokerage.freightQuotes.subtitle")}
+        />
+      )}
+
+      {list?.summary ? (
+        <QuoteMonthSummary
+          summary={list.summary}
+          monthLabel={monthLabel}
+          selectedService={serviceType}
+          selectedPreparer={preparerEmail}
+          onSelectService={setServiceType}
+          onSelectPreparer={setPreparerEmail}
+          t={t}
+        />
+      ) : loading ? (
+        <div className="flex min-h-24 items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />
+        </div>
+      ) : null}
 
       <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-3">
           <label className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
             {t("brokerage.freightQuotes.month")}
             <input
@@ -177,6 +208,14 @@ export default function TransportFreightQuotes() {
             </select>
           </label>
         </div>
+          <TableCsvExportButton
+            rows={rows}
+            columns={columns}
+            totalRows={rows.length}
+            downloadFilename={`quote-list-${year}-${String(month).padStart(2, "0")}.csv`}
+            className={`${LEDGER_EXPORT_CLASS} mb-0.5`}
+          />
+        </div>
 
         {error ? (
           <p className="mt-4 rounded-lg border border-ledger-neg bg-ledger-neg-bg px-4 py-3 text-sm text-ledger-neg" role="alert">
@@ -184,7 +223,7 @@ export default function TransportFreightQuotes() {
           </p>
         ) : null}
 
-        <div className={`mt-4 ${opening ? "cursor-wait" : "cursor-pointer"}`}>
+        <div className={`quote-list-grid mt-2 ${opening ? "cursor-wait" : "cursor-pointer"}`}>
           {loading && !list ? (
             <div className="flex min-h-24 items-center justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-quick-yellow border-t-transparent" />

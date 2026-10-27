@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-ModeCode = Literal["ALL", "LTL", "FTL"]
+ModeCode = Literal["ALL", "LTL", "FTL", "DEDICATED", "TRANSFER", "DRAYAGE"]
 
 
 @dataclass(frozen=True)

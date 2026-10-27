@@ -2,7 +2,12 @@
 
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { formatLastSyncDateTime } from "@/lib/formatLastSync";
-import type { BrokerageFilterState, BrokerageMeta, BrokerageMode } from "@/types/brokerage";
+import {
+  TRANSPORT_SERVICE_MODES,
+  type BrokerageFilterState,
+  type BrokerageMeta,
+  type BrokerageMode,
+} from "@/types/brokerage";
 
 type BrokerageFiltersPanelProps = {
   meta: BrokerageMeta | null | undefined;
@@ -65,10 +70,13 @@ export default function BrokerageFiltersPanel({
 }: BrokerageFiltersPanelProps) {
   const { t, locale } = useTranslation();
 
-  const modeOptions: Array<{ value: BrokerageMode; label: string }> = [
+  const modeLines = Array.from(new Set([...TRANSPORT_SERVICE_MODES, ...(meta?.lineas ?? [])]));
+  const modeOptions: Array<{ value: string; label: string }> = [
     { value: "ALL", label: t("brokerage.filters.allModes") },
-    { value: "LTL", label: "LTL" },
-    { value: "FTL", label: "FTL" },
+    ...modeLines.map((line) => ({
+      value: line,
+      label: line === "LTL" || line === "FTL" ? line : line.charAt(0) + line.slice(1).toLowerCase(),
+    })),
   ];
 
   const comercialOptions = [

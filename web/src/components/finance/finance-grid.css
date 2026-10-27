@@ -86,6 +86,11 @@
   font-size: 10.5px;
 }
 
+.quote-list-grid .ag-header-cell-comp-wrapper,
+.quote-list-grid .ag-header-cell-label {
+  justify-content: center;
+}
+
 [data-theme="ledger"] .ops-overview-grid .ag-header-cell:hover,
 [data-theme="ledger"] .ops-overview-grid .ag-header-active {
   background-color: #34332e !important;

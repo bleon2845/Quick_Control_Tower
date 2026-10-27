@@ -1,5 +1,5 @@
-import TransportFreightQuotes from "@/components/brokerage/TransportFreightQuotes";
+import { redirect } from "next/navigation";
 
 export default function TransportQuoteListPage() {
-  return <TransportFreightQuotes />;
+  redirect("/platform/brokerage/dashboard");
 }

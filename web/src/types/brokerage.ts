@@ -1,4 +1,18 @@
-export type BrokerageMode = "ALL" | "LTL" | "FTL";
+export type BrokerageMode =
+  | "ALL"
+  | "LTL"
+  | "FTL"
+  | "DEDICATED"
+  | "TRANSFER"
+  | "DRAYAGE";
+
+export const TRANSPORT_SERVICE_MODES: Exclude<BrokerageMode, "ALL">[] = [
+  "LTL",
+  "FTL",
+  "DEDICATED",
+  "TRANSFER",
+  "DRAYAGE",
+];
 
 export type BrokerageTab =
   | "quotes"

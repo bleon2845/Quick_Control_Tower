@@ -9,6 +9,15 @@ BL_LTL = "LTL"
 BL_FTL = "FTL"
 BL_WH_QUICK = "WH QUICK"
 
+# Transport Mode filter + Quotes cards: Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage.
+TRANSPORT_QUOTE_LINES: tuple[str, ...] = (
+    BL_LTL,
+    BL_FTL,
+    BL_DEDICATED,
+    BL_TRANSFER,
+    BL_DRAYAGE,
+)
+
 INCOME_ROWS: tuple[str, ...] = (
     BL_TRANSFER,
     BL_DEDICATED,

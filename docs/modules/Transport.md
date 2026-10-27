@@ -29,7 +29,7 @@ Control operativo de shipments Primus: facturación y margen, pendientes de book
 | UI layout | `/platform/brokerage` |
 | UI dashboard | `/platform/brokerage/dashboard` |
 | UI quote form | `/platform/brokerage/quotes` |
-| UI quote list | `/platform/brokerage/quote-list` |
+| UI quote list | Pestaña Quotes de `/platform/brokerage/dashboard`. `/platform/brokerage/quote-list` redirige ahí |
 | API | `/api/brokerage/*` |
 
 Autenticación: rol **company** (`require_company_user`). Usuarios `client` son redirigidos fuera del módulo.
@@ -44,7 +44,7 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 | `GET` | `/api/brokerage/tables` | Booking, tránsito (+ status filters), clientes, ranking |
 | `GET` | `/api/brokerage/quotes` | Quotes vs booked (paginado, Primus cost quotes) |
 | `GET` | `/api/brokerage/quotes-panel` | Pestaña Quotes: tarjetas LTL/FTL/Dedicated/Transfer/Drayage + tabla unificada Primus+QuickApp |
-| `GET` | `/api/brokerage/freight-quotes` | Registro de cotizaciones del formulario. Filtros: `year`, `month` (mes de emisión, America/New_York), `preparer_email`, `service_type` |
+| `GET` | `/api/brokerage/freight-quotes` | Registro de cotizaciones del formulario. Filtros: `year`, `month` (mes de emisión, America/New_York), `preparer_email`, `service_type`. `summary` cuenta el mes completo (total, línea, usuario y estado) aunque la tabla esté filtrada |
 | `GET` | `/api/brokerage/freight-quotes/{quote_number}` | Cotización completa para editarla |
 | `PUT` | `/api/brokerage/freight-quotes/{quote_number}` | Actualiza la cotización. Conserva número, fecha de emisión y vigencia. Guarda `edited_at` y `edited_by` |
 | `GET` | `/api/brokerage/stream` | SSE: `summary` → `charts` → `tables` → `done` |
@@ -52,13 +52,13 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 
 En Drayage, `drayage_port_side` (`pickup` o `delivery`) marca el extremo que es puerto. El otro extremo usa ZIP, país, ciudad y estado del catálogo, y la dirección la escribe el usuario.
 
-Al crear una cotización, el API envía un correo a `preparer_email` (Your email), por el SMTP ya configurado. Drayage usa el mensaje de tarifa (ruta, equipo y Sale Value). Los demás servicios envían el detalle completo. Si el correo no sale, la cotización queda guardada. Una edición no reenvía ese aviso. En Drayage, Commodity incluye General Cargo junto con las demás opciones, y el peso es opcional.
+El listado de cotizaciones del formulario vive en la pestaña Quotes del dashboard: tarjetas del mes seleccionado (total, línea de negocio, usuario y estado) y descarga en CSV de la tabla visible. Debajo sigue el panel Primus/QuickApp. Al crear una cotización, el API envía un correo a `preparer_email` (Your email), por el SMTP ya configurado. Drayage usa el mensaje de tarifa (ruta, equipo y Sale Value). Los demás servicios envían el detalle completo. Si el correo no sale, la cotización queda guardada. Una edición no reenvía ese aviso. En Drayage, Commodity incluye General Cargo junto con las demás opciones, y el peso es opcional. En Local, Commodity incluye Bonded además de las opciones generales. En Drayage, si el precio todavía no está, Sale value no es obligatorio y el estado queda en Working On The Price hasta que se registre.
 
 ### Query filters
 
 | Param | Valores | Notas |
 |-------|---------|--------|
-| `mode` | `ALL` \| `LTL` \| `FTL` | Línea de servicio |
+| `mode` | `ALL` \| `LTL` \| `FTL` \| `DEDICATED` \| `TRANSFER` \| `DRAYAGE` | Línea de servicio (Quotes + dashboard Primus) |
 | `comercial` | `ALL` o nombre | `user_name` en analytics |
 | `client` | `ALL` o third party | `third_party_name` |
 | `transitStatus` | `ALL` o status interno | Filtra tab / tabla de tránsito |
@@ -99,12 +99,12 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 
 ### Tabs
 
-1. **Quotes** — tarjetas por línea (Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage) y tabla unificada de cotizaciones  
-2. **Resumen Ejecutivo** — insight, KPIs facturado / promedio / margen, chart + tabla mensual LTL/FTL, embudo, alertas operativas  
-3. **Pendientes de Booking** — KPIs de riesgo + tabla de shipments  
-4. **En Tránsito · T&T** — tabla filtrable por `transitStatus` (filtro en panel superior)  
-5. **Concentración Clientes** — ranking o detalle por cliente (select Client en filtros)  
-6. **Ranking Comercial** — tabla reps, tendencia, clientes nuevos  
+1. **Summary** — insight, KPIs facturado / promedio / margen, chart + tabla mensual LTL/FTL, embudo, alertas operativas  
+2. **Quotes** — tarjetas por línea (Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage) y tabla unificada de cotizaciones  
+3. **Pending Booking** — KPIs de riesgo + tabla de shipments  
+4. **In Transit** — tabla filtrable por `transitStatus` (filtro en panel superior)  
+5. **Client Concentration** — ranking o detalle por cliente (select Client en filtros)  
+6. **Sales Ranking** — tabla reps, tendencia, clientes nuevos  
 
 Estilo de pestañas (tema Ledger): texto activo/hover en `ledger-ink` (casi negro corporativo) con underline `quick-yellow`; se evita blanco sobre fondo claro.
 

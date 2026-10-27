@@ -121,8 +121,8 @@ function funnelStageTitle(etapa: string): string {
 }
 
 const TABS: Array<{ id: BrokerageTab; labelKey: string }> = [
-  { id: "quotes", labelKey: "brokerage.tabs.quotes" },
   { id: "resumen", labelKey: "brokerage.tabs.resumen" },
+  { id: "quotes", labelKey: "brokerage.tabs.quotes" },
   { id: "booking", labelKey: "brokerage.tabs.booking" },
   { id: "transito", labelKey: "brokerage.tabs.transito" },
   { id: "clientes", labelKey: "brokerage.tabs.clientes" },
@@ -133,7 +133,7 @@ export default function BrokerageDashboard() {
   const { isAuthenticated, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { t } = useTranslation();
-  const [tab, setTab] = useState<BrokerageTab>("quotes");
+  const [tab, setTab] = useState<BrokerageTab>("resumen");
   const [monthlyChartMode, setMonthlyChartMode] = useState<BrokerageMode>("ALL");
   const [usMapMetric, setUsMapMetric] = useState<UsMapMetric>("count");
   const [usaMapReady, setUsaMapReady] = useState(false);
