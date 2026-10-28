@@ -10,7 +10,7 @@ ETL / Analysis  →  analytics tables  →  build snapshots  →  dashboard_snap
 User opens page  →  GET .../snapshot/stream  →  read JSON (fallback to live build)
 ```
 
-Finances web defaults to snapshot mode (`NEXT_PUBLIC_FINANCE_API_MODE=snapshot`). KPI Inbound/Outbound stay on live SSE unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`.
+Finances web defaults to snapshot mode (`NEXT_PUBLIC_FINANCE_API_MODE=snapshot`). Outbound KPI defaults to snapshot (`NEXT_PUBLIC_KPI_API_MODE=snapshot`); Inbound stays live unless that env is `snapshot` for inbound as well.
 
 A scheduler job at **10:20 UTC (05:20 Colombia)** runs `python -m services.etl.sync_finance_dashboard_snapshots` after the overnight finance ETL batch and Bigin 10:00/10:05, **even if some of those ETLs failed**. It refreshes Not Yet Invoiced and writes JSON only for the default analysis month (QBO day-10 rule) plus the last Analysis month — not 18 months and not a full QBO analytics rebuild. Pipeline `finance_dashboard_snapshots` is listed on **ETL status**; `success` means the JSON views were written. Redis warm at 05:20 lasts ~6 h (through the 11:00 Colombia peak). The finance snapshot stream serves that JSON even if Bigin ran later the same day.
 
@@ -56,7 +56,7 @@ Finance snapshots also rebuild automatically at the end of **Settings → Run An
 | `GET /api/kpi/outbound/snapshot/stream` | Outbound SSE from snapshots |
 | `GET /api/snapshots/status` | Storage + hit/miss metrics |
 
-Missing snapshot sections fall back to live v1 builders with a log warning.
+Inbound missing snapshot sections fall back to live v1 builders. Outbound **All** (and the daily BENECASA / LANDERS / SALONIN month) never falls back to live pandas — the API serves the last JSON or a pending empty payload.
 
 ## Frontend
 
@@ -67,7 +67,7 @@ NEXT_PUBLIC_FINANCE_API_MODE=snapshot
 NEXT_PUBLIC_KPI_API_MODE=snapshot
 ```
 
-Finances defaults to `snapshot` (Docker build-arg and `.env.example`). Omit or set `default` to use live `/stream`. KPI still defaults to live.
+Finances and Outbound default to `snapshot` (Docker build-arg and `.env.example`). Inbound stays live unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`. Outbound views are rebuilt once per Colombia day after the first Mintsoft orders sync (`outbound_dashboard_snapshots`).
 
 ## Comparison workflow
 

@@ -1,8 +1,12 @@
 import type { KpiFilterState } from "@/types/kpi";
+import type { KpiDataset } from "@/lib/kpiQueryKeys";
 import { resolveApiBaseUrl } from "@/lib/apiBase";
 
-export function kpiApiMode(): "default" | "snapshot" {
+export function kpiApiMode(dataset?: KpiDataset): "default" | "snapshot" {
   const mode = process.env.NEXT_PUBLIC_KPI_API_MODE?.toLowerCase();
+  if (dataset === "outbound") {
+    return mode === "default" ? "default" : "snapshot";
+  }
   return mode === "snapshot" ? "snapshot" : "default";
 }
 
@@ -89,7 +93,7 @@ export function kpiStreamUrl(
   });
   const base = resolveApiBaseUrl();
   const streamPath =
-    kpiApiMode() === "snapshot"
+    kpiApiMode(dataset) === "snapshot"
       ? `/api/kpi/${dataset}/snapshot/stream`
       : `/api/kpi/${dataset}/stream`;
   return `${base}${streamPath}?${params.toString()}`;

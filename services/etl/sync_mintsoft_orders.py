@@ -89,7 +89,6 @@ _ORDERS_TIMING_PHASES: tuple[tuple[str, str], ...] = (
     ("list_upsert", "Upsert mintsoft_orders_list + namevalues"),
     ("analytics", "Refresh mintsoft_orders_analytics"),
     ("materialized_views", "Refresh MVs / capas mensuales"),
-    ("warm_cache", "Warm cache outbound"),
 )
 
 
@@ -589,21 +588,14 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         t_phase = time.perf_counter()
         try:
-            from api.app.services.kpi.warm_cache import warm_kpi_caches
             from services.kpi_mv import refresh_kpi_materialized_views
 
             _log("Actualizando capas mensuales outbound + inbound…\n")
             refresh_kpi_materialized_views(outbound_verbose=True)
             timings["materialized_views"] = time.perf_counter() - t_phase
-
-            t_warm = time.perf_counter()
-            warm_kpi_caches(["outbound"])
-            timings["warm_cache"] = time.perf_counter() - t_warm
-            _log("KPI outbound cache warmed.")
         except Exception as warm_exc:
             timings["materialized_views"] = timings.get("materialized_views", 0.0)
-            timings["warm_cache"] = 0.0
-            _log(f"KPI warm cache skipped: {warm_exc}")
+            _log(f"KPI monthly layers skipped: {warm_exc}")
 
         timings["total"] = time.perf_counter() - t0
         _log(

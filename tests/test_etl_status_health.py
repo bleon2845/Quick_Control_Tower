@@ -14,6 +14,7 @@ from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ASN,
     PIPELINE_MINTSOFT_CLIENTS,
     PIPELINE_MINTSOFT_ORDERS,
+    PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
     PIPELINE_QUICKBOOKS_QBO,
     serialize_etl_run,
 )
@@ -41,11 +42,16 @@ def test_active_catalog_omits_paused_easypost() -> None:
     names = {spec.pipeline for spec in ACTIVE_ETL_PIPELINES}
     assert PIPELINE_EASYPOST_WEEKLY_RATES not in names
     assert PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS in names
-    assert len(ACTIVE_ETL_PIPELINES) == 13
+    assert PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS in names
+    assert len(ACTIVE_ETL_PIPELINES) == 14
     snapshots = next(
         spec for spec in ACTIVE_ETL_PIPELINES if spec.pipeline == PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS
     )
     assert snapshots.slots_utc == ((10, 20),)
+    outbound_views = next(
+        spec for spec in ACTIVE_ETL_PIPELINES if spec.pipeline == PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS
+    )
+    assert outbound_views.slots_utc == ((11, 0),)
 
 
 def test_never_run_and_error() -> None:

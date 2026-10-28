@@ -42,6 +42,7 @@ PIPELINE_QUICKBOOKS_QBO_EXTRACT_TEST = "quickbooks_qbo_extract_test"
 PIPELINE_QUICKBOOKS_QBO = "quickbooks_qbo"
 PIPELINE_WAREHOUSE_STORAGE = "warehouse_storage"
 PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS = "finance_dashboard_snapshots"
+PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS = "outbound_dashboard_snapshots"
 
 
 def _iso_utc(value: Any) -> str | None:

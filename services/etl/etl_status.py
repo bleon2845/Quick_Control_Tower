@@ -28,6 +28,7 @@ from services.etl.sync_run_log import (
     PIPELINE_QUICKBOOKS_QBO,
     PIPELINE_WAREHOUSE_STORAGE,
     PIPELINE_FINANCE_DASHBOARD_SNAPSHOTS,
+    PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
 )
 
 EtlHealth = Literal["ok", "stale", "error", "never_run"]
@@ -145,6 +146,14 @@ ACTIVE_ETL_PIPELINES: tuple[EtlPipelineSpec, ...] = (
         "Finance dashboard views",
         24,
         ((10, 20),),
+    ),
+    # Encadenado al primer mintsoft_orders OK del día Colombia (no cron propio).
+    EtlPipelineSpec(
+        PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
+        "Vistas Outbound",
+        "Outbound dashboard views",
+        24,
+        ((11, 0),),
     ),
 )
 

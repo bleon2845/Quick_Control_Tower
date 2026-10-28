@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   apiGetOutboundDetail,
+  apiGetOutboundMeta,
   apiGetOutboundTable,
-  apiInvalidateKpiCache,
 } from "@/lib/api";
 import { formatDecimal, formatNumber, formatPct, inFullComplianceAccent } from "@/lib/kpiFormat";
 import {
@@ -89,9 +90,12 @@ export default function OutboundDashboardView() {
     [],
   );
 
-  const invalidateCache = useCallback(async () => {
-    if (isAuthenticated) await apiInvalidateKpiCache(null, "outbound");
-  }, [isAuthenticated]);
+  const metaQuery = useQuery({
+    queryKey: ["kpi", "outbound", "meta"],
+    queryFn: () => apiGetOutboundMeta(),
+    enabled: isAuthenticated && !authLoading,
+    staleTime: 60_000,
+  });
 
   const {
     filters,
@@ -103,9 +107,7 @@ export default function OutboundDashboardView() {
     handleFilterChange,
     refresh,
     appliedFilters,
-    refreshZone,
     zoneTimestamps,
-    zoneRefreshing,
     dataUpdatedAt,
   } = useKpiProgressiveDashboard<OutboundDashboard>({
       authenticated: isAuthenticated,
@@ -113,7 +115,6 @@ export default function OutboundDashboardView() {
       initialFilters,
       dataset: "outbound",
       mergePayload,
-      onInvalidateCache: invalidateCache,
     });
 
   const resetFilters = useCallback(() => {
@@ -215,7 +216,7 @@ export default function OutboundDashboardView() {
     <KpiModuleFrame titleKey="kpi.outbound.title" subtitleKey="kpi.outbound.subtitle">
       <KpiFiltersBar
         filters={filters}
-        meta={data?.meta}
+        meta={data?.meta ?? metaQuery.data}
         onChange={handleFilterChange}
         onRefresh={refresh}
         loading={loading || refreshing}
@@ -249,8 +250,7 @@ export default function OutboundDashboardView() {
           <KpiSectionTitle
             title="Orders Compliance"
             updatedAt={zoneTimestamps.summary}
-            onRefresh={() => refreshZone("summary")}
-            refreshing={zoneRefreshing === "summary"}
+            onRefresh={refresh}
           />
           <KpiGrid cols={isLanders ? 6 : 4}>
             <KpiCard
@@ -350,8 +350,7 @@ export default function OutboundDashboardView() {
               <KpiSectionTitle
                 title="Analytics Charts"
                 updatedAt={zoneTimestamps.charts}
-                onRefresh={() => refreshZone("charts")}
-                refreshing={zoneRefreshing === "charts"}
+                onRefresh={refresh}
               />
               <div className="mb-4 flex flex-wrap gap-2">
                 {visibleChartSections.map(({ key, label }) => (

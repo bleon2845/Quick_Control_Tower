@@ -440,6 +440,19 @@ export async function apiGetInboundTablesMeta(
   return res.json();
 }
 
+export async function apiGetOutboundMeta(
+  token?: string | null,
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi").KpiMeta> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/outbound/meta`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export async function apiGetOutboundSummary(
   token: string | null,
   filters: { year: string; month: string; period: string; client: string },

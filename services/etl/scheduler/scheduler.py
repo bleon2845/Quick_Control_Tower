@@ -16,6 +16,8 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
   - sync_mintsoft_asn: 12:30, 17:30, 22:30 UTC = 07:30, 12:30, 17:30 Colombia
   - sync_mintsoft_orders: cada hora :00 entre 11:00 y 23:00 UTC = 06:00–18:00 Colombia
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
+    → sync_outbound_dashboard_snapshots: subprocess tras el primer orders OK del día Colombia
+      (All + BENECASA/LANDERS/SALONIN; omite si ya hay success o si pisa ASN/:00)
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
   - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
   - sync_primus_quotes: 06:22 UTC (diario) = 01:22 Colombia (Transport Quotes LTL/FTL)
@@ -97,6 +99,7 @@ _BIGIN_SUBPROCESS_TIMEOUT_S = 12 * 60
 _WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S = 15 * 60
 _PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S = 12 * 60
 _FINANCE_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 30 * 60
+_OUTBOUND_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 12 * 60
 
 
 def _run_etl_subprocess(
@@ -271,6 +274,28 @@ def _run_mintsoft_orders_job(logger: logging.Logger) -> None:
         return
 
     _run_mintsoft_orders_new_job(logger)
+    _run_outbound_dashboard_snapshots_job(logger)
+
+
+def _run_outbound_dashboard_snapshots_job(logger: logging.Logger) -> None:
+    """JSON Outbound diario: solo el primer orders OK, y si no pisa ASN ni el :00 siguiente."""
+    from services.etl.sync_outbound_dashboard_snapshots import (
+        outbound_dashboard_snapshots_needed,
+    )
+    from services.etl.sync_run_log import PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS
+
+    should_run, reason = outbound_dashboard_snapshots_needed()
+    if not should_run:
+        logger.info("outbound dashboard snapshots omitido: %s", reason)
+        return
+
+    _run_etl_subprocess(
+        logger,
+        job_name="sync_outbound_dashboard_snapshots",
+        module="services.etl.sync_outbound_dashboard_snapshots",
+        pipeline=PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
+        timeout_s=_OUTBOUND_DASHBOARD_SNAPSHOTS_TIMEOUT_S,
+    )
 
 
 def _run_primus_quotes_job(logger: logging.Logger) -> None:
@@ -552,7 +577,7 @@ def main() -> None:
     logger.info(
         "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "
         "ASN 12:30,17:30,22:30 UTC (07:30,12:30,17:30 Colombia); "
-        "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15); "
+        "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15, → outbound snapshots 1×/día); "
         "primus finance daily 06:15 UTC (01:15 Colombia); "
         "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
         "quickapp quotes 06:20 UTC (01:20 Colombia); "
@@ -563,6 +588,7 @@ def main() -> None:
         "(01:30/05:00/13:30/18:30 Colombia, fuera de orders :00); "
         "bigin activities +5 min; "
         "finance dashboard snapshots 10:20 UTC (05:20 Colombia); "
+        "outbound dashboard snapshots tras el primer orders del día; "
         "easypost rates PAUSADO "
         "(Ctrl+C). Logs en %s",
         _PROJECT_ROOT / "logs" / "scheduler.log",

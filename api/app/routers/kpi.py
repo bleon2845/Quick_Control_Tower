@@ -38,7 +38,11 @@ from api.app.services.kpi.outbound_service import (
     build_outbound_tables_meta,
 )
 from api.app.services.kpi.inbound_snapshot_service import read_inbound_snapshot_stream
-from api.app.services.kpi.outbound_snapshot_service import read_outbound_snapshot_stream
+from api.app.services.kpi.outbound_snapshot_service import (
+    allow_live_outbound_rebuild,
+    outbound_snapshot_pending_payload,
+    read_outbound_snapshot_stream,
+)
 from api.app.services.kpi.response_cache import invalidate_response_cache
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, PIPELINE_MINTSOFT_ORDERS
 
@@ -363,27 +367,51 @@ def outbound_in_full_detail(
     )
 
 
-@router.get("/outbound/stream")
-async def outbound_stream(
-    auth: Annotated[AuthContext, Depends(require_auth_context)],
-    params: Annotated[KpiFilterParams, Depends(_filter_params)],
-) -> StreamingResponse:
-    user = auth.user
+async def _outbound_section(
+    section: str,
+    cached: dict[str, dict[str, Any] | None],
+    builder: Callable[..., Any],
+    user: Any,
+    params: KpiFilterParams,
+) -> Any:
+    hit = cached.get(section)
+    if isinstance(hit, dict):
+        return {**hit, "snapshot": True}
+    if allow_live_outbound_rebuild(params):
+        return await _kpi_section(section, builder, user, params)
+    return outbound_snapshot_pending_payload(user)
 
+
+def _outbound_sse_response(user: Any, params: KpiFilterParams) -> StreamingResponse:
     async def event_generator() -> AsyncIterator[str]:
         stream_start = time.perf_counter()
+        cached = await run_in_threadpool(partial(read_outbound_snapshot_stream, params))
 
-        summary = await _kpi_section("summary", build_outbound_summary, user, params)
+        t0 = time.perf_counter()
+        summary = await _outbound_section(
+            "summary", cached, build_outbound_summary, user, params
+        )
+        if isinstance(summary, dict):
+            summary = with_kpi_last_sync(summary, PIPELINE_MINTSOFT_ORDERS)
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
         yield _sse_event("summary", summary)
         if summary.get("empty") or summary.get("error"):
             yield _sse_event("done", {"ok": True})
             record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
             return
 
-        charts = await _kpi_section("charts", build_outbound_charts, user, params)
+        t0 = time.perf_counter()
+        charts = await _outbound_section(
+            "charts", cached, build_outbound_charts, user, params
+        )
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
         yield _sse_event("charts", charts)
 
-        tables_meta = await _kpi_section("tables_meta", build_outbound_tables_meta, user, params)
+        t0 = time.perf_counter()
+        tables_meta = await _outbound_section(
+            "tables_meta", cached, build_outbound_tables_meta, user, params
+        )
+        record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
         yield _sse_event("tables_meta", tables_meta)
         yield _sse_event("done", {"ok": True})
         record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
@@ -393,6 +421,14 @@ async def outbound_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/outbound/stream")
+async def outbound_stream(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    params: Annotated[KpiFilterParams, Depends(_filter_params)],
+) -> StreamingResponse:
+    return _outbound_sse_response(auth.user, params)
 
 
 @router.get("/outbound/snapshot/stream")
@@ -400,49 +436,4 @@ async def outbound_snapshot_stream(
     auth: Annotated[AuthContext, Depends(require_auth_context)],
     params: Annotated[KpiFilterParams, Depends(_filter_params)],
 ) -> StreamingResponse:
-    user = auth.user
-
-    async def event_generator() -> AsyncIterator[str]:
-        stream_start = time.perf_counter()
-        cached = await run_in_threadpool(partial(read_outbound_snapshot_stream, params))
-
-        t0 = time.perf_counter()
-        summary = cached.get("summary") or await _kpi_section(
-            "summary", build_outbound_summary, user, params
-        )
-        if isinstance(summary, dict):
-            summary = with_kpi_last_sync(summary, PIPELINE_MINTSOFT_ORDERS)
-        if cached.get("summary"):
-            summary = {**summary, "snapshot": True}
-            record_latency_ms((time.perf_counter() - t0) * 1000, section="summary")
-        yield _sse_event("summary", summary)
-        if summary.get("empty") or summary.get("error"):
-            yield _sse_event("done", {"ok": True})
-            record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
-            return
-
-        t0 = time.perf_counter()
-        charts = cached.get("charts") or await _kpi_section(
-            "charts", build_outbound_charts, user, params
-        )
-        if cached.get("charts"):
-            charts = {**charts, "snapshot": True}
-            record_latency_ms((time.perf_counter() - t0) * 1000, section="charts")
-        yield _sse_event("charts", charts)
-
-        t0 = time.perf_counter()
-        tables_meta = cached.get("tables_meta") or await _kpi_section(
-            "tables_meta", build_outbound_tables_meta, user, params
-        )
-        if cached.get("tables_meta"):
-            tables_meta = {**tables_meta, "snapshot": True}
-            record_latency_ms((time.perf_counter() - t0) * 1000, section="tables_meta")
-        yield _sse_event("tables_meta", tables_meta)
-        yield _sse_event("done", {"ok": True})
-        record_latency_ms((time.perf_counter() - stream_start) * 1000, section="stream")
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return _outbound_sse_response(auth.user, params)
