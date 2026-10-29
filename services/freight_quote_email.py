@@ -87,11 +87,10 @@ def _drayage_body(quote: NormalizedPublicQuote) -> str:
         rule,
         "Service Details",
         "",
-        f"Route: {_city_state(quote, 'origin')} \u2192 {_city_state(quote, 'destination')}",
+        f"Route: {_route_place(quote, 'origin')} \u2192 {_route_place(quote, 'destination')}",
         f"All-In Rate: USD {_usd(quote.sale_amount)}",
         "",
         "Includes:",
-        "",
         _included_equipment(quote),
         "Fuel surcharge (FSC)",
         "1 chassis",
@@ -99,17 +98,19 @@ def _drayage_body(quote: NormalizedPublicQuote) -> str:
         rule,
         "Additional Charges (if applicable)",
         "",
-        "Chassis: ",
-        "Chassis Split: ",
-        "Storage: ",
-        "Detention: ",
-        "Pre-pull: ",
-        "Overweight: ",
-        "Tri-axle: ",
+        "Chassis: $50.00/day (min 2 days out of Miami)",
+        "Chassis Split: $110.00 (per occurrence \u2013 for ramp movements)",
+        "Storage: $60.00/per Day",
+        "Detention: 1 hour free \u2192 $100.00/hour after",
+        "Pre-pull: $180.00 (if needed)",
+        "Reefer: $180.00",
+        "Hazmat: $180.00",
+        "Overweight: $150.00 (20' over 32k lbs / 40' over 44k lbs)",
+        "Tri-axle: $90.00/day",
         "Applies to 20\u2019 over 38,000 lbs or 40\u2019 over 46,000 lbs",
-        "Export Fee (FIT,PEV): ",
+        "Export Fee (FIT,PEV) (Export Fee + Admin Fee)",
         "Others: Layover, Terminal Fees, tolls and scale tickets may apply**",
-        "",
+        rule,
         "\U0001f4cc This rate is subject to availability and confirmation at the time of booking.",
         "",
         "Looking forward to your feedback!",
@@ -117,10 +118,16 @@ def _drayage_body(quote: NormalizedPublicQuote) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _city_state(quote: NormalizedPublicQuote, side: str) -> str:
+def _route_place(quote: NormalizedPublicQuote, side: str) -> str:
+    """City and state. The side that is not the port also shows its ZIP."""
     city = getattr(quote, f"{side}_city")
     state = getattr(quote, f"{side}_state")
-    return f"{city}, {state}"
+    place = f"{city}, {state}"
+    inland = {"pickup": "destination", "delivery": "origin"}.get(quote.drayage_port_side or "")
+    if side != inland:
+        return place
+    zip_code = str(getattr(quote, f"{side}_zip") or "").strip()
+    return f"{place} {zip_code}" if zip_code else place
 
 
 _EQUIPMENT_INCLUDE = {

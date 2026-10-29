@@ -124,7 +124,9 @@ def test_drayage_email_uses_the_rate_message() -> None:
     _to, _subject, body = quote_created_message(quote, stored)
 
     assert "Good day," in body
-    assert "Route: Miami, FL → Miami, FL" in body
+    assert "Route: Miami, FL → Miami, FL 33132" in body
+    delivery_side = replace(quote, drayage_port_side="delivery")
+    assert "Route: Miami, FL 33101 → Miami, FL" in quote_created_message(delivery_side, stored)[2]
     assert "All-In Rate: USD $470.00" in body
     assert "40' dry container (DRY)" in body
     assert _included_equipment(replace(quote, equipment_type="Container 20'")) == "20' dry container (DRY)"
@@ -134,7 +136,10 @@ def test_drayage_email_uses_the_rate_message() -> None:
     assert _included_equipment(replace(quote, commodity="Reefer")) == "40' reefer container (REEFER)"
     assert "Fuel surcharge (FSC)" in body
     assert "1 hour of free waiting time" in body
-    assert "Pre-pull:" in body
+    assert "Chassis: $50.00/day (min 2 days out of Miami)" in body
+    assert "Pre-pull: $180.00 (if needed)" in body
+    assert "Reefer: $180.00" in body
+    assert "Hazmat: $180.00" in body
     assert "Applies to 20’ over 38,000 lbs or 40’ over 46,000 lbs" in body
     assert "This rate is subject to availability and confirmation at the time of booking." in body
     assert "Acme Logistics" not in body
