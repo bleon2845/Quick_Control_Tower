@@ -101,10 +101,13 @@ export interface FreightQuoteListItem {
 export interface FreightQuoteCount {
   key: string;
   count: number;
+  sale?: number;
 }
 
 export interface FreightQuoteMonthSummary {
   total: number;
+  total_sale?: number;
+  open?: number;
   by_service: FreightQuoteCount[];
   by_preparer: FreightQuoteCount[];
   by_status: FreightQuoteCount[];

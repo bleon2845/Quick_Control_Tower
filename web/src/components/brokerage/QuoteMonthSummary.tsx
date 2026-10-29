@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Flag, Layers, Users } from "lucide-react";
+import { formatUsd } from "@/components/finance/FinanceMetricCard";
 import { blIcon } from "@/components/finance/financeIcons";
 import { LEDGER_COLORS } from "@/components/kpi/charts/theme";
 import { formatNumber } from "@/lib/kpiFormat";
@@ -20,7 +21,9 @@ const STATUS_COLORS: Record<string, string> = {
   "Working On The Price": "#4C6A8A",
 };
 
-const OPEN_STATUSES = ["Quoted", "Awaiting a Response", "Pending Review"];
+const CLOSED_STATUSES = new Set(["Won", "Lost", "Cancelled"]);
+
+type LineMetric = "quotes" | "sale";
 
 /** Inline on purpose: the Ledger theme remaps the `text-white` class to ink. */
 const ON_DARK = "#FFFFFF";
@@ -44,6 +47,19 @@ function countOf(items: FreightQuoteCount[], key: string): number {
   return items.find((item) => item.key === key)?.count ?? 0;
 }
 
+function openQuoteCount(items: FreightQuoteCount[], fallbackTotal: number, reported?: number): number {
+  if (reported != null) return reported;
+  const closed = items.reduce(
+    (sum, item) => (CLOSED_STATUSES.has(item.key) ? sum + item.count : sum),
+    0,
+  );
+  return Math.max(0, fallbackTotal - closed);
+}
+
+function lineMetricValue(item: FreightQuoteCount, metric: LineMetric): number {
+  return metric === "sale" ? item.sale ?? 0 : item.count;
+}
+
 export function preparerLabel(email: string): string {
   const local = email.split("@")[0] ?? email;
   return local
@@ -53,14 +69,24 @@ export function preparerLabel(email: string): string {
     .join(" ");
 }
 
-function CardHeader({ icon: Icon, title, hint }: { icon: typeof Layers; title: string; hint?: string }) {
+function CardHeader({
+  icon: Icon,
+  title,
+  hint,
+  action,
+}: {
+  icon: typeof Layers;
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-ledger-rule-soft px-4 py-2.5">
-      <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ledger-ink">
-        <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+      <h3 className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-ledger-ink">
+        <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
         {title}
       </h3>
-      {hint ? <span className="truncate text-[11.5px] text-ledger-ink-3">{hint}</span> : null}
+      {action ?? (hint ? <span className="truncate text-[11.5px] text-ledger-ink-3">{hint}</span> : null)}
     </div>
   );
 }
@@ -81,6 +107,7 @@ function Donut({
   onHover,
   onSelect,
   totalLabel,
+  formatValue = formatNumber,
 }: {
   items: FreightQuoteCount[];
   total: number;
@@ -88,6 +115,7 @@ function Donut({
   onHover: (key: string | null) => void;
   onSelect: (key: string) => void;
   totalLabel: string;
+  formatValue?: (value: number) => string;
 }) {
   const radius = 60;
   const circumference = 2 * Math.PI * radius;
@@ -124,8 +152,8 @@ function Donut({
             return slice;
           })
         : null}
-      <text x="80" y="80" textAnchor="middle" fontSize="26" fontWeight="600" fill={LEDGER_COLORS.ink}>
-        {formatNumber(focused ? focused.count : total)}
+      <text x="80" y="80" textAnchor="middle" fontSize="22" fontWeight="600" fill={LEDGER_COLORS.ink}>
+        {formatValue(focused ? focused.count : total)}
       </text>
       <text x="80" y="98" textAnchor="middle" fontSize="11" fill={LEDGER_COLORS.ink3}>
         {focused ? focused.key : totalLabel}
@@ -161,11 +189,20 @@ export default function QuoteMonthSummary({
   t,
 }: QuoteMonthSummaryProps) {
   const [hoveredLine, setHoveredLine] = useState<string | null>(null);
+  const [lineMetric, setLineMetric] = useState<LineMetric>("quotes");
   const total = summary.total;
   const lines = summary.by_service;
-  const lineMax = Math.max(0, ...lines.map((item) => item.count));
-  const topLine = lines.find((item) => item.count === lineMax && lineMax > 0);
-  const linesWithQuotes = lines.filter((item) => item.count > 0).length;
+  const lineItems = lines.map((item) => ({
+    key: item.key,
+    count: lineMetricValue(item, lineMetric),
+  }));
+  const lineTotal =
+    lineMetric === "sale"
+      ? (summary.total_sale ?? lineItems.reduce((sum, item) => sum + item.count, 0))
+      : total;
+  const lineMax = Math.max(0, ...lineItems.map((item) => item.count));
+  const topLine = lineItems.find((item) => item.count === lineMax && lineMax > 0);
+  const linesWithQuotes = lineItems.filter((item) => item.count > 0).length;
 
   const users = useMemo(
     () => [...summary.by_preparer].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
@@ -177,7 +214,7 @@ export default function QuoteMonthSummary({
   const statusMax = Math.max(0, ...statuses.map((item) => item.count));
   const won = countOf(statuses, "Won");
   const answered = won + countOf(statuses, "Lost");
-  const open = OPEN_STATUSES.reduce((sum, key) => sum + countOf(statuses, key), 0);
+  const open = openQuoteCount(statuses, total, summary.open);
   const funnel = [
     { key: "created", label: t("brokerage.freightQuotes.created"), count: total, color: LEDGER_COLORS.ink },
     { key: "answered", label: t("brokerage.freightQuotes.answered"), count: answered, color: LEDGER_COLORS.ink2 },
@@ -188,6 +225,9 @@ export default function QuoteMonthSummary({
   const togglePreparer = (key: string) => onSelectPreparer(selectedPreparer === key ? "" : key);
   const activeLine = hoveredLine ?? (selectedService || null);
   const quotesWord = t("brokerage.freightQuotes.quotesWord");
+  const lineTotalLabel =
+    lineMetric === "sale" ? t("brokerage.freightQuotes.shareSale") : quotesWord;
+  const formatLineValue = lineMetric === "sale" ? formatUsd : formatNumber;
 
   return (
     <section className="mb-6">
@@ -201,22 +241,48 @@ export default function QuoteMonthSummary({
       <div className="grid items-stretch gap-3 lg:grid-cols-3">
         {/* By business line */}
         <article className="flex flex-col overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface shadow-[0_1px_2px_rgba(28,27,25,0.05)]">
-          <CardHeader icon={Layers} title={t("brokerage.freightQuotes.byLine")} hint={t("brokerage.freightQuotes.clickToFilter")} />
+          <CardHeader
+            icon={Layers}
+            title={t("brokerage.freightQuotes.byLine")}
+            action={
+              <div className="flex shrink-0 gap-1" role="group" aria-label={t("brokerage.freightQuotes.shareMetric")}>
+                {(["quotes", "sale"] as LineMetric[]).map((metric) => (
+                  <button
+                    key={metric}
+                    type="button"
+                    onClick={() => setLineMetric(metric)}
+                    className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-semibold ${
+                      lineMetric === metric
+                        ? "bg-quick-yellow text-ledger-ink"
+                        : "border border-ledger-rule text-ledger-ink-2"
+                    }`}
+                  >
+                    {metric === "sale"
+                      ? t("brokerage.freightQuotes.shareSale")
+                      : t("brokerage.freightQuotes.shareQuotes")}
+                  </button>
+                ))}
+              </div>
+            }
+          />
           <div className="flex flex-1 flex-col px-4 py-3">
             <div className="flex items-center gap-4">
               <Donut
-                items={lines}
-                total={total}
+                items={lineItems}
+                total={lineTotal}
                 active={activeLine}
                 onHover={setHoveredLine}
                 onSelect={toggleService}
-                totalLabel={quotesWord}
+                totalLabel={lineTotalLabel}
+                formatValue={formatLineValue}
               />
               <div className="grid flex-1 gap-2">
                 <MiniStat
                   label={t("brokerage.freightQuotes.topLine")}
                   value={topLine?.key ?? "—"}
-                  detail={topLine ? `${formatNumber(topLine.count)} · ${pct(topLine.count, total)}` : ""}
+                  detail={
+                    topLine ? `${formatLineValue(topLine.count)} · ${pct(topLine.count, lineTotal)}` : ""
+                  }
                 />
                 <MiniStat
                   label={t("brokerage.freightQuotes.linesWithQuotes")}
@@ -226,7 +292,7 @@ export default function QuoteMonthSummary({
               </div>
             </div>
             <div className="mt-3 flex flex-1 flex-col justify-between">
-              {lines.map((item, index) => {
+              {lineItems.map((item, index) => {
                 const Icon = blIcon(item.key);
                 const color = LINE_COLORS[index % LINE_COLORS.length];
                 const selected = selectedService === item.key;
@@ -238,7 +304,7 @@ export default function QuoteMonthSummary({
                     onClick={() => toggleService(item.key)}
                     onMouseEnter={() => setHoveredLine(item.key)}
                     onMouseLeave={() => setHoveredLine(null)}
-                    className={`${ROW_BUTTON} grid-cols-[10px_minmax(0,7.5rem)_1fr_2rem_3rem] ${
+                    className={`${ROW_BUTTON} grid-cols-[10px_minmax(0,7.5rem)_1fr_minmax(2.25rem,auto)_3.25rem] ${
                       selected || hoveredLine === item.key ? "bg-ledger-paper shadow-[inset_3px_0_0_#FDD402]" : ""
                     }`}
                   >
@@ -248,8 +314,10 @@ export default function QuoteMonthSummary({
                       {item.key}
                     </span>
                     <Track value={item.count} max={lineMax} color={color} />
-                    <span className="text-right font-semibold tabular-nums text-ledger-ink">{formatNumber(item.count)}</span>
-                    <span className="text-right tabular-nums text-ledger-ink-3">{pct(item.count, total)}</span>
+                    <span className="text-right font-semibold tabular-nums text-ledger-ink">
+                      {formatLineValue(item.count)}
+                    </span>
+                    <span className="text-right tabular-nums text-ledger-ink-3">{pct(item.count, lineTotal)}</span>
                   </button>
                 );
               })}

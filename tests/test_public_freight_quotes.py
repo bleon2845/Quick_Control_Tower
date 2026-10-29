@@ -339,6 +339,19 @@ def test_freight_quote_list_filters_keep_the_month_and_reject_unknown_lines() ->
         freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type="LTL")
 
 
+def test_open_status_is_everything_except_won_lost_cancelled() -> None:
+    from services.public_freight_quotes import freight_quote_is_open
+
+    assert freight_quote_is_open("Quoted")
+    assert freight_quote_is_open("Awaiting a Response")
+    assert freight_quote_is_open("Pending Review")
+    assert freight_quote_is_open("Working On The Price")
+    assert freight_quote_is_open("Anything Else")
+    assert not freight_quote_is_open("Won")
+    assert not freight_quote_is_open("Lost")
+    assert not freight_quote_is_open("Cancelled")
+
+
 def test_month_summary_counts_every_line_user_and_status() -> None:
     summary = freight_quote_month_summary(
         [
@@ -346,31 +359,43 @@ def test_month_summary_counts_every_line_user_and_status() -> None:
                 "service_type": "Drayage",
                 "preparer_email": "Laura.Aguirre@quick.us",
                 "quote_status": "Won",
+                "sale_amount": "1000",
             },
             {
                 "service_type": "Drayage",
                 "preparer_email": "juan.mesa@quick.us",
                 "quote_status": "Quoted",
+                "sale_amount": "250.5",
             },
             {
                 "service_type": "FTL",
                 "preparer_email": "laura.aguirre@quick.us",
                 "quote_status": "Lost",
+                "sale_amount": "400",
+            },
+            {
+                "service_type": "Local",
+                "preparer_email": "juan.mesa@quick.us",
+                "quote_status": "Working On The Price",
+                "sale_amount": None,
             },
         ]
     )
-    assert summary["total"] == 3
-    by_service = {item["key"]: item["count"] for item in summary["by_service"]}  # type: ignore[index,union-attr]
+    assert summary["total"] == 4
+    assert summary["open"] == 2
+    assert summary["total_sale"] == 1650.5
+    by_service = {item["key"]: item for item in summary["by_service"]}  # type: ignore[index,union-attr]
     by_preparer = {item["key"]: item["count"] for item in summary["by_preparer"]}  # type: ignore[index,union-attr]
     by_status = {item["key"]: item["count"] for item in summary["by_status"]}  # type: ignore[index,union-attr]
-    assert by_service["Drayage"] == 2
-    assert by_service["FTL"] == 1
-    assert by_service["Local"] == 0
+    assert by_service["Drayage"]["count"] == 2
+    assert by_service["Drayage"]["sale"] == 1250.5
+    assert by_service["FTL"]["count"] == 1
+    assert by_service["Local"]["count"] == 1
     assert by_preparer["laura.aguirre@quick.us"] == 2
-    assert by_preparer["juan.mesa@quick.us"] == 1
+    assert by_preparer["juan.mesa@quick.us"] == 2
     assert "brallan.leon@quick.us" not in by_preparer
     assert by_status["Won"] == 1
-    assert by_status["Working On The Price"] == 0
+    assert by_status["Working On The Price"] == 1
     assert by_status["Quoted"] == 1
     assert by_status["Lost"] == 1
     assert by_status["Cancelled"] == 0

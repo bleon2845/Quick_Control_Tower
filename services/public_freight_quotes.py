@@ -61,6 +61,7 @@ QUOTE_STATUSES = (
     "Cancelled",
 )
 PRICE_PENDING_STATUS = "Working On The Price"
+CLOSED_QUOTE_STATUSES = frozenset({"Won", "Lost", "Cancelled"})
 LOCAL_STATE = "FL"
 PORT_SIDES = ("pickup", "delivery")
 _CA_PROVINCES = frozenset(
@@ -708,29 +709,64 @@ def freight_quote_list_filters(
     return year, month, email, service
 
 
+def _sale_amount(value: object) -> float:
+    if value is None or value == "":
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def freight_quote_is_open(status: str | None) -> bool:
+    """Open = every status except Won, Lost, and Cancelled."""
+    return str(status or "").strip() not in CLOSED_QUOTE_STATUSES
+
+
 def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, object]:
     """Counts for one issue month, before the user and business-line filters."""
     services = {service: 0 for service in SERVICE_TYPES}
+    service_sales = {service: 0.0 for service in SERVICE_TYPES}
     preparers = {email: 0 for email in _LIST_PREPARERS}
     statuses = {status: 0 for status in _STATUS_SUMMARY}
+    total_sale = 0.0
+    open_count = 0
     for row in rows:
         service = str(row.get("service_type") or "")
+        sale = _sale_amount(row.get("sale_amount"))
+        total_sale += sale
         if service:
             services[service] = services.get(service, 0) + 1
+            service_sales[service] = service_sales.get(service, 0.0) + sale
         email = str(row.get("preparer_email") or "").strip().lower()
         if email and email in preparers:
             preparers[email] = preparers.get(email, 0) + 1
         status = str(row.get("quote_status") or "")
         if status:
             statuses[status] = statuses.get(status, 0) + 1
+        if freight_quote_is_open(status):
+            open_count += 1
 
     def packed(counts: dict[str, int], order: tuple[str, ...]) -> list[dict[str, object]]:
         keys = list(order) + [key for key in counts if key not in order]
         return [{"key": key, "count": counts[key]} for key in keys]
 
+    by_service = []
+    service_keys = list(SERVICE_TYPES) + [key for key in services if key not in SERVICE_TYPES]
+    for key in service_keys:
+        by_service.append(
+            {
+                "key": key,
+                "count": services.get(key, 0),
+                "sale": round(service_sales.get(key, 0.0), 2),
+            }
+        )
+
     return {
         "total": len(rows),
-        "by_service": packed(services, SERVICE_TYPES),
+        "total_sale": round(total_sale, 2),
+        "open": open_count,
+        "by_service": by_service,
         "by_preparer": packed(preparers, _LIST_PREPARERS),
         "by_status": packed(statuses, _STATUS_SUMMARY),
     }
