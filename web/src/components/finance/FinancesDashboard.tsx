@@ -27,6 +27,7 @@ import FinanceComplianceTable from "@/components/finance/FinanceComplianceTable"
 import FinanceDataTable from "@/components/finance/FinanceDataTable";
 import ComplianceGauges from "@/components/finance/ComplianceGauges";
 import LazyFinanceTable from "@/components/finance/LazyFinanceTable";
+import FinanceAlertsPanel from "@/components/finance/FinanceAlertsPanel";
 import { blIcon } from "@/components/finance/financeIcons";
 import KpiRefreshIndicator from "@/components/kpi/KpiRefreshIndicator";
 import KpiSectionTitle from "@/components/kpi/KpiSectionTitle";
@@ -300,39 +301,13 @@ export default function FinancesDashboard() {
                   rows={data.complianceBlTable.rows}
                 />
               )}
-              {(data.pendingReviewMeta?.totalRows ?? 0) > 0 ||
-              (data.missingBdmMeta?.totalRows ?? 0) > 0 ||
-              (data.negativeIncomeMeta?.totalRows ?? 0) > 0 ? (
-                <div className="flex flex-col gap-3">
-                  {(data.pendingReviewMeta?.totalRows ?? 0) > 0 && (
-                    <LazyFinanceTable
-                      title="Pending Review transactions"
-                      totalRows={data.pendingReviewMeta!.totalRows}
-                      filters={appliedFilters}
-                      table="pending_review"
-                      fetchPage={fetchTablePage}
-                    />
-                  )}
-                  {(data.missingBdmMeta?.totalRows ?? 0) > 0 && (
-                    <LazyFinanceTable
-                      title="Customers without BDM assignment"
-                      totalRows={data.missingBdmMeta!.totalRows}
-                      filters={appliedFilters}
-                      table="missing_bdm"
-                      fetchPage={fetchTablePage}
-                    />
-                  )}
-                  {(data.negativeIncomeMeta?.totalRows ?? 0) > 0 && (
-                    <LazyFinanceTable
-                      title={t("finance.negativeIncomeTitle")}
-                      totalRows={data.negativeIncomeMeta!.totalRows}
-                      filters={appliedFilters}
-                      table="negative_income"
-                      fetchPage={fetchTablePage}
-                    />
-                  )}
-                </div>
-              ) : null}
+              <FinanceAlertsPanel
+                pendingReviewRows={data.pendingReviewMeta?.totalRows ?? 0}
+                missingBdmRows={data.missingBdmMeta?.totalRows ?? 0}
+                negativeIncomeRows={data.negativeIncomeMeta?.totalRows ?? 0}
+                filters={appliedFilters}
+                fetchPage={fetchTablePage}
+              />
             </>
           )}
 
