@@ -54,9 +54,9 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
 | **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de QuickApp 06:20 |
 | **Activo** | `sync_mintsoft_clients` | **Lunes 03:00** | **Domingo 22:00** | Independiente del lote Finances 06:00 UTC |
-| **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK; → snapshots Outbound **1×/día** |
+| **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK |
 | **Activo** | `sync_mintsoft_orders_new` | Tras orders + cron **:15** UTC de respaldo | Tras orders; reintento **06:15–18:15** | Solo si orders OK y no hay success posterior |
-| **Activo** | `sync_outbound_dashboard_snapshots` | Tras el **primer** `mintsoft_orders` OK del día Colombia (subprocess) | Tras el primer orders **06:00** (si ese falló, tras el primero que cierre OK) | All + BENECASA / LANDERS / SALONIN. Omite si ya hay success, si pisa ASN **:30** o el orders **:00** siguiente. Timeout **12 min**. |
+| **Activo** | `sync_outbound_dashboard_snapshots` | Cron **:05** UTC **11:05–23:05** (subprocess) | Tras el primer orders **06:00** (si ese falló, el :05 siguiente) | All + BENECASA / LANDERS / SALONIN. No se encadena a orders (OOM/SIGKILL -9 en 1G). Omite si ya hay success, si orders sigue `running`, si pisa ASN **:30** o el :00 siguiente. Timeout **12 min**. |
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
 | **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
@@ -78,9 +78,9 @@ UTC 01:00  BI Smart services                             ← 20:00 Colombia día
      06:30  Bigin deals (+ activities 06:35)             ← 01:30 Colombia
      10:00  Bigin deals (+ activities 10:05)             ← 05:00 Colombia (antes del primer orders)
      10:20  finance dashboard snapshots (JSON vistas)    ← 05:20 Colombia
-     11:00  orders → orders_new → outbound snapshots (solo el primer OK del día)
-                                                             ← 06:00 Colombia (inicio franja)
-     12:00  orders → orders_new                          ← snapshots omitidos si ya hay success
+     11:00  orders → orders_new                          ← 06:00 Colombia (inicio franja)
+     11:05  outbound snapshots (solo el primer OK del día; horas siguientes omiten)
+     12:00  orders → orders_new
      12:30  ASN                                          ← 07:30 Colombia
      13:00–16:00  orders cada :00
      17:00  orders → orders_new
@@ -105,7 +105,8 @@ COL 20:00  BI Smart services
      01:25  warehouse storage snapshot
      01:30  Bigin deals → activities +5 min
      05:00  Bigin deals → activities +5 min
-     06:00  primer orders → orders_new → vistas Outbound (All, BENECASA, LANDERS, SALONIN)
+     06:00  primer orders → orders_new
+     06:05  vistas Outbound (All, BENECASA, LANDERS, SALONIN)
      07:00  orders → orders_new
      07:30  ASN
      …orders cada hora en punto hasta 18:00…
@@ -189,16 +190,16 @@ Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync
 
 | | |
 |--|--|
-| **Estado** | Activo (subprocess tras `orders_new` del **primer** `mintsoft_orders` OK del día Colombia) |
+| **Estado** | Activo (subprocess a **:05** UTC tras el **primer** `mintsoft_orders` OK del día Colombia) |
 | **Módulo Python** | `services/etl/sync_outbound_dashboard_snapshots.py` |
-| **Cron** | Ninguno propio. Lo encadena `_run_mintsoft_orders_job` si aún no hay success hoy |
-| **Servidor / Colombia** | Tras el primer orders (típicamente **11:00 UTC / 06:00 Colombia**) |
+| **Cron** | `hour=11-23, minute=5`. No se encadena a orders: el pandas in-process + el hijo superaban **1G** y Docker mandaba SIGKILL **-9**. |
+| **Servidor / Colombia** | **11:05 UTC / 06:05 Colombia** (si el primer orders falló, el :05 posterior al primer OK) |
 | **Pipeline `etl_sync_run`** | `outbound_dashboard_snapshots` |
 | **UI que alimenta** | [Outbound](Outbound.md) (`/platform/customer-kpi/outbound`) |
 
 **Qué hace:** escribe JSON `summary` / `charts` / `tables_meta` en `dashboard_snapshot` para el año+mes Colombia actual y clientes **All, BENECASA, LANDERS, SALONIN** (`QCT_OUTBOUND_SNAPSHOT_CLIENTS`). Warehouse / Overview **no** usa este job (sigue el horario de `orders_new`).
 
-**No interferir con otros jobs:** timeout **12 min**; no arranca si el tramo pisaría un ASN **:30** o el orders **:00** siguiente; las horas posteriores del día lo omiten (`already_success_today`). Si el primer orders falló, el siguiente OK del día lo intenta.
+**No interferir con otros jobs:** timeout **12 min**; no arranca si orders / orders_new siguen `running`, si el tramo pisaría un ASN **:30** o el orders **:00** siguiente; las horas posteriores del día lo omiten (`already_success_today`). Si el primer orders falló, el :05 siguiente al primer OK lo intenta.
 
 **Manual:** `python -m services.etl.sync_outbound_dashboard_snapshots`
 

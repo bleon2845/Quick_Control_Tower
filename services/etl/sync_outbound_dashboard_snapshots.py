@@ -1,8 +1,8 @@
 """Vistas JSON de Outbound (``dashboard_snapshot``) tras el primer orders del día.
 
-Corre en subprocess después de ``mintsoft_orders`` + ``mintsoft_orders_new`` del
-primer sync Colombia (típicamente 11:00 UTC / 06:00 Colombia). Timeout corto
-para no pisar ASN (:30) ni el orders de la hora siguiente (:00).
+Corre en subprocess propio a :05 UTC (11:05–23:05) para no compartir el tope
+de 1G del contenedor con ``mintsoft_orders`` in-process (SIGKILL -9). Timeout
+corto para no pisar ASN (:30) ni el orders de la hora siguiente (:00).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ if str(_ROOT) not in sys.path:
 
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS,
+    PIPELINE_MINTSOFT_ORDERS_NEW,
     PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
     begin_etl_sync,
     fetch_recent_runs,
@@ -73,16 +74,13 @@ def pipeline_success_on_colombia_day(
     return any(_in_colombia_day(row.get("finished_at"), start, end) for row in rows)
 
 
-def snapshot_currently_running(
+def pipeline_currently_running(
+    pipeline: str,
     now: datetime | None = None,
     *,
     stale_seconds: int = SNAPSHOT_TIMEOUT_S,
 ) -> bool:
-    rows = fetch_recent_runs(
-        limit=1,
-        pipeline=PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
-        status="running",
-    )
+    rows = fetch_recent_runs(limit=1, pipeline=pipeline, status="running")
     if not rows:
         return False
     started = _as_utc(rows[0].get("started_at"))
@@ -91,6 +89,18 @@ def snapshot_currently_running(
     clock = now or datetime.now(timezone.utc)
     clock = _as_utc(clock) or clock
     return (clock - started).total_seconds() < stale_seconds
+
+
+def snapshot_currently_running(
+    now: datetime | None = None,
+    *,
+    stale_seconds: int = SNAPSHOT_TIMEOUT_S,
+) -> bool:
+    return pipeline_currently_running(
+        PIPELINE_OUTBOUND_DASHBOARD_SNAPSHOTS,
+        now,
+        stale_seconds=stale_seconds,
+    )
 
 
 def snapshot_window_conflicts(
@@ -125,6 +135,12 @@ def outbound_dashboard_snapshots_needed(
         return False, "waiting_first_orders"
     if snapshot_currently_running(now):
         return False, "already_running"
+    if pipeline_currently_running(PIPELINE_MINTSOFT_ORDERS, now, stale_seconds=15 * 60):
+        return False, "defer_orders_running"
+    if pipeline_currently_running(
+        PIPELINE_MINTSOFT_ORDERS_NEW, now, stale_seconds=15 * 60
+    ):
+        return False, "defer_orders_new_running"
     conflict = snapshot_window_conflicts(now)
     if conflict:
         return False, f"defer_{conflict}"

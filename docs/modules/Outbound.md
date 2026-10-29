@@ -813,7 +813,7 @@ Definidas en `scripts/045_kpi_analytics_perf.sql`:
 ### Post-ETL automático
 Tras `run_sync()` de orders:
 1. `refresh_kpi_materialized_views(outbound_verbose=True)`
-2. El scheduler, **solo tras el primer orders OK del día**, lanza `sync_outbound_dashboard_snapshots` (JSON All + BENECASA / LANDERS / SALONIN). Ya no hay `warm_kpi_caches(["outbound"])` en cada hora.
+2. El scheduler lanza `sync_outbound_dashboard_snapshots` a **:05 UTC** (06:05 Colombia) **solo si ya hubo un orders OK ese día** (JSON All + BENECASA / LANDERS / SALONIN). No se encadena al proceso de orders (OOM del contenedor 1G). Ya no hay `warm_kpi_caches(["outbound"])` en cada hora.
 
 ### Herramienta de verificación (paralela al ETL productivo)
 
@@ -957,7 +957,7 @@ sequenceDiagram
     ETL->>DB: refresh_mintsoft_orders_analytics()
     Note over ETL,DB: transform_orders_detail_for_analytics
     ETL->>Layers: refresh_outbound_monthly_layers()
-    Note over ETL: primer orders del día → outbound_dashboard_snapshots (subprocess)
+    Note over ETL: primer orders OK del día → snapshots Outbound a :05 UTC (subprocess)
 ```
 
 1. Resolver clientes activos y ventana de fechas
@@ -1279,7 +1279,7 @@ data: {"ok":true}
 
 ## GET /api/kpi/outbound/snapshot/stream
 
-El dashboard Outbound lee JSON precalculado en `dashboard_snapshot` (mismo patrón que Finances). El job `outbound_dashboard_snapshots` arma **una vez al día** tras el primer `mintsoft_orders` OK (típicamente 06:00 Colombia) las vistas del año+mes Colombia para **All, BENECASA, LANDERS y SALONIN**. `/outbound/stream` usa el mismo camino: **All nunca se recalcula en el request** (evita OOM). Warehouse / Overview no usa este snapshot.
+El dashboard Outbound lee JSON precalculado en `dashboard_snapshot` (mismo patrón que Finances). El job `outbound_dashboard_snapshots` arma **una vez al día** a las **06:05 Colombia** (tras el primer `mintsoft_orders` OK) las vistas del año+mes Colombia para **All, BENECASA, LANDERS y SALONIN**. `/outbound/stream` usa el mismo camino: **All nunca se recalcula en el request** (evita OOM). Warehouse / Overview no usa este snapshot.
 
 Refresh relee el JSON; no invalida ni reconstruye pandas. Si aún no hay vista del día, el stream devuelve vacío con mensaje (no live All).
 

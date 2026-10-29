@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import logging
 import os
 import time
@@ -199,6 +200,7 @@ def build_all_outbound_snapshots(*, eng: Engine | None = None) -> list[dict[str,
     for params in params_list:
         try:
             invalidate_analytics_cache("outbound")
+            gc.collect()
             results.append(
                 build_outbound_snapshots_for_filters(params, user=user, eng=eng)
             )
@@ -215,6 +217,9 @@ def build_all_outbound_snapshots(*, eng: Engine | None = None) -> list[dict[str,
                     "filters": kpi_filter_json(params, tab="total"),
                 }
             )
+        finally:
+            invalidate_analytics_cache("outbound")
+            gc.collect()
     return results
 
 

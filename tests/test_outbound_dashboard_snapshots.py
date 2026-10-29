@@ -97,6 +97,11 @@ def test_snapshot_fits_after_first_orders() -> None:
     ).timestamp()
 
 
+def test_snapshot_fits_at_five_past_hour() -> None:
+    now = datetime(2026, 10, 28, 11, 5, tzinfo=timezone.utc)
+    assert snapshot_window_conflicts(now) is None
+
+
 def test_snapshot_defers_before_next_orders_hour() -> None:
     now = datetime(2026, 10, 28, 11, 50, tzinfo=timezone.utc)
     assert snapshot_window_conflicts(now) == "orders"
@@ -135,14 +140,37 @@ def test_needed_ready_after_first_orders(monkeypatch) -> None:
         fake_success,
     )
     monkeypatch.setattr(
-        "services.etl.sync_outbound_dashboard_snapshots.snapshot_currently_running",
-        lambda now=None: False,
+        "services.etl.sync_outbound_dashboard_snapshots.pipeline_currently_running",
+        lambda pipeline, now=None, **kwargs: False,
     )
     should, reason = outbound_dashboard_snapshots_needed(
-        now=datetime(2026, 10, 28, 11, 10, tzinfo=timezone.utc)
+        now=datetime(2026, 10, 28, 11, 5, tzinfo=timezone.utc)
     )
     assert should is True
     assert reason == "first_orders_ready"
+
+
+def test_needed_defers_when_orders_still_running(monkeypatch) -> None:
+    def fake_success(pipeline: str, now=None) -> bool:
+        return pipeline == "mintsoft_orders"
+
+    monkeypatch.setattr(
+        "services.etl.sync_outbound_dashboard_snapshots.pipeline_success_on_colombia_day",
+        fake_success,
+    )
+
+    def fake_running(pipeline: str, now=None, **kwargs) -> bool:
+        return pipeline == "mintsoft_orders"
+
+    monkeypatch.setattr(
+        "services.etl.sync_outbound_dashboard_snapshots.pipeline_currently_running",
+        fake_running,
+    )
+    should, reason = outbound_dashboard_snapshots_needed(
+        now=datetime(2026, 10, 28, 11, 5, tzinfo=timezone.utc)
+    )
+    assert should is False
+    assert reason == "defer_orders_running"
 
 
 def test_run_sync_requires_all_view(monkeypatch) -> None:

@@ -67,7 +67,7 @@ NEXT_PUBLIC_FINANCE_API_MODE=snapshot
 NEXT_PUBLIC_KPI_API_MODE=snapshot
 ```
 
-Finances and Outbound default to `snapshot` (Docker build-arg and `.env.example`). Inbound stays live unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`. Outbound views are rebuilt once per Colombia day after the first Mintsoft orders sync (`outbound_dashboard_snapshots`).
+Finances and Outbound default to `snapshot` (Docker build-arg and `.env.example`). Inbound stays live unless `NEXT_PUBLIC_KPI_API_MODE=snapshot`. Outbound views are rebuilt once per Colombia day at **:05 UTC** after the first Mintsoft orders sync (`outbound_dashboard_snapshots`).
 
 ## Comparison workflow
 
