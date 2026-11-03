@@ -7,6 +7,28 @@ import type {
 
 type GridLabels = Record<string, string>;
 
+function blankMissingText(value: unknown): string {
+  if (value == null) return "";
+  const text = String(value).trim();
+  if (!text || text.toLowerCase() === "nan") return "";
+  return text;
+}
+const PRIORITY_SORT_RANK: Record<string, number> = {
+  "Priority Urgent": 0,
+  "Priority 1": 1,
+  "Priority 2": 2,
+  "Priority 3": 3,
+};
+
+export function compareOperationalPriority(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): number {
+  const leftRank = PRIORITY_SORT_RANK[left ?? ""] ?? PRIORITY_SORT_RANK.length;
+  const rightRank = PRIORITY_SORT_RANK[right ?? ""] ?? PRIORITY_SORT_RANK.length;
+  return leftRank - rightRank;
+}
+
 function priorityCellClass(
   params: { data?: OperationalOverviewOrderRow },
 ): string | undefined {
@@ -33,7 +55,6 @@ function dangerCellClass(
 function appendInProcessColumns(
   columns: ColDef<OperationalOverviewOrderRow>[],
   labels: GridLabels,
-  sectionKey: OperationalOverviewSectionKey,
 ): void {
   columns.push(
     {
@@ -41,26 +62,23 @@ function appendInProcessColumns(
       headerName: labels.pickingStartTime,
       minWidth: 160,
       filter: "agTextColumnFilter",
-      cellClass:
-        sectionKey === "finished"
-          ? (params) => dangerCellClass(params, "pickingStartTime")
-          : undefined,
+      cellClass: (params) => dangerCellClass(params, "pickingStartTime"),
     },
     {
       field: "pickingFinishTime",
       headerName: labels.pickingFinishTime,
       minWidth: 160,
       filter: "agTextColumnFilter",
-      cellClass:
-        sectionKey === "finished"
-          ? (params) => dangerCellClass(params, "pickingFinishTime")
-          : undefined,
+      cellClass: (params) => dangerCellClass(params, "pickingFinishTime"),
     },
     {
       field: "pickingUser",
       headerName: labels.pickingUser,
       minWidth: 130,
       filter: "agTextColumnFilter",
+      valueFormatter: (params) => blankMissingText(params.value),
+      cellClass: (params) =>
+        params.data?.highlightInvalidPickingUser ? "ops-grid-cell-danger" : undefined,
     },
     {
       field: "pickingTime",
@@ -75,6 +93,10 @@ function appendInProcessColumns(
 export function buildOperationalOverviewColumnDefs(
   sectionKey: OperationalOverviewSectionKey,
   labels: GridLabels,
+  options?: {
+    includeStatus?: boolean;
+    resolveStatusLabel?: (status: string) => string;
+  },
 ): ColDef<OperationalOverviewOrderRow>[] {
   const base: ColDef<OperationalOverviewOrderRow>[] = [
     { field: "clientShortName", headerName: labels.clientShortName, minWidth: 130 },
@@ -118,7 +140,7 @@ export function buildOperationalOverviewColumnDefs(
   ];
 
   if (sectionKey === "in_process" || sectionKey === "finished") {
-    appendInProcessColumns(base, labels, sectionKey);
+    appendInProcessColumns(base, labels);
   }
 
   if (sectionKey === "finished") {
@@ -141,6 +163,7 @@ export function buildOperationalOverviewColumnDefs(
         headerName: labels.despatchUser,
         minWidth: 130,
         filter: "agTextColumnFilter",
+        valueFormatter: (params) => blankMissingText(params.value),
       },
     );
   }
@@ -150,8 +173,21 @@ export function buildOperationalOverviewColumnDefs(
     headerName: labels.priority,
     minWidth: 130,
     filter: "agTextColumnFilter",
+    comparator: (left, right) => compareOperationalPriority(left, right),
+    sort: "asc",
     cellClass: (params) => priorityCellClass(params),
   });
+
+  if (options?.includeStatus) {
+    base.unshift({
+      field: "status",
+      headerName: labels.status,
+      minWidth: 150,
+      filter: "agTextColumnFilter",
+      valueFormatter: (params) =>
+        options.resolveStatusLabel?.(String(params.value ?? "")) ?? String(params.value ?? ""),
+    });
+  }
 
   return base;
 }

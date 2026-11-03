@@ -55,6 +55,7 @@ import type {
 import type {
   OperationalOverviewDashboard,
   OperationalOverviewSummary,
+  OperationalHourlyView,
 } from "@/types/operational-overview";
 import type {
   FreightQuoteDetail,
@@ -1279,6 +1280,28 @@ export async function apiGetOperationalOverviewDashboard(
     `${resolveApiBaseUrl()}/api/operational-overview/dashboard${query ? `?${query}` : ""}`,
     {
       headers: authHeaders(token),
+      credentials: "include",
+      signal: options?.signal,
+    },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+
+export async function apiGetOperationalOverviewHourly(options?: {
+  client?: string;
+  signal?: AbortSignal;
+}): Promise<OperationalHourlyView> {
+  const params = new URLSearchParams();
+  if (options?.client && options.client !== "All") {
+    params.set("client", options.client);
+  }
+  const query = params.toString();
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/operational-overview/hourly${query ? `?${query}` : ""}`,
+    {
+      headers: authHeaders(null),
       credentials: "include",
       signal: options?.signal,
     },

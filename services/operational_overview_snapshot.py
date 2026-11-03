@@ -19,7 +19,8 @@ _ORDERS_BY_SECTION_SQL = text(
     SELECT
         UPPER(TRIM("ORDER_STATUS_NAME")) AS status_name,
         TRIM("ORDERNUMBER") AS order_number,
-        COALESCE("ITEM_QUANTITY", 0)::numeric AS qty_units
+        COALESCE("ITEM_QUANTITY", 0)::numeric AS qty_units,
+        UPPER(TRIM(COALESCE("CLIENTSHORTNAME", ''))) AS client_shortname
     FROM mintsoft_orders_new
     WHERE "ORDER_STATUS_NAME" IS NOT NULL
       AND TRIM("ORDER_STATUS_NAME") <> ''
@@ -54,6 +55,24 @@ _INSERT_SECTION_SQL = text(
         :unit_count,
         :share_pct
     )
+    """
+)
+
+_INSERT_STATUS_SQL = text(
+    """
+    INSERT INTO operational_overview_snapshot_status (
+        snapshot_run_id,
+        client_shortname,
+        status,
+        order_count
+    )
+    VALUES (
+        :snapshot_run_id,
+        :client_shortname,
+        :status,
+        :order_count
+    )
+    ON CONFLICT DO NOTHING
     """
 )
 
@@ -116,13 +135,33 @@ def ensure_operational_overview_snapshot_schema(eng: Engine | None = None) -> No
     db = eng or engine
     from services.etl.schema_bootstrap import _project_root, _sql_statements
 
-    path = _project_root() / "scripts" / "061_operational_overview_snapshots.sql"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing DDL file: {path}")
-    body = path.read_text(encoding="utf-8")
-    with db.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
+    scripts_dir = _project_root() / "scripts"
+    for name in (
+        "061_operational_overview_snapshots.sql",
+        "102_operational_overview_snapshot_status.sql",
+    ):
+        path = scripts_dir / name
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing DDL file: {path}")
+        body = path.read_text(encoding="utf-8")
+        with db.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
+
+
+def build_status_counts(
+    raw_rows: list[dict[str, Any]],
+) -> dict[tuple[str, str], int]:
+    """Distinct orders per (client, status) for one ETL cut."""
+    orders: dict[tuple[str, str], set[str]] = {}
+    for raw in raw_rows:
+        status = str(raw.get("status_name") or "").strip().upper()
+        order_number = str(raw.get("order_number") or "").strip()
+        if not status or not order_number:
+            continue
+        client = str(raw.get("client_shortname") or "").strip().upper()
+        orders.setdefault((client, status), set()).add(order_number)
+    return {key: len(values) for key, values in orders.items()}
 
 
 def _status_to_section() -> dict[str, SectionKey]:
@@ -223,6 +262,17 @@ def capture_operational_overview_snapshot(
                         "order_number": order_number,
                     },
                 )
+
+        for (client, status), order_count in build_status_counts(raw_rows).items():
+            conn.execute(
+                _INSERT_STATUS_SQL,
+                {
+                    "snapshot_run_id": snapshot_run_id,
+                    "client_shortname": client,
+                    "status": status,
+                    "order_count": order_count,
+                },
+            )
 
     return int(snapshot_run_id)
 

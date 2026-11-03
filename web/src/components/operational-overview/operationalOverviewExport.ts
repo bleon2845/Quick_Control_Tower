@@ -64,7 +64,8 @@ export function buildOperationalOverviewExport(
     const record: Record<string, unknown> = {};
     fields.forEach((field, index) => {
       const value = row[field as keyof OperationalOverviewOrderRow];
-      record[columns[index]] = value ?? "";
+      const text = value == null ? "" : String(value).trim();
+      record[columns[index]] = text.toLowerCase() === "nan" ? "" : (value ?? "");
     });
     return record;
   });

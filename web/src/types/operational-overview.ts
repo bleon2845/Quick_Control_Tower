@@ -93,6 +93,7 @@ export type OperationalOverviewOrderRow = {
   highlightPriorityTier?: OperationalOverviewPriorityTier | null;
   highlightMissingPickingStart?: boolean;
   highlightMissingPickingFinish?: boolean;
+  highlightInvalidPickingUser?: boolean;
 };
 
 export type OperationalOverviewSection = {
@@ -127,4 +128,88 @@ export type OperationalOverviewSummary = {
   cards: OperationalOverviewStatusCard[];
   totalOrders: number;
   lastSync: OperationalOverviewDashboard["lastSync"];
+};
+
+// --- Hour by hour view (/api/operational-overview/hourly) ---
+
+export type OperationalHourlyStatusGroup = "unprocessed" | "in_process" | "finished";
+
+export type OperationalHourlyHistoryPoint = { at: string; count: number };
+
+export type OperationalHourlyStatus = {
+  status: string;
+  group: OperationalHourlyStatusGroup;
+  count: number;
+  previousCount: number | null;
+  history: OperationalHourlyHistoryPoint[];
+  avgHours: number | null;
+  avgMetric: "waitingtime" | "pickingtime" | "packingtime" | null;
+};
+
+export type OperationalHourlyRow = {
+  hour: number;
+  label: string;
+  isCurrent: boolean;
+  isFuture: boolean;
+  arrived: number | null;
+  arrivedLastWeek: number | null;
+  pickingStarted: number | null;
+  pickingFinished: number | null;
+  despatched: number | null;
+  packed: number | null;
+  net: number | null;
+  openOrders: number | null;
+  inPicked: number | null;
+  activePickers: number | null;
+};
+
+export type OperationalHourlyPicker = {
+  user: string;
+  state: "active" | "recent" | "idle";
+  ordersToday: number;
+  currentOrder: string | null;
+  currentMinutes: number | null;
+  lastActivityAt: string | null;
+  idleMinutes: number | null;
+  rank: number;
+};
+
+export type OperationalHourlyView = {
+  date: string;
+  asOf: string;
+  currentHour: number;
+  shift: { startHour: number; endHour: number };
+  idleThresholdMinutes: number;
+  totals: { arrivedToday: number; openOrders: number; despatchedToday: number };
+  statusFlow: OperationalHourlyStatus[];
+  cuts: string[];
+  priority: {
+    total: number;
+    tiers: { key: string; count: number }[];
+    mustShipToday: number;
+    mustShipUnprocessed: number;
+    mustShipInProcess: number;
+  };
+  hours: OperationalHourlyRow[];
+  mostProductive: {
+    hour: string;
+    pickingFinished: number;
+    pickers: number;
+    perPicker: number | null;
+    peakDespatchHour: string | null;
+    peakDespatch: number;
+    series: { label: string; value: number }[];
+  } | null;
+  bottleneck: {
+    status: string;
+    nextStatus: string;
+    count: number;
+    avgHours: number | null;
+    growthToday: number | null;
+    sinceLabel: string | null;
+    history: OperationalHourlyHistoryPoint[];
+  } | null;
+  pickers: OperationalHourlyPicker[];
+  selectedClient: string;
+  lastSyncAt: string | null;
 };

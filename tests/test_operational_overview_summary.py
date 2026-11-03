@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from services.operational_overview_dashboard import (
     _apply_finished_row_highlights,
+    _apply_picking_done_highlights,
     _build_section_cards,
     _compute_avg_picking_per_order,
     _normalize_client_filter,
@@ -40,14 +41,58 @@ def test_despatched_card_accent_is_green() -> None:
 def test_finished_row_highlights_missing_picking_times() -> None:
     rows = _apply_finished_row_highlights(
         [
-            {"pickingStartTime": None, "pickingFinishTime": "2026-07-10 10:00"},
-            {"pickingStartTime": "2026-07-10 09:00", "pickingFinishTime": None},
+            {"pickingStartTime": None, "pickingFinishTime": "2026-07-10 10:00", "pickingUser": "ALL"},
+            {"pickingStartTime": "2026-07-10 09:00", "pickingFinishTime": None, "pickingUser": "RTAMAYO"},
+            {"pickingStartTime": "2026-07-10 09:00", "pickingFinishTime": "2026-07-10 10:00", "pickingUser": None},
         ]
     )
     assert rows[0]["highlightMissingPickingStart"] is True
     assert rows[0]["highlightMissingPickingFinish"] is False
+    assert rows[0]["highlightInvalidPickingUser"] is True
     assert rows[1]["highlightMissingPickingStart"] is False
     assert rows[1]["highlightMissingPickingFinish"] is True
+    assert rows[1]["highlightInvalidPickingUser"] is False
+    assert rows[2]["highlightInvalidPickingUser"] is True
+
+
+def test_picking_done_highlights_skip_orders_still_in_picking() -> None:
+    rows = _apply_picking_done_highlights(
+        [
+            {
+                "status": "AWAITINGPICKING",
+                "pickingStartTime": None,
+                "pickingFinishTime": None,
+                "pickingUser": "ALL",
+            },
+            {
+                "status": "PACKED",
+                "pickingStartTime": None,
+                "pickingFinishTime": "2026-11-03 10:00",
+                "pickingUser": "ALL",
+            },
+            {
+                "status": "PICKED",
+                "pickingStartTime": "2026-11-03 09:00",
+                "pickingFinishTime": "2026-11-03 10:00",
+                "pickingUser": "RTAMAYO",
+            },
+            {
+                "status": "AWAITINGPICKING",
+                "pickingStartTime": None,
+                "pickingFinishTime": None,
+                "pickingUser": "RTAMAYO",
+            },
+        ]
+    )
+    assert rows[0]["highlightMissingPickingStart"] is True
+    assert rows[0]["highlightMissingPickingFinish"] is True
+    assert rows[0]["highlightInvalidPickingUser"] is True
+    assert rows[1]["highlightMissingPickingStart"] is True
+    assert rows[1]["highlightMissingPickingFinish"] is False
+    assert rows[1]["highlightInvalidPickingUser"] is True
+    assert rows[2]["highlightMissingPickingStart"] is False
+    assert rows[2]["highlightInvalidPickingUser"] is False
+    assert "highlightInvalidPickingUser" not in rows[3]
 
 
 def test_compute_avg_picking_per_order_distinct_orders() -> None:

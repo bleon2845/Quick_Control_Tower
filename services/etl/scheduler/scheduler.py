@@ -18,6 +18,8 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
     → sync_outbound_dashboard_snapshots: subprocess propio :05 UTC (11:05–23:05)
       tras el primer orders OK del día Colombia (omite si ya hay success o si pisa ASN/:00)
+    → send_warehouse_hourly_email: :20 y :45 UTC (11–23), un correo por corte nuevo,
+      solo con QCT_WAREHOUSE_EMAIL_ENABLED=true
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
   - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
   - sync_primus_quotes: 06:22 UTC (diario) = 01:22 Colombia (Transport Quotes LTL/FTL)
@@ -101,6 +103,7 @@ _WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S = 15 * 60
 _PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S = 12 * 60
 _FINANCE_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 30 * 60
 _OUTBOUND_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 12 * 60
+_WAREHOUSE_HOURLY_EMAIL_TIMEOUT_S = 5 * 60
 
 
 def _run_etl_subprocess(
@@ -299,6 +302,30 @@ def _run_outbound_dashboard_snapshots_job(logger: logging.Logger) -> None:
     )
 
 
+
+def _run_warehouse_hourly_email_job(logger: logging.Logger) -> None:
+    """Correo Warehouse por hora: solo si hay un corte de orders_new nuevo sin enviar."""
+    from services.etl.send_warehouse_hourly_email import warehouse_email_needed
+    from services.etl.sync_run_log import PIPELINE_WAREHOUSE_HOURLY_EMAIL
+
+    try:
+        should_send, reason = warehouse_email_needed()
+    except Exception:
+        logger.exception("warehouse hourly email: no se pudo evaluar")
+        return
+    if not should_send:
+        logger.info("warehouse hourly email omitido: %s", reason)
+        return
+
+    _run_etl_subprocess(
+        logger,
+        job_name="send_warehouse_hourly_email",
+        module="services.etl.send_warehouse_hourly_email",
+        pipeline=PIPELINE_WAREHOUSE_HOURLY_EMAIL,
+        timeout_s=_WAREHOUSE_HOURLY_EMAIL_TIMEOUT_S,
+    )
+
+
 def _run_primus_quotes_job(logger: logging.Logger) -> None:
     from services.etl.sync_run_log import PIPELINE_PRIMUS_QUOTES
 
@@ -420,6 +447,19 @@ def main() -> None:
         hour="11-23",
         minute=5,
         id="outbound_dashboard_snapshots",
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
+        misfire_grace_time=300,
+    )
+    # Correo Warehouse por hora (:20 tras orders_new; :45 recoge un sync tardío).
+    # Solo envía con QCT_WAREHOUSE_EMAIL_ENABLED=true y un corte nuevo sin enviar.
+    scheduler.add_job(
+        lambda: _run_warehouse_hourly_email_job(logger),
+        trigger="cron",
+        hour="11-23",
+        minute="20,45",
+        id="warehouse_hourly_email",
         max_instances=1,
         coalesce=True,
         replace_existing=True,
@@ -592,6 +632,7 @@ def main() -> None:
         "ASN 12:30,17:30,22:30 UTC (07:30,12:30,17:30 Colombia); "
         "orders cada hora :00 entre 11:00–23:00 UTC (06:00–18:00 Colombia, → orders_new subprocess si OK, follow-up :15); "
         "outbound dashboard snapshots :05 UTC 1×/día tras el primer orders OK; "
+        "warehouse hourly email :20/:45 UTC (11–23) si hay corte nuevo; "
         "primus finance daily 06:15 UTC (01:15 Colombia); "
         "quickbooks QBO P&L 06:00 UTC (01:00 Colombia); "
         "quickapp quotes 06:20 UTC (01:20 Colombia); "

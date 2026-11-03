@@ -46,7 +46,8 @@ ETL_PAGE_SHORT_LIMIT = 50
 ETL_MONTHS_BACK_DEFAULT = 3
 # Operational Overview: ``SinceDate`` / ``ToDate`` por ``OrderDate``.
 OPERATIONAL_OVERVIEW_DAYS_BACK_DEFAULT = 15
-OPERATIONAL_OVERVIEW_CLIENT_IDS = [42, 45, 49, 52, 57]
+# 42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL.
+OPERATIONAL_OVERVIEW_CLIENT_IDS = [42, 45, 49, 52, 57, 63]
 
 CLIENT_IDS = [42, 52]
 
@@ -327,7 +328,8 @@ def get_operational_overview_client_ids() -> List[int]:
     """
     Clientes del ETL Operational Overview (``mintsoft_orders_new``).
 
-    Por defecto: ``OPERATIONAL_OVERVIEW_CLIENT_IDS`` (42, 45, 49, 52, 57).
+    Por defecto: ``OPERATIONAL_OVERVIEW_CLIENT_IDS``
+    (42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL).
     Override: ``ETL_ORDERS_NEW_CLIENT_IDS=42,45`` (pruebas).
     """
     raw = os.environ.get("ETL_ORDERS_NEW_CLIENT_IDS", "").strip()

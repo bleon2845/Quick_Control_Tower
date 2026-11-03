@@ -19,6 +19,8 @@
 15. [Verificación ETL y herramientas de diagnóstico](#15-verificación-etl-y-herramientas-de-diagnóstico)
 16. [Resumen ejecutivo](#16-resumen-ejecutivo)
 17. [Diseño](#17-diseño)
+18. [Vista Hour by hour](#18-vista-hour-by-hour)
+19. [Correo Warehouse por hora](#19-correo-warehouse-por-hora)
 
 ---
 
@@ -176,7 +178,7 @@ flowchart TB
 ## Explicación del flujo
 
 1. **Dependencia outbound:** El scheduler ejecuta `sync_mintsoft_orders` cada hora; solo si termina OK lanza `sync_mintsoft_orders_new`.
-2. **Extracción:** El ETL consulta Mintsoft para clientes operativos (42, 45, 49, 52, 57) con ventana de 15 días por `OrderDate`.
+2. **Extracción:** El ETL consulta Mintsoft para clientes operativos (42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL) con ventana de 15 días por `OrderDate`.
 3. **Deduplicación:** Órdenes ya presentes en `mintsoft_orders_list` se excluyen de la porción API (evita duplicar el histórico outbound).
 4. **Complemento analytics:** Órdenes **despachadas hoy** se cargan desde `mintsoft_orders_analytics` aunque ya estén en `mintsoft_orders_list`.
 5. **Agregación:** Múltiples líneas por orden se consolidan en una fila (`ORDER_ITEM_ID=0`, `ITEM_SKU`=conteo líneas, `ITEM_QUANTITY`=suma unidades).
@@ -491,7 +493,7 @@ flowchart LR
 - `ensure_mintsoft_orders_schema(engine)` — requerido para dedup y analytics.
 
 ### 2. Resolución de clientes
-- Default: `[42, 45, 49, 52, 57]` (`OPERATIONAL_OVERVIEW_CLIENT_IDS`).
+- Default: `[42, 45, 49, 52, 57, 63]` (`OPERATIONAL_OVERVIEW_CLIENT_IDS`): LANDERS, SALONIN, BRONCA, BENECASA, KERAMER, TORVOL.
 - Override: `ETL_ORDERS_NEW_CLIENT_IDS=42,45`.
 
 ### 3. Ventana de fechas API
@@ -1363,6 +1365,79 @@ Prioridad en el reverso y en celdas: urgente y P1 fondo `#F6E3DF` / texto `#A833
 ## Estilos de tabla
 
 Panel blanco, borde `#D9D4C8`, radio 6 px. Cabecera carbón `#2A2925`, texto `#F4F1E8`, línea inferior `#FDD402`. Al pasar el cursor la cabecera pasa a `#3D3A34` y el texto sigue claro. Filas blancas, hover `#F0EDE6`, fila seleccionada `#FBF3D0`. La hoja `operational-overview-grid.css` es el único juego de estilos de `ops-overview-grid` y también la usan Finances, Commercial y Customer KPI.
+
+---
+
+# 18. Vista Hour by hour
+
+La página abre en **Hour by hour**; el selector **Hour by hour | Order detail** lleva a las tablas y tarjetas por sección de siempre. Ambas vistas usan el mismo filtro de cliente.
+
+## Orden de lectura
+
+1. **Order flow**: los 9 estados en orden (Fraud risk → … → Despatched) agrupados en Unprocessed, In process y Finished. Cada tarjeta trae la cantidad actual, el cambio contra el corte anterior, una mini gráfica de los cortes de hoy y el tiempo promedio (espera, picking, espera a empaque o a despacho). El cuello de botella se marca en rojo. Debajo: Arrived today, Open, Despatched today y la barra de dónde están las órdenes abiertas.
+2. **Arrivals and despatch by hour**: barras de llegadas (arriba) y despachos (abajo) por hora, línea de órdenes abiertas al cierre de cada hora (eje derecho), llegadas del mismo día de la semana anterior (punteada), franja de la hora más productiva y línea amarilla del corte actual. A la derecha, órdenes abiertas por prioridad y cuántas deben salir hoy (Urgent + Priority 1).
+3. **Performance**: hora más productiva, cuello de botella y pickers sin actividad de picking; debajo, una tarjeta por picker.
+4. **Hour book**: una fila por hora del turno 06:00–22:00 (solo horas transcurridas) con Arrived, Picking started, Picking finished, Despatched, Net, Open orders, In Picked y Active pickers.
+
+## Datos y reglas
+
+| Dato | Fuente / regla |
+|---|---|
+| Llegadas por hora | `ORDERDATE` del día operativo (Miami) |
+| Picking started / finished, Active pickers | `PICKINGSTARTTIME`, `PICKINGFINISHTIME`, usuarios distintos con inicio o fin en la hora |
+| Despachos por hora | `DESPATCHDATE` de hoy |
+| Open orders al cierre de la hora | Órdenes con `ORDERDATE` antes del cierre y sin despachar a esa hora |
+| Cantidad por estado en cada corte, In Picked | `operational_overview_snapshot_status` (script `102`), una fila por corte, cliente y estado. Se guarda tras cada ETL de `mintsoft_orders_new`; el histórico empieza a llenarse desde que se aplica el script |
+| Llegadas semana anterior | Órdenes distintas de `mintsoft_orders_list` (hora Mintsoft − 5 h) + `mintsoft_orders_new` del mismo día hace 7 días |
+| Hora más productiva | Hora con más órdenes que terminaron picking |
+| Cuello de botella | Entre Awaiting picking, Picked y Packed, la cola con más horas de espera acumuladas (órdenes × espera promedio) |
+| Picker sin actividad | Sin orden en Picking started y más de 30 min desde su último inicio o fin de picking. Se mide contra la hora del último ETL (los datos llegan cada hora) |
+
+Mintsoft no envía hora de Printed ni de Packed, así que esas etapas solo muestran cantidad por corte, no volumen por hora.
+
+## Archivos
+
+- `services/operational_overview_hourly.py` — `compute_hourly_view` (cálculo puro) y `build_operational_overview_hourly` (lecturas a BD).
+- `services/operational_overview_snapshot.py` — `build_status_counts` y escritura en `operational_overview_snapshot_status`.
+- `api/app/routers/operational_overview.py` — `GET /api/operational-overview/hourly?client=`.
+- `web/src/components/operational-overview/hourly/*` — vista (`OperationalHourlyView`, `StatusFlow`, `Chart`, `Priority`, `Performance`, `Book`, `hourlyFormat`).
+- `tests/test_operational_overview_hourly.py`.
+
+# 19. Correo Warehouse por hora
+
+Correo automático tras cada sync de órdenes con la imagen del estado actual y qué trabajar primero. **Todo lo calcula el código, sin IA ni tokens.**
+
+## Contenido
+
+1. **Imagen PNG** (dibujada con Pillow, embebida en el correo, no adjunta): KPIs, flujo de los 9 estados con cambio vs el corte anterior, dónde están las órdenes abiertas, gráfica de llegadas y despachos por hora, mejor hora, cuello de botella y pickers.
+2. **What to do now**: acciones ordenadas por urgencia (Now / Next / FYI), con frases plantilla:
+   - Urgent y P1 sin empezar (deben salir hoy).
+   - Cuello de botella (Picked → empacar antes de abrir picking; Packed → despachar; Awaiting Picking → más pickers).
+   - Urgent/P1 bloqueadas en On Backorder o Fraud Risk (servicio al cliente).
+   - Pickers sin actividad > 30 min.
+   - Picks abiertos > 45 min (posible problema de stock o ubicación).
+   - Si las órdenes abiertas crecieron o bajaron en la última hora.
+3. **Start with these orders**: 10 órdenes listas para pickear (New, Printed, Awaiting Picking), ordenadas por prioridad, fecha requerida y antigüedad.
+
+## Envío y configuración
+
+- Job del scheduler `warehouse_hourly_email` a :20 y :45 UTC entre 11 y 23 h. Envía solo si hay un sync de `mintsoft_orders_new` de hoy que ningún correo haya cubierto (un correo por corte). Cada envío queda en `etl_sync_run` con pipeline `warehouse_hourly_email`.
+- Usa el SMTP existente (`SMTP_*`).
+- Variables: `QCT_WAREHOUSE_EMAIL_ENABLED` (default false), `QCT_WAREHOUSE_EMAIL_TO` (lista separada por comas), `QCT_WAREHOUSE_EMAIL_CLIENT` (default All), `QCT_WAREHOUSE_EMAIL_FROM` (opcional), `QCT_PUBLIC_APP_URL` (opcional, agrega el botón a la vista).
+- Pruebas manuales:
+  - `python -m services.etl.send_warehouse_hourly_email --sample --preview out/` — guarda PNG/HTML/TXT sin enviar.
+  - `python -m services.etl.send_warehouse_hourly_email --sample --to correo@quick.us` — envía con datos de ejemplo (marcado "Sample").
+  - `python -m services.etl.send_warehouse_hourly_email --to correo@quick.us` — envía con datos reales.
+- La imagen del contenedor scheduler instala `fonts-dejavu-core` para el texto del PNG.
+
+## Archivos
+
+- `services/operational_overview_recommendations.py` — reglas de acciones y lista de inicio.
+- `services/operational_overview_report_image.py` — PNG.
+- `services/operational_overview_email.py` — asunto, HTML, texto, mensaje con imagen inline, datos de ejemplo.
+- `services/etl/send_warehouse_hourly_email.py` — decisión de envío, registro y CLI.
+- `services/auth_email.py` — `send_email_message` (mismo transporte SMTP).
+- `tests/test_warehouse_hourly_email.py`.
 
 ---
 

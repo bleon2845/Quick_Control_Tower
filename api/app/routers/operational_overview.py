@@ -11,6 +11,7 @@ from api.app.dependencies import AuthContext, require_company_user
 from services.database import engine
 from services.etl.schema_bootstrap import ensure_mintsoft_orders_new_schema
 from services.operational_overview_dashboard import build_operational_overview_dashboard
+from services.operational_overview_hourly import build_operational_overview_hourly
 from services.operational_overview_summary import build_operational_overview_summary
 
 router = APIRouter(prefix="/operational-overview", tags=["operational-overview"])
@@ -39,6 +40,21 @@ def operational_overview_summary(
     try:
         ensure_mintsoft_orders_new_schema(engine)
         return build_operational_overview_summary()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _handle_operational_error(exc)
+
+
+@router.get("/hourly")
+def operational_overview_hourly(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    client: Annotated[str | None, Query(description="Client short name filter")] = None,
+) -> dict:
+    del auth
+    try:
+        ensure_mintsoft_orders_new_schema(engine)
+        return build_operational_overview_hourly(client=client)
     except HTTPException:
         raise
     except Exception as exc:

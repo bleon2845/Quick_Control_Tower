@@ -12,6 +12,8 @@ import {
   DatasetComponent,
   VisualMapComponent,
   GraphicComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import { LEDGER_COLORS } from "./theme";
@@ -32,6 +34,8 @@ echarts.use([
   VisualMapComponent,
   GraphicComponent,
   GeoComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
   CanvasRenderer,
 ]);
 

@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "email_configured",
     "invite_setup_url",
+    "send_email_message",
     "public_app_base_url",
     "send_auth_code_email",
     "send_password_reset_code_email",
@@ -97,7 +98,24 @@ def _send_email(*, to_addr: str, subject: str, body: str) -> None:
     message["From"] = str(settings["from_addr"])
     message["To"] = to_addr.strip()
     message.set_content(body)
+    _deliver(message, settings)
+    logger.info("Auth email sent to %s via %s", to_addr, smtp_settings_summary())
 
+
+def send_email_message(message: EmailMessage) -> None:
+    """Send a prepared message (HTML, inline images). Fills From when it is missing."""
+    settings = _smtp_settings()
+    if settings is None:
+        raise RuntimeError(
+            "SMTP no está configurado. Defina SMTP_HOST (y SMTP_USER/SMTP_PASSWORD si aplica) "
+            "en el entorno o en `.env` / `config/secrets.toml`."
+        )
+    if not message["From"]:
+        message["From"] = str(settings["from_addr"])
+    _deliver(message, settings)
+
+
+def _deliver(message: EmailMessage, settings: dict[str, str | int | bool]) -> None:
     host = str(settings["host"])
     port = int(settings["port"])
     user = str(settings["user"])
@@ -137,8 +155,6 @@ def _send_email(*, to_addr: str, subject: str, body: str) -> None:
         ) from exc
     except OSError as exc:
         raise RuntimeError(f"Error de red al enviar correo: {exc}") from exc
-
-    logger.info("Auth email sent to %s via %s", to_addr, smtp_settings_summary())
 
 
 def send_plain_email(*, to_addr: str, subject: str, body: str) -> None:

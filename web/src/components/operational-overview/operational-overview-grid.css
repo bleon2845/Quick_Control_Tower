@@ -170,6 +170,8 @@
   line-height: 1.35;
 }
 
+.ops-overview-grid .ag-cell.ops-grid-cell-danger,
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-red,
 .ops-grid-cell-danger,
 .ops-grid-cell-priority-red {
   background-color: #f6e3df !important;
@@ -177,18 +179,21 @@
   font-weight: 600;
 }
 
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-yellow,
 .ops-grid-cell-priority-yellow {
   background-color: #fbf3d0 !important;
   color: #8a6400 !important;
   font-weight: 600;
 }
 
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-green,
 .ops-grid-cell-priority-green {
   background-color: #e6f0e8 !important;
   color: #1f6f4a !important;
   font-weight: 600;
 }
 
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-orange,
 .ops-grid-cell-priority-orange {
   background-color: #f6e9dc !important;
   color: #8a4b1a !important;

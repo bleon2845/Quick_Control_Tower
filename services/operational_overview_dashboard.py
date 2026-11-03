@@ -177,6 +177,7 @@ def _serialize_order_row(raw: dict[str, Any]) -> dict[str, Any]:
         "highlightPriorityTier": priority_highlight_tier(priority),
         "highlightMissingPickingStart": False,
         "highlightMissingPickingFinish": False,
+        "highlightInvalidPickingUser": False,
     }
 
 
@@ -293,12 +294,39 @@ def _build_section_cards(
     return cards
 
 
+_PICKING_DONE_STATUSES = frozenset({"PICKED", "PACKED", "DESPATCHED"})
+
+
+def _picking_user_is_unassigned(value: object) -> bool:
+    text = str(value or "").strip()
+    if not text or text.lower() == "nan":
+        return True
+    return text.upper() == "ALL"
+
+
 def _apply_finished_row_highlights(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     highlighted: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
         item["highlightMissingPickingStart"] = not bool(item.get("pickingStartTime"))
         item["highlightMissingPickingFinish"] = not bool(item.get("pickingFinishTime"))
+        item["highlightInvalidPickingUser"] = _picking_user_is_unassigned(item.get("pickingUser"))
+        highlighted.append(item)
+    return highlighted
+
+
+def _apply_picking_done_highlights(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flag incomplete picking once the order is picked, or when the user is ALL."""
+    highlighted: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        status = str(item.get("status") or "").strip().upper()
+        user = item.get("pickingUser")
+        user_all = str(user or "").strip().upper() == "ALL"
+        if status in _PICKING_DONE_STATUSES or user_all:
+            item["highlightMissingPickingStart"] = not bool(item.get("pickingStartTime"))
+            item["highlightMissingPickingFinish"] = not bool(item.get("pickingFinishTime"))
+            item["highlightInvalidPickingUser"] = _picking_user_is_unassigned(user)
         highlighted.append(item)
     return highlighted
 
@@ -392,8 +420,7 @@ def build_operational_overview_dashboard(
             time_field=api_time_field,
             max_hours=max_hours,
         )
-        if section_def["key"] == "finished":
-            section_rows = _apply_finished_row_highlights(section_rows)
+        section_rows = _apply_picking_done_highlights(section_rows)
 
         section_payload: dict[str, Any] = {
             "key": section_def["key"],

@@ -9,6 +9,7 @@ import {
   type ColumnState,
   type GridApi,
   type GridReadyEvent,
+  type SortChangedEvent,
 } from "ag-grid-community";
 import {
   buildOperationalOverviewColumnDefs,
@@ -21,6 +22,7 @@ import type {
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
+import "./operational-overview-grid.css";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -31,6 +33,8 @@ type OperationalOverviewStatusGridProps = {
   emptyLabel: string;
   onColumnStateChange: (state: ColumnState[]) => void;
   registerGridApi: (api: GridApi<OperationalOverviewOrderRow> | null) => void;
+  includeStatus?: boolean;
+  resolveStatusLabel?: (status: string) => string;
 };
 
 function OperationalOverviewStatusGridInner({
@@ -40,12 +44,18 @@ function OperationalOverviewStatusGridInner({
   emptyLabel,
   onColumnStateChange,
   registerGridApi,
+  includeStatus,
+  resolveStatusLabel,
 }: OperationalOverviewStatusGridProps) {
   const apiRef = useRef<GridApi<OperationalOverviewOrderRow> | null>(null);
 
   const columnDefs = useMemo(
-    () => buildOperationalOverviewColumnDefs(sectionKey, labels),
-    [labels, sectionKey],
+    () =>
+      buildOperationalOverviewColumnDefs(sectionKey, labels, {
+        includeStatus,
+        resolveStatusLabel,
+      }),
+    [includeStatus, labels, resolveStatusLabel, sectionKey],
   );
 
   const defaultColDef = useMemo(() => operationalOverviewDefaultColDef, []);
@@ -70,6 +80,33 @@ function OperationalOverviewStatusGridInner({
     [onColumnStateChange],
   );
 
+  const lockingSort = useRef(false);
+  const handleSortChanged = useCallback(
+    (event: SortChangedEvent<OperationalOverviewOrderRow>) => {
+      if (lockingSort.current) return;
+      const sorted = event.api
+        .getColumnState()
+        .filter((column) => column.sort)
+        .sort((left, right) => (left.sortIndex ?? 0) - (right.sortIndex ?? 0));
+      if (sorted[0]?.colId === "priority" && sorted[0].sort === "asc") return;
+      const secondary = sorted.filter((column) => column.colId !== "priority");
+      lockingSort.current = true;
+      event.api.applyColumnState({
+        state: [
+          { colId: "priority", sort: "asc", sortIndex: 0 },
+          ...secondary.map((column, index) => ({
+            colId: column.colId ?? "",
+            sort: column.sort,
+            sortIndex: index + 1,
+          })),
+        ],
+        defaultState: { sort: null },
+      });
+      lockingSort.current = false;
+    },
+    [],
+  );
+
   return (
     <div className="ops-overview-grid-scroll">
       <div className="ag-theme-alpine ops-overview-grid w-full">
@@ -86,6 +123,7 @@ function OperationalOverviewStatusGridInner({
         rowHeight={38}
         onGridReady={handleGridReady}
         onColumnMoved={handleColumnMoved}
+        onSortChanged={handleSortChanged}
         getRowId={(params) =>
           `${params.data.clientShortName ?? ""}-${params.data.orderNumber ?? ""}-${params.data.status}`
         }

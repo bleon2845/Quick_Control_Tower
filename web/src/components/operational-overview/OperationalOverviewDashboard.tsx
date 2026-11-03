@@ -5,8 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import OperationalOverviewClientFilter from "@/components/operational-overview/OperationalOverviewClientFilter";
 import OperationalOverviewModuleFrame from "@/components/operational-overview/OperationalOverviewModuleFrame";
-import OperationalOverviewSectionView from "@/components/operational-overview/OperationalOverviewSection";
-import OperationalOverviewSummarySection from "@/components/operational-overview/OperationalOverviewSummarySection";
+import OperationalHourlyViewPanel from "@/components/operational-overview/hourly/OperationalHourlyView";
 import { apiGetOperationalOverviewDashboard } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
@@ -75,16 +74,12 @@ export default function OperationalOverviewDashboard() {
         disabled={dashboardQuery.isFetching}
         lastSyncAt={data.lastSync?.finishedAt}
       />
-      <div
-        className={
-          dashboardQuery.isFetching ? "opacity-70 transition-opacity" : "opacity-100 transition-opacity"
-        }
-      >
-        <OperationalOverviewSummarySection overview={data.overview} />
-
-        {data.sections.map((section) => (
-          <OperationalOverviewSectionView key={section.key} section={section} />
-        ))}
+      <div className={dashboardQuery.isFetching ? "opacity-70 transition-opacity" : "transition-opacity"}>
+        <OperationalHourlyViewPanel
+          client={client}
+          enabled={isAuthenticated && !authLoading}
+          sections={data.sections}
+        />
       </div>
     </OperationalOverviewModuleFrame>
   );
