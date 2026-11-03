@@ -444,7 +444,7 @@ def fill_missing_assigned_bdm(
     assigned_column: str = "assigned_bdm",
     eng: Engine | None = None,
 ) -> pd.DataFrame:
-    """Completa ``assigned_bdm`` vacío desde el catálogo, sin fallar si no hay DB."""
+    """Aplica ``assigned_bdm`` del catálogo (rellena vacío y pisa valores viejos)."""
     if df.empty:
         return df
     working = df.copy()
@@ -452,18 +452,18 @@ def fill_missing_assigned_bdm(
         working[assigned_column] = ""
     if name_column not in working.columns:
         return working
-    missing = working[assigned_column].astype(str).str.strip() == ""
-    if not missing.any():
-        return working
     try:
         lookup = load_customer_assigned_bdm_lookup(eng=eng)
     except Exception:
         return working
     if not lookup:
         return working
-    working.loc[missing, assigned_column] = working.loc[missing, name_column].map(
+    catalog_values = working[name_column].map(
         lambda value: lookup_catalog_value(lookup, value)
     )
+    use_catalog = catalog_values.astype(str).str.strip() != ""
+    if use_catalog.any():
+        working.loc[use_catalog, assigned_column] = catalog_values[use_catalog]
     return working
 
 

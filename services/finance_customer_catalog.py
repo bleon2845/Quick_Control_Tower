@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -21,6 +22,8 @@ from services.finance_customer_quickbooks import (
     ensure_customer_quickbooks_schema,
     load_customer_name_spelling_lookup,
 )
+
+logger = logging.getLogger(__name__)
 
 CATALOG_FIELD_KEYS: tuple[str, ...] = (
     "name_customer",
@@ -223,6 +226,7 @@ def create_customer_catalog_row(
         ) from exc
     listed = list_customer_catalog(customer=fields["name_customer"], eng=db)
     rows = listed.get("rows") or []
+    _sync_finance_tables_from_catalog(eng=db)
     return rows[0] if rows else {**_public_from_fields(fields, actor_label)}
 
 
@@ -281,7 +285,18 @@ def update_customer_catalog_row(
         ) from exc
     listed = list_customer_catalog(customer=fields["name_customer"], eng=db)
     rows = listed.get("rows") or []
+    _sync_finance_tables_from_catalog(eng=db)
     return rows[0] if rows else {**_public_from_fields(fields, actor_label)}
+
+
+def _sync_finance_tables_from_catalog(*, eng: Engine | None = None) -> None:
+    """Copia BDM / Assigned BDM del catálogo a las tablas de Customer Summary."""
+    try:
+        from services.finance_assigned_bdm_catalog import backfill_assigned_bdm_on_finance_tables
+
+        backfill_assigned_bdm_on_finance_tables(eng=eng)
+    except Exception:
+        logger.exception("Failed to sync assigned BDM from customer catalog")
 
 
 def _public_from_fields(fields: dict[str, str], actor: str) -> dict[str, Any]:

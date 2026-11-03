@@ -84,7 +84,11 @@ def test_normalize_customer_df_keeps_both_commercial_columns() -> None:
     assert normalized.iloc[0]["assigned_bdm"] == "JUAN ROJAS"
 
 
-def test_customers_summary_includes_assigned_bdm_column() -> None:
+def test_customers_summary_includes_assigned_bdm_column(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "services.finance_customer_quickbooks.load_customer_assigned_bdm_lookup",
+        lambda eng=None: {},
+    )
     source = pd.DataFrame(
         [
             {
@@ -119,9 +123,11 @@ def test_fill_missing_assigned_bdm_uses_catalog_lookup(monkeypatch) -> None:
     df = pd.DataFrame(
         [
             {"name_customer": "Acme", "assigned_bdm": ""},
+            {"name_customer": "Acme", "assigned_bdm": "MAURICIO CASTRO"},
             {"name_customer": "Beta", "assigned_bdm": "CLAUDIA DURAN"},
         ]
     )
     filled = fill_missing_assigned_bdm(df)
     assert filled.iloc[0]["assigned_bdm"] == "JUAN ROJAS"
-    assert filled.iloc[1]["assigned_bdm"] == "CLAUDIA DURAN"
+    assert filled.iloc[1]["assigned_bdm"] == "JUAN ROJAS"
+    assert filled.iloc[2]["assigned_bdm"] == "CLAUDIA DURAN"

@@ -15,6 +15,7 @@ BDM_EXPLICIT_ALIASES: dict[str, str] = {
 # Variantes de cliente que deben unificarse en Finances (espacio vs coma, etc.).
 CUSTOMER_NAME_ALIASES: dict[str, str] = {
     "TAGGART INTERNATIONAL LTD": "TAGGART INTERNATIONAL,LTD",
+    "BIONATUR PLASTIC BAGS": "BIONATUR PLASTIC BAGS LLC",
 }
 
 

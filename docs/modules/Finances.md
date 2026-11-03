@@ -58,10 +58,10 @@ POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
 GET  /catalog/customers        ?customer=&bdm=&assignedBdm=
 POST /catalog/customers        alta (todos los campos de negocio obligatorios)
-PUT  /catalog/customers        edición; body.originalNameCustomer identifica la fila; campos de perfil pueden ir vacíos (se puede actualizar un solo campo)
+PUT  /catalog/customers        edición; body.originalNameCustomer identifica la fila; campos de perfil pueden ir vacíos (se puede actualizar un solo campo). Copia Assigned BDM a analytics de Customer Summary e invalida Redis.
 ```
 
-**Catálogo de clientes:** tabla `customer_quickbooks` con perfil (`090`) y auditoría `created_at` / `created_by` / `updated_at` / `updated_by` (`scripts/099_customer_quickbooks_audit.sql`). Crear y actualizar (modal o archivo) graban el email del usuario. Filtros: Cliente, BDM, BDM asignado. El archivo masivo no reconstruye analytics QBO salvo BDM-dependent; invalida la caché Redis de Finances.
+**Catálogo de clientes:** tabla `customer_quickbooks` con perfil (`090`) y auditoría `created_at` / `created_by` / `updated_at` / `updated_by` (`scripts/099_customer_quickbooks_audit.sql`). Crear y actualizar (modal o archivo) graban el email del usuario. Alta/edición copian Assigned BDM a `quickbooks_customer_analytics` y tablas hermanas. Filtros: Cliente, BDM, BDM asignado. El archivo masivo no reconstruye analytics QBO salvo BDM-dependent; invalida la caché Redis de Finances. Customer Summary pisa Assigned BDM con el catálogo vigente.
 
 ---
 

@@ -21,6 +21,9 @@ def test_extract_name_customer_collapses_spaces_and_aliases() -> None:
     assert extract_name_customer("TAGGART INTERNATIONAL LTD") == (
         "TAGGART INTERNATIONAL,LTD"
     )
+    assert extract_name_customer("BIONATUR PLASTIC BAGS:501010001330") == (
+        "BIONATUR PLASTIC BAGS LLC"
+    )
     assert (
         extract_name_customer("GRUPO LOGISTICO CARGO TRADING DE\u00a0 COLOMBIA S.A.S.")
         == "GRUPO LOGISTICO CARGO TRADING DE COLOMBIA S.A.S."
