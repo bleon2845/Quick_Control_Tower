@@ -441,3 +441,19 @@ html:has([data-theme="ledger"]) {
   padding: 6px 10px;
 }
 
+[data-theme="ledger"] table.fin-table.fin-table-catalog.fin-table-summary thead th {
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+  text-align: center !important;
+}
+
+[data-theme="ledger"] table.fin-table.fin-table-catalog th.fin-week-start,
+[data-theme="ledger"] table.fin-table.fin-table-catalog td.fin-week-start {
+  box-shadow: inset 1px 0 0 #fdd402;
+}
+
+[data-theme="ledger"] table.fin-table.fin-table-catalog tr.fin-service-start > td {
+  border-top: 2px solid #1c1b19 !important;
+}
+

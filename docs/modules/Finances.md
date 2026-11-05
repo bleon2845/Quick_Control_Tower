@@ -56,6 +56,8 @@ GET  /stream          → SSE summary → charts → tables_meta → done (cálc
 GET  /snapshot/stream → mismo SSE leyendo `dashboard_snapshot` (fallback a vivo)
 POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
+GET  /general-tariff           ?year=&month=&client=   → Summary semanal (lun–dom)
+POST /general-tariff           multipart file (.xlsx/.csv)  → reemplaza `finance_general_tariff_item`
 GET  /catalog/customers        ?customer=&bdm=&assignedBdm=
 POST /catalog/customers        alta (todos los campos de negocio obligatorios)
 PUT  /catalog/customers        edición; body.originalNameCustomer identifica la fila; campos de perfil pueden ir vacíos (se puede actualizar un solo campo). Copia Assigned BDM a analytics de Customer Summary e invalida Redis.
@@ -551,6 +553,8 @@ Página `/platform/finances/billing` (el payload sigue visible con BL **All** o 
 **KPI cards:** tres tarjetas Ledger (Inbound / Storage / Outbound), borde izquierdo de estado, valor en tinta, sin hover. Iconos: descarga (`ArrowDownToLine`), almacenamiento (`Warehouse`), cargue (`ArrowUpFromLine`). La variación dice `vs. Prior Month`. Mini gráfica de los últimos 6 meses de monto facturado (verde si sube, rojo si baja). El payload incluye `receivingTrend` / `storageTrend` / `outboundTrend`. La gráfica mensual no lleva subtítulo de fuentes.
 
 **API:** charts incluye `warehouseBilling` (cliente All); tablas lazy `warehouse_asn_pallets`, `warehouse_storage_locations` y `warehouse_outbound_orders` respetan `warehouseClient`.
+
+**Tarifario general (Summary):** tabla `finance_general_tariff_item` (`scripts/105_finance_general_tariff.sql`). Upload en Settings (`POST /api/finance/general-tariff`) reemplaza todas las tarifas. Billing muestra el Summary por semanas de lunes a domingo (`GET /api/finance/general-tariff?year=&month=&client=`). Receiving cuenta un contenedor y sus cajas por BL en la semana del Booked Date cuando existen las tablas de documentos de importación; si no, las cantidades quedan vacías.
 
 ---
 

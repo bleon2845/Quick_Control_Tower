@@ -230,6 +230,74 @@ def finance_charts(
     return build_finance_charts(params)
 
 
+@router.get("/general-tariff")
+def finance_general_tariff(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    client: Annotated[str | None, Query()] = None,
+) -> dict:
+    """Summary del tarifario general, con una semana de lunes a domingo."""
+    del auth
+    from services.database import engine
+    from services.finance_general_tariff import build_summary, default_taxes_path
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        with engine.connect() as conn:
+            payload = build_summary(
+                conn,
+                year=year,
+                month=month,
+                client=client,
+                seed_path=default_taxes_path(),
+            )
+            conn.commit()
+            return payload
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail="Falta la tabla del tarifario general. Aplique scripts/105_finance_general_tariff.sql.",
+            ) from error
+        raise
+
+
+@router.post("/general-tariff")
+async def finance_upload_general_tariff(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    request: Request,
+    file: Annotated[UploadFile, File()],
+) -> dict:
+    """Reemplaza las tarifas del tarifario general con un archivo xlsx o csv."""
+    del auth
+    from services.database import engine
+    from services.finance_general_tariff import TariffFileError, parse_tariff_file, replace_tariff
+    from sqlalchemy.exc import ProgrammingError
+
+    content = await read_upload_limited(
+        file,
+        max_bytes=get_settings().max_upload_bytes,
+        request=request,
+    )
+    filename = file.filename or "tarifario.xlsx"
+    try:
+        rows = parse_tariff_file(content, filename)
+    except TariffFileError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    try:
+        with engine.begin() as conn:
+            count = replace_tariff(conn, rows)
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail="Falta la tabla del tarifario general. Aplique scripts/105_finance_general_tariff.sql.",
+            ) from error
+        raise
+    return {"rows": count}
+
+
 @router.get("/warehouse-billing")
 def finance_warehouse_billing(
     auth: Annotated[AuthContext, Depends(require_company_user)],

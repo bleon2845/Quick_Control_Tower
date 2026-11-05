@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import FinanceFiltersPanel from "@/components/finance/FinanceFiltersPanel";
+import BillingTariffSummary from "@/components/finance/BillingTariffSummary";
 import WarehouseBillingSection from "@/components/finance/WarehouseBillingSection";
 import { useAuth } from "@/context/AuthContext";
 import { defaultFinanceFilters } from "@/hooks/useFinanceProgressiveDashboard";
@@ -177,8 +178,12 @@ export default function FinancesBillingPage() {
           refreshing={refreshing}
           onRefresh={refresh}
           fetchPage={fetchTablePage}
-          showTitle={false}
+          showTitle
         />
+      ) : null}
+
+      {currentApplied ? (
+        <BillingTariffSummary year={currentApplied.year} month={currentApplied.month} />
       ) : null}
     </>
   );

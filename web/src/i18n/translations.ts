@@ -902,6 +902,33 @@ export const translations = {
       warehouseStorageEmptyHint:
         "No hay snapshot de Storage para este mes. El ETL diario corre a las 01:25 Colombia; también puede capturarlo con Recalcular PalletSizes.",
       warehouseStorageCaptured: "Fecha del reporte Storage: {when}",
+      generalTariff: {
+        title: "Summary",
+        empty: "Aún no hay tarifas. Cargue el archivo en Finances → Configuración.",
+        clients: {
+          summary: "Summary",
+          keramer: "Keramer",
+          landers: "Landers",
+          salonin: "Salonin",
+        },
+        monthSummary: "Mes",
+        uploadTitle: "Tarifario general",
+        uploadHint: "Archivo .xlsx o .csv con servicio, concepto y tarifa. Reemplaza las tarifas actuales.",
+        upload: "Cargar tarifario",
+        uploaded: "Tarifas cargadas: {n}",
+        columns: {
+          service: "Servicio",
+          item: "Concepto",
+          fee: "Tarifa",
+          quantity: "Quantity",
+          orders: "Orders",
+          monthly: "Monthly",
+        },
+        card: {
+          item: "Item",
+          cost: "Cost",
+        },
+      },
       customerCatalog: {
         title: "Catálogo De Clientes",
         subtitle: "Consulta y actualiza los clientes registrados en QuickBooks.",
@@ -2316,6 +2343,33 @@ export const translations = {
       warehouseStorageEmptyHint:
         "No Storage snapshot for this month. The daily ETL runs at 01:25 Colombia; you can also capture it with Recalculate PalletSizes.",
       warehouseStorageCaptured: "Storage report date: {when}",
+      generalTariff: {
+        title: "Summary",
+        empty: "No rates yet. Upload the file in Finances → Settings.",
+        clients: {
+          summary: "Summary",
+          keramer: "Keramer",
+          landers: "Landers",
+          salonin: "Salonin",
+        },
+        monthSummary: "Month",
+        uploadTitle: "General rate card",
+        uploadHint: "An .xlsx or .csv file with service, item, and fee. It replaces the current rates.",
+        upload: "Upload rate card",
+        uploaded: "Rates loaded: {n}",
+        columns: {
+          service: "Service",
+          item: "Item",
+          fee: "Fee",
+          quantity: "Quantity",
+          orders: "Orders",
+          monthly: "Monthly",
+        },
+        card: {
+          item: "Item",
+          cost: "Cost",
+        },
+      },
       customerCatalog: {
         title: "Customer Catalog",
         subtitle: "View and update customers registered in QuickBooks.",

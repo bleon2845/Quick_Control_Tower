@@ -21,6 +21,7 @@ import {
   apiRefreshWarehousePallets,
   apiRunFinanceAnalysis,
   apiUploadFinanceFile,
+  apiUploadGeneralTariff,
   jobErrorMessage,
   waitForJob,
 } from "@/lib/api";
@@ -41,6 +42,55 @@ type UploadSlotProps = {
   loadingLabel?: string;
   justLoadedRows?: number | null;
 };
+
+function GeneralTariffUpload() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const onUpload = async (file: File) => {
+    setUploading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await apiUploadGeneralTariff(file);
+      setMessage(t("finance.generalTariff.uploaded").replace("{n}", String(result.rows)));
+      await queryClient.invalidateQueries({ queryKey: ["finance", "general-tariff"] });
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : t("finance.generalTariff.empty"));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <section className="glass-card p-4">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-quick-yellow">
+        {t("finance.generalTariff.uploadTitle")}
+      </h3>
+      <p className="mt-1 text-xs text-quick-gray-light">{t("finance.generalTariff.uploadHint")}</p>
+      <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5">
+        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+        {t("finance.generalTariff.upload")}
+        <input
+          type="file"
+          accept=".xlsx,.xls,.csv,.txt"
+          className="hidden"
+          disabled={uploading}
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            if (file) await onUpload(file);
+            event.target.value = "";
+          }}
+        />
+      </label>
+      {message ? <p className="mt-3 text-xs font-semibold text-emerald-400">{message}</p> : null}
+      {error ? <p className="mt-3 text-xs text-red-300">{error}</p> : null}
+    </section>
+  );
+}
 
 function UploadSlot({
   label,
@@ -544,6 +594,8 @@ export default function FinancesSettingsPage() {
           />
         </div>
       </section>
+
+      <GeneralTariffUpload />
 
       <RulesExpander />
 

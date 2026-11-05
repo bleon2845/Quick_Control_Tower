@@ -705,6 +705,50 @@ export async function apiGetFinanceWarehouseBilling(
   return res.json();
 }
 
+
+export type GeneralTariffWeekCell = {
+  quantity: number | null;
+  orders: number | null;
+  monthly: number | null;
+};
+
+export type GeneralTariffSummary = {
+  year: number;
+  month: number;
+  client: string | null;
+  weeks: { start: string; end: string; label: string }[];
+  items: { service: string; item: string; fee: number; weeks: GeneralTariffWeekCell[] }[];
+  cards: { label: string; lines: { item: string; cost: number | null }[] }[];
+};
+
+export async function apiGetGeneralTariff(
+  year: number,
+  month: number,
+  client?: string | null,
+  token?: string | null,
+): Promise<GeneralTariffSummary> {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (client) params.set("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<GeneralTariffSummary>;
+}
+
+export async function apiUploadGeneralTariff(file: File): Promise<{ rows: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ rows: number }>;
+}
+
 export async function apiGetFinanceCharts(
   token: string | null,
   filters: FinanceFilterState,
