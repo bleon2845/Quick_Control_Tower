@@ -20,6 +20,7 @@ import {
   apiRefreshFinanceQbAnalytics,
   apiRefreshWarehousePallets,
   apiRunFinanceAnalysis,
+  apiDownloadGeneralTariffTemplate,
   apiUploadFinanceFile,
   apiUploadGeneralTariff,
   jobErrorMessage,
@@ -43,10 +44,14 @@ type UploadSlotProps = {
   justLoadedRows?: number | null;
 };
 
+const TARIFF_CLIENTS = ["Keramer", "Landers", "Salonin"] as const;
+
 function GeneralTariffUpload() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [client, setClient] = useState<(typeof TARIFF_CLIENTS)[number]>("Keramer");
   const [uploading, setUploading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,13 +60,35 @@ function GeneralTariffUpload() {
     setError(null);
     setMessage(null);
     try {
-      const result = await apiUploadGeneralTariff(file);
-      setMessage(t("finance.generalTariff.uploaded").replace("{n}", String(result.rows)));
+      const result = await apiUploadGeneralTariff(file, client);
+      setMessage(
+        t("finance.generalTariff.uploaded")
+          .replace("{client}", result.client)
+          .replace("{n}", String(result.rows)),
+      );
       await queryClient.invalidateQueries({ queryKey: ["finance", "general-tariff"] });
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : t("finance.generalTariff.empty"));
     } finally {
       setUploading(false);
+    }
+  };
+
+  const onDownload = async () => {
+    setDownloading(true);
+    setError(null);
+    try {
+      const blob = await apiDownloadGeneralTariffTemplate(client);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `tarifario_${client.toLowerCase()}.csv`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : t("finance.generalTariff.empty"));
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -71,21 +98,42 @@ function GeneralTariffUpload() {
         {t("finance.generalTariff.uploadTitle")}
       </h3>
       <p className="mt-1 text-xs text-quick-gray-light">{t("finance.generalTariff.uploadHint")}</p>
-      <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5">
-        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-        {t("finance.generalTariff.upload")}
-        <input
-          type="file"
-          accept=".xlsx,.xls,.csv,.txt"
-          className="hidden"
-          disabled={uploading}
-          onChange={async (event) => {
-            const file = event.target.files?.[0];
-            if (file) await onUpload(file);
-            event.target.value = "";
-          }}
+      <label className="mt-3 block max-w-xs text-xs text-quick-gray-light">
+        {t("finance.generalTariff.clientLabel")}
+        <LedgerSelect
+          ariaLabel={t("finance.generalTariff.clientLabel")}
+          className="mt-1"
+          value={client}
+          onChange={(next) => setClient(next as (typeof TARIFF_CLIENTS)[number])}
+          options={TARIFF_CLIENTS.map((name) => ({ value: name, label: name }))}
         />
       </label>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void onDownload()}
+          disabled={downloading}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-quick-yellow hover:underline disabled:opacity-50"
+        >
+          {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          {t("finance.generalTariff.downloadTemplate")}
+        </button>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/5">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {t("finance.generalTariff.upload")}
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv,.txt"
+            className="hidden"
+            disabled={uploading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (file) await onUpload(file);
+              event.target.value = "";
+            }}
+          />
+        </label>
+      </div>
       {message ? <p className="mt-3 text-xs font-semibold text-emerald-400">{message}</p> : null}
       {error ? <p className="mt-3 text-xs text-red-300">{error}</p> : null}
     </section>

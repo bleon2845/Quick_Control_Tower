@@ -21,6 +21,7 @@ _CARD_GROUPS = (
     ("STORAGE", "Storage"),
     ("FULLFILMENT", "Fullfilment"),
 )
+TARIFF_CLIENTS = ("Keramer", "Landers", "Salonin")
 _BOGOTA = ZoneInfo("America/Bogota")
 _ACTIVITY_SQL = text(
     """
@@ -39,7 +40,8 @@ _ACTIVITY_SQL = text(
 )
 _ACTIVITY_ALL_SQL = text(
     """
-    SELECT a.document_sha256 AS document_sha256,
+    SELECT upper(m.client_short_name) AS client_name,
+           a.document_sha256 AS document_sha256,
            max(c.container_size) AS container_size,
            max(c.package_count) AS package_count,
            min(m.booked_in_date) AS booked
@@ -48,22 +50,39 @@ _ACTIVITY_ALL_SQL = text(
       ON split_part(m.po_reference, '-', 1) = a.asn_number
     LEFT JOIN automation_container_size c
       ON c.source_sha256 = a.document_sha256
-    GROUP BY a.document_sha256
+    GROUP BY upper(m.client_short_name), a.document_sha256
     """
 )
+
+_RETURN_SQL = text(
+    """
+    SELECT max(client_short_name) AS client_name,
+           max(po_reference) AS po_reference,
+           max(goodsintype) AS goods_in_type,
+           max(quantity) AS quantity,
+           sum(item_quantityreceieved) AS units_received,
+           min(booked_in_date) AS booked
+    FROM mintsoft_asn_list
+    GROUP BY asn_id
+    """
+)
+_RETURN_PO = re.compile(r"\b(?:RETURN|RETURNS|RETORNOS)\b", re.IGNORECASE)
 
 _SELECT_SQL = text(
     """
     SELECT service, item_name, fee, sort_order
     FROM finance_general_tariff_item
+    WHERE upper(client_name) = upper(:client)
     ORDER BY sort_order, id
     """
 )
-_DELETE_SQL = text("DELETE FROM finance_general_tariff_item")
+_DELETE_SQL = text(
+    "DELETE FROM finance_general_tariff_item WHERE upper(client_name) = upper(:client)"
+)
 _INSERT_SQL = text(
     """
-    INSERT INTO finance_general_tariff_item (service, item_name, fee, sort_order)
-    VALUES (:service, :item_name, :fee, :sort_order)
+    INSERT INTO finance_general_tariff_item (client_name, service, item_name, fee, sort_order)
+    VALUES (:client_name, :service, :item_name, :fee, :sort_order)
     """
 )
 
@@ -73,16 +92,22 @@ class TariffFileError(ValueError):
 
 
 def weeks_overlapping_month(year: int, month: int) -> list[tuple[date, date]]:
-    """Semanas de lunes a domingo que tocan el mes."""
+    """Semanas de lunes a domingo dentro del mes.
+
+    Si el día 1 no es lunes, la primera semana arranca ese día y cierra el domingo.
+    La última semana cierra el último día del mes.
+    """
     first = date(year, month, 1)
     if month == 12:
         last = date(year, 12, 31)
     else:
         last = date(year, month + 1, 1) - timedelta(days=1)
-    start = first - timedelta(days=first.weekday())
     weeks: list[tuple[date, date]] = []
+    start = first
     while start <= last:
-        end = start + timedelta(days=6)
+        end = start + timedelta(days=6 - start.weekday())
+        if end > last:
+            end = last
         weeks.append((start, end))
         start = end + timedelta(days=1)
     return weeks
@@ -106,12 +131,57 @@ def parse_taxes_workbook(path: Path) -> list[dict[str, Any]]:
     return parse_tariff_file(path.read_bytes(), path.name)
 
 
-def replace_tariff(conn: Any, rows: list[dict[str, Any]]) -> int:
+_UNKNOWN_CLIENT = object()
+
+
+def resolve_tariff_client(name: str | None) -> str | None | object:
+    """None es el Summary de todos. Un cliente fuera del tarifario no hereda tarifas ajenas."""
+    cleaned = (name or "").strip()
+    if not cleaned or cleaned.lower() == "all":
+        return None
+    for client in TARIFF_CLIENTS:
+        if client.lower() == cleaned.lower():
+            return client
+    return _UNKNOWN_CLIENT
+
+
+def canonical_client(name: str) -> str:
+    cleaned = name.strip()
+    for client in TARIFF_CLIENTS:
+        if client.lower() == cleaned.lower():
+            return client
+    raise TariffFileError("El cliente debe ser Keramer, Landers o Salonin.")
+
+
+def replace_tariff(conn: Any, client: str, rows: list[dict[str, Any]]) -> int:
     if not rows:
         raise TariffFileError("El archivo no tiene tarifas.")
-    conn.execute(_DELETE_SQL)
-    conn.execute(_INSERT_SQL, rows)
+    chosen = canonical_client(client)
+    payload = [{**row, "client_name": chosen} for row in rows]
+    conn.execute(_DELETE_SQL, {"client": chosen})
+    conn.execute(_INSERT_SQL, payload)
     return len(rows)
+
+
+def tariff_rows_for_template(conn: Any, client: str, seed_path: Path | None = None) -> list[dict[str, Any]]:
+    """Últimas tarifas del cliente. Si aún no hay, el ejemplo de Taxes.xlsx."""
+    chosen = canonical_client(client)
+    stored = _stored_rows(conn, chosen)
+    if stored:
+        return stored
+    if seed_path is not None and seed_path.is_file():
+        return parse_taxes_workbook(seed_path)
+    return []
+
+
+def render_tariff_csv(rows: list[dict[str, Any]]) -> bytes:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["Service", "Item", "Fee"])
+    for row in rows:
+        fee = row["fee"]
+        writer.writerow([row["service"], row["item_name"], format(Decimal(str(fee)), "f")])
+    return buffer.getvalue().encode("utf-8-sig")
 
 
 def build_summary(
@@ -122,31 +192,48 @@ def build_summary(
     client: str | None = None,
     seed_path: Path | None = None,
 ) -> dict[str, Any]:
-    stored = list(conn.execute(_SELECT_SQL).mappings())
-    if not stored and seed_path is not None and seed_path.is_file():
-        replace_tariff(conn, parse_taxes_workbook(seed_path))
-        stored = list(conn.execute(_SELECT_SQL).mappings())
     ranges = weeks_overlapping_month(year, month)
     weeks = [
         {"start": start.isoformat(), "end": end.isoformat(), "label": week_label(start, end)}
         for start, end in ranges
     ]
-    items = [
-        {
-            "service": row["service"],
-            "item": row["item_name"],
-            "fee": float(row["fee"]),
-            "weeks": [_empty_cell() for _ in ranges],
-        }
-        for row in stored
-    ]
-    chosen = (client or "").strip()
-    apply_receiving(items, ranges, _activity_records(conn, chosen))
+    chosen = resolve_tariff_client(client)
+    returns = _return_records(conn)
+    fulfillment = _fulfillment_records(conn, year, month)
+    if chosen is _UNKNOWN_CLIENT:
+        items = []
+    elif chosen:
+        items = _priced_items(
+            conn,
+            chosen,
+            ranges,
+            _activity_records(conn, chosen),
+            _records_for_client(returns, chosen),
+            _records_for_client(fulfillment, chosen),
+            seed_path,
+        )
+    else:
+        records = _activity_records(conn, "")
+        groups = [
+            _priced_items(
+                conn,
+                name,
+                ranges,
+                _records_for_client(records, name),
+                _records_for_client(returns, name),
+                _records_for_client(fulfillment, name),
+                seed_path,
+            )
+            for name in TARIFF_CLIENTS
+        ]
+        items = merge_client_items(groups)
+    for item in items:
+        item.pop("sort", None)
     cards = [_cards_for_week(items, index) for index in range(len(ranges))]
     return {
         "year": year,
         "month": month,
-        "client": chosen or None,
+        "client": None if chosen is _UNKNOWN_CLIENT else chosen,
         "weeks": weeks,
         "items": items,
         "cards": [
@@ -154,6 +241,148 @@ def build_summary(
             for index, week in enumerate(weeks)
         ],
     }
+
+
+def merge_client_items(groups: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Suma cantidades y montos. El Summary no tiene una tarifa única."""
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+    for items in groups:
+        for item in items:
+            key = (item["service"], item["item"])
+            current = merged.get(key)
+            if current is None:
+                current = {
+                    "service": item["service"],
+                    "item": item["item"],
+                    "fee": None,
+                    "sort": item.get("sort", len(merged)),
+                    "weeks": [_empty_cell() for _ in item["weeks"]],
+                }
+                merged[key] = current
+            current["sort"] = min(current["sort"], item.get("sort", current["sort"]))
+            for index, cell in enumerate(item["weeks"]):
+                _add_merged(current["weeks"][index], "quantity", cell["quantity"])
+                _add_merged(current["weeks"][index], "monthly", cell["monthly"])
+    ordered = sorted(merged.values(), key=lambda row: (row["sort"], row["service"], row["item"]))
+    for row in ordered:
+        row.pop("sort", None)
+    return ordered
+
+
+def _stored_rows(conn: Any, client: str) -> list[dict[str, Any]]:
+    return [dict(row) for row in conn.execute(_SELECT_SQL, {"client": client}).mappings()]
+
+
+def _priced_items(
+    conn: Any,
+    client: str,
+    ranges: list[tuple[date, date]],
+    records: Any,
+    returns: Any,
+    fulfillment: Any,
+    seed_path: Path | None,
+) -> list[dict[str, Any]]:
+    stored = _stored_rows(conn, client)
+    if not stored and seed_path is not None and seed_path.is_file():
+        replace_tariff(conn, client, parse_taxes_workbook(seed_path))
+        stored = _stored_rows(conn, client)
+    items = [
+        {
+            "service": row["service"],
+            "item": row["item_name"],
+            "fee": float(row["fee"]),
+            "sort": int(row["sort_order"]),
+            "weeks": [_empty_cell() for _ in ranges],
+        }
+        for row in stored
+    ]
+    apply_receiving(items, ranges, records)
+    apply_returns(items, ranges, returns)
+    apply_fulfillment(items, ranges, fulfillment)
+    return items
+
+
+def _records_for_client(records: list[Any], client: str) -> list[Any]:
+    expected = client.upper()
+    return [row for row in records if str(row["client_name"] or "").upper() == expected]
+
+
+def _add_merged(cell: dict[str, Any], key: str, value: Any) -> None:
+    if value is None:
+        return
+    current = cell[key]
+    if key == "monthly":
+        amount = Decimal(str(current or 0)) + Decimal(str(value))
+        cell[key] = float(amount)
+        return
+    cell[key] = int(current or 0) + int(value)
+
+
+def _fulfillment_records(conn: Any, year: int, month: int) -> list[Any]:
+    """Pedidos B2C de Landers. Si la tabla de órdenes no existe, Fullfilment queda en cero."""
+    from services.finance_fulfillment import load_fulfillment_orders
+
+    return load_fulfillment_orders(conn, year=year, month=month)["records"]
+
+
+def apply_fulfillment(items: list[dict[str, Any]], ranges: list[tuple[date, date]], records: Any) -> None:
+    """Suma los pedidos B2C en la semana del despacho.
+
+    Primer Picking recibe un conteo por orden. Extra Item recibe las unidades
+    despachadas menos ese conteo.
+    """
+    picking_index = _named_index(
+        items,
+        "FULLFILMENT",
+        lambda name: "primer picking" in name and "b2c" in name,
+    )
+    extra_index = _named_index(
+        items,
+        "FULLFILMENT",
+        lambda name: "extra item" in name and "b2c" in name,
+    )
+    buckets: dict[int, dict[str, Any]] = {}
+    for record in records:
+        despatch = record["despatch"]
+        if despatch is None:
+            continue
+        index = _week_index(booked_day(despatch), ranges)
+        if index is None:
+            continue
+        bucket = buckets.setdefault(index, {"orders": set(), "qty": 0})
+        bucket["orders"].add(record["order_id"])
+        units = _whole(record["quantity"])
+        if units is not None:
+            bucket["qty"] += units
+    for index, bucket in buckets.items():
+        order_count = len(bucket["orders"])
+        if picking_index is not None and order_count:
+            _add_quantity(items[picking_index], index, order_count)
+        extra_units = bucket["qty"] - order_count
+        if extra_index is not None and extra_units > 0:
+            _add_quantity(items[extra_index], index, extra_units)
+
+
+def _return_records(conn: Any) -> list[Any]:
+    """Un ASN de Mintsoft por fila, con la cantidad del encabezado y las unidades recibidas."""
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        return list(conn.execute(_RETURN_SQL).mappings())
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            return []
+        raise
+
+
+def is_return_asn(po_reference: str | None, client: str | None) -> bool:
+    """Misma clasificación que la página de Inbound: RETURN o NORMAL."""
+    po = (po_reference or "").strip()
+    if _RETURN_PO.search(po):
+        return True
+    if (client or "").strip().upper() == "LANDERS" and po and not po[0].isdigit():
+        return True
+    return False
 
 
 def _activity_records(conn: Any, client: str) -> list[Any]:
@@ -180,9 +409,74 @@ def booked_day(value: datetime) -> date:
     return value.astimezone(_BOGOTA).date()
 
 
+def apply_returns(items: list[dict[str, Any]], ranges: list[tuple[date, date]], records: Any) -> None:
+    """Suma cada ASN de retorno en Receiving y en Inventory Classification.
+
+    ``quantity`` es QUANTITY del ETL, una vez por ASN (no la suma de las líneas).
+    ``units_received`` es la suma de ITEM_QUANTITYRECEIEVED.
+    """
+    pallet_index = _named_index(items, "RECEIVING", lambda name: "pallet in" in name)
+    carton_index = _named_index(
+        items, "RECEIVING", lambda name: "unit in" in name and "return" in name
+    )
+    units_index = _named_index(
+        items,
+        "INBOUND",
+        lambda name: "classification" in name and "unit" in name and "return" in name,
+    )
+    for record in records:
+        if not is_return_asn(record["po_reference"], record["client_name"]):
+            continue
+        booked = record["booked"]
+        if booked is None:
+            continue
+        index = _week_index(booked_day(booked), ranges)
+        if index is None:
+            continue
+        kind = _return_goods(record["goods_in_type"])
+        quantity = _whole(record["quantity"])
+        if kind == "pallet" and pallet_index is not None and quantity is not None:
+            _add_quantity(items[pallet_index], index, quantity)
+        if kind == "carton" and carton_index is not None and quantity is not None:
+            _add_quantity(items[carton_index], index, quantity)
+        units = _whole(record["units_received"])
+        if units_index is not None and units is not None:
+            _add_quantity(items[units_index], index, units)
+
+
+def _return_goods(goods_in_type: str | None) -> str | None:
+    folded = (goods_in_type or "").casefold()
+    if "pallet" in folded or "paleta" in folded:
+        return "pallet"
+    if "carton" in folded or "cartón" in folded or "caja" in folded:
+        return "carton"
+    return None
+
+
+def _whole(value: Any) -> int | None:
+    if value is None:
+        return None
+    number = int(Decimal(str(value)))
+    return number if number > 0 else None
+
+
+def _named_index(items: list[dict[str, Any]], service: str, matches: Any) -> int | None:
+    for index, item in enumerate(items):
+        if _service_matches(item["service"], service) and matches(item["item"].lower()):
+            return index
+    return None
+
+
 def apply_receiving(items: list[dict[str, Any]], ranges: list[tuple[date, date]], records: Any) -> None:
-    """Cuenta un contenedor y sus cajas una vez por BL, en la semana del Booked Date."""
-    box_index = _box_receiving_index(items)
+    """Cuenta un contenedor y sus cajas una vez por BL, en la semana del Booked Date.
+
+    El contenedor queda en Receiving. Las cajas van a Inventory Classification / Unit - Receiving.
+    """
+    box_index = _named_index(
+        items,
+        "INBOUND",
+        lambda name: "classification" in name and "unit" in name and "receiving" in name,
+    )
     for record in records:
         booked = record["booked"]
         if booked is None:
@@ -253,14 +547,6 @@ def _container_floor_index(items: list[dict[str, Any]], size: str) -> int | None
         if size == "53":
             return index
         if "floor" in name:
-            return index
-    return None
-
-
-def _box_receiving_index(items: list[dict[str, Any]]) -> int | None:
-    for index, item in enumerate(items):
-        name = item["item"].lower()
-        if "box in" in name and "receiving" in name:
             return index
     return None
 

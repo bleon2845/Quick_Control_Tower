@@ -446,6 +446,11 @@ html:has([data-theme="ledger"]) {
   font-weight: 700 !important;
   letter-spacing: 0.01em;
   text-align: center !important;
+  text-transform: uppercase;
+}
+
+[data-theme="ledger"] table.fin-table.fin-table-catalog.fin-table-inbound thead th {
+  text-transform: uppercase;
 }
 
 [data-theme="ledger"] table.fin-table.fin-table-catalog th.fin-week-start,

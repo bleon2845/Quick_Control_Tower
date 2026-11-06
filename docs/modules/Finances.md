@@ -56,8 +56,10 @@ GET  /stream          → SSE summary → charts → tables_meta → done (cálc
 GET  /snapshot/stream → mismo SSE leyendo `dashboard_snapshot` (fallback a vivo)
 POST /cache/invalidate
 POST /close-month              body: { year, month }  → cierra Budget Compliance del mes
-GET  /general-tariff           ?year=&month=&client=   → Summary semanal (lun–dom)
-POST /general-tariff           multipart file (.xlsx/.csv)  → reemplaza `finance_general_tariff_item`
+GET  /general-tariff           ?year=&month=&client=   → Summary semanal (lun–dom, dentro del mes)
+GET  /general-tariff/template  ?client=                → CSV con las tarifas del cliente
+POST /general-tariff           multipart file + client → reemplaza tarifas de ese cliente (`scripts/106`)
+GET  /outbound-orders          ?year=&month=&client=   → Fulfillment Landers B2C despachado
 GET  /catalog/customers        ?customer=&bdm=&assignedBdm=
 POST /catalog/customers        alta (todos los campos de negocio obligatorios)
 PUT  /catalog/customers        edición; body.originalNameCustomer identifica la fila; campos de perfil pueden ir vacíos (se puede actualizar un solo campo). Copia Assigned BDM a analytics de Customer Summary e invalida Redis.
@@ -554,7 +556,7 @@ Página `/platform/finances/billing` (el payload sigue visible con BL **All** o 
 
 **API:** charts incluye `warehouseBilling` (cliente All); tablas lazy `warehouse_asn_pallets`, `warehouse_storage_locations` y `warehouse_outbound_orders` respetan `warehouseClient`.
 
-**Tarifario general (Summary):** tabla `finance_general_tariff_item` (`scripts/105_finance_general_tariff.sql`). Upload en Settings (`POST /api/finance/general-tariff`) reemplaza todas las tarifas. Billing muestra el Summary por semanas de lunes a domingo (`GET /api/finance/general-tariff?year=&month=&client=`). Receiving cuenta un contenedor y sus cajas por BL en la semana del Booked Date cuando existen las tablas de documentos de importación; si no, las cantidades quedan vacías.
+**Tarifario general (Summary):** tabla `finance_general_tariff_item` (`scripts/105_finance_general_tariff.sql`, cliente en `scripts/106_finance_general_tariff_client.sql`). Upload en Settings (`POST /api/finance/general-tariff` con `client`) reemplaza solo las tarifas de ese cliente. Billing muestra el Summary por semanas de lunes a domingo dentro del mes (`GET /api/finance/general-tariff?year=&month=&client=`). Si el día 1 no es lunes, la primera semana arranca ese día y cierra el domingo; la última cierra el último día del mes. Receiving cuenta un contenedor por BL en la semana del Booked Date cuando existen las tablas de documentos de importación. Las cajas de ese documento van a Inventory Classification / Unit - Receiving de Inbound, una vez por documento. Si esas tablas no existen, las cantidades quedan vacías. Fullfilment de Landers toma las órdenes B2C despachadas de `mintsoft_orders_list`: la cantidad de órdenes va a `Order Fullfilment Primer Picking B2C - Unit` y las unidades despachadas menos esa cantidad van a `Order Fullfilment Extra Item B2C - Unit`, en la semana de `despatch_date` (Colombia). La tabla está en `GET /api/finance/outbound-orders`.
 
 ---
 

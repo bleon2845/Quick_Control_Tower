@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import BillingInboundGuide from "@/components/finance/BillingInboundGuide";
 import FinanceFiltersPanel from "@/components/finance/FinanceFiltersPanel";
 import BillingTariffSummary from "@/components/finance/BillingTariffSummary";
+import OutboundOrderBilling from "@/components/finance/OutboundOrderBilling";
 import WarehouseBillingSection from "@/components/finance/WarehouseBillingSection";
 import { useAuth } from "@/context/AuthContext";
 import { defaultFinanceFilters } from "@/hooks/useFinanceProgressiveDashboard";
@@ -147,6 +149,8 @@ export default function FinancesBillingPage() {
         updatedAt={billingQuery.dataUpdatedAt || undefined}
       />
 
+      <BillingInboundGuide />
+
       {loading && !billingQuery.data && (
         <div className="flex h-48 items-center justify-center">
           <div
@@ -183,7 +187,19 @@ export default function FinancesBillingPage() {
       ) : null}
 
       {currentApplied ? (
-        <BillingTariffSummary year={currentApplied.year} month={currentApplied.month} />
+        <BillingTariffSummary
+          year={currentApplied.year}
+          month={currentApplied.month}
+          client={currentApplied.warehouseClient}
+        />
+      ) : null}
+
+      {currentApplied ? (
+        <OutboundOrderBilling
+          year={currentApplied.year}
+          month={currentApplied.month}
+          client={currentApplied.warehouseClient}
+        />
       ) : null}
     </>
   );

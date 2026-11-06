@@ -1,17 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetGeneralTariff, type GeneralTariffSummary, type GeneralTariffWeekCell } from "@/lib/api";
 
-const CLIENTS = [
-  { id: "summary", client: null, labelKey: "finance.generalTariff.clients.summary" },
-  { id: "keramer", client: "Keramer", labelKey: "finance.generalTariff.clients.keramer" },
-  { id: "landers", client: "Landers", labelKey: "finance.generalTariff.clients.landers" },
-  { id: "salonin", client: "Salonin", labelKey: "finance.generalTariff.clients.salonin" },
-] as const;
+const CSV_BUTTON =
+  "inline-flex items-center gap-1.5 rounded-[3px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-semibold text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:cursor-not-allowed disabled:opacity-50";
 
 function formatFee(value: number, locale: string): string {
   return new Intl.NumberFormat(locale === "es" ? "es-CO" : "en-US", {
@@ -34,39 +31,49 @@ function formatCost(value: number | null, locale: string): string {
   return formatFee(value, locale);
 }
 
-export default function BillingTariffSummary({ year, month }: { year: number; month: number }) {
+export default function BillingTariffSummary({
+  year,
+  month,
+  client,
+}: {
+  year: number;
+  month: number;
+  client?: string | null;
+}) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { t, locale } = useTranslation();
-  const [selected, setSelected] = useState<(typeof CLIENTS)[number]["id"]>("summary");
-  const active = CLIENTS.find((item) => item.id === selected) ?? CLIENTS[0];
+  const tariffClient = client && client !== "All" ? client : null;
   const query = useQuery({
-    queryKey: ["finance", "general-tariff", year, month, active.client ?? "summary"],
+    queryKey: ["finance", "general-tariff", year, month, tariffClient ?? "summary"],
     enabled: !authLoading && isAuthenticated,
     staleTime: 60_000,
-    queryFn: () => apiGetGeneralTariff(year, month, active.client),
+    queryFn: () => apiGetGeneralTariff(year, month, tariffClient),
   });
   const data = query.data;
   const error = query.error instanceof Error ? query.error.message : null;
+  const showFee = tariffClient !== null;
   const cards = useMemo(() => (data ? [monthlyCard(data, year, month, locale), ...data.cards] : []), [data, year, month, locale]);
+  const exportRows = useMemo(
+    () => (data ? tariffExportRows(data, locale, showFee, t) : []),
+    [data, locale, showFee, t],
+  );
+  const exportColumns = exportRows[0] ? Object.keys(exportRows[0]) : [];
 
   return (
     <section aria-labelledby="billing-summary-title" className="mb-8 mt-6 border-t-2 border-ledger-ink pt-3">
       <h2 id="billing-summary-title" className="mb-4 font-serif text-[20px] font-normal text-ledger-ink">
         {t("finance.generalTariff.title")}
       </h2>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {CLIENTS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={selected === item.id ? "btn-primary" : "btn-secondary"}
-            aria-pressed={selected === item.id}
-            onClick={() => setSelected(item.id)}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </div>
+      {exportRows.length > 0 ? (
+        <div className="mt-4 flex justify-end">
+          <TableCsvExportButton
+            rows={exportRows}
+            columns={exportColumns}
+            downloadFilename={`billing-tariff-${tariffClient ?? "summary"}-${year}-${String(month).padStart(2, "0")}.csv`}
+            className={CSV_BUTTON}
+          />
+        </div>
+      ) : null}
 
       {query.isLoading ? (
         <div className="flex h-24 items-center justify-center">
@@ -93,9 +100,11 @@ export default function BillingTariffSummary({ year, month }: { year: number; mo
                 <th className="fin-left" rowSpan={2}>
                   {t("finance.generalTariff.columns.item")}
                 </th>
-                <th className="fin-right" rowSpan={2}>
-                  {t("finance.generalTariff.columns.fee")}
-                </th>
+                {showFee ? (
+                  <th className="fin-right" rowSpan={2}>
+                    {t("finance.generalTariff.columns.fee")}
+                  </th>
+                ) : null}
                 {data.weeks.map((week) => (
                   <th key={week.start} className="fin-left fin-week-start" colSpan={3}>
                     {week.label}
@@ -119,7 +128,9 @@ export default function BillingTariffSummary({ year, month }: { year: number; mo
                   >
                     <td>{showService ? row.service : ""}</td>
                     <td>{row.item}</td>
-                    <td className="fin-right tabular-nums">{formatFee(row.fee, locale)}</td>
+                    {showFee ? (
+                      <td className="fin-right tabular-nums">{row.fee == null ? "—" : formatFee(row.fee, locale)}</td>
+                    ) : null}
                     {row.weeks.map((cell, weekIndex) => (
                       <WeekCells
                         key={`${row.item}-${data.weeks[weekIndex]?.start ?? weekIndex}`}
@@ -182,6 +193,34 @@ function monthlyCard(data: GeneralTariffSummary, year: number, month: number, lo
       return { item, cost: amounts.length > 0 ? amounts.reduce((sum, cost) => sum + cost, 0) : null };
     }),
   };
+}
+
+function tariffExportRows(
+  data: GeneralTariffSummary,
+  locale: string,
+  showFee: boolean,
+  t: (key: string) => string,
+): Record<string, unknown>[] {
+  const service = t("finance.generalTariff.columns.service").toUpperCase();
+  const item = t("finance.generalTariff.columns.item").toUpperCase();
+  const fee = t("finance.generalTariff.columns.fee").toUpperCase();
+  const quantity = t("finance.generalTariff.columns.quantity").toUpperCase();
+  const orders = t("finance.generalTariff.columns.orders").toUpperCase();
+  const monthly = t("finance.generalTariff.columns.monthly").toUpperCase();
+  return data.items.map((row) => {
+    const record: Record<string, unknown> = {
+      [service]: row.service,
+      [item]: row.item,
+    };
+    if (showFee) record[fee] = row.fee == null ? "" : formatFee(row.fee, locale);
+    data.weeks.forEach((week, index) => {
+      const cell = row.weeks[index];
+      record[`${week.label} ${quantity}`] = cell?.quantity ?? "";
+      record[`${week.label} ${orders}`] = cell?.orders ?? "";
+      record[`${week.label} ${monthly}`] = cell?.monthly == null ? "" : formatCost(cell.monthly, locale);
+    });
+    return record;
+  });
 }
 
 function WeekColumns({ t }: { t: (key: string) => string }) {

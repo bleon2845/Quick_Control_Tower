@@ -292,6 +292,24 @@ export type FinanceCustomerCatalogResponse = {
   };
 };
 
+export type OutboundOrderRow = {
+  id: string;
+  client: string | null;
+  orderId: number;
+  orderNumber: string | null;
+  orderDate: string | null;
+  despatchDate: string | null;
+  firstName: string | null;
+  companyName: string | null;
+  address: string | null;
+  channel: string | null;
+  orderStatus: string | null;
+  pallets: number | null;
+  sku: string | null;
+  qty: number | null;
+  status: string | null;
+};
+
 export type FinanceCustomerCatalogWrite = {
   nameCustomer: string;
   bdm: string;

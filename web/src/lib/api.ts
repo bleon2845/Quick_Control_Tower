@@ -29,6 +29,7 @@ import type {
   FinanceCustomerCatalogResponse,
   FinanceCustomerCatalogRow,
   FinanceCustomerCatalogWrite,
+  OutboundOrderRow,
   FinanceTableKey,
   FinanceTablePage,
   FinanceUploadStatus,
@@ -717,7 +718,7 @@ export type GeneralTariffSummary = {
   month: number;
   client: string | null;
   weeks: { start: string; end: string; label: string }[];
-  items: { service: string; item: string; fee: number; weeks: GeneralTariffWeekCell[] }[];
+  items: { service: string; item: string; fee: number | null; weeks: GeneralTariffWeekCell[] }[];
   cards: { label: string; lines: { item: string; cost: number | null }[] }[];
 };
 
@@ -737,16 +738,43 @@ export async function apiGetGeneralTariff(
   return res.json() as Promise<GeneralTariffSummary>;
 }
 
-export async function apiUploadGeneralTariff(file: File): Promise<{ rows: number }> {
+export async function apiUploadGeneralTariff(file: File, client: string): Promise<{ rows: number; client: string }> {
   const form = new FormData();
   form.append("file", file);
+  form.append("client", client);
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff`, {
     method: "POST",
     credentials: "include",
     body: form,
   });
   if (!res.ok) throw new Error(await parseError(res));
-  return res.json() as Promise<{ rows: number }>;
+  return res.json() as Promise<{ rows: number; client: string }>;
+}
+
+export async function apiDownloadGeneralTariffTemplate(client: string): Promise<Blob> {
+  const params = new URLSearchParams({ client });
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff/template?${params.toString()}`, {
+    headers: authHeaders(null),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
+export async function apiGetOutboundOrders(
+  year: number,
+  month: number,
+  client?: string | null,
+  token?: string | null,
+): Promise<{ orders: OutboundOrderRow[] }> {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (client && client !== "All") params.set("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/outbound-orders?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ orders: OutboundOrderRow[] }>;
 }
 
 export async function apiGetFinanceCharts(

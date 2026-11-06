@@ -902,6 +902,50 @@ export const translations = {
       warehouseStorageEmptyHint:
         "No hay snapshot de Storage para este mes. El ETL diario corre a las 01:25 Colombia; también puede capturarlo con Recalcular PalletSizes.",
       warehouseStorageCaptured: "Fecha del reporte Storage: {when}",
+      outboundOrders: {
+        title: "Fulfillment",
+        empty: "No Landers B2C orders were despatched in this month.",
+        columns: {
+          client: "Client",
+          orderId: "Order ID",
+          orderNumber: "Order Number",
+          orderDate: "Order Date",
+          despatchDate: "Despatch Date",
+          firstName: "First Name",
+          companyName: "Company Name",
+          address: "Address",
+          channel: "Channel",
+          orderStatus: "Order Status",
+          pallets: "Pallets",
+          sku: "SKU",
+          qty: "Qty",
+          status: "Status",
+        },
+      },
+      billingGuide: {
+        title: "Cómo se liquida Inbound",
+        intro:
+          "Cada ASN se liquida en la semana de su Date Booked. Estas son las cifras de la tabla y la línea del Summary en la que se suman.",
+        linesTitle: "Lines",
+        linesBody: "Cantidad de SKUs por cada ASN.",
+        unitsTitle: "Qty units",
+        unitsBody: "Cantidad total de unidades recibidas por ASN.",
+        goodsTitle: "Goods In Type Quantity",
+        goodsBody:
+          "Cantidad registrada en el Goods In Type al crear el ASN (Boxes, Pallets, Containers, etc.).",
+        assignTitle: "Cómo entra al Summary",
+        assignPallet:
+          "Si el ASN es Return y el Goods In Type es Pallet, esa cantidad va a Pallet In (up to 48x40x60inches) de Receiving. Qty units va a Inventory Classification / Unit - Returns de Inbound.",
+        assignCarton:
+          "Si el ASN es Return y el Goods In Type es Carton, esa cantidad va a Unit In (up to 24x24x24inches) - returns de Receiving. Qty units va a Inventory Classification / Unit - Returns de Inbound.",
+        assignContainer:
+          "Un Return queda Invoiced: se liquida con Mintsoft y no necesita BL. Si el ASN tiene BL, el estado es Invoiced. El contenedor cuenta 1 en Loading / Unloading Container del tamaño, fila Floor, y las cajas del PDF van a Inventory Classification / Unit - Receiving, una vez por documento. Sin documento y sin ser Return, el estado es Pending y esas líneas no se mueven.",
+        assignLines: "Lines no se suma a una línea del tarifario.",
+        assignPicking:
+          "En Fullfilment, la cantidad de pedidos B2C de Landers va a Order Fullfilment Primer Picking B2C - Unit, en la semana del despacho.",
+        assignExtra:
+          "Las unidades despachadas menos esa cantidad de pedidos van a Order Fullfilment Extra Item B2C - Unit.",
+      },
       generalTariff: {
         title: "Summary",
         empty: "Aún no hay tarifas. Cargue el archivo en Finances → Configuración.",
@@ -913,9 +957,12 @@ export const translations = {
         },
         monthSummary: "Mes",
         uploadTitle: "Tarifario general",
-        uploadHint: "Archivo .xlsx o .csv con servicio, concepto y tarifa. Reemplaza las tarifas actuales.",
+        uploadHint:
+          "Elija el cliente. La plantilla trae sus últimas tarifas. El archivo reemplaza solo las tarifas de ese cliente.",
         upload: "Cargar tarifario",
-        uploaded: "Tarifas cargadas: {n}",
+        uploaded: "Tarifas cargadas para {client}: {n}",
+        downloadTemplate: "Descargar plantilla",
+        clientLabel: "Cliente",
         columns: {
           service: "Servicio",
           item: "Concepto",
@@ -2343,6 +2390,50 @@ export const translations = {
       warehouseStorageEmptyHint:
         "No Storage snapshot for this month. The daily ETL runs at 01:25 Colombia; you can also capture it with Recalculate PalletSizes.",
       warehouseStorageCaptured: "Storage report date: {when}",
+      outboundOrders: {
+        title: "Fulfillment",
+        empty: "No Landers B2C orders were despatched in this month.",
+        columns: {
+          client: "Client",
+          orderId: "Order ID",
+          orderNumber: "Order Number",
+          orderDate: "Order Date",
+          despatchDate: "Despatch Date",
+          firstName: "First Name",
+          companyName: "Company Name",
+          address: "Address",
+          channel: "Channel",
+          orderStatus: "Order Status",
+          pallets: "Pallets",
+          sku: "SKU",
+          qty: "Qty",
+          status: "Status",
+        },
+      },
+      billingGuide: {
+        title: "How Inbound is billed",
+        intro:
+          "Each ASN is billed in the week of its Date Booked. These are the table figures and the Summary line they add to.",
+        linesTitle: "Lines",
+        linesBody: "Number of SKUs on each ASN.",
+        unitsTitle: "Qty units",
+        unitsBody: "Total units received on the ASN.",
+        goodsTitle: "Goods In Type Quantity",
+        goodsBody:
+          "Quantity recorded on the Goods In Type when the ASN is created (Boxes, Pallets, Containers, and so on).",
+        assignTitle: "How it lands on the Summary",
+        assignPallet:
+          "When the ASN is a Return and the Goods In Type is Pallet, that quantity goes to Pallet In (up to 48x40x60inches) in Receiving. Qty units goes to Inventory Classification / Unit - Returns in Inbound.",
+        assignCarton:
+          "When the ASN is a Return and the Goods In Type is Carton, that quantity goes to Unit In (up to 24x24x24inches) - returns in Receiving. Qty units goes to Inventory Classification / Unit - Returns in Inbound.",
+        assignContainer:
+          "A Return is Invoiced: it is billed from Mintsoft and does not need a bill of lading. When the ASN has a bill of lading, the status is Invoiced. The container counts as 1 on Loading / Unloading Container for that size, Floor row, and the PDF cartons go to Inventory Classification / Unit - Receiving, once per document. With no document and not a Return, the status is Pending and those lines stay empty.",
+        assignLines: "Lines is not added to a rate-card line.",
+        assignPicking:
+          "On Fulfillment, the Landers B2C order count goes to Order Fullfilment Primer Picking B2C - Unit, in the despatch week.",
+        assignExtra:
+          "Dispatched quantity minus that order count goes to Order Fullfilment Extra Item B2C - Unit.",
+      },
       generalTariff: {
         title: "Summary",
         empty: "No rates yet. Upload the file in Finances → Settings.",
@@ -2353,10 +2444,13 @@ export const translations = {
           salonin: "Salonin",
         },
         monthSummary: "Month",
-        uploadTitle: "General rate card",
-        uploadHint: "An .xlsx or .csv file with service, item, and fee. It replaces the current rates.",
-        upload: "Upload rate card",
-        uploaded: "Rates loaded: {n}",
+        uploadTitle: "General Rate Card",
+        uploadHint:
+          "Choose the client. The template includes that client's latest rates. The file replaces only that client's rates.",
+        upload: "Upload Rate Card",
+        uploaded: "Rates loaded for {client}: {n}",
+        downloadTemplate: "Download Template",
+        clientLabel: "Client",
         columns: {
           service: "Service",
           item: "Item",

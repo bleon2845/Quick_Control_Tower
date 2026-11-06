@@ -10,7 +10,7 @@ from functools import partial
 from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -263,13 +263,53 @@ def finance_general_tariff(
         raise
 
 
+@router.get("/general-tariff/template")
+def finance_general_tariff_template(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    client: Annotated[str, Query()],
+) -> Response:
+    """Plantilla del cliente con sus últimas tarifas, o el ejemplo si aún no cargó."""
+    del auth
+    from services.database import engine
+    from services.finance_general_tariff import (
+        TariffFileError,
+        canonical_client,
+        default_taxes_path,
+        render_tariff_csv,
+        tariff_rows_for_template,
+    )
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        chosen = canonical_client(client)
+    except TariffFileError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    try:
+        with engine.connect() as conn:
+            rows = tariff_rows_for_template(conn, chosen, default_taxes_path())
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail="Falta la tabla del tarifario general. Aplique scripts/105_finance_general_tariff.sql.",
+            ) from error
+        raise
+    filename = f"tarifario_{chosen.lower()}.csv"
+    return Response(
+        content=render_tariff_csv(rows),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.post("/general-tariff")
 async def finance_upload_general_tariff(
     auth: Annotated[AuthContext, Depends(require_company_user)],
     request: Request,
     file: Annotated[UploadFile, File()],
+    client: Annotated[str, Form()],
 ) -> dict:
-    """Reemplaza las tarifas del tarifario general con un archivo xlsx o csv."""
+    """Reemplaza las tarifas de un cliente con un archivo xlsx o csv."""
     del auth
     from services.database import engine
     from services.finance_general_tariff import TariffFileError, parse_tariff_file, replace_tariff
@@ -283,19 +323,45 @@ async def finance_upload_general_tariff(
     filename = file.filename or "tarifario.xlsx"
     try:
         rows = parse_tariff_file(content, filename)
+        with engine.begin() as conn:
+            count = replace_tariff(conn, client, rows)
     except TariffFileError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    try:
-        with engine.begin() as conn:
-            count = replace_tariff(conn, rows)
     except ProgrammingError as error:
         if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
             raise HTTPException(
                 status_code=409,
-                detail="Falta la tabla del tarifario general. Aplique scripts/105_finance_general_tariff.sql.",
+                detail="Falta la tabla del tarifario general. Aplique scripts/105 y 106.",
             ) from error
         raise
-    return {"rows": count}
+    return {"rows": count, "client": client.strip()}
+
+
+@router.get("/outbound-orders")
+def finance_outbound_orders(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    client: Annotated[str | None, Query()] = None,
+) -> dict:
+    """Órdenes B2C de Landers despachadas en el mes. Su estado es Invoiced."""
+    del auth
+    from services.database import engine
+    from services.finance_fulfillment import fulfillment_visible_for_client, load_fulfillment_orders
+    from sqlalchemy.exc import ProgrammingError
+
+    if not fulfillment_visible_for_client(client):
+        return {"orders": []}
+    try:
+        with engine.connect() as conn:
+            return {"orders": load_fulfillment_orders(conn, year=year, month=month)["orders"]}
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail="Falta la tabla de órdenes de Mintsoft. Aplique scripts/016_mintsoft_orders_list.sql.",
+            ) from error
+        raise
 
 
 @router.get("/warehouse-billing")
