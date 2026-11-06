@@ -33,6 +33,8 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
   - sync_finance_dashboard_snapshots: 10:20 UTC (diario) = 05:20 Colombia
     (tras Bigin 10:00/10:05; antes de orders 11:00; corre aunque algún ETL haya fallado)
   - sync_easypost_weekly_rates: PAUSADO
+  - automation import_documents (Outlook → ASN → BL): cada 30 min a :10 y :40,
+    solo con QCT_IMPORT_DOCUMENTS_ENABLED=true
 
 Cada job llama a ``run_sync`` con su bootstrap DDL (Bigin: scripts 001–008;
 Mintsoft clientes: 009; ASN: 012; log ETL: 011) y luego extract/load.
@@ -103,6 +105,7 @@ _WAREHOUSE_STORAGE_SUBPROCESS_TIMEOUT_S = 15 * 60
 _PRIMUS_QUOTES_SUBPROCESS_TIMEOUT_S = 12 * 60
 _FINANCE_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 30 * 60
 _OUTBOUND_DASHBOARD_SNAPSHOTS_TIMEOUT_S = 12 * 60
+_IMPORT_DOCUMENTS_TIMEOUT_S = 20 * 60
 _WAREHOUSE_HOURLY_EMAIL_TIMEOUT_S = 5 * 60
 
 
@@ -302,7 +305,6 @@ def _run_outbound_dashboard_snapshots_job(logger: logging.Logger) -> None:
     )
 
 
-
 def _run_warehouse_hourly_email_job(logger: logging.Logger) -> None:
     """Correo Warehouse por hora: solo si hay un corte de orders_new nuevo sin enviar."""
     from services.etl.send_warehouse_hourly_email import warehouse_email_needed
@@ -376,6 +378,43 @@ def _run_quickapp_quotes_job(logger: logging.Logger) -> None:
         logger.info("Job finalizado OK: sync_quickapp_quotes")
     except Exception:
         logger.exception("Job fallido: sync_quickapp_quotes")
+
+
+def _import_documents_enabled() -> bool:
+    return (os.environ.get("QCT_IMPORT_DOCUMENTS_ENABLED") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
+
+def _run_import_documents_job(logger: logging.Logger) -> None:
+    """Automatización de documentos de importación (Outlook → ASN → BL).
+
+    Corre en un proceso hijo con timeout. Sus resultados y errores quedan en
+    ``automation_run`` / ``automation_import_mail``, no en el log de ETL.
+    """
+    job_name = "import_documents"
+    logger.info("Iniciando job: %s (subprocess)", job_name)
+    env = {**os.environ, "ETL_TRIGGERED_BY": "scheduler"}
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "services.automations.import_documents"],
+            cwd=str(_PROJECT_ROOT),
+            env=env,
+            timeout=_IMPORT_DOCUMENTS_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        logger.error("Job fallido: %s timeout after %ss", job_name, _IMPORT_DOCUMENTS_TIMEOUT_S)
+        return
+    except Exception:
+        logger.exception("Job fallido: %s (no se pudo lanzar)", job_name)
+        return
+    if completed.returncode != 0:
+        logger.error("Job fallido: %s exit=%s", job_name, completed.returncode)
+        return
+    logger.info("Job finalizado OK: %s", job_name)
 
 
 def _run_services_report_all_job(logger: logging.Logger) -> None:
@@ -626,6 +665,22 @@ def main() -> None:
         replace_existing=True,
         misfire_grace_time=600,
     )
+
+    # Documentos de importación (Outlook): cada 30 min a :10 y :40, fuera de los :00 de orders.
+    if _import_documents_enabled():
+        scheduler.add_job(
+            lambda: _run_import_documents_job(logger),
+            trigger="cron",
+            minute="10,40",
+            id="automation_import_documents",
+            max_instances=1,
+            coalesce=True,
+            replace_existing=True,
+            misfire_grace_time=300,
+        )
+        logger.info("Automatización import_documents activa: cada 30 min (:10, :40)")
+    else:
+        logger.info("Automatización import_documents inactiva (QCT_IMPORT_DOCUMENTS_ENABLED)")
 
     logger.info(
         "Scheduler iniciado: mintsoft clients lun 03:00 UTC (dom 22:00 Colombia); "

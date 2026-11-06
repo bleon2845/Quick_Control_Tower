@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
+  Bot,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -58,6 +59,7 @@ const financesItems: NavItem[] = [
   { href: `${FINANCES_PATH}/dashboard`, labelKey: "sidebar.financesDashboard", icon: LayoutDashboard },
   { href: `${FINANCES_PATH}/billing`, labelKey: "sidebar.financesBilling", icon: Receipt },
   { href: `${FINANCES_PATH}/settings`, labelKey: "sidebar.financesSettings", icon: Settings },
+  { href: `${FINANCES_PATH}/settings/status-automations`, labelKey: "sidebar.statusAutomations", icon: Bot },
   { href: `${FINANCES_PATH}/settings/customers`, labelKey: "sidebar.financesCustomers", icon: Users },
 ];
 

@@ -29,12 +29,20 @@ import type {
   FinanceCustomerCatalogResponse,
   FinanceCustomerCatalogRow,
   FinanceCustomerCatalogWrite,
-  OutboundOrderRow,
   FinanceTableKey,
   FinanceTablePage,
   FinanceUploadStatus,
 } from "@/types/finance";
 import type { EtlRunsResponse, EtlStatusResponse } from "@/types/etl-status";
+import type {
+  InboundAsnRow,
+  OutboundOrderRow,
+  ImportAsn,
+  ImportAsnStatus,
+  ImportDocumentsSummary,
+  ImportMail,
+  ImportMailStatus,
+} from "@/types/import-documents";
 import type { JobStatus } from "@/types/jobs";
 import { jobErrorMessage } from "@/types/jobs";
 import { financeQuery } from "@/lib/financeStream";
@@ -706,77 +714,6 @@ export async function apiGetFinanceWarehouseBilling(
   return res.json();
 }
 
-
-export type GeneralTariffWeekCell = {
-  quantity: number | null;
-  orders: number | null;
-  monthly: number | null;
-};
-
-export type GeneralTariffSummary = {
-  year: number;
-  month: number;
-  client: string | null;
-  weeks: { start: string; end: string; label: string }[];
-  items: { service: string; item: string; fee: number | null; weeks: GeneralTariffWeekCell[] }[];
-  cards: { label: string; lines: { item: string; cost: number | null }[] }[];
-};
-
-export async function apiGetGeneralTariff(
-  year: number,
-  month: number,
-  client?: string | null,
-  token?: string | null,
-): Promise<GeneralTariffSummary> {
-  const params = new URLSearchParams({ year: String(year), month: String(month) });
-  if (client) params.set("client", client);
-  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff?${params.toString()}`, {
-    headers: authHeaders(token),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error(await parseError(res));
-  return res.json() as Promise<GeneralTariffSummary>;
-}
-
-export async function apiUploadGeneralTariff(file: File, client: string): Promise<{ rows: number; client: string }> {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("client", client);
-  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff`, {
-    method: "POST",
-    credentials: "include",
-    body: form,
-  });
-  if (!res.ok) throw new Error(await parseError(res));
-  return res.json() as Promise<{ rows: number; client: string }>;
-}
-
-export async function apiDownloadGeneralTariffTemplate(client: string): Promise<Blob> {
-  const params = new URLSearchParams({ client });
-  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff/template?${params.toString()}`, {
-    headers: authHeaders(null),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error(await parseError(res));
-  return res.blob();
-}
-
-export async function apiGetOutboundOrders(
-  year: number,
-  month: number,
-  client?: string | null,
-  token?: string | null,
-): Promise<{ orders: OutboundOrderRow[] }> {
-  const params = new URLSearchParams({ year: String(year), month: String(month) });
-  if (client && client !== "All") params.set("client", client);
-  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/outbound-orders?${params.toString()}`, {
-    headers: authHeaders(token),
-    credentials: "include",
-  });
-  if (!res.ok) throw new Error(await parseError(res));
-  return res.json() as Promise<{ orders: OutboundOrderRow[] }>;
-}
-
 export async function apiGetFinanceCharts(
   token: string | null,
   filters: FinanceFilterState,
@@ -870,6 +807,137 @@ export async function apiGetEtlStatus(token?: string | null): Promise<EtlStatusR
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json() as Promise<EtlStatusResponse>;
+}
+
+export type GeneralTariffWeekCell = {
+  quantity: number | null;
+  orders: number | null;
+  monthly: number | null;
+};
+
+export type GeneralTariffSummary = {
+  year: number;
+  month: number;
+  client: string | null;
+  weeks: { start: string; end: string; label: string }[];
+  items: { service: string; item: string; fee: number | null; weeks: GeneralTariffWeekCell[] }[];
+  cards: { label: string; lines: { item: string; cost: number | null }[] }[];
+};
+
+export async function apiGetGeneralTariff(
+  year: number,
+  month: number,
+  client?: string | null,
+  token?: string | null,
+): Promise<GeneralTariffSummary> {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (client) params.set("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<GeneralTariffSummary>;
+}
+
+export async function apiUploadGeneralTariff(file: File, client: string): Promise<{ rows: number; client: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ rows: number; client: string }>;
+}
+
+export async function apiDownloadGeneralTariffTemplate(client: string): Promise<Blob> {
+  const params = new URLSearchParams({ client });
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/general-tariff/template?${params.toString()}`, {
+    headers: authHeaders(null),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
+export async function apiGetInboundAsns(
+  year: number,
+  month: number,
+  client?: string | null,
+  token?: string | null,
+): Promise<{ asns: InboundAsnRow[] }> {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (client && client !== "All") params.set("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/inbound-asns?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ asns: InboundAsnRow[] }>;
+}
+
+export async function apiGetOutboundOrders(
+  year: number,
+  month: number,
+  client?: string | null,
+  token?: string | null,
+): Promise<{ orders: OutboundOrderRow[] }> {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (client && client !== "All") params.set("client", client);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/finance/outbound-orders?${params.toString()}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ orders: OutboundOrderRow[] }>;
+}
+
+export async function apiGetImportDocumentsSummary(
+  days = 30,
+  token?: string | null,
+): Promise<ImportDocumentsSummary> {
+  const params = new URLSearchParams({ days: String(days) });
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/automations/import-documents/summary?${params.toString()}`,
+    { headers: authHeaders(token), credentials: "include" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<ImportDocumentsSummary>;
+}
+
+export async function apiGetImportDocumentsMails(
+  days = 30,
+  status?: ImportMailStatus | null,
+  token?: string | null,
+): Promise<{ mails: ImportMail[] }> {
+  const params = new URLSearchParams({ days: String(days) });
+  if (status) params.set("status", status);
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/automations/import-documents/mails?${params.toString()}`,
+    { headers: authHeaders(token), credentials: "include" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ mails: ImportMail[] }>;
+}
+
+export async function apiGetImportDocumentsAsns(
+  days = 30,
+  status?: ImportAsnStatus | null,
+  search?: string | null,
+  token?: string | null,
+): Promise<{ asns: ImportAsn[] }> {
+  const params = new URLSearchParams({ days: String(days) });
+  if (status) params.set("status", status);
+  if (search?.trim()) params.set("q", search.trim());
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/automations/import-documents/asns?${params.toString()}`,
+    { headers: authHeaders(token), credentials: "include" },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json() as Promise<{ asns: ImportAsn[] }>;
 }
 
 export async function apiGetEtlRuns(days = 3, token?: string | null): Promise<EtlRunsResponse> {
@@ -1359,7 +1427,6 @@ export async function apiGetOperationalOverviewDashboard(
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
-
 
 export async function apiGetOperationalOverviewHourly(options?: {
   client?: string;

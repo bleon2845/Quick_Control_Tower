@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import BillingInboundGuide from "@/components/finance/BillingInboundGuide";
 import FinanceFiltersPanel from "@/components/finance/FinanceFiltersPanel";
 import BillingTariffSummary from "@/components/finance/BillingTariffSummary";
+import InboundAsnBilling from "@/components/finance/InboundAsnBilling";
 import OutboundOrderBilling from "@/components/finance/OutboundOrderBilling";
 import WarehouseBillingSection from "@/components/finance/WarehouseBillingSection";
 import { useAuth } from "@/context/AuthContext";
@@ -188,6 +189,14 @@ export default function FinancesBillingPage() {
 
       {currentApplied ? (
         <BillingTariffSummary
+          year={currentApplied.year}
+          month={currentApplied.month}
+          client={currentApplied.warehouseClient}
+        />
+      ) : null}
+
+      {currentApplied ? (
+        <InboundAsnBilling
           year={currentApplied.year}
           month={currentApplied.month}
           client={currentApplied.warehouseClient}

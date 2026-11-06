@@ -62,6 +62,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |
 | **Activo** | `sync_finance_dashboard_snapshots` | Diario **10:20** | **05:20** | Mes default + último Analysis + Not Yet Invoiced. Sin from_scratch ni 18 meses. Corre aunque algún ETL haya fallado. |
+| **Opcional** | `automation import_documents` (Outlook → ASN → BL) | Cada 30 min a **:10 y :40** | Cada 30 min | Solo con `QCT_IMPORT_DOCUMENTS_ENABLED=true`. Proceso hijo, timeout 20 min. Registro en `automation_run` / `automation_import_mail`, no en el log ETL. Ver `docs/modules/Automations.md`. |
 | **Inactivo** | `sync_easypost_weekly_rates` | *(comentado; era domingo 00:00 UTC)* | — | Pausado |
 
 Conversión usada: **Colombia UTC−5 → servidor UTC = hora local + 5 h**. Si el resultado cruza medianoche UTC, el cron usa el **día UTC siguiente** (ej. domingo 22:00 Colombia = **lunes** 03:00 UTC).

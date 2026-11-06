@@ -21,5 +21,9 @@ python-dotenv==1.0.1
 # ETL programado (contenedor scheduler)
 APScheduler==3.10.4
 
-# Imagen PNG del correo Warehouse por hora.
+# Automatizaciones (Claude). Salida JSON validada con Pydantic.
+anthropic==1.15.0
+# Texto y tablas de PDFs. Las páginas escaneadas se envían como imagen.
+pdfplumber==0.11.10
+# Imagen PNG del correo Warehouse por hora (también la trae pdfplumber).
 Pillow==12.2.0

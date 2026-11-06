@@ -337,6 +337,34 @@ async def finance_upload_general_tariff(
     return {"rows": count, "client": client.strip()}
 
 
+@router.get("/inbound-asns")
+def finance_inbound_asns(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    client: Annotated[str | None, Query()] = None,
+) -> dict:
+    """ASN de Mintsoft del mes filtrado, unidos a las cajas y el contenedor del BL."""
+    del auth
+    from services.automations.import_documents.queries import fetch_inbound_asn_billing
+    from services.database import engine
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        with engine.connect() as conn:
+            return fetch_inbound_asn_billing(conn, year=year, month=month, client=client)
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Faltan las tablas de documentos de importación. "
+                    "Aplique scripts/093, 103 y 104."
+                ),
+            ) from error
+        raise
+
+
 @router.get("/outbound-orders")
 def finance_outbound_orders(
     auth: Annotated[AuthContext, Depends(require_company_user)],
@@ -360,6 +388,31 @@ def finance_outbound_orders(
             raise HTTPException(
                 status_code=409,
                 detail="Falta la tabla de órdenes de Mintsoft. Aplique scripts/016_mintsoft_orders_list.sql.",
+            ) from error
+        raise
+
+
+@router.get("/inbound-claude-log")
+def finance_inbound_claude_log(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> dict:
+    """Log de tokens y facturación de Claude para los documentos de importación."""
+    del auth
+    from services.automations.import_documents.queries import fetch_claude_billing_log
+    from services.database import engine
+    from sqlalchemy.exc import ProgrammingError
+
+    try:
+        with engine.connect() as conn:
+            return fetch_claude_billing_log(conn)
+    except ProgrammingError as error:
+        if getattr(getattr(error, "orig", None), "pgcode", None) == "42P01":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Faltan las tablas de documentos de importación. "
+                    "Aplique scripts/093, 103 y 104."
+                ),
             ) from error
         raise
 

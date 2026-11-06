@@ -21,3 +21,8 @@ redis==5.3.1
 pandas==2.2.3
 numpy==2.1.3
 openpyxl==3.1.5
+
+# Automatizaciones (Claude). Salida JSON validada con Pydantic.
+anthropic==1.15.0
+# Texto y tablas de PDFs. Las páginas escaneadas se envían como imagen.
+pdfplumber==0.11.10

@@ -9,16 +9,21 @@ export default function FinanceModuleFrame({ children }: { children: React.React
   const pathname = usePathname();
   const isBilling = pathname?.startsWith("/platform/finances/billing") ?? false;
   const isCustomers = pathname?.startsWith("/platform/finances/settings/customers") ?? false;
+  const isStatusAutomations = pathname?.startsWith("/platform/finances/settings/status-automations") ?? false;
   const title = isBilling
     ? t("finance.billingTitle")
     : isCustomers
       ? t("finance.customerCatalog.title")
-      : t("finance.title");
+      : isStatusAutomations
+        ? t("sidebar.statusAutomations")
+        : t("finance.title");
   const subtitle = isBilling
     ? t("finance.billingSubtitle")
     : isCustomers
       ? t("finance.customerCatalog.subtitle")
-      : t("finance.subtitle");
+      : isStatusAutomations
+        ? t("importDocuments.subtitle")
+        : t("finance.subtitle");
 
   return (
     <UiThemeProvider theme="ledger">

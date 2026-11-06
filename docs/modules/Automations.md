@@ -58,9 +58,70 @@ necesite:
 Cualquier otra librería (SDK de Microsoft Graph, Gmail, WhatsApp, Slack, etc.) requiere preguntar antes y
 explicar por qué `requests` no es suficiente.
 
+### Decisiones tomadas
+
+- Correo entrante: **Microsoft Graph**, con `requests` (sin SDK). El SMTP actual solo envía correo.
+  App de Entra ID "Quick Control Tower" con `Mail.Read` (Application) y consentimiento de admin.
+  Variables `MS_GRAPH_*` en `.env`. Cliente: `services/automations/mail/graph_client.py`.
+  Prueba manual: `python scripts/test_outlook_connection.py`.
+  Búsqueda (`services/automations/mail/inbox.py`): Inbox, asunto contiene `DOCUMENTOS IMPORTACIÓN`
+  (sin importar tildes ni mayúsculas) y PDF con `HBL` en el nombre.
+  Listado manual: `python scripts/list_outlook_hbl_emails.py --days 30`.
+- ASN del asunto (`services/automations/mail/asn.py`): los extrae el código, no la IA. Formas:
+  `OI 26000038-26000041`, `OI 26000031 LANDERS - OI 26000032` y la abreviada del PDF `OI-26000041/38`.
+  El cruce con Mintsoft queda pendiente.
+- Elección del PDF (`container_size/document_selection.py`), **sin IA**: regla 1 por nombre
+  (HBL primero, luego BL/B-L/MBL/MULTBL/BOL/BILL OF LADING); regla 2, solo si ningún nombre coincide,
+  por el texto del PDF ("BILL OF LADING", prefiriendo HOUSE/HBL). Se toman **todos** los BL de la mejor
+  regla: un correo puede traer un BL por cliente (LANDERS / INCAMETAL), cada uno con su ASN. Si nada
+  coincide (p. ej. solo un booking `BK ...`), el correo queda sin documento.
+- Extracción del BL: tamaño del contenedor (`20`/`40`), puerto, ciudad y país (ISO-2) de origen
+  (Port of Loading, o Place of Receipt) y de destino (Port of Discharge, o Place of Delivery), y
+  cantidad/tipo de bultos (opcional). Al modelo va el texto con columnas (`layout=True`) y la imagen
+  de la primera página. Sin puertos el caso queda en revisión. Columnas: `scripts/103_automation_container_details.sql`.
+- Primera extracción del PDF: solo el tamaño del contenedor, `20` o `40`. El modelo clasifica
+  (`40HQ` cuenta como `40`). El código acepta el dato si la confianza es al menos 0.80; si no, el caso
+  queda en revisión. Ejemplo: `data/MAEU275448374_HBL.pdf`.
+  Lectura manual: `python scripts/read_container_size_pdf.py`.
+  Tabla: aplicar `scripts/093_automation_container_size.sql`.
+- Cliente Claude (paso 1): `services/automations/claude_client.py`. Modelo por `ANTHROPIC_MODEL`
+  (si falta, `claude-sonnet-4-6`). Prueba manual: `python scripts/test_claude_connection.py`.
+- **Documentos de importación** (`services/automations/import_documents/`): proceso completo por correo.
+  Pasos: 1 ASN del asunto → 2 **validación en Mintsoft** (`mintsoft_asn_list`, el ASN es el inicio de
+  `po_reference`: `26000038` → `26000038-OI-00011`; si un ASN no existe, el correo se detiene) →
+  3 elección de BL (sin IA) → 4 lectura con Claude → 5 asociación ASN↔BL (único BL, OI en nombre, OI en el
+  PDF, cliente del asunto en el nombre; si no, revisión) → 6 guardado en una transacción.
+  Claude solo se usa después de validar los ASN.
+  - Tablas (`scripts/104_automation_import_documents.sql`): `automation_import_mail` (un registro por
+    correo: estado, paso fallido, motivo, intentos, tokens) y `automation_import_asn` (**ASN como primera
+    columna y clave**; un ASN aceptado no se reemplaza). Vista `v_automation_import_asn` con los datos del BL.
+  - Reintentos: solo fallos que pueden resolverse con el tiempo (`asn_validation`, `extraction`, `save`),
+    dentro de la ventana `QCT_IMPORT_DOCUMENTS_DAYS` (14). Sin ASN en el asunto o sin BL no se reintenta.
+    Las respuestas "RE:" sin PDF se ignoran.
+  - Ejecución: scheduler cada 30 min (:10/:40) con `QCT_IMPORT_DOCUMENTS_ENABLED=true`. Manual:
+    `python -m services.automations.import_documents [--days 30] [--dry-run]`.
+  - Panel: Finances → Settings → Status Automations (`/platform/finances/settings/status-automations`), API
+    `GET /api/automations/import-documents/{summary,mails,asns}`. Ahí quedan el estado,
+    los tokens y el costo. Si el costo guardado está vacío, se calcula con las tarifas por token.
+  - Inbound en Billing (`/platform/finances/billing`): todos los ASN de Mintsoft del mes y del
+    cliente filtrado, uno por `asn_id`. El BL se une por el prefijo de `po_reference`. Si hay
+    documento, o si el ASN es Return (se liquida solo con Mintsoft), el estado es Invoiced y se
+    muestran el número de BL (cuando va en el nombre), el contenedor, el tipo de bulto y la cantidad.
+    Si el modelo no leyó las cajas y el texto trae `1283CARTONS`, el código completa esa cantidad.
+    Sin documento y sin ser Return, el estado es Pending.
+    Si un ASN tiene varias filas en Mintsoft, cajas y contenedor quedan solo en la primera.
+    Lines es el conteo de filas del ETL (`asn_item_id`). Qty units es la suma de
+    `ITEM_QUANTITYRECEIEVED`. La cantidad del Goods In Type es `QUANTITY` una sola vez: Mintsoft
+    la repite en cada línea, así que no se suma (72 en 26 líneas no es 1.872).
+    Las cajas del documento van a `Inventory Classification / Unit - Receiving` de Inbound,
+    una vez por documento. Los ASN clasificados como Return (la misma regla de la página de Inbound) suman, por ASN y
+    según la semana del Booked Date: Pallet en `Pallet In` de Receiving, Carton en
+    `Unit In - returns` de Receiving, con esa cantidad del tipo. Las unidades recibidas van a
+    `Inventory Classification / Unit - Returns` de Inbound.
+    API `GET /api/finance/inbound-asns`.
+
 ### Decisiones pendientes (preguntar cuando una tarea las necesite)
 
-- Correo entrante: Microsoft Graph, Gmail API o IMAP.
 - Mensajería: WhatsApp Cloud API; Slack o Teams como canal secundario.
 - Facturación: exportación Excel/CSV, QuickBooks Online (ya integrado para P&L) u otro sistema.
 
