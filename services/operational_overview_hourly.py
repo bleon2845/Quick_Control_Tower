@@ -36,7 +36,8 @@ SHIFT_END_HOUR = 22
 IDLE_THRESHOLD_MINUTES = 30
 
 _UNPROCESSED = ("FRAUDRISK", "ONBACKORDER", "NEW", "PRINTED", "AWAITINGPICKING")
-_IN_PROCESS = ("PICKINGSTARTED", "PICKED", "PACKED")
+_IN_PROCESS = ("PICKINGSTARTED", "PICKED")
+_READY_TO_SHIP = ("PACKED",)
 _FINISHED = ("DESPATCHED",)
 _TRACKED = frozenset(OPERATIONAL_OVERVIEW_STATUS_ORDER)
 _MUST_SHIP_TODAY = frozenset({"Priority Urgent", "Priority 1"})
@@ -70,6 +71,22 @@ _ORDERS_SQL = text(
       AND TRIM("ORDER_STATUS_NAME") <> ''
       AND "ORDERNUMBER" IS NOT NULL
       AND TRIM("ORDERNUMBER") <> ''
+    """
+)
+
+_STATUS_SNAPSHOTS_BY_CLIENT_SQL = text(
+    """
+    SELECT r.captured_at,
+           UPPER(TRIM(COALESCE(s.client_shortname, ''))) AS client_shortname,
+           UPPER(TRIM(s.status)) AS status,
+           SUM(s.order_count)::int AS order_count
+    FROM operational_overview_snapshot_run r
+    JOIN operational_overview_snapshot_status s ON s.snapshot_run_id = r.id
+    WHERE r.captured_at >= :start_utc
+      AND r.captured_at < :end_utc
+      AND (:client = '' OR UPPER(TRIM(COALESCE(s.client_shortname, ''))) = :client)
+    GROUP BY r.captured_at, 2, 3
+    ORDER BY r.captured_at
     """
 )
 
@@ -124,10 +141,12 @@ def _group_of(status: str) -> str:
         return "unprocessed"
     if status in _IN_PROCESS:
         return "in_process"
+    if status in _READY_TO_SHIP:
+        return "ready_to_ship"
     return "finished"
 
 
-def _priority_of(raw: dict[str, Any]) -> str:
+def _priority_of(raw: dict[str, Any], *, today: date | None = None) -> str:
     from services.operational_overview_metrics import parse_mintsoft_timestamp
 
     req_delivery = raw.get("required_delivery_date")
@@ -142,8 +161,28 @@ def _priority_of(raw: dict[str, Any]) -> str:
                 parse_mintsoft_timestamp(req_despatch) if isinstance(req_despatch, datetime) else None
             ),
         },
-        today=None,
+        today=today,
     )
+
+
+def _invalid_picking_counts(raw_rows: list[dict[str, Any]], *, today: date) -> tuple[int, int]:
+    """Despatched orders missing a picking start or finish, and how many of those must ship today.
+
+    An order counts once. Any line without both picking times makes the order invalid,
+    matching the finished-section card.
+    """
+    priority_by_order: dict[str, str] = {}
+    invalid: set[str] = set()
+    for raw in raw_rows:
+        status = str(raw.get("status_name") or "").strip().upper()
+        number = str(raw.get("order_number") or "").strip()
+        if status != "DESPATCHED" or not number:
+            continue
+        priority_by_order.setdefault(number, _priority_of(raw, today=today))
+        if not raw.get("picking_start_time") or not raw.get("picking_finish_time"):
+            invalid.add(number)
+    must_ship = sum(1 for number in invalid if priority_by_order.get(number) in _MUST_SHIP_TODAY)
+    return len(invalid), must_ship
 
 
 def _dedupe_orders(raw_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -173,11 +212,225 @@ def _hour_label(hour: int) -> str:
 # --- pure computation ---------------------------------------------------------
 
 
+_STAGE_ORDER = ("unprocessed", "in_process", "ready_to_ship")
+
+
+def _stage_of(status: str) -> str | None:
+    if status in _UNPROCESSED:
+        return "unprocessed"
+    if status in _IN_PROCESS:
+        return "in_process"
+    if status in _READY_TO_SHIP:
+        return "ready_to_ship"
+    return None
+
+
+def _cut_key(value: datetime) -> str:
+    return value.astimezone(OPERATIONAL_TZ).replace(microsecond=0).isoformat()
+
+
+def _oldest_packed_minutes(rows: list[dict[str, Any]], as_of: datetime) -> int | None:
+    """Longest time a still-packed order has been in Packed.
+
+    Mintsoft has no packed timestamp. LASTUPDATED is the last status change
+    and stands in for the moment the order became Packed.
+    """
+    ages: list[int] = []
+    for order in rows:
+        if order.get("status_name") != "PACKED":
+            continue
+        moment = _ops(order.get("last_updated"))
+        if moment is None:
+            continue
+        ages.append(max(0, int((as_of - moment).total_seconds() // 60)))
+    return max(ages) if ages else None
+
+
+def _status_deltas_by_tier(
+    orders_by_tier: dict[str, list[dict[str, Any]]],
+    *,
+    previous_count: int | None,
+    previous_cut: datetime | None,
+) -> dict[str, int | None]:
+    """How the count of one status moved inside each priority since the last cut.
+
+    The snapshot is client + status, not priority. When the status sits in one
+    priority the delta is exact. When it is split, orders still here whose
+    LASTUPDATED is at or before the cut stayed in that priority, and orders
+    touched after the cut are the ones that entered it.
+    """
+    tiers = list(orders_by_tier)
+    if previous_count is None or previous_cut is None:
+        return {tier: None for tier in tiers}
+
+    current_total = sum(len(rows) for rows in orders_by_tier.values())
+    client_delta = current_total - previous_count
+    if len(tiers) == 1:
+        return {tiers[0]: client_delta}
+
+    def entered(order: dict[str, Any]) -> bool:
+        moment = _ops(order.get("last_updated"))
+        return moment is not None and moment > previous_cut
+
+    entrants = {
+        tier: sum(1 for order in rows if entered(order)) for tier, rows in orders_by_tier.items()
+    }
+    stayers = {tier: len(orders_by_tier[tier]) - entrants[tier] for tier in tiers}
+    stayers_all = sum(stayers.values())
+    left = previous_count - stayers_all
+    if left < 0 or stayers_all == 0:
+        # LASTUPDATED moved without a reliable status change, or every order
+        # currently here is new. Keep the client movement on one card so the
+        # pieces still add up to the real change.
+        if client_delta == 0:
+            return {tier: 0 for tier in tiers}
+        fullest = max(tiers, key=lambda tier: (len(orders_by_tier[tier]), tier))
+        return {tier: client_delta if tier == fullest else 0 for tier in tiers}
+    if left == 0:
+        return entrants
+
+    raw = {tier: left * (stayers[tier] / stayers_all) for tier in tiers}
+    floors = {tier: int(raw[tier]) for tier in tiers}
+    remainder = left - sum(floors.values())
+    by_fraction = sorted(tiers, key=lambda tier: (raw[tier] - floors[tier], stayers[tier]), reverse=True)
+    for tier in by_fraction[:remainder]:
+        floors[tier] += 1
+    return {tier: entrants[tier] - floors[tier] for tier in tiers}
+
+
+def _priority_board(
+    orders: list[dict[str, Any]],
+    *,
+    today: date,
+    as_of: datetime,
+    previous_cut: datetime | None,
+    snapshots_by_client: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """Clients × priority × stage, with the Mintsoft statuses inside each cell.
+
+    ``syncDelta`` is how many orders entered (positive) or left (negative) that
+    cell since the previous cut. ``oldestPackedMinutes`` is the longest a
+    Packed order in the cell has been ready.
+    """
+    previous: dict[tuple[str, str], int] | None = None
+    if previous_cut is not None and snapshots_by_client is not None:
+        previous = {}
+        wanted = _cut_key(previous_cut)
+        for row in snapshots_by_client:
+            captured = _ops(row.get("captured_at"))
+            if captured is None or _cut_key(captured) != wanted:
+                continue
+            client = str(row.get("client_shortname") or "").strip().upper()
+            status = str(row.get("status") or "").strip().upper()
+            previous[(client, status)] = int(row.get("order_count") or 0)
+
+    by_client: dict[str, list[dict[str, Any]]] = {}
+    shipped: dict[tuple[str, str], int] = {}
+    for order in orders:
+        client = str(order.get("client_shortname") or "").strip().upper()
+        if not client:
+            continue
+        status = order["status_name"]
+        tier = _priority_of(order, today=today)
+        if status == "DESPATCHED":
+            despatch_dt = _ops(order.get("despatch_date"))
+            if despatch_dt is not None and despatch_dt.date() == today:
+                shipped[(client, tier)] = shipped.get((client, tier), 0) + 1
+            continue
+        by_client.setdefault(client, []).append(order)
+
+    clients: list[dict[str, Any]] = []
+    for client, client_orders in by_client.items():
+        orders_by_tier: dict[str, list[dict[str, Any]]] = {tier: [] for tier in PRIORITY_TIER_ORDER}
+        for order in client_orders:
+            orders_by_tier[_priority_of(order, today=today)].append(order)
+        status_tiers: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        for tier, tier_rows in orders_by_tier.items():
+            for order in tier_rows:
+                status_tiers.setdefault(order["status_name"], {}).setdefault(tier, []).append(order)
+        status_delta: dict[tuple[str, str], int | None] = {}
+        for status, by_tier in status_tiers.items():
+            previous_count = None if previous is None else previous.get((client, status), 0)
+            for tier, delta in _status_deltas_by_tier(
+                by_tier, previous_count=previous_count, previous_cut=previous_cut
+            ).items():
+                status_delta[(tier, status)] = delta
+
+        tiers_out = []
+        must_ship = 0
+        not_started = 0
+        for tier in PRIORITY_TIER_ORDER:
+            tier_orders = orders_by_tier[tier]
+            if tier in _MUST_SHIP_TODAY:
+                must_ship += len(tier_orders)
+                not_started += sum(1 for order in tier_orders if order["status_name"] in _UNPROCESSED)
+            stages = []
+            for stage in _STAGE_ORDER:
+                stage_statuses = [status for status in OPERATIONAL_OVERVIEW_STATUS_ORDER if _stage_of(status) == stage]
+                statuses = []
+                stage_count = 0
+                for status in stage_statuses:
+                    count = sum(1 for order in tier_orders if order["status_name"] == status)
+                    if not count:
+                        continue
+                    stage_count += count
+                    statuses.append(
+                        {
+                            "status": status,
+                            "count": count,
+                            "syncDelta": status_delta.get((tier, status)),
+                        }
+                    )
+                stage_deltas = [row["syncDelta"] for row in statuses]
+                stages.append(
+                    {
+                        "stage": stage,
+                        "count": stage_count,
+                        "syncDelta": (
+                            None
+                            if not stage_deltas or any(item is None for item in stage_deltas)
+                            else sum(stage_deltas)
+                        ),
+                        "oldestPackedMinutes": _oldest_packed_minutes(tier_orders, as_of)
+                        if stage == "ready_to_ship"
+                        else None,
+                        "statuses": statuses,
+                    }
+                )
+            tiers_out.append(
+                {
+                    "key": tier,
+                    "count": len(tier_orders),
+                    "shippedToday": shipped.get((client, tier), 0),
+                    "stages": stages,
+                }
+            )
+        clients.append(
+            {
+                "client": client,
+                "openOrders": len(client_orders),
+                "mustShipToday": must_ship,
+                "mustShipNotStarted": not_started,
+                "tiers": tiers_out,
+            }
+        )
+    clients.sort(key=lambda row: (-row["mustShipToday"], -row["openOrders"], row["client"]))
+    must_ship_shipped = sum(
+        count for ( _client, tier), count in shipped.items() if tier in _MUST_SHIP_TODAY
+    )
+    return {
+        "previousCut": previous_cut.astimezone(OPERATIONAL_TZ).strftime("%H:%M") if previous_cut else None,
+        "mustShipShippedToday": must_ship_shipped,
+        "clients": clients,
+    }
+
+
 def compute_hourly_view(
     raw_rows: list[dict[str, Any]],
     *,
     as_of: datetime,
     status_snapshots: list[dict[str, Any]] | None = None,
+    status_snapshots_by_client: list[dict[str, Any]] | None = None,
     last_week_arrivals: dict[int, int] | None = None,
 ) -> dict[str, Any]:
     """Build the hour-by-hour payload from current orders and today's snapshots.
@@ -296,10 +549,15 @@ def compute_hourly_view(
             count = despatched_today
             history = despatch_history
             previous = history[-2]["count"] if len(history) >= 2 else None
+            # Already despatched: they are not part of the open must-ship-today set.
+            must_ship = 0
         else:
             count = len(rows)
             history = status_history(status)
             previous = history[-2]["count"] if len(history) >= 2 else None
+            must_ship = sum(
+                1 for row in rows if _priority_of(row, today=today) in _MUST_SHIP_TODAY
+            )
         metric = _STATUS_AVG_METRIC.get(status)
         status_flow.append(
             {
@@ -310,22 +568,38 @@ def compute_hourly_view(
                 "history": history,
                 "avgHours": _avg_hours(rows, metric) if metric else None,
                 "avgMetric": metric,
+                "mustShipToday": must_ship,
             }
         )
 
     # Priority of open orders ------------------------------------------------------
     open_orders = [order for order in orders if order["status_name"] != "DESPATCHED"]
+    open_statuses = [status for status in OPERATIONAL_OVERVIEW_STATUS_ORDER if status != "DESPATCHED"]
     tiers = {tier: 0 for tier in PRIORITY_TIER_ORDER}
+    status_by_tier = {tier: {status: 0 for status in open_statuses} for tier in PRIORITY_TIER_ORDER}
     must_unprocessed = 0
     must_in_process = 0
     for order in open_orders:
-        tier = _priority_of(order)
+        tier = _priority_of(order, today=today)
         tiers[tier] = tiers.get(tier, 0) + 1
+        status_by_tier.setdefault(tier, {})
+        status_name = order["status_name"]
+        status_by_tier[tier][status_name] = status_by_tier[tier].get(status_name, 0) + 1
         if tier in _MUST_SHIP_TODAY:
-            if order["status_name"] in _UNPROCESSED:
+            if status_name in _UNPROCESSED:
                 must_unprocessed += 1
             else:
                 must_in_process += 1
+    for order in orders:
+        if order["status_name"] != "DESPATCHED":
+            continue
+        despatch_dt = _ops(order.get("despatch_date"))
+        if despatch_dt is None or despatch_dt.date() != today:
+            continue
+        tier = _priority_of(order, today=today)
+        counts = status_by_tier.setdefault(tier, {})
+        counts["DESPATCHED"] = counts.get("DESPATCHED", 0) + 1
+    invalid_picking, must_ship_invalid = _invalid_picking_counts(raw_rows, today=today)
 
     # Hour book ------------------------------------------------------------------
     picked_by_hour: dict[int, int] = {}
@@ -449,11 +723,31 @@ def compute_hourly_view(
         "cuts": [cut.strftime("%H:%M") for cut in cut_times],
         "priority": {
             "total": len(open_orders),
-            "tiers": [{"key": tier, "count": tiers.get(tier, 0)} for tier in PRIORITY_TIER_ORDER],
+            "tiers": [
+                {
+                    "key": tier,
+                    "count": tiers.get(tier, 0),
+                    "statuses": [
+                        {"status": status, "count": status_by_tier[tier].get(status, 0)}
+                        for status in (*open_statuses, "DESPATCHED")
+                        if status_by_tier[tier].get(status, 0) > 0
+                    ],
+                }
+                for tier in PRIORITY_TIER_ORDER
+            ],
             "mustShipToday": must_unprocessed + must_in_process,
             "mustShipUnprocessed": must_unprocessed,
             "mustShipInProcess": must_in_process,
+            "invalidPicking": invalid_picking,
+            "mustShipInvalidPicking": must_ship_invalid,
         },
+        "priorityBoard": _priority_board(
+            orders,
+            today=today,
+            as_of=as_of,
+            previous_cut=cut_times[-2] if len(cut_times) >= 2 else None,
+            snapshots_by_client=status_snapshots_by_client,
+        ),
         "hours": hour_rows,
         "mostProductive": most_productive,
         "bottleneck": bottleneck,
@@ -523,6 +817,7 @@ def view_from_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
         inputs["raw_rows"],
         as_of=inputs["as_of"],
         status_snapshots=inputs["snapshots"],
+        status_snapshots_by_client=inputs.get("status_snapshots_by_client"),
         last_week_arrivals=inputs["last_week"],
     )
     last_sync = inputs["last_sync"]
@@ -567,6 +862,13 @@ def load_hourly_inputs(
                 {"start_utc": start, "end_utc": end, "client": client_key},
             ).mappings().all()
         ]
+        snapshots_by_client = [
+            dict(row)
+            for row in conn.execute(
+                _STATUS_SNAPSHOTS_BY_CLIENT_SQL,
+                {"start_utc": start, "end_utc": end, "client": client_key},
+            ).mappings().all()
+        ]
         last_week = _load_last_week_arrivals(conn, day=day, client=client_key, current_rows=raw_rows)
 
     return {
@@ -574,6 +876,7 @@ def load_hourly_inputs(
         "raw_rows": raw_rows,
         "as_of": as_of,
         "snapshots": snapshots,
+        "status_snapshots_by_client": snapshots_by_client,
         "last_week": last_week,
         "last_sync": last_sync,
     }

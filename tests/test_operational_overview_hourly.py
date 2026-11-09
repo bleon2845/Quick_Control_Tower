@@ -130,6 +130,48 @@ def test_pickers_active_and_idle():
     assert pickers["LUIS"]["idleMinutes"] == 200
 
 
+def test_must_ship_today_is_split_by_status_and_invalid_picking():
+    rows = [
+        _order("U1", "NEW", order=_at(8), req_despatch=datetime(2026, 11, 1, 12)),
+        _order("PACK", "PACKED", order=_at(8), start=_at(9), finish=_at(10), req_despatch=datetime(2026, 11, 2, 12)),
+        _order("LATER", "AWAITINGPICKING", order=_at(8), req_despatch=datetime(2026, 11, 9, 12)),
+        _order("BAD", "DESPATCHED", order=_at(7), despatch=_at(11), req_despatch=datetime(2026, 11, 1, 12)),
+        _order(
+            "OK",
+            "DESPATCHED",
+            order=_at(7),
+            start=_at(8),
+            finish=_at(9),
+            despatch=_at(10),
+            req_despatch=datetime(2026, 11, 2, 12),
+        ),
+    ]
+    view = compute_hourly_view(rows, as_of=AS_OF)
+    flow = {item["status"]: item for item in view["statusFlow"]}
+    assert flow["NEW"]["mustShipToday"] == 1
+    assert flow["PACKED"]["mustShipToday"] == 1
+    assert flow["AWAITINGPICKING"]["mustShipToday"] == 0
+    assert flow["DESPATCHED"]["mustShipToday"] == 0
+    assert flow["PACKED"]["group"] == "ready_to_ship"
+    assert flow["PICKED"]["group"] == "in_process"
+    assert view["priority"]["mustShipUnprocessed"] == 1
+    assert view["priority"]["mustShipInProcess"] == 1
+    assert view["priority"]["mustShipToday"] == 2
+    assert view["priority"]["invalidPicking"] == 1
+    assert view["priority"]["mustShipInvalidPicking"] == 1
+    by_tier = {tier["key"]: tier for tier in view["priority"]["tiers"]}
+    assert by_tier["Priority Urgent"]["statuses"] == [
+        {"status": "NEW", "count": 1},
+        {"status": "DESPATCHED", "count": 1},
+    ]
+    assert by_tier["Priority 1"]["statuses"] == [
+        {"status": "PACKED", "count": 1},
+        {"status": "DESPATCHED", "count": 1},
+    ]
+    assert by_tier["Priority 3"]["statuses"] == [{"status": "AWAITINGPICKING", "count": 1}]
+    assert by_tier["Priority 2"]["statuses"] == []
+
+
 def test_priority_must_ship_today():
     rows = [
         _order("P1", "NEW", order=_at(8), req_despatch=datetime(2026, 11, 1, 12)),
@@ -150,6 +192,110 @@ def test_no_snapshots_means_no_history():
     assert flow["NEW"]["history"] == [] and flow["NEW"]["previousCount"] is None
     assert _hour(view, 13)["inPicked"] is None
     assert _hour(view, 8)["arrivedLastWeek"] is None
+
+
+def test_priority_board_keeps_the_sync_delta_on_the_same_orders():
+    rows = [
+        _order("U1", "NEW", order=_at(8), req_despatch=datetime(2026, 11, 1, 12)),
+        _order("U2", "NEW", order=_at(8), req_despatch=datetime(2026, 11, 1, 12)),
+        _order("Z1", "NEW", order=_at(8), client="ZEN", req_despatch=datetime(2026, 11, 1, 12)),
+        _order("Z2", "PACKED", order=_at(8), client="ZEN", req_despatch=datetime(2026, 11, 1, 12)),
+        _order("M1", "NEW", order=_at(8), client="MIX", req_despatch=datetime(2026, 11, 1, 12)),
+        _order("M2", "NEW", order=_at(8), client="MIX"),
+    ]
+    snapshots = [
+        {"captured_at": _at(12, 5), "status": "NEW", "order_count": 3},
+        {"captured_at": _at(13, 5), "status": "NEW", "order_count": 5},
+        {"captured_at": _at(12, 5), "status": "PACKED", "order_count": 0},
+        {"captured_at": _at(13, 5), "status": "PACKED", "order_count": 1},
+    ]
+    by_client = [
+        {"captured_at": _at(12, 5), "client_shortname": "ACME", "status": "NEW", "order_count": 1},
+        {"captured_at": _at(13, 5), "client_shortname": "ACME", "status": "NEW", "order_count": 2},
+        {"captured_at": _at(12, 5), "client_shortname": "ZEN", "status": "PACKED", "order_count": 0},
+        {"captured_at": _at(13, 5), "client_shortname": "ZEN", "status": "PACKED", "order_count": 1},
+        {"captured_at": _at(12, 5), "client_shortname": "MIX", "status": "NEW", "order_count": 2},
+        {"captured_at": _at(13, 5), "client_shortname": "MIX", "status": "NEW", "order_count": 2},
+    ]
+    board = compute_hourly_view(
+        rows,
+        as_of=AS_OF,
+        status_snapshots=snapshots,
+        status_snapshots_by_client=by_client,
+    )["priorityBoard"]
+    assert board["previousCut"] == "12:05"
+
+    def cell(client, tier, stage):
+        row = next(item for item in board["clients"] if item["client"] == client)
+        tier_row = next(item for item in row["tiers"] if item["key"] == tier)
+        return next(item for item in tier_row["stages"] if item["stage"] == stage)
+
+    acme = cell("ACME", "Priority Urgent", "unprocessed")
+    assert acme["count"] == 2
+    assert acme["syncDelta"] == 1
+    assert acme["statuses"] == [{"status": "NEW", "count": 2, "syncDelta": 1}]
+
+    packed = cell("ZEN", "Priority Urgent", "ready_to_ship")
+    assert packed["count"] == 1 and packed["syncDelta"] == 1
+
+    mixed = cell("MIX", "Priority Urgent", "unprocessed")
+    # NEW is also in Priority 2 and the client total did not change, so the card held.
+    assert mixed["count"] == 1 and mixed["syncDelta"] == 0
+    assert mixed["statuses"][0]["syncDelta"] == 0
+    other = cell("MIX", "Priority 2", "unprocessed")
+    assert other["count"] == 1 and other["syncDelta"] == 0
+
+
+def test_ready_cards_show_the_longest_packed_wait_and_a_split_delta():
+    rows = [
+        _order(
+            "U1",
+            "PACKED",
+            client="ACME",
+            req_despatch=datetime(2026, 11, 1, 12),
+            last_updated=_at(13, 0),
+        ),
+        _order(
+            "P1",
+            "PACKED",
+            client="ACME",
+            req_despatch=datetime(2026, 11, 2, 12),
+            last_updated=_at(11, 0),
+        ),
+        _order(
+            "P2",
+            "PACKED",
+            client="ACME",
+            req_despatch=datetime(2026, 11, 2, 12),
+            last_updated=_at(11, 30),
+        ),
+    ]
+    snapshots = [
+        {"captured_at": _at(12, 5), "status": "PACKED", "order_count": 2},
+        {"captured_at": _at(13, 5), "status": "PACKED", "order_count": 3},
+    ]
+    by_client = [
+        {"captured_at": _at(12, 5), "client_shortname": "ACME", "status": "PACKED", "order_count": 2},
+        {"captured_at": _at(13, 5), "client_shortname": "ACME", "status": "PACKED", "order_count": 3},
+    ]
+    board = compute_hourly_view(
+        rows,
+        as_of=AS_OF,
+        status_snapshots=snapshots,
+        status_snapshots_by_client=by_client,
+    )["priorityBoard"]
+
+    def cell(tier):
+        row = board["clients"][0]
+        tier_row = next(item for item in row["tiers"] if item["key"] == tier)
+        return next(item for item in tier_row["stages"] if item["stage"] == "ready_to_ship")
+
+    urgent = cell("Priority Urgent")
+    priority_1 = cell("Priority 1")
+    assert urgent["count"] == 1 and urgent["syncDelta"] == 1
+    assert urgent["oldestPackedMinutes"] == 60
+    assert priority_1["count"] == 2 and priority_1["syncDelta"] == 0
+    assert priority_1["oldestPackedMinutes"] == 180
 
 
 def test_build_status_counts_dedupes_orders_per_client_and_status():

@@ -8,7 +8,8 @@ import type {
   OperationalOverviewSection,
 } from "@/types/operational-overview";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { fmt, formatHours, HOURLY_COLORS, OPEN_STAGE_COLORS, panelClass, Sparkline } from "./hourlyFormat";
+import { fmt, formatHours, HOURLY_COLORS, panelClass, Sparkline } from "./hourlyFormat";
+import { StatusGlyph } from "./hourlyStatusMarks";
 
 type Props = { data: OperationalHourlyView; sections: OperationalOverviewSection[] };
 
@@ -28,13 +29,15 @@ const PRIORITY_ROWS: { key: keyof OperationalOverviewPriorityBreakdown; labelKey
 
 const GROUP_BORDER: Record<string, string> = {
   unprocessed: HOURLY_COLORS.ink,
-  in_process: "#C98A5A",
+  in_process: "#C9562A",
+  ready_to_ship: "#C9A227",
   finished: "#1F6F4A",
 };
 
 const GROUP_SURFACE: Record<string, string> = {
   unprocessed: "bg-[#F3F1EC]",
-  in_process: "bg-[#FBF6D8]",
+  in_process: "bg-[#F9E7DD]",
+  ready_to_ship: "bg-[#FBF6D8]",
   finished: "bg-[#E6F0E8]",
 };
 
@@ -55,12 +58,19 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
   const groupTotal = (group: string) =>
     flow.filter((item) => item.group === group).reduce((sum, item) => sum + item.count, 0);
   const groups = [
-    { key: "unprocessed", label: t("operationalOverview.hourly.groupUnprocessed"), span: 5 },
-    { key: "in_process", label: t("operationalOverview.hourly.groupInProcess"), span: 3 },
-    { key: "finished", label: t("operationalOverview.hourly.groupFinished"), span: 1 },
+    { key: "unprocessed", span: 5, label: t("operationalOverview.hourly.groupUnprocessed") },
+    { key: "in_process", span: 2, label: t("operationalOverview.hourly.groupInProcess") },
+    { key: "ready_to_ship", span: 1, label: t("operationalOverview.hourly.groupReadyToShip") },
+    { key: "finished", span: 1, label: t("operationalOverview.hourly.groupFinished") },
   ];
 
   const totalOrders = flow.reduce((sum, item) => sum + item.count, 0);
+
+  const mustShipClass = (status: string, count: number) => {
+    if (status === "PACKED") return "text-ledger-pos";
+    if (count > 0) return "text-ledger-neg";
+    return "text-ledger-ink-3";
+  };
 
   const avgLabel = (metric: string | null, status: string) => {
     if (metric === "waitingtime") return t("operationalOverview.hourly.avgWait");
@@ -70,20 +80,22 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
     return "";
   };
 
-  const count = (status: string) => flow.find((item) => item.status === status)?.count ?? 0;
-  const unprocessed = groupTotal("unprocessed");
-  const open = Math.max(data.totals.openOrders, 1);
-  const openBar = [
-    { label: t("operationalOverview.hourly.groupUnprocessed"), value: unprocessed, color: OPEN_STAGE_COLORS.unprocessed },
-    { label: t("operationalOverview.hourly.picking"), value: count("PICKINGSTARTED"), color: OPEN_STAGE_COLORS.picking },
-    { label: t("operationalOverview.statuses.PICKED"), value: count("PICKED"), color: OPEN_STAGE_COLORS.picked },
-    { label: t("operationalOverview.statuses.PACKED"), value: count("PACKED"), color: OPEN_STAGE_COLORS.packed },
-  ];
-  const openMajority = openBar.reduce((best, part) => (part.value > best.value ? part : best), openBar[0]);
-
   return (
     <div className={`${panelClass} px-4 pb-4 pt-3.5`}>
-      <div className="mb-2.5 flex justify-end">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-x-7 gap-y-2">
+          {[
+            [t("operationalOverview.hourly.arrivedToday"), data.totals.arrivedToday],
+            [t("operationalOverview.hourly.openOrders"), data.totals.openOrders],
+          ].map(([label, value]) => (
+            <div key={String(label)}>
+              <div className="text-xs text-ledger-ink-2">{label}</div>
+              <div className="text-xl font-semibold tabular-nums tracking-tight text-ledger-ink">
+                {Number(value).toLocaleString()}
+              </div>
+            </div>
+          ))}
+        </div>
         <button
           type="button"
           aria-pressed={showPriority}
@@ -98,14 +110,16 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[1040px]">
-          <div className="mb-2.5 grid gap-3.5" style={{ gridTemplateColumns: "5fr 3fr 1fr" }}>
+          <div className="grid grid-cols-9">
             {groups.map((group) => (
               <div
                 key={group.key}
-                className={`flex items-baseline justify-between rounded-t-[6px] border-t-[3px] px-2 pt-1.5 ${GROUP_SURFACE[group.key]}`}
-                style={{ borderTopColor: GROUP_BORDER[group.key] }}
+                className={`flex gap-1 border-t-[3px] px-3 pt-1.5 ${
+                  group.span === 1 ? "flex-col items-start" : "items-baseline justify-between"
+                } ${GROUP_SURFACE[group.key]}`}
+                style={{ gridColumn: `span ${group.span}`, borderTopColor: GROUP_BORDER[group.key] }}
               >
-                <b className="text-[13px] text-ledger-ink">{group.label}</b>
+                <b className="text-[13px] leading-tight text-ledger-ink">{group.label}</b>
                 <span className="text-xs tabular-nums text-ledger-ink-2">
                   {group.key === "finished"
                     ? data.totals.despatchedToday
@@ -117,7 +131,7 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
 
           <ol className="grid grid-cols-9">
             {flow.map((item, index) => {
-              const isBottleneck = item.status === bottleneckStatus;
+              const isBottleneck = item.status === bottleneckStatus && item.status !== "PACKED";
               const isDone = item.status === "DESPATCHED";
               const delta = item.previousCount == null ? null : item.count - item.previousCount;
               const color = isBottleneck ? HOURLY_COLORS.neg : isDone ? "#1F6F4A" : HOURLY_COLORS.ink;
@@ -133,8 +147,9 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
                       : GROUP_SURFACE[item.group] ?? ""
                   }`}
                 >
-                  <div className="h-[30px] text-[11.5px] font-semibold leading-tight text-ledger-ink-2">
-                    {t(`operationalOverview.statuses.${item.status}`)}
+                  <div className="flex h-[30px] items-start gap-1 text-[11.5px] font-semibold leading-tight text-ledger-ink-2">
+                    <StatusGlyph status={item.status} className="mt-px h-3.5 w-3.5 shrink-0" />
+                    <span>{t(`operationalOverview.statuses.${item.status}`)}</span>
                   </div>
                   <div
                     className="text-[30px] font-semibold leading-none tracking-tight tabular-nums"
@@ -196,6 +211,11 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
                       </div>
                     </>
                   )}
+                  <div
+                    className={`mt-0.5 text-[11px] font-semibold tabular-nums ${mustShipClass(item.status, item.mustShipToday ?? 0)}`}
+                  >
+                    {(item.mustShipToday ?? 0).toLocaleString()} {t("operationalOverview.hourly.mustShipOnStatus")}
+                  </div>
                   {index < flow.length - 1 ? (
                     <span
                       className="absolute -right-[9px] top-[50px] z-[1] grid h-[18px] w-[18px] place-items-center rounded-full border border-ledger-rule bg-ledger-surface text-ledger-ink-3"
@@ -211,52 +231,6 @@ export default function OperationalHourlyStatusFlow({ data, sections }: Props) {
           {data.cuts.length < 2 ? (
             <p className="mt-1 text-[11.5px] text-ledger-ink-3">{t("operationalOverview.hourly.noHistory")}</p>
           ) : null}
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-ledger-rule-soft pt-3">
-        {[
-          [t("operationalOverview.hourly.arrivedToday"), data.totals.arrivedToday],
-          [t("operationalOverview.hourly.openOrders"), data.totals.openOrders],
-          [t("operationalOverview.hourly.despatchedToday"), data.totals.despatchedToday],
-        ].map(([label, value]) => (
-          <div key={String(label)}>
-            <div className="text-xs text-ledger-ink-2">{label}</div>
-            <div className="text-xl font-semibold tabular-nums tracking-tight text-ledger-ink">
-              {Number(value).toLocaleString()}
-            </div>
-          </div>
-        ))}
-        <div className="min-w-[260px] flex-1">
-          <div className="mb-1.5 text-xs text-ledger-ink-2">{t("operationalOverview.hourly.whereOpenNow")}</div>
-          <div className="flex h-4 overflow-hidden rounded-full bg-ledger-neutral-bg">
-            {openBar.map((part) =>
-              part.value > 0 ? (
-                <i
-                  key={part.label}
-                  className="block min-w-2"
-                  style={{ width: `${(part.value / open) * 100}%`, background: part.color }}
-                  title={`${part.label} ${part.value}`}
-                />
-              ) : null,
-            )}
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11.5px] text-ledger-ink-3">
-            {openBar.map((part) => {
-              const share = Math.round((part.value / open) * 100);
-              const isMajority = part.label === openMajority.label && part.value > 0;
-              return (
-                <span
-                  key={part.label}
-                  className={`inline-flex items-center gap-1.5 ${isMajority ? "font-semibold text-ledger-ink" : ""}`}
-                >
-                  <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: part.color }} />
-                  {part.label} {part.value}
-                  {part.value > 0 ? ` · ${share}%` : ""}
-                </span>
-              );
-            })}
-          </div>
         </div>
       </div>
     </div>

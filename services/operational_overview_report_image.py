@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from services.operational_overview_recommendations import (
     STATUS_LABELS,
     format_hours,
+    format_packed_wait,
     picker_name,
 )
 
@@ -39,9 +40,14 @@ NEG_SOFT = "#FFF1EE"
 POS = "#1F6F4A"
 COPPER = "#C98A5A"
 
-GROUP_EDGE = {"unprocessed": INK, "in_process": COPPER, "finished": POS}
-GROUP_SURFACE = {"unprocessed": "#F3F1EC", "in_process": "#FBF6D8", "finished": "#E6F0E8"}
-GROUP_LABEL = {"unprocessed": "Unprocessed", "in_process": "In process", "finished": "Shipped today"}
+GROUP_EDGE = {"unprocessed": INK, "in_process": "#C9562A", "ready_to_ship": "#C9A227", "finished": POS}
+GROUP_SURFACE = {"unprocessed": "#F3F1EC", "in_process": "#F9E7DD", "ready_to_ship": "#FBF6D8", "finished": "#E6F0E8"}
+GROUP_LABEL = {
+    "unprocessed": "Unprocessed",
+    "in_process": "In process",
+    "ready_to_ship": "Ready To Ship",
+    "finished": "Shipped today",
+}
 
 _FONT_FILES = {
     "regular": (
@@ -214,7 +220,10 @@ def _kpis(canvas: _Canvas, y: float, view: dict[str, Any], recs: dict[str, Any])
             "Must ship today",
             priority["mustShipToday"],
             NEG if priority["mustShipToday"] else INK,
-            f"{priority['mustShipUnprocessed']} not started",
+            (
+                f"{priority['mustShipUnprocessed']} unprocessed · "
+                f"{priority['mustShipInProcess']} in process"
+            ),
         ),
     ]
     top = y + 16
@@ -227,8 +236,19 @@ def _kpis(canvas: _Canvas, y: float, view: dict[str, Any], recs: dict[str, Any])
         canvas.text(inner, top, label, 10, INK_2)
         canvas.text(inner, top + 15, f"{value:,}", 26, color, "bold")
         if sub:
-            canvas.text(inner, top + 46, sub, 9, INK_3)
-    return top + 72
+            canvas.text(inner, top + 46, sub, 9, INK_3, max_width=cell_w - 16)
+    invalid = int(priority.get("invalidPicking") or 0)
+    must_invalid = int(priority.get("mustShipInvalidPicking") or 0)
+    if invalid:
+        canvas.text(
+            PAD + 3 * cell_w + 12,
+            top + 58,
+            f"Invalid picking {invalid:,} · {must_invalid:,} must ship",
+            9,
+            NEG if must_invalid else INK_3,
+            max_width=cell_w - 16,
+        )
+    return top + (86 if invalid else 72)
 
 
 def _sparkline(canvas: _Canvas, x: float, y: float, w: float, h: float, values: list[int], color: str) -> None:
@@ -273,18 +293,18 @@ def _status_flow(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
             if group == "finished"
             else sum(i["count"] for i in flow if i["group"] == group)
         )
-        if count > 1:
+        if group == "finished":
+            canvas.text(x + w / 2, y + 6, "Done", 9, INK, "bold", anchor="ma")
+        else:
             canvas.text(x + 5, y + 6, GROUP_LABEL[group], 9, INK, "bold")
             canvas.text(x + w - 5, y + 6, f"{total:,}", 9, INK_2, anchor="ra")
-        else:
-            canvas.text(x + w / 2, y + 6, "Done", 9, INK, "bold", anchor="ma")
     y += 20
 
     current = next((row for row in view.get("hours") or [] if row.get("isCurrent")), None)
-    col_h = 96
+    col_h = 112
     for index, item in enumerate(flow):
         x = PAD + index * col_w
-        is_neck = item["status"] == bottleneck
+        is_neck = item["status"] == bottleneck and item["status"] != "PACKED"
         surface = NEG_SOFT if is_neck else GROUP_SURFACE[item["group"]]
         canvas.rect(x, y, col_w - (0 if index == len(flow) - 1 else 1), col_h, surface)
         if is_neck:
@@ -315,36 +335,17 @@ def _status_flow(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
 
         values = [point["count"] for point in item.get("history") or []]
         spark_color = NEG if is_neck else (POS if item["status"] == "DESPATCHED" else INK_2)
-        _sparkline(canvas, x + 6, y + 74, col_w - 14, 14, values, spark_color)
-    y += col_h
+        _sparkline(canvas, x + 6, y + 72, col_w - 14, 12, values, spark_color)
 
-    # Where the open orders are right now.
-    y += 14
-    counts = {item["status"]: item["count"] for item in flow}
-    parts = [
-        ("Unprocessed", sum(i["count"] for i in flow if i["group"] == "unprocessed"), INK),
-        ("Picking", counts.get("PICKINGSTARTED", 0), COPPER),
-        ("Picked", counts.get("PICKED", 0), YELLOW),
-        ("Packed", counts.get("PACKED", 0), POS),
-    ]
-    total = max(sum(part[1] for part in parts), 1)
-    canvas.text(PAD, y, "Where open orders are now", 10, INK_2)
-    y += 16
-    canvas.rect(PAD, y, inner_w, 10, RULE_SOFT, radius=5)
-    x = PAD
-    for _, value, color in parts:
-        if not value:
-            continue
-        w = max(inner_w * value / total, 3)
-        canvas.rect(x, y, w, 10, color)
-        x += w
-    y += 18
-    x = PAD
-    for label, value, color in parts:
-        canvas.rect(x, y + 2, 8, 8, color, radius=1.5)
-        share = round(100 * value / total)
-        x += 12 + canvas.text(x + 12, y, f"{label} {value:,} ({share}%)", 9.5, INK_2) + 16
-    return y + 22
+        must = int(item.get("mustShipToday") or 0)
+        if item["status"] == "PACKED":
+            must_color = POS
+        elif must:
+            must_color = NEG
+        else:
+            must_color = INK_3
+        canvas.text(x + 6, y + 90, f"{must:,} must ship", 8, must_color, "bold", max_width=col_w - 10)
+    return y + col_h + 16
 
 
 def _hour_chart(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
@@ -421,6 +422,192 @@ def _hour_chart(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
     return plot_y + plot_h + 24
 
 
+_BOARD_TIERS = (
+    ("Priority Urgent", "Urgent", "overdue", "#A8332B", "#F6E3DF"),
+    ("Priority 1", "Priority 1", "due today", "#C9562A", "#F9E7DD"),
+    ("Priority 2", "Priority 2", "", "#C99A00", "#F7F1DC"),
+    ("Priority 3", "Priority 3", "", "#1F6F4A", "#EAF1EC"),
+)
+_BOARD_STAGES = (("unprocessed", "Unproc"), ("in_process", "Process"), ("ready_to_ship", "Ready"))
+_BOARD_MUST = {"Priority Urgent", "Priority 1"}
+_PAPER = "#F6F4EF"
+
+
+def _blend(color: str, strength: float) -> str:
+    strength = min(max(strength, 0.0), 1.0)
+    red = int(color[1:3], 16)
+    green = int(color[3:5], 16)
+    blue = int(color[5:7], 16)
+    mixed = tuple(round(channel * strength + 255 * (1 - strength)) for channel in (red, green, blue))
+    return f"#{mixed[0]:02X}{mixed[1]:02X}{mixed[2]:02X}"
+
+
+def _board_cell(client: dict[str, Any], tier: str, stage: str) -> dict[str, Any] | None:
+    tier_row = next((item for item in client.get("tiers") or [] if item.get("key") == tier), None)
+    if tier_row is None:
+        return None
+    return next((item for item in tier_row.get("stages") or [] if item.get("stage") == stage), None)
+
+
+def _delta_label(delta: int | None) -> str:
+    if delta is None:
+        return ""
+    if delta == 0:
+        return "="
+    return f"{'▲' if delta > 0 else '▼'} {abs(delta)}"
+
+
+def _priority_board(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
+    """Client × priority × stage, the same panel as Orders By Priority on the page."""
+    board = view.get("priorityBoard") or {}
+    clients = board.get("clients") or []
+    previous = board.get("previousCut")
+    note = f"change vs the {previous} cut" if previous else "no prior cut today"
+    _section_title(canvas, y, "Orders By Priority", note)
+    y += 32
+
+    priority = view.get("priority") or {}
+    shipped = int(board.get("mustShipShippedToday") or 0)
+    canvas.text(
+        PAD,
+        y,
+        f"{int(priority.get('mustShipToday') or 0):,} still open · {shipped:,} already shipped",
+        10,
+        INK_2,
+    )
+    y += 18
+    if not clients:
+        canvas.text(PAD, y, "No open orders.", 10, INK_3)
+        return y + 22
+
+    inner = WIDTH - 2 * PAD
+    client_w, must_w, gap = 78, 36, 6
+    cell_w = (inner - client_w - must_w - gap) / 12
+    row_h = 30
+    count_max = 1
+    age_max = 1
+    for client in clients:
+        for tier, *_rest in _BOARD_TIERS:
+            for stage, _label in _BOARD_STAGES:
+                cell = _board_cell(client, tier, stage)
+                if not cell:
+                    continue
+                count_max = max(count_max, int(cell.get("count") or 0))
+                if stage == "ready_to_ship" and tier in _BOARD_MUST:
+                    age_max = max(age_max, int(cell.get("oldestPackedMinutes") or 0))
+
+    def column_x(tier_index: int, stage_index: int) -> float:
+        extra = gap if tier_index >= 2 else 0
+        return PAD + client_w + must_w + extra + (tier_index * 3 + stage_index) * cell_w
+
+    # Must-ship bracket over Urgent and Priority 1.
+    bracket_x = column_x(0, 0)
+    bracket_w = cell_w * 6
+    canvas.rect(bracket_x, y, bracket_w - 1, 2, INK)
+    canvas.text(bracket_x, y + 6, "Must ship today", 9, INK, "bold")
+    y += 20
+
+    for tier_index, (_key, label, hint, edge, _surface) in enumerate(_BOARD_TIERS):
+        x = column_x(tier_index, 0)
+        w = cell_w * 3 - 1
+        canvas.rect(x, y, w, 3, edge)
+        canvas.rect(x, y + 3, w, 15, _surface)
+        canvas.text(x + 4, y + 6, label, 8.5, INK, "bold", max_width=w - (36 if hint else 8))
+        if hint:
+            canvas.text(x + w - 4, y + 6, hint, 8, INK_3, anchor="ra")
+    y += 20
+
+    canvas.text(PAD, y, "Client", 8, INK_2, "bold")
+    canvas.text(PAD + client_w + must_w / 2, y, "Must", 8, INK, "bold", anchor="ma")
+    for tier_index, (key, _label, _hint, _edge, surface) in enumerate(_BOARD_TIERS):
+        for stage_index, (_stage, label) in enumerate(_BOARD_STAGES):
+            x = column_x(tier_index, stage_index)
+            canvas.rect(x, y - 2, cell_w - 1, 13, surface)
+            canvas.text(x + cell_w / 2, y, label, 7.5, INK_2, "bold", anchor="ma", max_width=cell_w - 2)
+    y += 14
+
+    def paint_row(client_name: str, open_orders: int | None, must_count: int, must_late: bool, cells: list[dict[str, Any]], shade: str) -> None:
+        nonlocal y
+        canvas.rect(PAD, y, inner, row_h - 2, shade)
+        canvas.text(PAD + 3, y + 5, client_name, 8.5, INK, "bold", max_width=client_w - 6)
+        if open_orders is not None:
+            canvas.text(PAD + 3, y + 16, f"{open_orders:,} open", 7.5, INK_3)
+        canvas.text(
+            PAD + client_w + must_w / 2,
+            y + 12,
+            f"{must_count:,}",
+            12,
+            NEG if must_late and must_count else INK,
+            "bold",
+            anchor="mm",
+        )
+        for cell in cells:
+            value = cell["count"]
+            sub = cell["sub"]
+            fill = cell["fill"]
+            x = cell["x"]
+            canvas.rect(x, y + 2, cell_w - 2, row_h - 6, fill, radius=2)
+            label = "—" if value <= 0 else f"{value:,}"
+            color = INK_3 if value <= 0 else INK
+            if sub and value > 0:
+                canvas.text(x + cell_w / 2, y + 8, label, 11, color, "bold", anchor="ma")
+                canvas.text(x + cell_w / 2, y + 19, sub, 7, INK_2, anchor="ma", max_width=cell_w - 4)
+            else:
+                canvas.text(x + cell_w / 2, y + row_h / 2, label, 11, color, "bold", anchor="mm")
+        y += row_h
+
+    for client in clients:
+        cells = []
+        for tier_index, (key, _label, _hint, edge, surface) in enumerate(_BOARD_TIERS):
+            for stage_index, (stage, _stage_label) in enumerate(_BOARD_STAGES):
+                found = _board_cell(client, key, stage) or {}
+                count = int(found.get("count") or 0)
+                age = int(found.get("oldestPackedMinutes") or 0) if stage == "ready_to_ship" and key in _BOARD_MUST else 0
+                if count <= 0:
+                    fill = _PAPER
+                    sub = ""
+                elif age > 0:
+                    ratio = min(age / age_max, 1)
+                    fill = _blend("#A8332B", 0.16 + 0.5 * (ratio ** 0.5))
+                    sub = format_packed_wait(age)
+                else:
+                    ratio = min(count / count_max, 1)
+                    fill = _blend(edge, 0.1 + 0.28 * (ratio ** 0.5))
+                    sub = _delta_label(found.get("syncDelta"))
+                cells.append({"x": column_x(tier_index, stage_index), "count": count, "sub": sub, "fill": fill, "surface": surface})
+        paint_row(
+            str(client.get("client") or ""),
+            int(client.get("openOrders") or 0),
+            int(client.get("mustShipToday") or 0),
+            int(client.get("mustShipNotStarted") or 0) > 0,
+            cells,
+            WHITE,
+        )
+
+    totals = []
+    for tier_index, (key, _label, _hint, _edge, surface) in enumerate(_BOARD_TIERS):
+        for stage_index, (stage, _stage_label) in enumerate(_BOARD_STAGES):
+            count = 0
+            deltas: list[int | None] = []
+            age = 0
+            for client in clients:
+                found = _board_cell(client, key, stage) or {}
+                cell_count = int(found.get("count") or 0)
+                count += cell_count
+                if cell_count:
+                    deltas.append(found.get("syncDelta"))
+                age = max(age, int(found.get("oldestPackedMinutes") or 0))
+            sub = ""
+            if stage == "ready_to_ship" and key in _BOARD_MUST and age:
+                sub = format_packed_wait(age)
+            elif deltas and all(item is not None for item in deltas):
+                sub = _delta_label(sum(int(item or 0) for item in deltas))
+            totals.append({"x": column_x(tier_index, stage_index), "count": count, "sub": sub, "fill": surface})
+    must_total = int(priority.get("mustShipToday") or 0)
+    paint_row("All clients", None, must_total, int(priority.get("mustShipUnprocessed") or 0) > 0, totals, "#F3E6D8")
+    return y + 8
+
+
 def _facts(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
     canvas.rect(PAD, y, WIDTH - 2 * PAD, 1, RULE)
     y += 12
@@ -464,10 +651,12 @@ def _facts(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
 
 def render_report_png(view: dict[str, Any], recs: dict[str, Any], *, sample: bool = False) -> bytes:
     """Draw the hourly indicator. Returns PNG bytes."""
-    canvas = _Canvas(height=740)
+    clients = (view.get("priorityBoard") or {}).get("clients") or []
+    canvas = _Canvas(height=980 + 32 * (len(clients) + 2))
     y = _header(canvas, view, sample=sample)
     y = _kpis(canvas, y, view, recs)
     y = _status_flow(canvas, y + 4, view)
+    y = _priority_board(canvas, y + 6, view)
     y = _hour_chart(canvas, y + 6, view)
     y = _facts(canvas, y, view)
     canvas.text(PAD, y, "Quick Control Tower. Built from the last Mintsoft sync.", 9, INK_3)

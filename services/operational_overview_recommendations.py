@@ -76,6 +76,20 @@ def format_hours(hours: float | None) -> str:
     return "-" if hours is None else format_duration(hours * 60)
 
 
+def format_packed_wait(minutes: int | float | None) -> str:
+    """Compact Packed wait, same shape as the Orders By Priority cards (8d 23h, 21h 25m)."""
+    if minutes is None:
+        return "-"
+    total = max(int(minutes), 0)
+    if total < 60:
+        return f"{total}m"
+    days, remainder = divmod(total, 1440)
+    hours, mins = divmod(remainder, 60)
+    if days:
+        return f"{days}d {hours}h"
+    return f"{hours}h {mins:02d}m" if mins else f"{hours}h"
+
+
 def picker_name(user: str) -> str:
     """Email logins show only the part before @."""
     at = user.find("@")
@@ -179,7 +193,22 @@ def build_recommendations(
             }
         )
 
-    # 2. Bottleneck queue.
+    # 2. Packed orders that must leave today only need despatch.
+    packed_must = next(
+        (int(item.get("mustShipToday") or 0) for item in view.get("statusFlow") or [] if item.get("status") == "PACKED"),
+        0,
+    )
+    if packed_must:
+        actions.append(
+            {
+                "kind": "packed_must_ship",
+                "severity": "high",
+                "title": f"Despatch the {_plural(packed_must, 'packed order')} that must ship today",
+                "detail": "They are already packed. Only despatch is left.",
+            }
+        )
+
+    # 3. Bottleneck queue.
     bottleneck = view.get("bottleneck")
     if bottleneck:
         count = int(bottleneck["count"])
@@ -211,7 +240,7 @@ def build_recommendations(
             }
         )
 
-    # 3. Urgent work that cannot be picked yet.
+    # 4. Urgent work that cannot be picked yet.
     blocked_total = sum(blocked_must.values())
     if blocked_total:
         parts = []
@@ -228,7 +257,7 @@ def build_recommendations(
             }
         )
 
-    # 4. Idle pickers.
+    # 5. Idle pickers.
     pickers = view.get("pickers") or []
     idle = [p for p in pickers if p.get("state") == "idle"]
     if idle and queue:
@@ -247,7 +276,7 @@ def build_recommendations(
             }
         )
 
-    # 5. Picks running too long (stock or location problem).
+    # 6. Picks running too long (stock or location problem).
     long_picks = [
         p for p in pickers if p.get("state") == "active" and (p.get("currentMinutes") or 0) > LONG_PICK_MINUTES
     ]
@@ -266,7 +295,7 @@ def build_recommendations(
             }
         )
 
-    # 6. Last full hour: did the backlog grow or shrink?
+    # 7. Last full hour: did the backlog grow or shrink?
     rows = view.get("hours") or []
     current_index = next((i for i, row in enumerate(rows) if row.get("isCurrent")), None)
     if current_index:

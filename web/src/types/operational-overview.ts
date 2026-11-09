@@ -132,7 +132,7 @@ export type OperationalOverviewSummary = {
 
 // --- Hour by hour view (/api/operational-overview/hourly) ---
 
-export type OperationalHourlyStatusGroup = "unprocessed" | "in_process" | "finished";
+export type OperationalHourlyStatusGroup = "unprocessed" | "in_process" | "ready_to_ship" | "finished";
 
 export type OperationalHourlyHistoryPoint = { at: string; count: number };
 
@@ -144,6 +144,7 @@ export type OperationalHourlyStatus = {
   history: OperationalHourlyHistoryPoint[];
   avgHours: number | null;
   avgMetric: "waitingtime" | "pickingtime" | "packingtime" | null;
+  mustShipToday: number;
 };
 
 export type OperationalHourlyRow = {
@@ -174,6 +175,42 @@ export type OperationalHourlyPicker = {
   rank: number;
 };
 
+export type OperationalHourlyBoardStatus = {
+  status: string;
+  count: number;
+  syncDelta: number | null;
+};
+
+export type OperationalHourlyBoardStage = {
+  stage: "unprocessed" | "in_process" | "ready_to_ship";
+  count: number;
+  syncDelta: number | null;
+  /** Longest time a Packed order in this cell has been ready, in minutes. */
+  oldestPackedMinutes: number | null;
+  statuses: OperationalHourlyBoardStatus[];
+};
+
+export type OperationalHourlyBoardTier = {
+  key: string;
+  count: number;
+  shippedToday: number;
+  stages: OperationalHourlyBoardStage[];
+};
+
+export type OperationalHourlyBoardClient = {
+  client: string;
+  openOrders: number;
+  mustShipToday: number;
+  mustShipNotStarted: number;
+  tiers: OperationalHourlyBoardTier[];
+};
+
+export type OperationalHourlyPriorityBoard = {
+  previousCut: string | null;
+  mustShipShippedToday: number;
+  clients: OperationalHourlyBoardClient[];
+};
+
 export type OperationalHourlyView = {
   date: string;
   asOf: string;
@@ -185,11 +222,14 @@ export type OperationalHourlyView = {
   cuts: string[];
   priority: {
     total: number;
-    tiers: { key: string; count: number }[];
+    tiers: { key: string; count: number; statuses: { status: string; count: number }[] }[];
     mustShipToday: number;
     mustShipUnprocessed: number;
     mustShipInProcess: number;
+    invalidPicking: number;
+    mustShipInvalidPicking: number;
   };
+  priorityBoard: OperationalHourlyPriorityBoard;
   hours: OperationalHourlyRow[];
   mostProductive: {
     hour: string;

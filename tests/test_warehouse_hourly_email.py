@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from services.etl.send_warehouse_hourly_email import email_needed
 from services.operational_overview_email import (
     build_report,
+    build_text,
     compose_message,
     parse_recipients,
     sample_inputs,
@@ -66,6 +67,51 @@ def test_idle_and_long_picks_become_actions():
     by_kind = {a["kind"]: a for a in recs["actions"]}
     assert "idle (1 h 30 min)" in by_kind["idle_pickers"]["detail"]
     assert "SLOW with slow" in by_kind["long_picks"]["detail"]
+
+
+def test_packed_orders_that_must_ship_today_are_called_out():
+    rows = [
+        _order("PACKED-DUE", "PACKED", due_days=0, picking_start_time=AS_OF - timedelta(hours=2),
+               picking_finish_time=AS_OF - timedelta(hours=1), picking_user="ana@quick.us"),
+        _order("LATER", "NEW", due_days=4),
+    ]
+    view, recs = _recs(rows)
+    flow = {item["status"]: item for item in view["statusFlow"]}
+    assert flow["PACKED"]["mustShipToday"] == 1
+    assert any(action["kind"] == "packed_must_ship" for action in recs["actions"])
+    text = build_text(view, recs)
+    assert "Packed: 1 — packed, only despatch left" in text
+    assert "Unprocessed 0. In process 1." in text
+
+
+def test_email_includes_the_orders_by_priority_panel():
+    rows = [
+        _order(
+            "U-PACK",
+            "PACKED",
+            client="KERAMER",
+            due_days=-1,
+            last_updated=AS_OF - timedelta(hours=8, minutes=22),
+        ),
+        _order("U-NEW", "NEW", client="KERAMER", due_days=-1),
+        _order(
+            "P1-PACK",
+            "PACKED",
+            client="KERAMER",
+            due_days=0,
+            last_updated=AS_OF - timedelta(hours=2),
+        ),
+    ]
+    view, recs = _recs(rows)
+    text = build_text(view, recs)
+    assert "Orders by priority" in text
+    assert "KERAMER  must ship 3" in text
+    assert "Urgent: unprocessed 1 · ready 1 (8h 22m)" in text
+    assert "Priority 1: ready 1 (2h)" in text
+    from services.operational_overview_report_image import render_report_png
+
+    png = render_report_png(view, recs)
+    assert png.startswith(b"\x89PNG")
 
 
 def test_quiet_floor_says_queues_are_under_control():

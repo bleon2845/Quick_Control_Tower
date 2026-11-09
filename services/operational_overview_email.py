@@ -21,8 +21,10 @@ from typing import Any
 
 from services.operational_overview_metrics import OPERATIONAL_TZ
 from services.operational_overview_recommendations import (
+    STATUS_LABELS,
     build_recommendations,
     format_duration,
+    format_packed_wait,
 )
 from services.secrets_env import get_config_value
 
@@ -110,12 +112,78 @@ def _due_label(iso: str | None, today: date) -> str:
     return f"{due:%b} {due.day}"
 
 
+_BOARD_TIER_LABEL = {
+    "Priority Urgent": "Urgent",
+    "Priority 1": "Priority 1",
+    "Priority 2": "Priority 2",
+    "Priority 3": "Priority 3",
+}
+_BOARD_STAGE_LABEL = {
+    "unprocessed": "unprocessed",
+    "in_process": "in process",
+    "ready_to_ship": "ready",
+}
+_BOARD_MUST = {"Priority Urgent", "Priority 1"}
+
+
+def _priority_board_lines(view: dict[str, Any]) -> list[str]:
+    """Plain-text Orders By Priority, for clients that do not show the picture."""
+    board = view.get("priorityBoard") or {}
+    clients = board.get("clients") or []
+    lines = ["Orders by priority"]
+    if not clients:
+        lines.append("No open orders.")
+        return lines
+    priority = view.get("priority") or {}
+    lines.append(
+        f"Must ship today {int(priority.get('mustShipToday') or 0):,} still open. "
+        f"{int(board.get('mustShipShippedToday') or 0):,} already shipped."
+    )
+    for client in clients:
+        lines.append(f"{client.get('client')}  must ship {int(client.get('mustShipToday') or 0):,}")
+        for tier in client.get("tiers") or []:
+            parts: list[str] = []
+            for stage in tier.get("stages") or []:
+                count = int(stage.get("count") or 0)
+                if count <= 0:
+                    continue
+                piece = f"{_BOARD_STAGE_LABEL.get(stage.get('stage'), stage.get('stage'))} {count:,}"
+                delta = stage.get("syncDelta")
+                if delta is not None:
+                    piece += " =" if delta == 0 else f" {'▲' if delta > 0 else '▼'}{abs(int(delta))}"
+                age = stage.get("oldestPackedMinutes")
+                if stage.get("stage") == "ready_to_ship" and tier.get("key") in _BOARD_MUST and age:
+                    piece += f" ({format_packed_wait(age)})"
+                parts.append(piece)
+            if parts:
+                label = _BOARD_TIER_LABEL.get(tier.get("key"), tier.get("key"))
+                lines.append(f"  {label}: " + " · ".join(parts))
+    return lines
+
+
 def build_text(view: dict[str, Any], recs: dict[str, Any], *, sample: bool = False) -> str:
     today = date.fromisoformat(view["date"])
     lines = [build_subject(view, sample=sample), ""]
     if sample:
         lines += ["Sample data, not real orders.", ""]
-    lines.append("What to do now")
+    lines.append("Must ship today by status")
+    flow_lines = [
+        item for item in view.get("statusFlow") or [] if item.get("status") != "DESPATCHED" and item.get("mustShipToday")
+    ]
+    if not flow_lines:
+        lines.append("No open orders must ship today.")
+    for item in flow_lines:
+        label = STATUS_LABELS.get(item["status"], item["status"])
+        packed_note = " — packed, only despatch left" if item["status"] == "PACKED" else ""
+        lines.append(f"- {label}: {item['mustShipToday']:,}{packed_note}")
+    priority = view.get("priority") or {}
+    lines.append(
+        f"Unprocessed {priority.get('mustShipUnprocessed', 0):,}. "
+        f"In process {priority.get('mustShipInProcess', 0):,}. "
+        f"Invalid picking {priority.get('invalidPicking', 0):,} "
+        f"({priority.get('mustShipInvalidPicking', 0):,} must ship today)."
+    )
+    lines += ["", *_priority_board_lines(view), "", "What to do now"]
     for action in recs["actions"]:
         lines.append(f"- [{_SEVERITY_LABEL[action['severity']]}] {action['title']}. {action['detail']}")
     lines += ["", "Start with these orders"]

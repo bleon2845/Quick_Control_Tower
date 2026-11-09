@@ -33,12 +33,11 @@ export function OperationalHourlyContent({
       />
       <OperationalHourlyStatusFlow data={data} sections={sections} />
 
-      <div className="mt-8 grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <SectionHeading title={t("operationalOverview.hourly.priorityTitle")} />
+      <OperationalHourlyPriority priority={data.priority} board={data.priorityBoard} />
+
+      <div className="mt-8">
         <OperationalHourlyChart data={data} />
-        <OperationalHourlyPriority
-          priority={data.priority}
-          invalidPickingCount={sections.find((section) => section.key === "finished")?.invalidPicking?.orderCount ?? 0}
-        />
       </div>
 
       <SectionHeading
