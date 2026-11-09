@@ -1200,14 +1200,53 @@ def run_services_summary(
     )
 
 
+def merge_analysis_month_options(
+    *,
+    operational_periods: set[tuple[int, int]],
+    budget_periods: set[tuple[int, int]],
+    today: date,
+) -> list[tuple[int, int, str]]:
+    """
+    Une meses operativos (hasta el mes calendario actual) con meses que ya
+    tienen presupuesto, aunque el mes no esté cerrado o sea futuro.
+    """
+    cap = (int(today.year), int(today.month))
+    kept: set[tuple[int, int]] = {cap}
+    kept.update(budget_periods)
+    for year, month in operational_periods:
+        period = (int(year), int(month))
+        if period <= cap:
+            kept.add(period)
+
+    filtered = sorted(kept, key=lambda item: (item[0], item[1]), reverse=True)
+    if filtered:
+        return [
+            (year, month, f"{calendar.month_name[month]} {year}")
+            for year, month in filtered
+        ]
+
+    options: list[tuple[int, int, str]] = []
+    y, m = cap
+    for _ in range(13):
+        options.append((y, m, f"{calendar.month_name[m]} {y}"))
+        m -= 1
+        if m < 1:
+            m = 12
+            y -= 1
+    return options
+
+
 def available_month_options(eng: Engine | None = None) -> list[tuple[int, int, str]]:
     """
-    Meses disponibles para Analysis: unión de BI Smart, quickbooks_analytics y
-    quickbooks, siempre incluye el mes calendario actual y excluye fechas futuras.
+    Meses disponibles para Analysis: BI Smart, quickbooks_analytics, quickbooks
+    y ``budget``. El mes calendario actual (Colombia) siempre entra. Los meses
+    futuros solo aparecen si ya hay presupuesto cargado; no hace falta Close Month.
     """
+    from services.finance_budget import load_budget_periods
+    from services.finance_view_context import colombia_today
+
     db = eng or engine
-    today = datetime.now()
-    cap_year, cap_month = today.year, today.month
+    today = colombia_today()
 
     sql = text(
         """
@@ -1231,37 +1270,22 @@ def available_month_options(eng: Engine | None = None) -> list[tuple[int, int, s
         ORDER BY y DESC, m DESC
         """
     )
-    periods: set[tuple[int, int]] = {(cap_year, cap_month)}
+    operational: set[tuple[int, int]] = set()
     try:
         with db.connect() as conn:
             rows = conn.execute(sql).mappings().all()
         for row in rows:
-            periods.add((int(row["y"]), int(row["m"])))
+            operational.add((int(row["y"]), int(row["m"])))
     except Exception:
         pass
 
-    filtered = sorted(
-        (
-            (year, month)
-            for year, month in periods
-            if (year < cap_year) or (year == cap_year and month <= cap_month)
-        ),
-        key=lambda item: (item[0], item[1]),
-        reverse=True,
+    try:
+        budget_periods = set(load_budget_periods(eng=db))
+    except Exception:
+        budget_periods = set()
+
+    return merge_analysis_month_options(
+        operational_periods=operational,
+        budget_periods=budget_periods,
+        today=today,
     )
-
-    if filtered:
-        return [
-            (year, month, f"{calendar.month_name[month]} {year}")
-            for year, month in filtered
-        ]
-
-    options: list[tuple[int, int, str]] = []
-    y, m = cap_year, cap_month
-    for _ in range(13):
-        options.append((y, m, f"{calendar.month_name[m]} {y}"))
-        m -= 1
-        if m < 1:
-            m = 12
-            y -= 1
-    return options

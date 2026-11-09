@@ -224,6 +224,15 @@ def get_finance_refresh_token(*, eng: Engine | None = None) -> str:
     except Exception:
         pass
 
+    try:
+        from services.finance_budget import load_budget_refresh_stamp
+
+        budget_stamp = load_budget_refresh_stamp(eng=db)
+        if budget_stamp:
+            parts.append(f"budget:{budget_stamp}")
+    except Exception:
+        pass
+
     return "|".join(parts) if parts else "empty"
 
 

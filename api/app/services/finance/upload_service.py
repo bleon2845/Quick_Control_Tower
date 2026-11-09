@@ -235,10 +235,30 @@ def commit_budget_update(user_id: int) -> dict[str, Any]:
     session = get_session(user_id)
     if session.budget_pending is None:
         raise ValueError("No budget file pending. Upload a budget file first.")
-    updated = upsert_budget_rows(session.budget_pending)
+    pending = session.budget_pending
+    updated = upsert_budget_rows(pending)
     session.budget_pending = None
     clear_analysis_outputs(session)
     append_session_message(session, f"Budget database updated: {updated:,} record(s).")
+
+    from services.finance_quickbooks_analytics import refresh_quickbooks_analytics
+    from api.app.services.finance.response_cache import invalidate_finance_response_cache
+
+    affected: set[tuple[int, int]] = set()
+    if pending is not None and not pending.empty:
+        for _, row in pending.iterrows():
+            try:
+                affected.add((int(row["YEAR"]), int(row["MONTH"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+    try:
+        refresh_quickbooks_analytics(affected_periods=affected or None)
+    except Exception:
+        pass
+    try:
+        invalidate_finance_response_cache()
+    except Exception:
+        pass
     return {"ok": True, "updated": updated, **_persist_upload_status(user_id, session)}
 
 

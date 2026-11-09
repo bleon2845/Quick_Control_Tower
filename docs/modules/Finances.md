@@ -286,6 +286,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 
 - Al abrir la pantalla, los indicadores se cargan **automáticamente desde PostgreSQL** (no hace falta subir archivos si ya hay snapshots).
 - El mes por defecto sigue la **misma regla que el ETL QBO** (Colombia): días **1–10 inclusive** abren el **mes anterior**; desde el **día 11**, el **mes calendario actual**. El último Analysis (`quickapp_analytics`) ya no define el default.
+- El selector **Analysis month** incluye el mes calendario actual, meses con datos operativos y **cualquier mes con presupuesto en `budget`**, aunque el mes anterior no esté cerrado o el mes sea futuro (p. ej. noviembre/diciembre cargados en octubre). Budget Compliance, forecast y YTD usan el presupuesto de ese mes al seleccionarlo.
 - Selector **Analysis month** en el sidebar; botón **Refresh PostgreSQL data** invalida caché y recarga desde BD.
 - **UPLOADS** queda al final de la página (colapsado): solo para ingesta o actualización de fuentes.
 - Módulo de contexto: `services/finance_view_context.py` (periodo default, token de caché, banner de frescura).

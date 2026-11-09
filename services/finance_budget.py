@@ -266,6 +266,42 @@ def load_budget_for_period(
     return result
 
 
+def load_budget_periods(*, eng: Engine | None = None) -> list[tuple[int, int]]:
+    """Meses distintos con presupuesto cargado, más reciente primero."""
+    db = eng or engine
+    try:
+        ensure_budget_schema(eng)
+        sql = text(
+            """
+            SELECT DISTINCT year, month
+            FROM budget
+            ORDER BY year DESC, month DESC
+            """
+        )
+        with db.connect() as conn:
+            rows = conn.execute(sql).mappings().all()
+    except OperationalError:
+        return []
+    except Exception:
+        return []
+    return [(int(row["year"]), int(row["month"])) for row in rows]
+
+
+def load_budget_refresh_stamp(*, eng: Engine | None = None) -> str:
+    """Máximo ``updated_at`` de ``budget`` para invalidar caché al recargar presupuesto."""
+    db = eng or engine
+    try:
+        ensure_budget_schema(eng)
+        sql = text("SELECT COALESCE(MAX(updated_at)::text, '') AS stamp FROM budget")
+        with db.connect() as conn:
+            stamp = conn.execute(sql).scalar()
+    except OperationalError:
+        return ""
+    except Exception:
+        return ""
+    return str(stamp or "").strip()
+
+
 def load_budget_ytd_by_bl(
     *,
     year: int,
