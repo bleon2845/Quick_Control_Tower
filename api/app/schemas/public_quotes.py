@@ -45,6 +45,7 @@ class PublicQuoteCreate(BaseModel):
     sale_amount: Decimal | None = None
     cost_amount: Decimal | None = None
     quote_status: str = Field(min_length=2, max_length=40)
+    service_number: str | None = Field(default=None, max_length=80)
     price_confirmed: bool | None = None
 
 

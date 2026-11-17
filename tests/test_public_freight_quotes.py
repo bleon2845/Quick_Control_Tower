@@ -273,6 +273,20 @@ def test_equipment_follows_the_service() -> None:
         normalize_public_quote(_quote(rate_type="FTL"), now=issued)
 
 
+def test_won_requires_service_number() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    with pytest.raises(PublicQuoteValidationError, match="Service number"):
+        normalize_public_quote(_quote(quote_status="Won"), now=issued)
+    won = normalize_public_quote(
+        _quote(quote_status="Won", service_number="  BOL-77821  "),
+        now=issued,
+    )
+    assert won.quote_status == "Won"
+    assert won.service_number == "BOL-77821"
+    quoted = normalize_public_quote(_quote(quote_status="Quoted", service_number=None), now=issued)
+    assert quoted.service_number is None
+
+
 def test_phone_is_optional_and_noncommercial_bdm_is_rejected() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     quote = normalize_public_quote(_quote(client_phone=None), now=issued)

@@ -21,7 +21,6 @@ import {
   Shield,
   Ship,
   Snowflake,
-  TrainFront,
   TriangleAlert,
   Truck,
   type LucideIcon,
@@ -50,10 +49,9 @@ import { dialCode, PHONE_COUNTRIES } from "@/components/quotes/phoneCountries";
 
 const SERVICE_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "FTL", label: "FTL", icon: Truck },
+  { value: "LTL", label: "LTL", icon: Package },
   { value: "Local", label: "Local", icon: Package },
-  { value: "Intermodal", label: "Intermodal", icon: TrainFront },
   { value: "Drayage", label: "Drayage", icon: Ship },
-  { value: "PTL", label: "PTL", icon: Container },
 ];
 
 const PRIMARY_EQUIPMENT: Array<{ value: string; label: string; icon: LucideIcon }> = [
@@ -193,6 +191,7 @@ interface QuoteFormState {
   costAmount: string;
   saleAmount: string;
   quoteStatus: string;
+  serviceNumber: string;
   priceAvailable: boolean | null;
 }
 
@@ -243,6 +242,7 @@ const EMPTY_FORM: QuoteFormState = {
   costAmount: "",
   saleAmount: "",
   quoteStatus: "",
+  serviceNumber: "",
   priceAvailable: null,
 };
 
@@ -331,6 +331,7 @@ function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
     costAmount: quote.cost_amount || "",
     saleAmount: quote.sale_amount || "",
     quoteStatus: quote.quote_status || "",
+    serviceNumber: quote.service_number || "",
     priceAvailable: drayage ? quote.price_confirmed : null,
   };
 }
@@ -670,6 +671,7 @@ export default function PublicQuotePage({
             : form.costAmount.trim(),
         sale_amount: priceIsPending(form) ? null : form.saleAmount.trim(),
         quote_status: form.quoteStatus,
+        service_number: form.quoteStatus === "Won" ? form.serviceNumber.trim() : form.serviceNumber.trim() || null,
         price_confirmed: drayage ? form.priceAvailable : null,
     };
     try {
@@ -1363,28 +1365,41 @@ export default function PublicQuotePage({
                           }
                         />
                       </div>
-                      <div className="mt-5 max-w-sm">
-                        <label className={LABEL_CLASS} htmlFor="quote-status">
-                          Quote status
-                          <span className="text-ledger-neg"> *</span>
-                        </label>
-                        <select
-                          id="quote-status"
-                          value={form.quoteStatus}
-                          disabled={drayage && (form.priceAvailable !== true || !isPositiveDecimal(form.saleAmount))}
-                          className={FIELD_CLASS}
-                          onChange={(event) => setForm((current) => ({ ...current, quoteStatus: event.target.value }))}
-                        >
-                          <option value="">{priceIsPending(form) ? PRICE_PENDING_STATUS : "Select a status"}</option>
-                          {priceIsPending(form) ? (
-                            <option value={PRICE_PENDING_STATUS}>{PRICE_PENDING_STATUS}</option>
-                          ) : null}
-                          {QUOTE_STATUSES.map((status) => (
-                            <option key={status} value={status}>
-                              {status}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                        <div className="max-w-sm">
+                          <label className={LABEL_CLASS} htmlFor="quote-status">
+                            Quote status
+                            <span className="text-ledger-neg"> *</span>
+                          </label>
+                          <select
+                            id="quote-status"
+                            value={form.quoteStatus}
+                            disabled={drayage && (form.priceAvailable !== true || !isPositiveDecimal(form.saleAmount))}
+                            className={FIELD_CLASS}
+                            onChange={(event) =>
+                              setForm((current) => ({ ...current, quoteStatus: event.target.value }))
+                            }
+                          >
+                            <option value="">{priceIsPending(form) ? PRICE_PENDING_STATUS : "Select a status"}</option>
+                            {priceIsPending(form) ? (
+                              <option value={PRICE_PENDING_STATUS}>{PRICE_PENDING_STATUS}</option>
+                            ) : null}
+                            {QUOTE_STATUSES.map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {form.quoteStatus === "Won" ? (
+                          <TextField
+                            id="service-number"
+                            label="Service number (Primus BOL / QuickApp)"
+                            required
+                            value={form.serviceNumber}
+                            onChange={(value) => setForm((current) => ({ ...current, serviceNumber: value }))}
+                          />
+                        ) : null}
                       </div>
                       </div>
                       <StepControls
@@ -1464,6 +1479,9 @@ function validateForm(form: QuoteFormState): string | null {
     !QUOTE_STATUSES.includes(form.quoteStatus as (typeof QUOTE_STATUSES)[number])
   ) {
     return "Select the quote status.";
+  }
+  if (form.quoteStatus === "Won" && !form.serviceNumber.trim()) {
+    return "Enter the Primus BOL or QuickApp service number for a Won quote.";
   }
   if (!isGeneralComplete(form)) {
     return "Select the customer, add the company email, and add your email.";

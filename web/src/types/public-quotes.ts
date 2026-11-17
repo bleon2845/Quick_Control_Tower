@@ -38,6 +38,7 @@ export interface PublicQuotePayload {
   cost_amount: string | null;
   sale_amount: string | null;
   quote_status: string;
+  service_number: string | null;
   price_confirmed: boolean | null;
 }
 
@@ -96,6 +97,7 @@ export interface FreightQuoteListItem {
   cost_amount: string | null;
   sale_amount: string | null;
   quote_status: string | null;
+  service_number: string | null;
 }
 
 export interface FreightQuoteCount {
@@ -161,5 +163,6 @@ export interface FreightQuoteDetail {
   cost_amount: string | null;
   sale_amount: string | null;
   quote_status: string | null;
+  service_number: string | null;
   price_confirmed: boolean | null;
 }

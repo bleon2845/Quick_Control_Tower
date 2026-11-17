@@ -32,7 +32,10 @@ MAX_DIMENSION_IN = Decimal("1200")
 MAX_MONEY_USD = Decimal("99999999.99")
 MAX_PACKAGING_QUANTITY = 99_999
 
-SERVICE_TYPES = ("FTL", "Local", "Intermodal", "Drayage", "PTL")
+SERVICE_TYPES = ("FTL", "LTL", "Local", "Drayage")
+# Historical aliases: PTL rolls into LTL; Intermodal is dropped from By Business Line.
+_SERVICE_TYPE_ALIASES = {"PTL": "LTL"}
+_SERVICE_TYPES_HIDDEN = frozenset({"Intermodal", "PTL"})
 EQUIPMENT_TYPES = (
     "Dry Van 53'",
     "Reefer",
@@ -91,6 +94,7 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "097_public_freight_quotes_drayage_side_audit.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "098_public_freight_quotes_drayage_optional_weight.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "100_public_freight_quotes_drayage_price_pending.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "107_public_freight_quotes_service_number.sql",
 )
 
 _schema_ready = False
@@ -141,6 +145,7 @@ class PublicQuoteInput:
     cost_amount: Decimal | None
     sale_amount: Decimal | None
     quote_status: str
+    service_number: str | None = None
     price_confirmed: bool | None = None
 
 
@@ -181,6 +186,7 @@ class NormalizedPublicQuote:
     cost_amount: Decimal | None
     sale_amount: Decimal | None
     quote_status: str
+    service_number: str | None = None
     price_confirmed: bool | None = None
 
 
@@ -219,6 +225,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         field="Cost",
         required=service_type != "Local" and price_confirmed is not False,
     )
+    service_number = _service_number(payload.service_number, quote_status=quote_status)
 
     quote = NormalizedPublicQuote(
         issued_at=issued_at,
@@ -265,6 +272,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         cost_amount=cost_amount,
         sale_amount=sale_amount,
         quote_status=quote_status,
+        service_number=service_number,
         price_confirmed=price_confirmed,
     )
     if quote.service_type == "Drayage" and quote.drayage_port_side == "pickup":
@@ -598,7 +606,7 @@ def create_public_freight_quote(
             service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
             packaging_type, packaging_quantity, special_requirements,
-            cost_amount, sale_amount, quote_status, price_confirmed, source_ip
+            cost_amount, sale_amount, quote_status, service_number, price_confirmed, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
             :client_company_name, :client_email, :preparer_email, :client_phone,
@@ -611,7 +619,7 @@ def create_public_freight_quote(
             :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
             :packaging_type, :packaging_quantity, :special_requirements,
-            :cost_amount, :sale_amount, :quote_status, :price_confirmed, :source_ip
+            :cost_amount, :sale_amount, :quote_status, :service_number, :price_confirmed, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -660,6 +668,7 @@ def create_public_freight_quote(
                 "cost_amount": quote.cost_amount,
                 "sale_amount": quote.sale_amount,
                 "quote_status": quote.quote_status,
+                "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
                 "source_ip": (source_ip or "").strip() or None,
             },
@@ -723,6 +732,16 @@ def freight_quote_is_open(status: str | None) -> bool:
     return str(status or "").strip() not in CLOSED_QUOTE_STATUSES
 
 
+def _canonical_service_type(service: str) -> str | None:
+    """Map legacy types onto the By Business Line set; hide Intermodal."""
+    raw = str(service or "").strip()
+    if not raw:
+        return None
+    if raw in _SERVICE_TYPES_HIDDEN and raw not in _SERVICE_TYPE_ALIASES:
+        return None
+    return _SERVICE_TYPE_ALIASES.get(raw, raw)
+
+
 def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, object]:
     """Counts for one issue month, before the user and business-line filters."""
     services = {service: 0 for service in SERVICE_TYPES}
@@ -732,12 +751,16 @@ def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, obje
     total_sale = 0.0
     open_count = 0
     for row in rows:
-        service = str(row.get("service_type") or "")
+        service = _canonical_service_type(str(row.get("service_type") or ""))
         sale = _sale_amount(row.get("sale_amount"))
         total_sale += sale
         if service:
-            services[service] = services.get(service, 0) + 1
-            service_sales[service] = service_sales.get(service, 0.0) + sale
+            if service in services:
+                services[service] = services[service] + 1
+                service_sales[service] = service_sales[service] + sale
+            elif service not in _SERVICE_TYPES_HIDDEN:
+                services[service] = services.get(service, 0) + 1
+                service_sales[service] = service_sales.get(service, 0.0) + sale
         email = str(row.get("preparer_email") or "").strip().lower()
         if email and email in preparers:
             preparers[email] = preparers.get(email, 0) + 1
@@ -752,7 +775,9 @@ def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, obje
         return [{"key": key, "count": counts[key]} for key in keys]
 
     by_service = []
-    service_keys = list(SERVICE_TYPES) + [key for key in services if key not in SERVICE_TYPES]
+    service_keys = list(SERVICE_TYPES) + [
+        key for key in services if key not in SERVICE_TYPES and key not in _SERVICE_TYPES_HIDDEN
+    ]
     for key in service_keys:
         by_service.append(
             {
@@ -792,7 +817,7 @@ def list_freight_quotes(
         SELECT quote_number, issued_at, preparer_email, client_company_name, service_type,
                origin_city, origin_state, origin_location_name,
                destination_city, destination_state, destination_location_name,
-               equipment_type, cost_amount, sale_amount, quote_status
+               equipment_type, cost_amount, sale_amount, quote_status, service_number
         FROM public_freight_quotes
         WHERE EXTRACT(YEAR FROM issued_at AT TIME ZONE :zone) = :year
           AND EXTRACT(MONTH FROM issued_at AT TIME ZONE :zone) = :month
@@ -835,7 +860,7 @@ def get_freight_quote(quote_number: str) -> dict[str, object]:
                service_type, equipment_type, rate_type, commodity, weight_lb,
                length_in, width_in, height_in,
                packaging_type, packaging_quantity, special_requirements,
-               cost_amount, sale_amount, quote_status, price_confirmed
+               cost_amount, sale_amount, quote_status, service_number, price_confirmed
         FROM public_freight_quotes
         WHERE quote_number = :quote_number
         """
@@ -894,6 +919,7 @@ def update_public_freight_quote(
             cost_amount = :cost_amount,
             sale_amount = :sale_amount,
             quote_status = :quote_status,
+            service_number = :service_number,
             price_confirmed = :price_confirmed
         WHERE quote_number = :quote_number
         RETURNING quote_number, issued_at, valid_until
@@ -953,6 +979,7 @@ def update_public_freight_quote(
                 "cost_amount": quote.cost_amount,
                 "sale_amount": quote.sale_amount,
                 "quote_status": quote.quote_status,
+                "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
             },
         ).mappings().one()
@@ -1067,6 +1094,7 @@ def _quote_list_item(row) -> dict[str, object]:
         "cost_amount": _money_text(row["cost_amount"]),
         "sale_amount": _money_text(row["sale_amount"]),
         "quote_status": row["quote_status"],
+        "service_number": row["service_number"],
     }
 
 
@@ -1110,6 +1138,7 @@ def _quote_detail(row) -> dict[str, object]:
         "cost_amount": _money_text(row["cost_amount"]),
         "sale_amount": _money_text(row["sale_amount"]),
         "quote_status": row["quote_status"],
+        "service_number": row["service_number"],
         "price_confirmed": row["price_confirmed"],
     }
 
@@ -1510,6 +1539,19 @@ def _confirmed_price(
         _choice(payload.quote_status, QUOTE_STATUSES, field="Quote status"),
         True,
     )
+
+
+def _service_number(value: str | None, *, quote_status: str) -> str | None:
+    cleaned = (value or "").strip()
+    if quote_status == "Won":
+        if not cleaned:
+            raise PublicQuoteValidationError(
+                "Service number is required when the quote is Won (Primus BOL or QuickApp service ID)."
+            )
+        if len(cleaned) > 80:
+            raise PublicQuoteValidationError("Service number must be at most 80 characters.")
+        return cleaned
+    return cleaned or None
 
 
 def _weight(value: Decimal | None, *, required: bool) -> Decimal | None:
