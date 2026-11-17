@@ -15,6 +15,8 @@ class BrokerageFilterParams:
     mode: ModeCode = "ALL"
     comercial: str = "ALL"
     client: str = "ALL"
+    bdm: str = "ALL"
+    assigned_bdm: str = "ALL"
     transit_status: str = "ALL"
     year: int = 0
     month: int = 0

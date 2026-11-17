@@ -129,6 +129,12 @@
     padding: 8px 6px;
     overflow-wrap: break-word;
   }
+
+  /* Transport Summary tables — Budget Compliance scale + UPPERCASE headers */
+  .fin-table.fin-table-transport thead th {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
 }
 
 @layer utilities {
@@ -303,6 +309,11 @@
   background-color: var(--ledger-neg-bg) !important;
 }
 
+[data-theme="ledger"] .fin-table.fin-table-transport thead th {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 [data-theme="ledger"] .finance-error {
   border-color: var(--ledger-neg);
   background: var(--ledger-neg-bg);
@@ -410,6 +421,30 @@ html:has([data-theme="ledger"]) {
   font-weight: 600 !important;
   font-size: 10.5px !important;
   border-bottom: 2px solid #fdd402 !important;
+}
+
+/* Transport Summary tables keep the light ledger header from the approved design. */
+[data-theme="ledger"] table.transport-summary-table thead,
+[data-theme="ledger"] table.transport-summary-table thead tr,
+[data-theme="ledger"] table.transport-summary-table thead th {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--ledger-ink-2) !important;
+  font-size: 11.5px !important;
+}
+
+[data-theme="ledger"] table.transport-summary-table thead,
+[data-theme="ledger"] table.transport-summary-table thead tr {
+  border-bottom: none !important;
+}
+
+[data-theme="ledger"] table.transport-summary-table thead th {
+  border-bottom: 1px solid var(--ledger-ink) !important;
+  text-align: right !important;
+}
+
+[data-theme="ledger"] table.transport-summary-table thead th:first-child {
+  text-align: left !important;
 }
 
 [data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,

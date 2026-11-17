@@ -267,7 +267,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `bi_smart_services_report_all` |
 | **UI que alimenta** | [Finances](Finances.md) (servicios / Budget Compliance) |
 
-**Qué actualiza:** snapshot desde BI Smart (`services_report_all`, líneas Florida Local / Interstate Inland) → `bi_smart_services_report_all` en `DATABASE_URL`. Filtro de fechas: primer día del mes anterior → ayer.
+**Qué actualiza:** snapshot desde BI Smart (`services_report_all`, líneas Florida Local / Interstate Inland) → `bi_smart_services_report_all` en `DATABASE_URL`. Filtro de fechas: **1 de enero del año en curso → ayer** (YTD).
 
 **Variables:** `BI_SMART_DATABASE_URL` o `BI_SMART_DB_*`.
 

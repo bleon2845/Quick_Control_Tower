@@ -79,6 +79,39 @@ def invalidate_brokerage_data_cache() -> None:
     invalidate_analytics_cache(DATASET_KEY)
 
 
+def _enrich_client_bdm(df: pd.DataFrame) -> pd.DataFrame:
+    """Attach catalog BDM / Assigned BDM from customer_quickbooks via client name."""
+    if df is None or df.empty:
+        return df
+    out = df.copy()
+    if "third_party_name" not in out.columns:
+        out["bdm"] = ""
+        out["assigned_bdm"] = ""
+        return out
+    try:
+        from services.finance_customer_quickbooks import (
+            load_customer_assigned_bdm_lookup,
+            load_customer_bdm_lookup,
+            lookup_catalog_value,
+        )
+
+        bdm_lookup = load_customer_bdm_lookup()
+        assigned_lookup = load_customer_assigned_bdm_lookup()
+    except Exception:
+        logger.exception("Failed to load customer BDM catalog for brokerage")
+        out["bdm"] = ""
+        out["assigned_bdm"] = ""
+        return out
+
+    out["bdm"] = out["third_party_name"].map(
+        lambda v: lookup_catalog_value(bdm_lookup, v) if pd.notna(v) else ""
+    )
+    out["assigned_bdm"] = out["third_party_name"].map(
+        lambda v: lookup_catalog_value(assigned_lookup, v) if pd.notna(v) else ""
+    )
+    return out
+
+
 def _load_full_analytics() -> pd.DataFrame:
     url = get_database_url()
     if not url:
@@ -114,7 +147,7 @@ def _load_full_analytics() -> pd.DataFrame:
                     conn,
                 )
             conn.commit()
-            return df
+            return _enrich_client_bdm(df)
     except Exception:
         logger.exception("Failed to load primus_shipments_analytics")
         return pd.DataFrame()

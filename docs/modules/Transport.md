@@ -99,7 +99,7 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 
 ### Tabs
 
-1. **Summary** — insight, KPIs facturado / promedio / margen, chart + tabla mensual LTL/FTL, embudo, alertas operativas  
+1. **Summary** — panel por línea de servicio (LTL, FTL, Dedicated, Transfer, Drayage): Overall Performance, Services By Stage, Service Lines, Revenue & GP By Month, Top Performers, Month Over Month; al final el reporte Services (Primus + QuickApp). Ver [Summary por línea de servicio](#summary-por-línea-de-servicio).  
 2. **Quotes** — tarjetas por línea (Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage) y tabla unificada de cotizaciones  
 3. **Pending Booking** — KPIs de riesgo + tabla de shipments  
 4. **In Transit** — tabla filtrable por `transitStatus` (filtro en panel superior)  
@@ -271,6 +271,41 @@ Notas:
 - Primus costquote **no** expone `quotation_status` / `won` / `pending_rate`; el status Won se deriva del shipment.
 - QuickApp origin/destino son ciudades derivadas de `stops_text` (no zipcodes).
 - Filtro de período: `year` / `month` del panel de filtros Transport (`quote_date` en ambas fuentes).
+
+### Filtros BDM / Assigned BDM (Summary)
+
+El cliente Primus (`primus_shipments_analytics.third_party_name`) se cruza con `customer_quickbooks` (mismo canonicalize que Finances) para enriquecer cada shipment con **BDM** y **Assigned BDM**. Esos valores alimentan filtros del panel Transport (aplican a Summary / charts / tablas Primus).
+
+Quotes públicas marcadas **Won** deben guardar `service_number` (BOL Primus o ID de servicio QuickApp) para validar después contra el ETL de servicios.
+
+### Reporte Services (Primus + QuickApp) — Summary
+
+Implementación: `services/brokerage_services_panel.py`, UI `TransportServicesReport` al final de Summary, API `GET /api/brokerage/services-panel`.
+
+| Origen | ETL | Tabla destino | Identificador de servicio | Cliente → BDM |
+|--------|-----|---------------|---------------------------|---------------|
+| **Primus** | `sync_primus_finance_daily` (vía analytics) | `primus_shipments_analytics` | `bol_number` | `third_party_name` → `customer_quickbooks` |
+| **QuickApp** | `sync_services_report_all` | `bi_smart_services_report_all` | `ID Servicio` | `Empresa` → `customer_quickbooks` |
+
+Alerta (estilo Finances): clientes que **no cruzaron** el catálogo; BDM / Assigned BDM vacíos o unmatched en rojo.
+
+## Summary por línea de servicio
+
+Implementación: `services/brokerage_summary_panel.py`, API `GET /api/brokerage/summary-panel` (mismos filtros del panel: Year, Month, Line, Sales Rep, BDM, Assigned BDM, Client), UI `web/src/components/brokerage/TransportSummaryPanel.tsx`. Diseño aprobado: `design-proposals/transport-summary/transport-summary-final.png`.
+
+| Regla | Detalle |
+|-------|---------|
+| Periodo | Enero del año elegido hasta el mes elegido. Overall: número principal = mes elegido; debajo Monthly Avg; crecimiento vs Prior Month (sin tarjeta Avg Monthly). |
+| Fuentes | Primus (`primus_shipments_analytics`, LTL / FTL por `track_book_date`) + QuickApp (`bi_smart_services_report_all`, Dedicated / Transfer / Drayage por `fecha_solicitud`). Sin tablas nuevas: reutiliza analytics Primus + `bi_smart_services_report_all`. |
+| Revenue | Primus `bill_to_amount`; QuickApp `Precio Total`. Los cancelados no suman revenue ni servicios. |
+| GP | Primus: `profit_usd_actual`, si no `bill_to_amount − cost_amount` cuando hay costo. QuickApp: `Precio Total − Ganancias` calculado en el ETL y guardado en `bi_smart_services_report_all.gp_usd` / `gp_pct`. |
+| Avg Amount / Service | Invoiced ÷ servicios (ticket promedio). |
+| Etapas QuickApp | Asignado / En Espera → pending; En Transito → transit; Finalizado + invoicing_status ≠ Invoiced → delivered (pending approval); Finalizado + Invoiced → invoiced; Cancelado / Finalizado Cancelado → canceled. |
+| Services By Stage | Abiertos (pending, transit, delivered) = todo lo abierto del año; Invoiced / Canceled = mes elegido. Aviso de pendientes con más de 3 **workdays** (lun–vie) desde la fecha del servicio hasta hoy. |
+| Día a día | Mes elegido acumulado por día vs mes anterior; si es el mes en curso se corta en el día de hoy. |
+| Top Lanes | Solo LTL + FTL: QuickApp no trae origen / destino (`Origen` es el tipo de servicio, p. ej. "Express"). |
+| BDM / Assigned BDM | Catálogo `customer_quickbooks` (cliente Primus `third_party_name` / QuickApp `Empresa`). Sin match = "Unassigned". |
+| Sales Rep (QuickApp) | `Business Developer Manager` del payload (fallback `BDM`). |
 
 ## Historial de naming
 

@@ -3,7 +3,8 @@ Extrae servicios desde BI Smart y carga snapshot local.
 
 Filtro aplicado:
   - services_lines_name IN ('FLORIDA LOCAL INLAND FREIGHT', 'INTERSTATE INLAND FREIGHT')
-  - Fecha de solicitud desde primer día del mes anterior hasta ayer (inclusive)
+  - Fecha de solicitud desde el 1 de enero del año en curso hasta ayer (inclusive)
+    (YTD, para Month Over Month / gráficas anuales en Transport Summary)
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from services.etl.sync_run_log import (
     PIPELINE_BI_SMART_SERVICES_REPORT,
     register_etl_sync,
 )
+from services.finance_services_summary import compute_quickapp_gp
 
 BI_SMART_SOURCE_DATE_COLUMN = "Fecha de solicitud"
 
@@ -79,6 +81,8 @@ _INSERT_SQL = text(
         estado,
         invoicing_status,
         row_payload,
+        gp_usd,
+        gp_pct,
         synced_at
     )
     VALUES (
@@ -87,8 +91,18 @@ _INSERT_SQL = text(
         :estado,
         :invoicing_status,
         CAST(:row_payload AS jsonb),
+        :gp_usd,
+        :gp_pct,
         now()
     )
+    """
+)
+
+_BACKFILL_GP_SQL = text(
+    """
+    UPDATE bi_smart_services_report_all
+    SET gp_usd = :gp_usd, gp_pct = :gp_pct
+    WHERE id = :id
     """
 )
 
@@ -194,7 +208,7 @@ def _build_source_query(schema_name: str, table_name: str):
             'FLORIDA LOCAL INLAND FREIGHT',
             'INTERSTATE INLAND FREIGHT'
         )
-          AND s."{date_col}" >= date_trunc('month', current_date - INTERVAL '1 month')
+          AND s."{date_col}" >= date_trunc('year', current_date)
           AND {upper_bound}
         ORDER BY s."{date_col}" DESC
         """
@@ -227,37 +241,47 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         _log(
             "Extrayendo services_report_all desde base bi_smart "
-            "(mes anterior hasta ayer, Fecha de solicitud)..."
+            "(YTD: 1 ene del año en curso hasta ayer, Fecha de solicitud)..."
         )
         source_rows, source_table = _load_source_rows()
         _log(f"Tabla fuente detectada: {source_table}")
         _log(f"Filas extraidas: {len(source_rows)}")
 
-        payload = [
-            {
-                "fecha_solicitud": row.get("fecha_solicitud"),
-                "services_lines_name": row.get("services_lines_name"),
-                "estado": row.get("estado"),
-                "invoicing_status": row.get("invoicing_status"),
-                "row_payload": dumps_jsonb(row.get("row_payload") or {}),
-            }
-            for row in source_rows
-        ]
-
+        batch_size = 500
+        total = len(source_rows)
         with engine.begin() as conn:
             conn.execute(_TRUNCATE_SQL)
-            if payload:
-                conn.execute(_INSERT_SQL, payload)
+            for start in range(0, total, batch_size):
+                chunk = source_rows[start : start + batch_size]
+                payload = []
+                for row in chunk:
+                    raw_payload = row.get("row_payload") or {}
+                    gp_usd, gp_pct = compute_quickapp_gp(raw_payload)
+                    payload.append(
+                        {
+                            "fecha_solicitud": row.get("fecha_solicitud"),
+                            "services_lines_name": row.get("services_lines_name"),
+                            "estado": row.get("estado"),
+                            "invoicing_status": row.get("invoicing_status"),
+                            "row_payload": dumps_jsonb(raw_payload),
+                            "gp_usd": gp_usd,
+                            "gp_pct": gp_pct,
+                        }
+                    )
+                if payload:
+                    conn.execute(_INSERT_SQL, payload)
+                done = min(start + batch_size, total)
+                _log(f"Insertados {done}/{total}…")
 
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,
             status="success",
-            rows_upserted=len(payload),
+            rows_upserted=total,
             triggered_by=triggered_by,
             batch_id=batch_id,
         )
-        _log(f"SYNC OK bi_smart_services_report_all: {len(payload)} filas")
-        return len(payload)
+        _log(f"SYNC OK bi_smart_services_report_all: {total} filas")
+        return total
     except Exception as exc:
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,
@@ -269,11 +293,49 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         raise
 
 
+def backfill_gp_from_payload(*, batch_size: int = 500) -> int:
+    """Fill gp_usd / gp_pct on existing rows from row_payload (no BI Smart re-extract)."""
+    ensure_bi_smart_services_report_schema(engine)
+    select_sql = text(
+        """
+        SELECT id, row_payload
+        FROM bi_smart_services_report_all
+        WHERE gp_usd IS NULL
+        ORDER BY id
+        """
+    )
+    with engine.connect() as conn:
+        rows = list(conn.execute(select_sql).mappings())
+    _log(f"Backfill GP: {len(rows)} filas pendientes…")
+    updated = 0
+    batch: list[dict] = []
+    for row in rows:
+        gp_usd, gp_pct = compute_quickapp_gp(row.get("row_payload") or {})
+        batch.append({"id": row["id"], "gp_usd": gp_usd, "gp_pct": gp_pct})
+        if len(batch) >= batch_size:
+            with engine.begin() as conn:
+                conn.execute(_BACKFILL_GP_SQL, batch)
+            updated += len(batch)
+            _log(f"GP actualizado {updated}/{len(rows)}…")
+            batch = []
+    if batch:
+        with engine.begin() as conn:
+            conn.execute(_BACKFILL_GP_SQL, batch)
+        updated += len(batch)
+    _log(f"BACKFILL GP OK: {updated} filas")
+    return updated
+
+
 if __name__ == "__main__":
+    import sys
+
     try:
         from dotenv import load_dotenv
 
         load_dotenv()
     except Exception:
         pass
-    run_sync()
+    if "--backfill-gp" in sys.argv:
+        backfill_gp_from_payload()
+    else:
+        run_sync()

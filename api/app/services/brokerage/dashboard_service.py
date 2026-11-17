@@ -38,6 +38,8 @@ def build_brokerage_summary(params: BrokerageFilterParams) -> dict[str, Any]:
         df,
         mode=params.mode,
         comercial=params.comercial,
+        bdm=params.bdm,
+        assigned_bdm=params.assigned_bdm,
         date_from=date_from,
         date_to=date_to,
     )
@@ -46,11 +48,30 @@ def build_brokerage_summary(params: BrokerageFilterParams) -> dict[str, Any]:
         df,
         mode=params.mode,
         comercial=params.comercial,
+        bdm=params.bdm,
+        assigned_bdm=params.assigned_bdm,
         date_from=year_from,
         date_to=year_to,
     )
     summary["promedioMensual"] = year_scope["promedioMensual"]
     return summary
+
+
+def build_brokerage_summary_panel(params: BrokerageFilterParams) -> dict[str, Any]:
+    """Transport Summary tab: Primus + QuickApp by service line (YTD through the selected month)."""
+    from services.brokerage_summary_panel import build_transport_summary_panel
+
+    year, month = resolve_period(params.year, params.month)
+    return build_transport_summary_panel(
+        load_brokerage_analytics(),
+        year=year,
+        month=month,
+        mode=params.mode,
+        comercial=params.comercial,
+        bdm=params.bdm,
+        assigned_bdm=params.assigned_bdm,
+        client=params.client,
+    )
 
 
 def build_brokerage_charts(params: BrokerageFilterParams) -> dict[str, Any]:
@@ -61,6 +82,8 @@ def build_brokerage_charts(params: BrokerageFilterParams) -> dict[str, Any]:
         load_brokerage_analytics(),
         mode=params.mode,
         comercial=params.comercial,
+        bdm=params.bdm,
+        assigned_bdm=params.assigned_bdm,
         date_from=date_from,
         date_to=date_to,
     )
@@ -75,6 +98,8 @@ def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
             df,
             mode=params.mode,
             comercial=params.comercial,
+            bdm=params.bdm,
+            assigned_bdm=params.assigned_bdm,
             date_from=date_from,
             date_to=date_to,
         ),
@@ -82,6 +107,8 @@ def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
             df,
             mode=params.mode,
             comercial=params.comercial,
+            bdm=params.bdm,
+            assigned_bdm=params.assigned_bdm,
             transit_status=params.transit_status,
             date_from=date_from,
             date_to=date_to,
@@ -91,6 +118,8 @@ def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
             mode=params.mode,
             comercial=params.comercial,
             client=params.client,
+            bdm=params.bdm,
+            assigned_bdm=params.assigned_bdm,
             date_from=date_from,
             date_to=date_to,
         ),
@@ -98,6 +127,8 @@ def build_brokerage_tables(params: BrokerageFilterParams) -> dict[str, Any]:
             df,
             mode=params.mode,
             comercial=params.comercial,
+            bdm=params.bdm,
+            assigned_bdm=params.assigned_bdm,
             date_from=date_from,
             date_to=date_to,
         ),

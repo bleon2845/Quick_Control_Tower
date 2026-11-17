@@ -291,7 +291,7 @@ export default function QuoteMonthSummary({
                 />
               </div>
             </div>
-            <div className="mt-3 flex flex-1 flex-col justify-between">
+            <div className="mt-3 flex min-h-0 flex-1 flex-col">
               {lineItems.map((item, index) => {
                 const Icon = blIcon(item.key);
                 const color = LINE_COLORS[index % LINE_COLORS.length];
@@ -304,7 +304,7 @@ export default function QuoteMonthSummary({
                     onClick={() => toggleService(item.key)}
                     onMouseEnter={() => setHoveredLine(item.key)}
                     onMouseLeave={() => setHoveredLine(null)}
-                    className={`${ROW_BUTTON} grid-cols-[10px_minmax(0,7.5rem)_1fr_minmax(2.25rem,auto)_3.25rem] ${
+                    className={`${ROW_BUTTON} min-h-0 flex-1 grid-cols-[10px_minmax(0,7.5rem)_1fr_minmax(2.25rem,auto)_3.25rem] content-center ${
                       selected || hoveredLine === item.key ? "bg-ledger-paper shadow-[inset_3px_0_0_#FDD402]" : ""
                     }`}
                   >

@@ -26,6 +26,10 @@ export type BrokerageFilterState = {
   mode: BrokerageMode;
   comercial: string;
   client: string;
+  /** Catalog BDM from customer_quickbooks matched to Primus client. */
+  bdm: string;
+  /** Catalog Assigned BDM from customer_quickbooks matched to Primus client. */
+  assignedBdm: string;
   transitStatus: string;
   /** Calendar year for booked-date filter (default: current year). */
   year: number;
@@ -37,6 +41,8 @@ export type BrokerageMeta = {
   rowCount: number;
   comerciales: string[];
   clientes: string[];
+  bdms?: string[];
+  assignedBdms?: string[];
   lineas: string[];
   dateFrom: string | null;
   dateTo: string | null;
@@ -105,10 +111,25 @@ export type BrokerageSummary = {
   lastMonthUsd: number;
 };
 
+export type BrokerageMonthlyLineMetrics = {
+  count: number;
+  usd: number;
+  profit?: number;
+  profitPct?: number;
+  revenueGrowth?: number | null;
+  profitGrowth?: number | null;
+  avgProfitService?: number;
+  avgProfitServiceGrowth?: number | null;
+};
+
 export type BrokerageCharts = {
   monthlyServices: {
     months: string[];
     labels: string[];
+    /** Transport lines shown in Monthly Services QTY (LTL…DRAYAGE). */
+    lines?: string[];
+    countsByLine?: Record<string, number[]>;
+    usdByLine?: Record<string, number[]>;
     ltlCounts: number[];
     ftlCounts: number[];
     ltlUsd: number[];
@@ -116,6 +137,7 @@ export type BrokerageCharts = {
     table: Array<{
       month: string;
       label: string;
+      byLine?: Record<string, BrokerageMonthlyLineMetrics>;
       ltlCount: number;
       ltlUsd: number;
       ltlProfit?: number;
@@ -269,3 +291,152 @@ export type BrokerageDashboard = {
 };
 
 export type BrokerageZone = "summary" | "charts" | "tables";
+
+/** Transport Summary panel (`GET /api/brokerage/summary-panel`): Primus + QuickApp by line. */
+export type TransportSummaryLine = "LTL" | "FTL" | "DEDICATED" | "TRANSFER" | "DRAYAGE";
+export type TransportSummaryStageKey = "pending" | "transit" | "delivered" | "invoiced" | "canceled";
+
+export type TransportSummaryTotals = {
+  invoiced: number;
+  services: number;
+  avgAmount: number | null;
+  gpUsd: number | null;
+  gpPct: number | null;
+};
+
+export type TransportSummaryStageNote = {
+  kind: "oldestDays" | "newSinceSync" | "avgDays" | "toBeInvoiced";
+  value: number;
+};
+
+export type TransportSummaryStageCard = {
+  line: TransportSummaryLine;
+  source: "Primus" | "QuickApp";
+  openAmount: number;
+  openCount: number;
+  waitingOverDays: number;
+  waitingCount: number;
+  stages: Array<{
+    stage: TransportSummaryStageKey;
+    label: string;
+    count: number;
+    amount: number;
+    note: TransportSummaryStageNote | null;
+  }>;
+};
+
+export type TransportSummaryLineRow = {
+  line: TransportSummaryLine;
+  source: "Primus" | "QuickApp";
+  invoiced: number;
+  share: number;
+  services: number;
+  avgMonthly: number;
+  avgAmount: number | null;
+  gpUsd: number | null;
+  gpPct: number | null;
+  hasCost: boolean;
+  monthGrowth: number | null;
+  daily: {
+    current: number[];
+    previous: number[];
+    total: number;
+    previousSameDay: number;
+    pace: number | null;
+  };
+};
+
+export type TransportSummaryTopRow = {
+  name: string;
+  invoiced: number;
+  services: number;
+  gpPct: number | null;
+};
+
+export type TransportSummaryPanel = {
+  period: {
+    year: number;
+    month: number;
+    monthLabel: string;
+    previousMonthLabel: string;
+    ytdLabel: string;
+    isCurrentMonth: boolean;
+    dayCutoff: number;
+  };
+  overall: {
+    invoiced: number;
+    services: number;
+    avgMonthly: number;
+    avgAmount: number | null;
+    gpPct: number | null;
+    gpUsd: number | null;
+    openPipeline: number;
+    openServices: number;
+    newSinceSync: number;
+    /** New open minus closed/canceled since last sync (▲ / = / ▼). */
+    pipelineDeltaSinceSync: number;
+    month: TransportSummaryTotals;
+    previousMonth: TransportSummaryTotals;
+    growth: {
+      invoiced: number | null;
+      services: number | null;
+      avgMonthly: number | null;
+      avgAmount: number | null;
+      /** GP % change in points (0.016 = 1.6 pp). */
+      gpPp: number | null;
+    };
+    /** YTD averages shown under the selected-month hero values. */
+    yearAvg: {
+      invoiced: number;
+      services: number;
+      avgAmount: number | null;
+      gpPct: number | null;
+    };
+  };
+  stages: TransportSummaryStageCard[];
+  lines: {
+    rows: TransportSummaryLineRow[];
+    total: {
+      invoiced: number;
+      services: number;
+      avgMonthly: number;
+      avgAmount: number | null;
+      gpUsd: number | null;
+      gpPct: number | null;
+      monthGrowth: number | null;
+      dailyTotal: number;
+      dailyPace: number | null;
+    };
+  };
+  monthly: {
+    labels: string[];
+    revenue: number[];
+    services: number[];
+    gpPct: Array<number | null>;
+    partialLast: boolean;
+  };
+  tops: {
+    clients: TransportSummaryTopRow[];
+    lanes: TransportSummaryTopRow[];
+    bdms: TransportSummaryTopRow[];
+    assignedBdms: TransportSummaryTopRow[];
+  };
+  /** Tops pre-aggregated for All + each service line (Top Performers filter). */
+  topsByLine?: Record<
+    "ALL" | TransportSummaryLine,
+    {
+      clients: TransportSummaryTopRow[];
+      lanes: TransportSummaryTopRow[];
+      bdms: TransportSummaryTopRow[];
+      assignedBdms: TransportSummaryTopRow[];
+    }
+  >;
+  monthOverMonth: {
+    labels: string[];
+    lines: Record<
+      TransportSummaryLine,
+      { revenue: number[]; gp: Array<number | null>; services: number[] }
+    >;
+  };
+  generatedAt: string;
+};

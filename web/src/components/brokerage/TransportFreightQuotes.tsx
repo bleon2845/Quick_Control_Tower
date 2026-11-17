@@ -200,7 +200,7 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
               onChange={(event) => setServiceType(event.target.value)}
             >
               <option value="">{t("brokerage.freightQuotes.allLines")}</option>
-              {(list?.services ?? ["FTL", "Local", "Intermodal", "Drayage", "PTL"]).map((service) => (
+              {(list?.services ?? ["FTL", "LTL", "Local", "Drayage"]).map((service) => (
                 <option key={service} value={service}>
                   {service}
                 </option>

@@ -24,6 +24,8 @@ export function defaultBrokerageFilters(meta?: BrokerageMeta | null): BrokerageF
     mode: base?.mode ?? "ALL",
     comercial: base?.comercial ?? "ALL",
     client: base?.client ?? "ALL",
+    bdm: base?.bdm ?? "ALL",
+    assignedBdm: base?.assignedBdm ?? "ALL",
     transitStatus: base?.transitStatus ?? "ALL",
     year: base?.year && base.year > 0 ? base.year : now.getFullYear(),
     month: base?.month && base.month >= 1 && base.month <= 12 ? base.month : now.getMonth() + 1,

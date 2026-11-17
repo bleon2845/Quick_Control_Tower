@@ -89,6 +89,16 @@ export default function BrokerageFiltersPanel({
     ...(meta?.clientes ?? []).map((c) => ({ value: c, label: c })),
   ];
 
+  const bdmOptions = [
+    { value: "ALL", label: t("brokerage.filters.allBdms") },
+    ...(meta?.bdms ?? []).map((c) => ({ value: c, label: c })),
+  ];
+
+  const assignedBdmOptions = [
+    { value: "ALL", label: t("brokerage.filters.allAssignedBdms") },
+    ...(meta?.assignedBdms ?? []).map((c) => ({ value: c, label: c })),
+  ];
+
   const statusOptions = [
     { value: "ALL", label: t("brokerage.filters.allStatuses") },
     ...transitStatuses.map((s) => ({
@@ -136,7 +146,7 @@ export default function BrokerageFiltersPanel({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <FilterSelect
           label={t("brokerage.filters.month")}
           value={String(filters.month)}
@@ -160,6 +170,18 @@ export default function BrokerageFiltersPanel({
           value={filters.comercial}
           options={comercialOptions}
           onChange={(v) => onChange({ comercial: v })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.bdm")}
+          value={filters.bdm}
+          options={bdmOptions}
+          onChange={(v) => onChange({ bdm: v })}
+        />
+        <FilterSelect
+          label={t("brokerage.filters.assignedBdm")}
+          value={filters.assignedBdm}
+          options={assignedBdmOptions}
+          onChange={(v) => onChange({ assignedBdm: v })}
         />
         <FilterSelect
           label={t("brokerage.filters.client")}

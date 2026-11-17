@@ -1,0 +1,733 @@
+"use client";
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChartCard } from "@/components/kpi/charts/ChartCard";
+import LazyEChart from "@/components/kpi/charts/LazyEChart";
+import {
+  transportRevenueGpOption,
+  type TransportRevenueMetric,
+} from "@/components/brokerage/charts/options";
+import TransportSummaryMethodologyNotice from "@/components/brokerage/TransportSummaryMethodologyNotice";
+import { apiGetBrokerageSummaryPanel } from "@/lib/api";
+import { formatNumber } from "@/lib/kpiFormat";
+import { useTranslation } from "@/i18n/LanguageProvider";
+import type {
+  BrokerageFilterState,
+  TransportSummaryLine,
+  TransportSummaryLineRow,
+  TransportSummaryPanel as SummaryData,
+  TransportSummaryStageCard,
+  TransportSummaryTopRow,
+} from "@/types/brokerage";
+
+/** Line identity colors (same order everywhere on the page). */
+const LINE_COLOR: Record<TransportSummaryLine, string> = {
+  LTL: "#1C1B19",
+  FTL: "#B8860B",
+  DEDICATED: "#3B6EA8",
+  TRANSFER: "#C98A5A",
+  DRAYAGE: "#6E8B3D",
+};
+const LINE_LABEL: Record<TransportSummaryLine, string> = {
+  LTL: "LTL",
+  FTL: "FTL",
+  DEDICATED: "Dedicated",
+  TRANSFER: "Transfer",
+  DRAYAGE: "Drayage",
+};
+const POS = "#1F6F4A";
+const NEG = "#A8332B";
+const YELLOW = "#FDD402";
+
+type MomMetric = "revenue" | "gp" | "services";
+type TopsLineFilter = "ALL" | TransportSummaryLine;
+
+// ------------------------------------------------------------- formatters
+
+function usd(value: number | null | undefined): string {
+  if (value == null) return "—";
+  return `$${formatNumber(value)}`;
+}
+
+function usdShort(value: number | null | undefined): string {
+  if (value == null) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `$${Math.round(value / 1_000)}K`;
+  return `$${Math.round(value)}`;
+}
+
+function pct(value: number | null | undefined, digits = 1): string {
+  if (value == null) return "—";
+  return `${(value * 100).toFixed(digits)}%`;
+}
+
+function Growth({ value, label, points = false }: { value: number | null; label?: string; points?: boolean }) {
+  if (value == null) return <span className="text-ledger-ink-3">—{label ? ` ${label}` : ""}</span>;
+  const up = value >= 0;
+  const amount = points ? `${Math.abs(value * 100).toFixed(1)} pp` : `${Math.abs(value * 100).toFixed(1)}%`;
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-semibold" style={{ color: up ? POS : NEG }}>
+        {up ? "▲" : "▼"} {amount}
+      </span>
+      {label ? <span className="text-ledger-ink-3"> {label}</span> : null}
+    </span>
+  );
+}
+
+function LineDot({ line }: { line: TransportSummaryLine }) {
+  return (
+    <span
+      aria-hidden
+      className="mr-2 inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] align-[-1px]"
+      style={{ background: LINE_COLOR[line] }}
+    />
+  );
+}
+
+function Section({
+  title,
+  extra,
+  children,
+}: {
+  title: string;
+  extra?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-6">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2 border-t-2 border-ledger-ink pt-3">
+        <h2 className="font-serif text-[20px] font-normal text-ledger-ink">{title}</h2>
+        {extra ? <div className="shrink-0">{extra}</div> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Toggle<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: Array<{ id: T; label: string }>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="inline-flex overflow-hidden rounded-[6px] border border-ledger-rule" role="group">
+      {options.map((option) => {
+        const active = option.id === value;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.id)}
+            className={`px-3.5 py-1.5 text-[12px] font-semibold transition ${
+              active ? "bg-[#141414]" : "bg-ledger-surface text-ledger-ink-2 hover:text-ledger-ink"
+            }`}
+            style={active ? { color: YELLOW } : undefined}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- blocks
+
+function SyncDelta({ newCount, delta }: { newCount: number; delta: number }) {
+  const { t } = useTranslation();
+  const label = fill(t("brokerage.summaryPanel.newSinceSync"), { n: formatNumber(newCount) });
+  if (delta > 0) {
+    return (
+      <span className="whitespace-nowrap">
+        <span className="font-semibold" style={{ color: POS }}>
+          ▲ {label}
+        </span>
+      </span>
+    );
+  }
+  if (delta < 0) {
+    return (
+      <span className="whitespace-nowrap">
+        <span className="font-semibold" style={{ color: NEG }}>
+          ▼ {label}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="whitespace-nowrap">
+      <span className="font-semibold" style={{ color: "#B8860B" }}>
+        = {label}
+      </span>
+    </span>
+  );
+}
+
+function OverallCards({ data }: { data: SummaryData }) {
+  const { t } = useTranslation();
+  const { overall } = data;
+  const vsPrior = t("brokerage.summaryPanel.vsPriorMonth");
+  const yearAvg = overall.yearAvg;
+  const cards: Array<{ title: string; value: string; sub: string; growth: ReactNode }> = [
+    {
+      title: t("brokerage.summaryPanel.invoiced"),
+      value: usdShort(overall.month.invoiced),
+      sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: usdShort(yearAvg.invoiced) }),
+      growth: <Growth value={overall.growth.invoiced} label={vsPrior} />,
+    },
+    {
+      title: t("brokerage.summaryPanel.services"),
+      value: formatNumber(overall.month.services),
+      sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: formatNumber(Math.round(yearAvg.services)) }),
+      growth: <Growth value={overall.growth.services} label={vsPrior} />,
+    },
+    {
+      title: t("brokerage.summaryPanel.avgAmount"),
+      value: usd(overall.month.avgAmount),
+      sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: usd(yearAvg.avgAmount) }),
+      growth: <Growth value={overall.growth.avgAmount} label={vsPrior} />,
+    },
+    {
+      title: t("brokerage.summaryPanel.gpPct"),
+      value: pct(overall.month.gpPct),
+      sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: pct(yearAvg.gpPct) }),
+      growth: <Growth value={overall.growth.gpPp} label={vsPrior} points />,
+    },
+    {
+      title: t("brokerage.summaryPanel.openPipeline"),
+      value: usdShort(overall.openPipeline),
+      sub: fill(t("brokerage.summaryPanel.servicesNotInvoiced"), { n: formatNumber(overall.openServices) }),
+      growth: <SyncDelta newCount={overall.newSinceSync} delta={overall.pipelineDeltaSinceSync} />,
+    },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+      {cards.map((card, index) => (
+        <article
+          key={card.title}
+          className="min-w-0 rounded-[8px] border border-ledger-rule bg-ledger-surface px-3.5 py-3"
+          style={{ boxShadow: `inset 0 3px 0 ${index === 0 ? POS : "#1C1B19"}` }}
+        >
+          <p className="text-[11.5px] text-ledger-ink-2">{card.title}</p>
+          <p className="mt-0.5 text-[25px] font-semibold leading-tight tabular-nums text-ledger-ink">{card.value}</p>
+          <p className="mt-1 truncate text-[11.5px] tabular-nums text-ledger-ink-2">{card.sub}</p>
+          <p className="mt-0.5 text-[11.5px] tabular-nums">{card.growth}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function stageNote(note: TransportSummaryStageCard["stages"][number]["note"], t: (k: string) => string): string | null {
+  if (!note) return null;
+  const n = formatNumber(note.value);
+  if (note.kind === "oldestDays") return fill(t("brokerage.summaryPanel.noteOldest"), { n });
+  if (note.kind === "newSinceSync") return fill(t("brokerage.summaryPanel.noteNewSinceSync"), { n });
+  if (note.kind === "avgDays") return fill(t("brokerage.summaryPanel.noteAvgDays"), { n: note.value.toFixed(1) });
+  return fill(t("brokerage.summaryPanel.noteToBeInvoiced"), { n });
+}
+
+/** First stage grey, in-between stages yellow, invoiced green, canceled grey. */
+function stageBarColor(stage: string): string {
+  if (stage === "transit" || stage === "delivered") return YELLOW;
+  if (stage === "invoiced") return POS;
+  return "#8D887D";
+}
+
+function StageCards({ cards }: { cards: TransportSummaryStageCard[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-1 items-stretch gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      {cards.map((card) => {
+        const max = Math.max(1, ...card.stages.map((s) => s.count));
+        return (
+          <article
+            key={card.line}
+            className="flex min-h-0 min-w-0 flex-col rounded-[8px] border border-ledger-rule bg-ledger-surface px-3.5 py-3"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[14.5px] font-semibold text-ledger-ink">
+                <LineDot line={card.line} />
+                {LINE_LABEL[card.line]}
+              </span>
+              <span className="text-[11px] text-ledger-ink-3">{card.source}</span>
+            </div>
+            <p className="mt-1 text-[22px] font-semibold tabular-nums text-ledger-ink">
+              {usdShort(card.openAmount)}
+              <span className="ml-1 text-[11.5px] font-normal text-ledger-ink-3">
+                {fill(t("brokerage.summaryPanel.openServices"), { n: formatNumber(card.openCount) })}
+              </span>
+            </p>
+            <ul className="mt-1 flex flex-1 flex-col justify-evenly">
+              {card.stages.map((stage) => {
+                const note = stageNote(stage.note, t);
+                return (
+                  <li key={stage.stage} className="grid grid-cols-[1fr_32px_48px] items-center gap-x-2 py-1 text-[12px]">
+                    <span className="min-w-0 text-ledger-ink-2">
+                      {stage.label}
+                      {note ? <span className="block text-[10.5px] text-ledger-ink-3">{note}</span> : null}
+                    </span>
+                    <b className="text-right tabular-nums text-ledger-ink">{formatNumber(stage.count)}</b>
+                    <span className="text-right text-[11px] tabular-nums text-ledger-ink-3">{usdShort(stage.amount)}</span>
+                    <span className="col-span-3 mt-1 h-1 rounded-sm bg-[#F0EDE6]">
+                      <span
+                        className="block h-full rounded-sm"
+                        style={{ width: `${(stage.count / max) * 100}%`, background: stageBarColor(stage.stage) }}
+                      />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function DailySpark({ row, color }: { row: TransportSummaryLineRow; color: string }) {
+  const w = 120;
+  const h = 22;
+  const { current, previous } = row.daily;
+  const days = Math.max(previous.length, current.length, 2);
+  const max = Math.max(1, ...current, ...previous) * 1.05;
+  const x = (i: number) => 2 + (i / (days - 1)) * (w - 4);
+  const y = (v: number) => h - 2 - (v / max) * (h - 4);
+  const path = (values: number[]) => values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const last = current.length - 1;
+  return (
+    <svg width={w} height={h} aria-hidden className="shrink-0">
+      {previous.length > 1 ? (
+        <polyline points={path(previous)} fill="none" stroke="#BDB8AC" strokeWidth={1.2} strokeDasharray="3 3" />
+      ) : null}
+      {current.length > 1 ? <polyline points={path(current)} fill="none" stroke={color} strokeWidth={1.8} /> : null}
+      {last >= 0 ? <circle cx={x(last)} cy={y(current[last])} r={2.2} fill={color} /> : null}
+    </svg>
+  );
+}
+
+function shareTone(share: number): "fin-pos" | "fin-neutral" | "fin-neg" {
+  if (share >= 0.25) return "fin-pos";
+  if (share >= 0.1) return "fin-neutral";
+  return "fin-neg";
+}
+
+function growthTone(value: number | null): string {
+  if (value == null) return "";
+  if (value > 0) return "fin-pos";
+  if (value < 0) return "fin-neg";
+  return "fin-neutral";
+}
+
+function LinesTable({ data }: { data: SummaryData }) {
+  const { t } = useTranslation();
+  const { rows, total } = data.lines;
+  const monthName = data.period.monthLabel.split(" ")[0];
+  const prevName = data.period.previousMonthLabel.split(" ")[0];
+  const dailyTitle = data.period.isCurrentMonth
+    ? fill(t("brokerage.summaryPanel.dailySoFar"), { day: data.period.dayCutoff })
+    : t("brokerage.summaryPanel.dailyFull");
+  const headers = [
+    t("brokerage.summaryPanel.serviceLine"),
+    t("brokerage.summaryPanel.invoiced"),
+    t("brokerage.summaryPanel.share"),
+    t("brokerage.summaryPanel.services"),
+    t("brokerage.summaryPanel.avgMonthly"),
+    t("brokerage.summaryPanel.avgAmount"),
+    "GP $",
+    "GP %",
+    fill(t("brokerage.summaryPanel.vsPrevious"), { month: monthName, previous: prevName }),
+    dailyTitle,
+  ];
+  return (
+    <div className="fin-table-wrap mb-2 rounded-lg border border-ledger-rule">
+      <table className="fin-table fin-table-compliance fin-table-transport min-w-[1100px]">
+        <colgroup>
+          {headers.map((col) => (
+            <col key={col} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {headers.map((col) => (
+              <th key={col} title={col}>
+                {col}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.line}>
+              <td className="fin-left text-center">
+                <LineDot line={row.line} />
+                {LINE_LABEL[row.line]}
+              </td>
+              <td className="text-center tabular-nums">{usd(row.invoiced)}</td>
+              <td className={`text-center tabular-nums ${shareTone(row.share)}`}>{pct(row.share, 0)}</td>
+              <td className="text-center tabular-nums">{formatNumber(row.services)}</td>
+              <td className="text-center tabular-nums">{usd(row.avgMonthly)}</td>
+              <td className="text-center tabular-nums">{usd(row.avgAmount)}</td>
+              <td className="text-center tabular-nums">{row.hasCost ? usd(row.gpUsd) : "—"}</td>
+              <td className={`text-center tabular-nums ${row.hasCost ? (row.gpPct != null && row.gpPct >= 0.15 ? "fin-pos" : "fin-neg") : "fin-neutral"}`}>
+                {row.hasCost ? pct(row.gpPct) : t("brokerage.summaryPanel.noCostYet")}
+              </td>
+              <td className={`text-center tabular-nums ${growthTone(row.monthGrowth)}`}>
+                <Growth value={row.monthGrowth} />
+              </td>
+              <td className="text-center tabular-nums">
+                <span className="inline-flex items-center justify-center gap-2">
+                  <DailySpark row={row} color={LINE_COLOR[row.line]} />
+                  <span className="min-w-[64px]">
+                    <span className="block font-semibold">{usdShort(row.daily.total)}</span>
+                    <span className={`text-[10px] ${growthTone(row.daily.pace)}`}>
+                      <Growth value={row.daily.pace} />
+                    </span>
+                  </span>
+                </span>
+              </td>
+            </tr>
+          ))}
+          <tr className="fin-total-row">
+            <td className="fin-left text-center">{t("brokerage.summaryPanel.allLines")}</td>
+            <td className="text-center tabular-nums">{usd(total.invoiced)}</td>
+            <td className="text-center tabular-nums">100%</td>
+            <td className="text-center tabular-nums">{formatNumber(total.services)}</td>
+            <td className="text-center tabular-nums">{usd(total.avgMonthly)}</td>
+            <td className="text-center tabular-nums">{usd(total.avgAmount)}</td>
+            <td className="text-center tabular-nums">{usd(total.gpUsd)}</td>
+            <td className="text-center tabular-nums">{pct(total.gpPct)}*</td>
+            <td className={`text-center tabular-nums ${growthTone(total.monthGrowth)}`}>
+              <Growth value={total.monthGrowth} />
+            </td>
+            <td className="text-center tabular-nums">
+              {usdShort(total.dailyTotal)} <Growth value={total.dailyPace} />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="px-3 py-2 text-[11px] text-ledger-ink-3">
+        {fill(t("brokerage.summaryPanel.linesFootnote"), { month: monthName, previous: prevName, day: data.period.dayCutoff })}
+      </p>
+      <p className="px-3 pb-2 text-[11px] text-ledger-ink-3">{t("brokerage.summaryPanel.linesSources")}</p>
+    </div>
+  );
+}
+
+function TopCard({
+  title,
+  subtitle,
+  rows,
+  byCount = false,
+  note,
+}: {
+  title: string;
+  subtitle: string;
+  rows: TransportSummaryTopRow[];
+  byCount?: boolean;
+  note?: string;
+}) {
+  const { t } = useTranslation();
+  const metric = (row: TransportSummaryTopRow) => (byCount ? row.services : row.invoiced);
+  const max = Math.max(1, ...rows.map(metric));
+  return (
+    <article className="min-w-0 rounded-[8px] border border-ledger-rule bg-ledger-surface">
+      <div className="flex items-baseline justify-between gap-2 px-4 pt-3">
+        <h3 className="text-[14px] font-semibold text-ledger-ink">{title}</h3>
+        <small className="text-[11.5px] text-ledger-ink-3">{subtitle}</small>
+      </div>
+      <div className="px-4 pb-3 pt-1.5">
+        {rows.length === 0 ? (
+          <p className="py-3 text-[12px] text-ledger-ink-3">{t("brokerage.summaryPanel.noData")}</p>
+        ) : (
+          rows.map((row, index) => (
+            <div
+              key={row.name}
+              className="grid grid-cols-[16px_minmax(0,1fr)_auto_46px] items-center gap-2 border-b border-ledger-rule-soft py-1.5 text-[12.5px] last:border-b-0"
+            >
+              <span className="text-[11px] text-ledger-ink-3">{index + 1}</span>
+              <span className="relative min-w-0 truncate pb-1.5 text-ledger-ink" title={row.name}>
+                {row.name}
+                <span
+                  aria-hidden
+                  className="absolute bottom-0 left-0 h-[2px] rounded"
+                  style={{ width: `${(metric(row) / max) * 100}%`, background: index === 0 ? YELLOW : "#E3DED3" }}
+                />
+              </span>
+              <span className="text-right font-semibold tabular-nums text-ledger-ink">
+                {byCount ? formatNumber(row.services) : usdShort(row.invoiced)}
+              </span>
+              <span
+                className="text-right text-[11.5px] tabular-nums"
+                style={{ color: row.gpPct == null ? "#8D887D" : row.gpPct >= 0.15 ? POS : NEG }}
+              >
+                {pct(row.gpPct)}
+              </span>
+            </div>
+          ))
+        )}
+        {note ? <p className="mt-1.5 text-[11px] text-ledger-ink-3">{note}</p> : null}
+      </div>
+    </article>
+  );
+}
+
+function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric }) {
+  const { t } = useTranslation();
+  const { labels, lines } = data.monthOverMonth;
+  const lineKeys = Object.keys(lines) as TransportSummaryLine[];
+  const valueOf = (line: TransportSummaryLine, i: number): number | null => {
+    const series = lines[line];
+    if (metric === "revenue") return series.revenue[i];
+    if (metric === "services") return series.services[i];
+    return series.gp[i];
+  };
+  const fmt = (v: number | null) => (v == null ? "—" : metric === "services" ? formatNumber(v) : usdShort(v));
+  const totals = labels.map((_, i) =>
+    lineKeys.reduce((sum, line) => sum + (valueOf(line, i) ?? 0), 0),
+  );
+  const change = (cur: number | null, prev: number | null) =>
+    cur == null || prev == null || prev === 0 ? null : (cur - prev) / Math.abs(prev);
+  const headers = [t("brokerage.summaryPanel.line"), ...labels.map((label) => label.split(" ")[0])];
+  return (
+    <div className="fin-table-wrap mb-2 rounded-lg border border-ledger-rule">
+      <table className="fin-table fin-table-compliance fin-table-transport min-w-[960px]">
+        <colgroup>
+          {headers.map((col) => (
+            <col key={col} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {headers.map((col) => (
+              <th key={col} title={col}>
+                {col}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lineKeys.map((line) => {
+            const noCost = metric === "gp" && data.lines.rows.find((r) => r.line === line)?.hasCost === false;
+            return (
+              <tr key={line}>
+                <td className="fin-left text-center">
+                  <LineDot line={line} />
+                  {LINE_LABEL[line]}
+                </td>
+                {noCost ? (
+                  <td
+                    colSpan={labels.length}
+                    className="text-center italic text-ledger-ink-3"
+                    style={{ background: "repeating-linear-gradient(135deg,#FBFAF7 0 8px,#F4F1EA 8px 16px)" }}
+                  >
+                    {fill(t("brokerage.summaryPanel.momNoCost"), { line: LINE_LABEL[line] })}
+                  </td>
+                ) : (
+                  labels.map((label, i) => {
+                    const v = valueOf(line, i);
+                    const g = i ? change(v, valueOf(line, i - 1)) : null;
+                    return (
+                      <td key={label} className={`text-center tabular-nums ${growthTone(g)}`}>
+                        {fmt(v)}
+                        {i > 0 ? (
+                          <span className="block text-[10px]">
+                            <Growth value={g} />
+                          </span>
+                        ) : null}
+                      </td>
+                    );
+                  })
+                )}
+              </tr>
+            );
+          })}
+          <tr className="fin-total-row">
+            <td className="fin-left text-center">{t("brokerage.summaryPanel.allLines")}</td>
+            {totals.map((v, i) => (
+              <td key={labels[i]} className={`text-center tabular-nums ${growthTone(i ? change(v, totals[i - 1]) : null)}`}>
+                {fmt(v)}
+                {i > 0 ? (
+                  <span className="block text-[10px] font-normal">
+                    <Growth value={change(v, totals[i - 1])} />
+                  </span>
+                ) : null}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      <p className="px-3 py-2 text-[11px] text-ledger-ink-3">{t("brokerage.summaryPanel.linesSources")}</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- panel
+
+/** Transport Summary: everything above the Services (Primus + QuickApp) report. */
+export default function TransportSummaryPanel({ filters }: { filters: BrokerageFilterState }) {
+  const { t } = useTranslation();
+  const [data, setData] = useState<SummaryData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [chartMetric, setChartMetric] = useState<TransportRevenueMetric>("revenue");
+  const [momMetric, setMomMetric] = useState<MomMetric>("revenue");
+  const [topsLine, setTopsLine] = useState<TopsLineFilter>("ALL");
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    apiGetBrokerageSummaryPanel(filters, controller.signal)
+      .then((next) => setData(next))
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(e instanceof Error ? e.message : t("brokerage.summaryPanel.loadError"));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [filters, reload, t]);
+
+  const chartOption = useMemo(
+    () => (data?.monthly.labels.length ? transportRevenueGpOption(data.monthly, chartMetric) : null),
+    [data?.monthly, chartMetric],
+  );
+
+  if (loading && !data) {
+    return (
+      <div className="flex min-h-[30vh] items-center justify-center">
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-ledger-ink border-t-transparent" />
+      </div>
+    );
+  }
+  if (error && !data) {
+    return (
+      <div className="rounded-[6px] border border-ledger-neg bg-ledger-neg-bg p-5 text-center text-sm text-ledger-neg">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => setReload((n) => n + 1)}
+          className="mt-3 rounded-[6px] bg-ledger-ink px-4 py-2 text-sm font-semibold"
+          style={{ color: "#F4F1E8" }}
+        >
+          {t("brokerage.retry")}
+        </button>
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  return (
+    <div className={loading ? "opacity-70 transition-opacity" : "transition-opacity"}>
+      <TransportSummaryMethodologyNotice />
+
+      <Section title={t("brokerage.summaryPanel.overallTitle")}>
+        <OverallCards data={data} />
+      </Section>
+
+      <Section title={t("brokerage.summaryPanel.stagesTitle")}>
+        <StageCards cards={data.stages} />
+      </Section>
+
+      <Section title={t("brokerage.summaryPanel.linesTitle")}>
+        <LinesTable data={data} />
+      </Section>
+
+      <Section
+        title={t("brokerage.summaryPanel.chartSection")}
+        extra={
+          <Toggle
+            value={chartMetric}
+            onChange={setChartMetric}
+            options={[
+              { id: "revenue", label: t("brokerage.summaryPanel.revenue") },
+              { id: "services", label: t("brokerage.summaryPanel.services") },
+            ]}
+          />
+        }
+      >
+        <ChartCard
+          title={t("brokerage.summaryPanel.chartTitle")}
+          height={380}
+          exportFilename="transport-total-invoiced-by-month"
+          empty={!chartOption}
+          emptyMessage={t("brokerage.summaryPanel.noData")}
+        >
+          {chartOption ? <LazyEChart option={chartOption} height={380} skeletonVariant="combo" /> : null}
+        </ChartCard>
+      </Section>
+
+      <Section
+        title={t("brokerage.summaryPanel.topsTitle")}
+        extra={
+          <Toggle
+            value={topsLine}
+            onChange={setTopsLine}
+            options={[
+              { id: "ALL", label: t("brokerage.summaryPanel.allLines") },
+              ...(Object.keys(LINE_LABEL) as TransportSummaryLine[]).map((line) => ({
+                id: line,
+                label: LINE_LABEL[line],
+              })),
+            ]}
+          />
+        }
+      >
+        {(() => {
+          const tops = data.topsByLine?.[topsLine] ?? data.tops;
+          return (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <TopCard title={t("brokerage.summaryPanel.topClients")} subtitle={t("brokerage.summaryPanel.invoicedGp")} rows={tops.clients} />
+              <TopCard
+                title={t("brokerage.summaryPanel.topLanes")}
+                subtitle={t("brokerage.summaryPanel.servicesGp")}
+                rows={tops.lanes}
+                byCount
+                note={topsLine === "ALL" || topsLine === "LTL" || topsLine === "FTL" ? t("brokerage.summaryPanel.lanesNote") : undefined}
+              />
+              <TopCard title={t("brokerage.summaryPanel.topBdm")} subtitle={t("brokerage.summaryPanel.invoicedGp")} rows={tops.bdms} />
+              <TopCard
+                title={t("brokerage.summaryPanel.topAssignedBdm")}
+                subtitle={t("brokerage.summaryPanel.invoicedGp")}
+                rows={tops.assignedBdms}
+              />
+            </div>
+          );
+        })()}
+      </Section>
+
+      <Section
+        title={t("brokerage.summaryPanel.momTitle")}
+        extra={
+          <Toggle
+            value={momMetric}
+            onChange={setMomMetric}
+            options={[
+              { id: "revenue", label: t("brokerage.summaryPanel.revenue") },
+              { id: "gp", label: "GP" },
+              { id: "services", label: t("brokerage.summaryPanel.services") },
+            ]}
+          />
+        }
+      >
+        <MonthOverMonth data={data} metric={momMetric} />
+      </Section>
+    </div>
+  );
+}
+
+/** Replaces `{name}` placeholders. */
+function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
+}

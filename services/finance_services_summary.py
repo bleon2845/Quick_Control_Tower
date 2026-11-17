@@ -31,6 +31,7 @@ SERVICE_LINES: tuple[str, ...] = (LINE_FLORIDA, LINE_INTERSTATE)
 
 PAYLOAD_TIPO_SERVICIO = "Tipo de Servicio"
 PAYLOAD_PRECIO_TOTAL = "Precio Total"
+PAYLOAD_GANANCIAS = "Ganancias"
 PAYLOAD_SERVICE_ID_KEYS: tuple[str, ...] = (
     "ID Servicio",
     "ID",
@@ -125,6 +126,33 @@ def _payload_value(payload: Any, key: str) -> Any:
     if isinstance(payload, dict):
         return payload.get(key)
     return None
+
+
+def _parse_payload_amount(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace("$", "").replace(",", "")
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def compute_quickapp_gp(payload: Any) -> tuple[float | None, float | None]:
+    """GP $ = Precio Total − Ganancias; GP % = GP $ / Precio Total when price > 0."""
+    if not isinstance(payload, dict):
+        payload = {}
+    precio = _parse_payload_amount(_payload_value(payload, PAYLOAD_PRECIO_TOTAL))
+    ganancias = _parse_payload_amount(_payload_value(payload, PAYLOAD_GANANCIAS))
+    if precio is None or ganancias is None:
+        return None, None
+    gp_usd = precio - ganancias
+    gp_pct = (gp_usd / precio) if precio else None
+    return gp_usd, gp_pct
 
 
 def _coerce_precio_total(value: Any) -> float | None:

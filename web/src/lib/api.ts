@@ -21,6 +21,7 @@ import type {
   BrokerageMeta,
   BrokerageSummary,
   BrokerageTables,
+  TransportSummaryPanel,
 } from "@/types/brokerage";
 import type {
   FinanceDashboard,
@@ -1455,6 +1456,89 @@ export async function apiGetBrokerageQuotesPanel(
       page: String(page),
       pageSize: String(pageSize),
     })}`,
+    { headers: authHeaders(null), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export type TransportServicesReviewBucket = "currentMonth" | "priorMonth" | "older";
+
+export type TransportServicesTableRow = {
+  dataOrigin: string;
+  line: string | null;
+  serviceNumber: string | null;
+  serviceDate: string | null;
+  status: string | null;
+  stage?: string | null;
+  amount: number | null;
+  salesRep: string | null;
+  client: string | null;
+  catalogMatched: boolean;
+  bdm: string | null;
+  assignedBdm: string | null;
+  missingBdm: boolean;
+  missingAssignedBdm: boolean;
+  daysOpen?: number | null;
+  reviewBucket?: TransportServicesReviewBucket;
+  isOpen?: boolean;
+};
+
+export type TransportServicesUnmatchedClient = {
+  client: string;
+  serviceCount: number;
+  origins: string[];
+};
+
+export type TransportServicesPanel = {
+  year: number;
+  month: number;
+  table: {
+    rows: TransportServicesTableRow[];
+    page: number;
+    pageSize: number;
+    totalRows: number;
+    totalPages: number;
+  };
+  alert: {
+    unmatchedClientCount: number;
+    unmatchedClients: TransportServicesUnmatchedClient[];
+    missingBdmServiceCount: number;
+    missingAssignedBdmServiceCount: number;
+    openCurrentMonthCount?: number;
+    openPriorMonthCount?: number;
+    openOlderCount?: number;
+  };
+  lastSync: {
+    primus: string | null;
+    quickApp: string | null;
+  };
+  generatedAt: string;
+};
+
+export async function apiGetBrokerageServicesPanel(
+  filters: BrokerageFilterState,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal,
+): Promise<TransportServicesPanel> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/services-panel?${brokerageQuery(filters, {
+      page: String(page),
+      pageSize: String(pageSize),
+    })}`,
+    { headers: authHeaders(null), credentials: "include", signal },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiGetBrokerageSummaryPanel(
+  filters: BrokerageFilterState,
+  signal?: AbortSignal,
+): Promise<TransportSummaryPanel> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/summary-panel?${brokerageQuery(filters)}`,
     { headers: authHeaders(null), credentials: "include", signal },
   );
   if (!res.ok) throw new Error(await parseError(res));

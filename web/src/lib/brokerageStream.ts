@@ -9,6 +9,8 @@ export function brokerageQueryParams(
     mode: filters.mode,
     comercial: filters.comercial,
     client: filters.client,
+    bdm: filters.bdm,
+    assignedBdm: filters.assignedBdm,
     transitStatus: filters.transitStatus,
     year: String(filters.year),
     month: String(filters.month),

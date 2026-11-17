@@ -18,12 +18,14 @@ from api.app.services.brokerage.dashboard_service import (
     build_brokerage_charts,
     build_brokerage_meta,
     build_brokerage_summary,
+    build_brokerage_summary_panel,
     build_brokerage_tables,
 )
 from api.app.services.brokerage.data_service import invalidate_brokerage_data_cache
 from api.app.services.kpi.observability import record_latency_ms
 from services.brokerage_analysis import build_quotes_vs_booked
 from services.brokerage_quotes_panel import build_transport_quotes_panel
+from services.brokerage_services_panel import build_transport_services_panel
 from services.public_freight_quotes import (
     PublicQuoteNotFoundError,
     PublicQuoteValidationError,
@@ -39,6 +41,8 @@ def _filter_params(
     mode: ModeCode = Query("ALL"),
     comercial: str = Query("ALL"),
     client: str = Query("ALL"),
+    bdm: str = Query("ALL"),
+    assignedBdm: str = Query("ALL"),
     transitStatus: str = Query("ALL"),
     year: int = Query(0),
     month: int = Query(0),
@@ -47,6 +51,8 @@ def _filter_params(
         mode=mode,
         comercial=comercial or "ALL",
         client=client or "ALL",
+        bdm=bdm or "ALL",
+        assigned_bdm=assignedBdm or "ALL",
         transit_status=transitStatus or "ALL",
         year=year or 0,
         month=month or 0,
@@ -81,6 +87,19 @@ def brokerage_summary(
 ) -> dict:
     del auth
     return build_brokerage_summary(params)
+
+
+@router.get("/summary-panel")
+def brokerage_summary_panel(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[BrokerageFilterParams, Depends(_filter_params)],
+) -> dict:
+    """
+    Transport Summary: Overall Performance, Services By Stage, Service Lines,
+    Revenue & GP By Month, Top Performers and Month Over Month for all five lines.
+    """
+    del auth
+    return build_brokerage_summary_panel(params)
 
 
 @router.get("/charts")
@@ -124,6 +143,31 @@ def brokerage_quotes_panel(
         page=page,
         page_size=pageSize,
         mode=params.mode,
+    )
+
+
+@router.get("/services-panel")
+def brokerage_services_panel(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+    params: Annotated[BrokerageFilterParams, Depends(_filter_params)],
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(100, ge=1, le=200),
+) -> dict:
+    """
+    Transport Summary: Primus + QuickApp executed services with catalog BDM
+    enrichment and unmatched-client alert.
+    """
+    del auth
+    year, month = resolve_period(params.year, params.month)
+    return build_transport_services_panel(
+        year=year,
+        month=month,
+        page=page,
+        page_size=pageSize,
+        mode=params.mode,
+        bdm=params.bdm,
+        assigned_bdm=params.assigned_bdm,
+        client=params.client,
     )
 
 

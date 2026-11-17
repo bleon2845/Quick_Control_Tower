@@ -150,6 +150,10 @@ def test_meta_defaults_current_month_year() -> None:
     today = date.today()
     assert meta["defaultFilters"]["year"] == today.year
     assert meta["defaultFilters"]["month"] == today.month
+    assert meta["defaultFilters"]["bdm"] == "ALL"
+    assert meta["defaultFilters"]["assignedBdm"] == "ALL"
+    assert "bdms" in meta
+    assert "assignedBdms" in meta
     assert today.year in meta["years"]
 
 

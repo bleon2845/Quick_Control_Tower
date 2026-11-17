@@ -420,7 +420,11 @@ def ensure_bi_smart_services_report_schema(engine: Engine) -> None:
     ensure_etl_log_schema(engine)
     ensure_quickapp_analytics_schema(engine)
     scripts_dir = _project_root() / "scripts"
-    for fname in ("024_bi_smart_services_report_all.sql", "025_budget.sql"):
+    for fname in (
+        "024_bi_smart_services_report_all.sql",
+        "025_budget.sql",
+        "108_bi_smart_services_report_gp.sql",
+    ):
         path = scripts_dir / fname
         if not path.is_file():
             raise FileNotFoundError(f"Missing DDL file: {path}")

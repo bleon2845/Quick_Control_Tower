@@ -40,6 +40,8 @@ TRANSIT_STATUSES = [
 MODE_ALL = "ALL"
 COMERCIAL_ALL = "ALL"
 CLIENT_ALL = "ALL"
+BDM_ALL = "ALL"
+ASSIGNED_BDM_ALL = "ALL"
 STATUS_ALL = "ALL"
 
 # ECharts USA map uses full state names (`web/public/geo/usa.json`).
@@ -304,6 +306,16 @@ def prepare_brokerage_frame(df: pd.DataFrame) -> pd.DataFrame:
         out["user_name"] = out["user_name"].map(
             lambda v: normalize_sales_rep_display_name(v) if pd.notna(v) else None
         )
+    if "bdm" not in out.columns:
+        out["bdm"] = ""
+    else:
+        out["bdm"] = out["bdm"].map(lambda v: str(v).strip() if pd.notna(v) else "")
+    if "assigned_bdm" not in out.columns:
+        out["assigned_bdm"] = ""
+    else:
+        out["assigned_bdm"] = out["assigned_bdm"].map(
+            lambda v: str(v).strip() if pd.notna(v) else ""
+        )
 
     out["bill_to_amount"] = out["bill_to_amount"].map(lambda v: _safe_float(v, 0.0))
     out["month"] = out["track_book_date"].map(_month_key) if "track_book_date" in out.columns else None
@@ -349,6 +361,8 @@ def filter_brokerage_frame(
     mode: str = MODE_ALL,
     comercial: str = COMERCIAL_ALL,
     client: str | None = None,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     transit_status: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -363,6 +377,10 @@ def filter_brokerage_frame(
         out = out[out["user_name"] == comercial]
     if client and client != CLIENT_ALL:
         out = out[out["third_party_name"] == client]
+    if bdm and bdm != BDM_ALL:
+        out = out[out["bdm"] == bdm]
+    if assigned_bdm and assigned_bdm != ASSIGNED_BDM_ALL:
+        out = out[out["assigned_bdm"] == assigned_bdm]
     if transit_status and transit_status != STATUS_ALL:
         out = out[out["track_last_status_internal"] == transit_status]
     if date_from:
@@ -430,6 +448,16 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
             if str(v).strip()
         }
     )
+    bdms = sorted(
+        {str(v) for v in prepared.get("bdm", pd.Series(dtype=object)).dropna().unique() if str(v).strip()}
+    )
+    assigned_bdms = sorted(
+        {
+            str(v)
+            for v in prepared.get("assigned_bdm", pd.Series(dtype=object)).dropna().unique()
+            if str(v).strip()
+        }
+    )
     from services.finance_bl_lines import TRANSPORT_QUOTE_LINES
 
     lineas = list(TRANSPORT_QUOTE_LINES)
@@ -453,6 +481,8 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
         "rowCount": int(len(prepared)),
         "comerciales": comerciales,
         "clientes": clientes,
+        "bdms": bdms,
+        "assignedBdms": assigned_bdms,
         "lineas": lineas,
         "dateFrom": min_d,
         "dateTo": max_d,
@@ -462,6 +492,8 @@ def build_meta_from_frame(df: pd.DataFrame) -> dict[str, Any]:
             "mode": MODE_ALL,
             "comercial": COMERCIAL_ALL,
             "client": CLIENT_ALL,
+            "bdm": BDM_ALL,
+            "assignedBdm": ASSIGNED_BDM_ALL,
             "transitStatus": STATUS_ALL,
             "year": today.year,
             "month": today.month,
@@ -475,6 +507,8 @@ def build_summary(
     *,
     mode: str,
     comercial: str,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
@@ -482,6 +516,8 @@ def build_summary(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
@@ -585,87 +621,202 @@ def _mom_ratio(current: float, previous: float | None) -> float | None:
     return (current - previous) / abs(previous)
 
 
+def _quickapp_monthly_line_metrics(
+    *,
+    date_from: str,
+    date_to: str,
+) -> dict[str, dict[str, dict[str, float]]]:
+    """
+    QuickApp executed services by calendar month + Transport line.
+
+    Returns ``{month_key: {line: {count, usd, profit}}}``.
+    Dedicated / Transfer / Drayage come from BI Smart services (not Primus).
+    """
+    from services.brokerage_quotes_panel import resolve_quickapp_quote_service_line
+    from services.finance_bl_lines import TRANSPORT_QUOTE_LINES
+    from services.finance_services_summary import (
+        PAYLOAD_PRECIO_TOTAL,
+        PAYLOAD_TIPO_SERVICIO,
+        _payload_value,
+    )
+
+    sql = text(
+        """
+        SELECT fecha_solicitud, services_lines_name, row_payload
+        FROM bi_smart_services_report_all
+        WHERE services_lines_name IN (
+                'FLORIDA LOCAL INLAND FREIGHT',
+                'INTERSTATE INLAND FREIGHT'
+            )
+          AND fecha_solicitud IS NOT NULL
+          AND fecha_solicitud::date >= :date_from
+          AND fecha_solicitud::date <= :date_to
+        """
+    )
+    out: dict[str, dict[str, dict[str, float]]] = {}
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sql, {"date_from": date_from, "date_to": date_to}
+            ).mappings().all()
+    except Exception:
+        return out
+
+    allowed = set(TRANSPORT_QUOTE_LINES)
+    for row in rows:
+        payload = row.get("row_payload") or {}
+        if not isinstance(payload, dict):
+            payload = {}
+        line = resolve_quickapp_quote_service_line(
+            str(row.get("services_lines_name") or ""),
+            str(_payload_value(payload, PAYLOAD_TIPO_SERVICIO) or ""),
+        )
+        if not line or line not in allowed:
+            continue
+        month_key = _month_key(row.get("fecha_solicitud"))
+        if not month_key:
+            continue
+        amount_raw = _payload_value(payload, PAYLOAD_PRECIO_TOTAL)
+        try:
+            usd = float(str(amount_raw).replace(",", "").strip()) if amount_raw not in (None, "") else 0.0
+        except (TypeError, ValueError):
+            usd = 0.0
+        bucket = out.setdefault(month_key, {}).setdefault(
+            line, {"count": 0.0, "usd": 0.0, "profit": 0.0}
+        )
+        bucket["count"] += 1.0
+        bucket["usd"] += usd
+        # QuickApp snapshot has no reliable cost here; profit tracks revenue for totals.
+        bucket["profit"] += usd
+    return out
+
+
 def build_charts(
     df: pd.DataFrame,
     *,
     mode: str,
     comercial: str,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
-    # Mensual LTL vs FTL: respeta comercial, ignora filtro de línea (como el HTML).
+    from services.finance_bl_lines import TRANSPORT_QUOTE_LINES
+
+    # Monthly all Transport lines: Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage.
     base = filter_brokerage_frame(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
         ignore_mode=True,
     )
-    months = sorted({m for m in base["month"].dropna().tolist() if m}) if not base.empty else []
+    qa_metrics = _quickapp_monthly_line_metrics(
+        date_from=date_from or "1970-01-01",
+        date_to=date_to or "2100-12-31",
+    )
+    primus_months = (
+        [m for m in base["month"].dropna().tolist() if m] if not base.empty else []
+    )
+    months = sorted({*primus_months, *qa_metrics.keys()})
     labels = _month_labels(months)
+    chart_lines = list(TRANSPORT_QUOTE_LINES)
 
     def _series(linea: str) -> tuple[list[int], list[float], list[float]]:
         counts: list[int] = []
         usds: list[float] = []
         profits: list[float] = []
         for m in months:
-            chunk = base[(base["month"] == m) & (base["linea"] == linea)]
-            counts.append(int(len(chunk)))
-            usds.append(float(chunk["bill_to_amount"].sum()) if not chunk.empty else 0.0)
-            if chunk.empty:
-                profits.append(0.0)
+            if linea in {"LTL", "FTL"}:
+                chunk = (
+                    base[(base["month"] == m) & (base["linea"] == linea)]
+                    if not base.empty
+                    else pd.DataFrame()
+                )
+                counts.append(int(len(chunk)))
+                usds.append(float(chunk["bill_to_amount"].sum()) if not chunk.empty else 0.0)
+                if chunk.empty:
+                    profits.append(0.0)
+                else:
+                    profits.append(float(sum(_row_profit_usd(r) for _, r in chunk.iterrows())))
             else:
-                profits.append(float(sum(_row_profit_usd(r) for _, r in chunk.iterrows())))
+                bucket = qa_metrics.get(m, {}).get(linea, {})
+                counts.append(int(bucket.get("count", 0)))
+                usds.append(float(bucket.get("usd", 0.0)))
+                profits.append(float(bucket.get("profit", 0.0)))
         return counts, usds, profits
 
-    ltl_c, ltl_u, ltl_p = _series("LTL")
-    ftl_c, ftl_u, ftl_p = _series("FTL")
+    series_by_line = {line: _series(line) for line in chart_lines}
+    ltl_c, ltl_u, ltl_p = series_by_line["LTL"]
+    ftl_c, ftl_u, ftl_p = series_by_line["FTL"]
+    counts_by_line = {line: series_by_line[line][0] for line in chart_lines}
+    usd_by_line = {line: series_by_line[line][1] for line in chart_lines}
+
     monthly_table = []
     for i, m in enumerate(months):
-        ltl_rev = ltl_u[i]
-        ftl_rev = ftl_u[i]
-        ltl_prof = ltl_p[i]
-        ftl_prof = ftl_p[i]
-        ltl_services = ltl_c[i]
-        ftl_services = ftl_c[i]
-        ltl_avg = (ltl_prof / ltl_services) if ltl_services else 0.0
-        ftl_avg = (ftl_prof / ftl_services) if ftl_services else 0.0
-        revenue = ltl_rev + ftl_rev
-        profit = ltl_prof + ftl_prof
-        prev_ltl_rev = ltl_u[i - 1] if i > 0 else None
-        prev_ftl_rev = ftl_u[i - 1] if i > 0 else None
-        prev_ltl_prof = ltl_p[i - 1] if i > 0 else None
-        prev_ftl_prof = ftl_p[i - 1] if i > 0 else None
-        prev_ltl_avg = (
-            (ltl_p[i - 1] / ltl_c[i - 1]) if i > 0 and ltl_c[i - 1] else None
-        )
-        prev_ftl_avg = (
-            (ftl_p[i - 1] / ftl_c[i - 1]) if i > 0 and ftl_c[i - 1] else None
-        )
-        prev_revenue = (ltl_u[i - 1] + ftl_u[i - 1]) if i > 0 else None
-        prev_profit = (ltl_p[i - 1] + ftl_p[i - 1]) if i > 0 else None
+        by_line: dict[str, dict[str, float | int | None]] = {}
+        total_count = 0
+        revenue = 0.0
+        profit = 0.0
+        for line in chart_lines:
+            c, u, p = series_by_line[line]
+            count_n = c[i]
+            rev = u[i]
+            prof = p[i]
+            avg = (prof / count_n) if count_n else 0.0
+            prev_rev = u[i - 1] if i > 0 else None
+            prev_prof = p[i - 1] if i > 0 else None
+            prev_avg = (p[i - 1] / c[i - 1]) if i > 0 and c[i - 1] else None
+            by_line[line] = {
+                "count": count_n,
+                "usd": rev,
+                "profit": prof,
+                "profitPct": (prof / rev) if rev else 0.0,
+                "revenueGrowth": _mom_ratio(rev, prev_rev),
+                "profitGrowth": _mom_ratio(prof, prev_prof),
+                "avgProfitService": avg,
+                "avgProfitServiceGrowth": _mom_ratio(avg, prev_avg),
+            }
+            total_count += count_n
+            revenue += rev
+            profit += prof
+
+        ltl_services = int(by_line["LTL"]["count"])
+        ftl_services = int(by_line["FTL"]["count"])
+        ltl_rev = float(by_line["LTL"]["usd"])
+        ftl_rev = float(by_line["FTL"]["usd"])
+        ltl_prof = float(by_line["LTL"]["profit"])
+        ftl_prof = float(by_line["FTL"]["profit"])
+        prev_revenue = None
+        prev_profit = None
+        if i > 0:
+            prev_revenue = sum(series_by_line[line][1][i - 1] for line in chart_lines)
+            prev_profit = sum(series_by_line[line][2][i - 1] for line in chart_lines)
         monthly_table.append(
             {
                 "month": m,
                 "label": labels[i],
+                "byLine": by_line,
                 "ltlCount": ltl_services,
                 "ltlUsd": ltl_rev,
                 "ltlProfit": ltl_prof,
-                "ltlProfitPct": (ltl_prof / ltl_rev) if ltl_rev else 0.0,
-                "ltlRevenueGrowth": _mom_ratio(ltl_rev, prev_ltl_rev),
-                "ltlProfitGrowth": _mom_ratio(ltl_prof, prev_ltl_prof),
-                "ltlAvgProfitService": ltl_avg,
-                "ltlAvgProfitServiceGrowth": _mom_ratio(ltl_avg, prev_ltl_avg),
+                "ltlProfitPct": by_line["LTL"]["profitPct"],
+                "ltlRevenueGrowth": by_line["LTL"]["revenueGrowth"],
+                "ltlProfitGrowth": by_line["LTL"]["profitGrowth"],
+                "ltlAvgProfitService": by_line["LTL"]["avgProfitService"],
+                "ltlAvgProfitServiceGrowth": by_line["LTL"]["avgProfitServiceGrowth"],
                 "ftlCount": ftl_services,
                 "ftlUsd": ftl_rev,
                 "ftlProfit": ftl_prof,
-                "ftlProfitPct": (ftl_prof / ftl_rev) if ftl_rev else 0.0,
-                "ftlRevenueGrowth": _mom_ratio(ftl_rev, prev_ftl_rev),
-                "ftlProfitGrowth": _mom_ratio(ftl_prof, prev_ftl_prof),
-                "ftlAvgProfitService": ftl_avg,
-                "ftlAvgProfitServiceGrowth": _mom_ratio(ftl_avg, prev_ftl_avg),
-                "totalCount": ltl_services + ftl_services,
+                "ftlProfitPct": by_line["FTL"]["profitPct"],
+                "ftlRevenueGrowth": by_line["FTL"]["revenueGrowth"],
+                "ftlProfitGrowth": by_line["FTL"]["profitGrowth"],
+                "ftlAvgProfitService": by_line["FTL"]["avgProfitService"],
+                "ftlAvgProfitServiceGrowth": by_line["FTL"]["avgProfitServiceGrowth"],
+                "totalCount": total_count,
                 "totalUsd": revenue,
                 "revenue": revenue,
                 "profit": profit,
@@ -680,6 +831,8 @@ def build_charts(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
@@ -716,6 +869,9 @@ def build_charts(
         "monthlyServices": {
             "months": months,
             "labels": labels,
+            "lines": chart_lines,
+            "countsByLine": counts_by_line,
+            "usdByLine": usd_by_line,
             "ltlCounts": ltl_c,
             "ftlCounts": ftl_c,
             "ltlUsd": ltl_u,
@@ -770,6 +926,8 @@ def build_booking_rows(
     *,
     mode: str,
     comercial: str,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
@@ -777,6 +935,8 @@ def build_booking_rows(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
@@ -798,6 +958,8 @@ def build_transit_rows(
     *,
     mode: str,
     comercial: str,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     transit_status: str = STATUS_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -806,6 +968,8 @@ def build_transit_rows(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
@@ -839,6 +1003,8 @@ def build_clients(
     mode: str,
     comercial: str,
     client: str = CLIENT_ALL,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
@@ -846,6 +1012,8 @@ def build_clients(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
@@ -948,6 +1116,8 @@ def build_ranking(
     *,
     mode: str,
     comercial: str,
+    bdm: str = BDM_ALL,
+    assigned_bdm: str = ASSIGNED_BDM_ALL,
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
@@ -955,6 +1125,8 @@ def build_ranking(
         prepare_brokerage_frame(df),
         mode=mode,
         comercial=comercial,
+        bdm=bdm,
+        assigned_bdm=assigned_bdm,
         date_from=date_from or None,
         date_to=date_to or None,
     )
