@@ -178,7 +178,7 @@ flowchart TB
 ## Explicación del flujo
 
 1. **Dependencia outbound:** El scheduler ejecuta `sync_mintsoft_orders` cada hora; solo si termina OK lanza `sync_mintsoft_orders_new`.
-2. **Extracción:** El ETL consulta Mintsoft para clientes operativos (42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL) con ventana de 15 días por `OrderDate`.
+2. **Extracción:** El ETL consulta Mintsoft para cada cliente con `active = 'Y'` en `mintsoft_client` (el catálogo de `sync_mintsoft_clients`, lunes 03:00 UTC) con ventana de 15 días por `OrderDate`.
 3. **Deduplicación:** Órdenes ya presentes en `mintsoft_orders_list` se excluyen de la porción API (evita duplicar el histórico outbound).
 4. **Complemento analytics:** Órdenes **despachadas hoy** se cargan desde `mintsoft_orders_analytics` aunque ya estén en `mintsoft_orders_list`.
 5. **Agregación:** Múltiples líneas por orden se consolidan en una fila (`ORDER_ITEM_ID=0`, `ITEM_SKU`=conteo líneas, `ITEM_QUANTITY`=suma unidades).
@@ -493,7 +493,7 @@ flowchart LR
 - `ensure_mintsoft_orders_schema(engine)` — requerido para dedup y analytics.
 
 ### 2. Resolución de clientes
-- Default: `[42, 45, 49, 52, 57, 63]` (`OPERATIONAL_OVERVIEW_CLIENT_IDS`): LANDERS, SALONIN, BRONCA, BENECASA, KERAMER, TORVOL.
+- Default: todos los `mintsoft_id` con `active = 'Y'` en `mintsoft_client`. `OPERATIONAL_OVERVIEW_CLIENT_IDS` solo se usa si ese catálogo no responde.
 - Override: `ETL_ORDERS_NEW_CLIENT_IDS=42,45`.
 
 ### 3. Ventana de fechas API

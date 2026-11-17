@@ -181,7 +181,7 @@ Domingo 22:00 Colombia ya es **lunes** en UTC (`+5 h` cruza medianoche). Por eso
 | **Pipeline `etl_sync_run`** | `mintsoft_orders_new` |
 | **UI que alimenta** | [Operational Overview](Warehouse.md) |
 
-**Qué actualiza:** `mintsoft_orders_new` (clientes operativos 42, 45, 49, 52, 57; ventana ~15 días). Si orders falla, **este job no corre**.
+**Qué actualiza:** `mintsoft_orders_new` (cada `mintsoft_client` con `active = 'Y'`; ventana ~15 días). Si orders falla, **este job no corre**.
 
 Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync` escribe `etl_sync_run` al **inicio** (`running`) y al **cierre** (`success`/`error`). Si el proceso muere, el padre cierra la fila `running` como `error`. Cron de respaldo **:15** UTC (11–23): reintenta solo si `mintsoft_orders` cerró OK y no hay `orders_new` success posterior (omite si el hijo sigue `running` < 12 min).
 

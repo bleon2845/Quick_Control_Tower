@@ -6,7 +6,7 @@ ORDER_STATUS_NAME, ITEM_SKU (cuenta por orden), ITEM_QUANTITY (suma por orden),
 ATNEWDATE, ORDERDATE, PICKINGSTARTTIME, PICKINGFINISHTIME, PICKINGUSER,
 REQUIREDDELIVERYDATE, REQUIREDDESPATCHDATE, DESPATCHDATE, DESPATCHEDBYUSER, LASTUPDATED.
 
-Filtro ``SinceDate`` / ``ToDate`` (15 días). Clientes: 42, 45, 49, 52, 57, 63 (TORVOL).
+Filtro ``SinceDate`` / ``ToDate`` (15 días). Clientes: ``mintsoft_client`` con ``active = 'Y'``.
 API: excluye órdenes ya en ``mintsoft_orders_list``.
 Analytics: ``DESPATCHDATE`` del día de ejecución (zona ``America/Bogota`` por defecto),
 complementa órdenes despachadas hoy aunque ya estén en ``mintsoft_orders_list``.

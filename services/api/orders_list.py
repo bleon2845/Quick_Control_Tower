@@ -46,7 +46,7 @@ ETL_PAGE_SHORT_LIMIT = 50
 ETL_MONTHS_BACK_DEFAULT = 3
 # Operational Overview: ``SinceDate`` / ``ToDate`` por ``OrderDate``.
 OPERATIONAL_OVERVIEW_DAYS_BACK_DEFAULT = 15
-# 42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL.
+# Fallback if ``mintsoft_client`` cannot be read. The live set is every active id.
 OPERATIONAL_OVERVIEW_CLIENT_IDS = [42, 45, 49, 52, 57, 63]
 
 CLIENT_IDS = [42, 52]
@@ -328,14 +328,21 @@ def get_operational_overview_client_ids() -> List[int]:
     """
     Clientes del ETL Operational Overview (``mintsoft_orders_new``).
 
-    Por defecto: ``OPERATIONAL_OVERVIEW_CLIENT_IDS``
-    (42 LANDERS, 45 SALONIN, 49 BRONCA, 52 BENECASA, 57 KERAMER, 63 TORVOL).
+    Por defecto: ``mintsoft_id`` con ``active = 'Y'`` en ``mintsoft_client``,
+    el catálogo que actualiza ``sync_mintsoft_clients`` cada lunes 03:00 UTC.
     Override: ``ETL_ORDERS_NEW_CLIENT_IDS=42,45`` (pruebas).
+    Si el catálogo no responde, usa ``OPERATIONAL_OVERVIEW_CLIENT_IDS``.
     """
     raw = os.environ.get("ETL_ORDERS_NEW_CLIENT_IDS", "").strip()
     if raw:
         return [int(part.strip()) for part in raw.split(",") if part.strip()]
-    return list(OPERATIONAL_OVERVIEW_CLIENT_IDS)
+    try:
+        from services.etl.sync_mintsoft_clients import get_active_client_ids_from_db
+
+        ids = get_active_client_ids_from_db()
+    except Exception:
+        ids = []
+    return ids or list(OPERATIONAL_OVERVIEW_CLIENT_IDS)
 
 
 def _build_params_with_client_id(
