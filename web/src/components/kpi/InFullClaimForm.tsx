@@ -22,7 +22,7 @@ export const IN_FULL_TYPE_OPTIONS = [
 
 export const IN_FULL_STATUS_OPTIONS = ["Pending", "Approved", "Denied"] as const;
 
-export const IN_FULL_RESPONSIBLE_OPTIONS = ["Quick"] as const;
+export const IN_FULL_RESPONSIBLE_OPTIONS = ["Quick", "Customer"] as const;
 
 type InFullClaimFormProps = {
   form: InFullNovedadPayload;

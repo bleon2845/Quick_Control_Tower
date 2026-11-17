@@ -386,6 +386,110 @@ export async function apiDownloadKpiInFullTemplate(token: string | null): Promis
   return res.blob();
 }
 
+function onTimeQuery(stream: import("@/types/kpi-on-time").OnTimeStream, extra?: Record<string, string>) {
+  const search = new URLSearchParams({ stream });
+  if (extra) {
+    Object.entries(extra).forEach(([key, value]) => {
+      if (value) search.set(key, value);
+    });
+  }
+  return search.toString();
+}
+
+export async function apiListKpiOnTime(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  params?: { limit?: number; offset?: number; q?: string; customer?: string },
+  signal?: AbortSignal,
+): Promise<import("@/types/kpi-on-time").OnTimeListResponse> {
+  const extra: Record<string, string> = {
+    limit: String(params?.limit ?? 200),
+    offset: String(params?.offset ?? 0),
+  };
+  if (params?.q) extra.q = params.q;
+  if (params?.customer && params.customer !== "All") extra.customer = params.customer;
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time?${onTimeQuery(stream, extra)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiCreateKpiOnTime(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  payload: import("@/types/kpi-on-time").OnTimeNovedadPayload,
+): Promise<import("@/types/kpi-on-time").OnTimeWriteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time?${onTimeQuery(stream)}`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiPatchKpiOnTimeBulk(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  payload: import("@/types/kpi-on-time").OnTimeBulkPatch,
+): Promise<import("@/types/kpi-on-time").OnTimeWriteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time/bulk?${onTimeQuery(stream)}`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDeleteKpiOnTime(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  keys: string[],
+): Promise<import("@/types/kpi-on-time").OnTimeDeleteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time/delete?${onTimeQuery(stream)}`, {
+    method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify({ keys }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiUploadKpiOnTimeExcel(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  file: File,
+): Promise<import("@/types/kpi-on-time").OnTimeWriteResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time/upload?${onTimeQuery(stream)}`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDownloadKpiOnTimeTemplate(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+): Promise<Blob> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time/template?${onTimeQuery(stream)}`, {
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.blob();
+}
+
 export async function apiGetKpiMetrics(token?: string | null): Promise<Record<string, unknown>> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/metrics`, {
     headers: authHeaders(token),

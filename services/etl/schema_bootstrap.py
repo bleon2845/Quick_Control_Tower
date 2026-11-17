@@ -498,6 +498,13 @@ def ensure_kpi_in_full_schema(engine: Engine) -> None:
     _ensure(engine)
 
 
+def ensure_kpi_on_time_schema(engine: Engine) -> None:
+    """Crea ``kpi_on_time_novedad`` si falta (justificaciones On Time)."""
+    from services.kpi_on_time import ensure_kpi_on_time_schema as _ensure
+
+    _ensure(engine)
+
+
 def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:
     """Solo crea ``mintsoft_asn_analytics`` si no existe (evita DDL pesado en cada refresh)."""
     ensure_etl_log_schema(engine)
