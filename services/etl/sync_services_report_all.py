@@ -233,7 +233,36 @@ def _load_source_rows() -> tuple[list[dict], str]:
     return [dict(r) for r in rows], f"{schema_name}.{table_name}"
 
 
+_STAGING_TABLE = "bi_smart_services_report_all_staging"
+
+_INSERT_STAGING_SQL = text(
+    f"""
+    INSERT INTO {_STAGING_TABLE} (
+        fecha_solicitud,
+        services_lines_name,
+        estado,
+        invoicing_status,
+        row_payload,
+        gp_usd,
+        gp_pct,
+        synced_at
+    )
+    VALUES (
+        :fecha_solicitud,
+        :services_lines_name,
+        :estado,
+        :invoicing_status,
+        CAST(:row_payload AS jsonb),
+        :gp_usd,
+        :gp_pct,
+        now()
+    )
+    """
+)
+
+
 def run_sync(*, triggered_by: str = "manual") -> int:
+    """YTD extract → staging (batched) → atomic swap so a mid-run kill keeps prior data."""
     batch_id = uuid4()
     try:
         _log("Asegurando esquema destino bi_smart_services_report_all...")
@@ -250,28 +279,67 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         batch_size = 500
         total = len(source_rows)
         with engine.begin() as conn:
+            conn.execute(text(f"DROP TABLE IF EXISTS {_STAGING_TABLE}"))
+            conn.execute(
+                text(
+                    f"CREATE TABLE {_STAGING_TABLE} "
+                    "(LIKE bi_smart_services_report_all INCLUDING DEFAULTS)"
+                )
+            )
+
+        for start in range(0, total, batch_size):
+            chunk = source_rows[start : start + batch_size]
+            payload = []
+            for row in chunk:
+                raw_payload = row.get("row_payload") or {}
+                gp_usd, gp_pct = compute_quickapp_gp(raw_payload)
+                payload.append(
+                    {
+                        "fecha_solicitud": row.get("fecha_solicitud"),
+                        "services_lines_name": row.get("services_lines_name"),
+                        "estado": row.get("estado"),
+                        "invoicing_status": row.get("invoicing_status"),
+                        "row_payload": dumps_jsonb(raw_payload),
+                        "gp_usd": gp_usd,
+                        "gp_pct": gp_pct,
+                    }
+                )
+            if payload:
+                with engine.begin() as conn:
+                    conn.execute(_INSERT_STAGING_SQL, payload)
+            done = min(start + batch_size, total)
+            _log(f"Staging {done}/{total}…")
+
+        _log("Swap atómico staging → bi_smart_services_report_all…")
+        with engine.begin() as conn:
             conn.execute(_TRUNCATE_SQL)
-            for start in range(0, total, batch_size):
-                chunk = source_rows[start : start + batch_size]
-                payload = []
-                for row in chunk:
-                    raw_payload = row.get("row_payload") or {}
-                    gp_usd, gp_pct = compute_quickapp_gp(raw_payload)
-                    payload.append(
-                        {
-                            "fecha_solicitud": row.get("fecha_solicitud"),
-                            "services_lines_name": row.get("services_lines_name"),
-                            "estado": row.get("estado"),
-                            "invoicing_status": row.get("invoicing_status"),
-                            "row_payload": dumps_jsonb(raw_payload),
-                            "gp_usd": gp_usd,
-                            "gp_pct": gp_pct,
-                        }
+            conn.execute(
+                text(
+                    f"""
+                    INSERT INTO bi_smart_services_report_all (
+                        fecha_solicitud,
+                        services_lines_name,
+                        estado,
+                        invoicing_status,
+                        row_payload,
+                        gp_usd,
+                        gp_pct,
+                        synced_at
                     )
-                if payload:
-                    conn.execute(_INSERT_SQL, payload)
-                done = min(start + batch_size, total)
-                _log(f"Insertados {done}/{total}…")
+                    SELECT
+                        fecha_solicitud,
+                        services_lines_name,
+                        estado,
+                        invoicing_status,
+                        row_payload,
+                        gp_usd,
+                        gp_pct,
+                        synced_at
+                    FROM {_STAGING_TABLE}
+                    """
+                )
+            )
+            conn.execute(text(f"DROP TABLE IF EXISTS {_STAGING_TABLE}"))
 
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,
@@ -283,6 +351,11 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(f"SYNC OK bi_smart_services_report_all: {total} filas")
         return total
     except Exception as exc:
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(f"DROP TABLE IF EXISTS {_STAGING_TABLE}"))
+        except Exception:
+            pass
         register_etl_sync(
             PIPELINE_BI_SMART_SERVICES_REPORT,
             status="error",
