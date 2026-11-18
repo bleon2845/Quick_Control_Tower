@@ -35,6 +35,29 @@ MAX_UPLOAD_ROWS = 10_000
 TEMPLATE_FILENAME = "kpi_in_full_plantilla.xlsx"
 TEMPLATE_SHEET = "IN FULL"
 
+_KPI_MONTHS: dict[str, int] = {
+    "January": 1,
+    "February": 2,
+    "March": 3,
+    "April": 4,
+    "May": 5,
+    "June": 6,
+    "July": 7,
+    "August": 8,
+    "September": 9,
+    "October": 10,
+    "November": 11,
+    "December": 12,
+}
+
+
+def parse_kpi_year_month(year: str = "", month: str = "") -> tuple[int, int]:
+    year_text = str(year or "").strip()
+    month_text = str(month or "").strip()
+    year_num = int(year_text) if year_text.isdigit() else 0
+    month_num = _KPI_MONTHS.get(month_text, 0)
+    return year_num, month_num
+
 _HEADER_ALIASES: dict[str, str] = {
     "CUSTOMER": "customer",
     "REPORT_DATE": "report_date",
@@ -104,6 +127,17 @@ _SEARCH_FILTER = """
     )
 """
 
+_DATE_FILTER = """
+    (
+        :year_num = 0
+        OR EXTRACT(YEAR FROM COALESCE(report_date, order_date, despatch_date)) = :year_num
+    )
+    AND (
+        :month_num = 0
+        OR EXTRACT(MONTH FROM COALESCE(report_date, order_date, despatch_date)) = :month_num
+    )
+"""
+
 _LIST_SQL = text(
     f"""
     SELECT
@@ -113,6 +147,7 @@ _LIST_SQL = text(
     FROM kpi_in_full_novedad
     WHERE {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
+      AND {_DATE_FILTER}
     ORDER BY updated_at DESC, order_number, sku
     LIMIT :limit OFFSET :offset
     """
@@ -124,6 +159,7 @@ _COUNT_SQL = text(
     FROM kpi_in_full_novedad
     WHERE {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
+      AND {_DATE_FILTER}
     """
 )
 
@@ -142,6 +178,10 @@ _ORDER_KEYS_SQL = text(
           :approved_only = 0
           OR UPPER(REGEXP_REPLACE(BTRIM(COALESCE(status, '')), '[^A-Za-z]', '', 'g'))
              IN ('APPROVED', 'APROVED')
+      )
+      AND (
+          :exclude_customer = 0
+          OR UPPER(BTRIM(COALESCE(responsible, ''))) <> 'CUSTOMER'
       )
     """
 )
@@ -755,6 +795,7 @@ def load_in_full_order_keys(
     *,
     customer: str = "",
     approved_only: bool = True,
+    exclude_customer_responsible: bool = False,
     eng: Engine | None = None,
 ) -> set[tuple[str, str]]:
     """Distinct (CUSTOMER, ORDER) pairs. Multiple SKUs on one order count once."""
@@ -764,7 +805,11 @@ def load_in_full_order_keys(
     with db.connect() as conn:
         rows = conn.execute(
             _ORDER_KEYS_SQL,
-            {"customer": customer_filter, "approved_only": 1 if approved_only else 0},
+            {
+                "customer": customer_filter,
+                "approved_only": 1 if approved_only else 0,
+                "exclude_customer": 1 if exclude_customer_responsible else 0,
+            },
         ).fetchall()
     keys: set[tuple[str, str]] = set()
     for row in rows:
@@ -792,6 +837,8 @@ def list_in_full_novedades(
     offset: int = 0,
     q: str = "",
     customer: str = "",
+    year: str = "",
+    month: str = "",
     eng: Engine | None = None,
 ) -> dict[str, Any]:
     db = eng or engine
@@ -801,10 +848,13 @@ def list_in_full_novedades(
     query = (q or "").strip()
     like = f"%{query}%"
     customer_filter = normalize_customer_filter(customer)
+    year_num, month_num = parse_kpi_year_month(year, month)
     params = {
         "q": query,
         "like": like,
         "customer": customer_filter,
+        "year_num": year_num,
+        "month_num": month_num,
     }
     with db.connect() as conn:
         total = int(conn.execute(_COUNT_SQL, params).scalar() or 0)

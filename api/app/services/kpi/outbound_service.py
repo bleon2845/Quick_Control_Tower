@@ -33,8 +33,20 @@ from services.kpi_chart_data import (
     outbound_volume_series,
     outbound_weekday_series,
 )
-from services.kpi_help_text import outbound_cutoff_help, outbound_ontime_help
+from services.kpi_help_text import (
+    in_full_gross_net_help,
+    on_time_gross_net_help,
+    outbound_cutoff_help,
+    outbound_ontime_help,
+)
 from services.kpi_in_full import in_full_refresh_token, load_in_full_novedad_records, load_in_full_order_keys
+from services.kpi_on_time import (
+    apply_on_time_net,
+    attach_justifications,
+    justification_report_headers,
+    load_customer_responsible_orders,
+    on_time_refresh_token,
+)
 from services.kpi_in_full_analysis import build_in_full_dashboard, paginate_in_full_detail
 from services.kpi_json import dataframe_to_records, summary_dict
 from services.outbound_summary_deltas import build_outbound_summary_deltas
@@ -52,6 +64,14 @@ EMPTY_SUMMARY: dict[str, Any] = {
     "in_full_issue_orders": 0,
     "in_full_orders": 0,
     "in_full_pct": 0,
+    "on_time_net_orders": 0,
+    "on_time_net_pct": 0,
+    "late_net_orders": 0,
+    "late_net_pct": 0,
+    "on_time_customer_excused": 0,
+    "in_full_net_issue_orders": 0,
+    "in_full_net_orders": 0,
+    "in_full_net_pct": 0,
     "total_lines": 0,
     "avg_lines_per_order": 0,
     "total_quantity": 0,
@@ -180,7 +200,17 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
         in_full_token = in_full_refresh_token()
     except Exception:
         in_full_token = "0"
-    params_hash = _params_hash(params, section="summary", in_full=in_full_token, join="clean-pct-v1")
+    try:
+        on_time_token = on_time_refresh_token(stream="outbound")
+    except Exception:
+        on_time_token = "0"
+    params_hash = _params_hash(
+        params,
+        section="summary",
+        in_full=in_full_token,
+        on_time=on_time_token,
+        join="gross-net-v1",
+    )
 
     def _build() -> dict[str, Any]:
         params.client = enforce_client_for_user(params.client, user)
@@ -199,13 +229,22 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
         df_complete, _, _, df_view = _finalize_views(df_raw, params)
         try:
             in_full_keys = load_in_full_order_keys(customer=params.client)
+            in_full_net_keys = load_in_full_order_keys(
+                customer=params.client,
+                exclude_customer_responsible=True,
+            )
         except Exception:
             in_full_keys = set()
+            in_full_net_keys = set()
+        try:
+            customer_orders = load_customer_responsible_orders("outbound")
+        except Exception:
+            customer_orders = set()
 
         def _calc_summary(frame: pd.DataFrame) -> dict[str, Any]:
             if frame.empty:
                 return EMPTY_SUMMARY.copy()
-            return out_analysis.calculate_despatched_ontime_summary(
+            summary = out_analysis.calculate_despatched_ontime_summary(
                 frame,
                 order_column="ORDERNUMBER",
                 status_column="ORDER_STATUS_NAME",
@@ -214,6 +253,18 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
                 despatched_value="DESPATCHED",
                 in_full_keys=in_full_keys,
             )
+            total = int(summary.get("total_orders") or 0)
+            net_issues = out_analysis.count_in_full_orders(frame, in_full_keys=in_full_net_keys)
+            net_in_full = max(total - net_issues, 0)
+            summary["in_full_net_issue_orders"] = net_issues
+            summary["in_full_net_orders"] = net_in_full
+            summary["in_full_net_pct"] = round((net_in_full / total) * 100, 1) if total else 0
+            apply_on_time_net(
+                summary,
+                out_analysis.late_ontime_order_ids(frame),
+                customer_orders,
+            )
+            return summary
 
         summary = _calc_summary(df_complete) if not df_complete.empty else EMPTY_SUMMARY.copy()
 
@@ -246,6 +297,8 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
         )
 
         help_panels: list[dict[str, str]] = []
+        for title, body in (on_time_gross_net_help(), in_full_gross_net_help()):
+            help_panels.append({"title": title, "body": body})
         if params.client != "All":
             t, b = outbound_ontime_help(params.client)
             help_panels.append({"title": t, "body": b})
@@ -359,12 +412,17 @@ def build_outbound_table(
         return {"error": f"Unknown table: {table}", "rows": [], "totalRows": 0}
 
     refresh = get_analytics_refresh_token()
+    try:
+        on_time_token = on_time_refresh_token(stream="outbound") if table == "late_ontime" else "0"
+    except Exception:
+        on_time_token = "0"
     params_hash = _params_hash(
         params,
         section="tables",
         table=table,
         page=str(page),
         page_size=str(page_size),
+        on_time=on_time_token,
     )
 
     def _build() -> dict[str, Any]:
@@ -383,10 +441,13 @@ def build_outbound_table(
         start = (page - 1) * page_size
         page_df = table_df.iloc[start : start + page_size]
         total_pages = (total + page_size - 1) // page_size if page_size else 0
+        rows = dataframe_to_records(page_df, limit=None)
+        if table == "late_ontime":
+            rows = justification_report_headers(attach_justifications("outbound", rows))
 
         return {
             "table": table,
-            "rows": dataframe_to_records(page_df, limit=None),
+            "rows": rows,
             "totalRows": total,
             "page": page,
             "pageSize": page_size,

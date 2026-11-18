@@ -34,6 +34,27 @@ def outbound_cutoff_help() -> tuple[str, str]:
     )
 
 
+def on_time_gross_net_help() -> tuple[str, str]:
+    return (
+        "How is On Time Gross and Net calculated?",
+        "Gross On Time is the share of orders or ASNs that met the operational on-time rule, "
+        "with no Settings adjustment.\n\n"
+        "Net On Time treats late records whose Settings justification has Responsible = Customer "
+        "as on time. Example: 10 ASNs with 2 late = Gross 8/10 (80%). If both late ASNs are "
+        "Customer-responsible, Net is 10/10 (100%). Quick-responsible late records stay late.",
+    )
+
+
+def in_full_gross_net_help() -> tuple[str, str]:
+    return (
+        "How is In Full Gross and Net calculated?",
+        "Gross In Full is despatched orders without an Approved In Full exception in Settings.\n\n"
+        "Net In Full ignores Approved exceptions whose Responsible is Customer, so customer-caused "
+        "shortage or overage does not reduce the KPI. Quick-responsible Approved exceptions still "
+        "count against Net.",
+    )
+
+
 def inbound_ontime_help(client_filter: str) -> tuple[str, str]:
     client = str(client_filter or "All").upper().strip()
     client_line = f" for **{client}**" if client != "ALL" else ""

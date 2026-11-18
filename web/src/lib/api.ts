@@ -304,7 +304,14 @@ export async function apiInvalidateKpiCache(
 
 export async function apiListKpiInFull(
   token: string | null,
-  params?: { limit?: number; offset?: number; q?: string; customer?: string },
+  params?: {
+    limit?: number;
+    offset?: number;
+    q?: string;
+    customer?: string;
+    year?: string;
+    month?: string;
+  },
   signal?: AbortSignal,
 ): Promise<import("@/types/kpi-in-full").InFullListResponse> {
   const search = new URLSearchParams();
@@ -312,6 +319,8 @@ export async function apiListKpiInFull(
   search.set("offset", String(params?.offset ?? 0));
   if (params?.q) search.set("q", params.q);
   if (params?.customer && params.customer !== "All") search.set("customer", params.customer);
+  if (params?.year && params.year !== "All") search.set("year", params.year);
+  if (params?.month && params.month !== "All") search.set("month", params.month);
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/in-full?${search.toString()}`, {
     headers: authHeaders(token),
     credentials: "include",
@@ -397,22 +406,40 @@ function onTimeQuery(stream: import("@/types/kpi-on-time").OnTimeStream, extra?:
   return search.toString();
 }
 
-export async function apiListKpiOnTime(
+export async function apiListKpiOnTimeLate(
   token: string | null,
   stream: import("@/types/kpi-on-time").OnTimeStream,
-  params?: { limit?: number; offset?: number; q?: string; customer?: string },
+  filters: { year: string; month: string; period: string; client: string },
+  page: number,
+  pageSize: number,
   signal?: AbortSignal,
-): Promise<import("@/types/kpi-on-time").OnTimeListResponse> {
+): Promise<import("@/types/kpi-on-time").OnTimeLateListResponse> {
   const extra: Record<string, string> = {
-    limit: String(params?.limit ?? 200),
-    offset: String(params?.offset ?? 0),
+    year: filters.year,
+    month: filters.month,
+    client: filters.client,
+    page: String(page),
+    pageSize: String(pageSize),
   };
-  if (params?.q) extra.q = params.q;
-  if (params?.customer && params.customer !== "All") extra.customer = params.customer;
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time?${onTimeQuery(stream, extra)}`, {
     headers: authHeaders(token),
     credentials: "include",
     signal,
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiSaveKpiOnTimeJustification(
+  token: string | null,
+  stream: import("@/types/kpi-on-time").OnTimeStream,
+  payload: import("@/types/kpi-on-time").OnTimeJustificationPayload,
+): Promise<import("@/types/kpi-on-time").OnTimeWriteResult> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/kpi/on-time/justification?${onTimeQuery(stream)}`, {
+    method: "PUT",
+    headers: authHeaders(token),
+    credentials: "include",
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();

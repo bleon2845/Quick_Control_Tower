@@ -248,6 +248,17 @@ def build_late_ontime_orders_table(
     return order_level[list(LATE_ONTIME_ORDER_TABLE_COLUMNS)].reset_index(drop=True)
 
 
+def late_ontime_order_ids(
+    df: pd.DataFrame,
+    *,
+    order_column: str = "ORDERNUMBER",
+) -> set[str]:
+    table = build_late_ontime_orders_table(df, order_column=order_column)
+    if table.empty or order_column not in table.columns:
+        return set()
+    return {str(value).strip() for value in table[order_column].tolist() if str(value).strip()}
+
+
 def build_late_cutoff_orders_table(
     df: pd.DataFrame,
     *,

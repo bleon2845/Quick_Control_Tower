@@ -58,3 +58,30 @@ export type OnTimeBulkPatch = {
   status?: string;
   comments?: string;
 };
+
+export type OnTimeLateRow = Record<string, unknown> & {
+  ORDERNUMBER?: string;
+  ID?: string | number;
+  COMPANYNAME?: string;
+  NOVEDAD?: string;
+  RESPONSIBLE?: string;
+  OBSERVATION?: string;
+};
+
+export type OnTimeJustificationPayload = {
+  orderNumber: string;
+  customer: string;
+  novedad: string;
+  responsible: string;
+  observation: string;
+};
+
+export type OnTimeLateListResponse = {
+  rows: OnTimeLateRow[];
+  totalRows: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  stream?: OnTimeStream;
+  error?: string;
+};

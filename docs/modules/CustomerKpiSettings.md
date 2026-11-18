@@ -41,20 +41,17 @@ En In Full y On Time, **Responsible** admite `Quick` y `Customer`.
 
 ## On Time (Outbound e Inbound)
 
-- Granularidad: **orden** (sin SKU, QTY ni COST).
-- Columnas Excel: `CUSTOMER`, `REPORT DATE`, `RESOLUTION DATE`, `ORDER`, `TYPE`, `RESPONSIBLE`, `STATUS`, `COMMENTS`.
-- Inbound: `ORDER` es el **ASN ID**. También se aceptan encabezados `ASN`, `ASN ID`, `PO`, `PO REFERENCE`.
-- Clave única: **STREAM + ORDER** (`outbound` o `inbound`).
-- Carga Excel: si **cualquier** ORDER del archivo ya existe en ese stream, se rechaza **todo** el archivo. El alta manual con el mismo ORDER sí actualiza.
-- Tipos Outbound: `Late Despatch`, `Customer Delay`, `Carrier Delay`, `Warehouse Delay`, `Other`.
-- Tipos Inbound: `Late Receipt`, `Customer Delay`, `Carrier Delay`, `Warehouse Delay`, `Other`.
-- Fechas de evento: Outbound toma ORDER DATE / DESPATCH DATE de `mintsoft_orders_analytics`. Inbound toma BOOKED IN DATE de `mintsoft_asn_analytics` (ASN ID o PO reference).
+- No hay alta libre: la tabla muestra los mismos incumplimientos que **Late On-Time Orders** (Outbound) y **Late ASNs** (Inbound). Year / Month / Client son comunes a las tres pestañas y no se recargan al cambiar de pestaña. La tabla no carga hasta que los tres filtros tienen un valor distinto de `All`.
+- Clic en una fila abre un modal para editar **Novedad**, **Responsible** y **Observation**.
+- Novedad (lista): `Retraso en Asignación de Vehículo`, `Cliente Modifica Fecha de Entrega` (se irán añadiendo más).
+- Responsible: `Quick` o `Customer`.
+- Clave única al guardar: **STREAM + ORDER** (`outbound` usa `ORDERNUMBER`; `inbound` usa ASN `ID`).
+- Las justifications aún no ajustan el KPI On Time de los dashboards.
 
 ## Permisos (todas las pestañas)
 
-- Origen: `excel` o `manual`.
-- Edición masiva (estado, tipo, responsable) y edición individual: cualquier usuario `company`.
-- **Eliminar** (fila o selección): solo perfil `company_admin` (Administrador Quick). El API responde 403 al resto.
+- In Full: origen `excel` o `manual`; edición masiva cualquier usuario `company`; **Eliminar** solo `company_admin`.
+- On Time: guardar justificación cualquier usuario `company`.
 
 # 3. Tabla PostgreSQL
 
@@ -83,18 +80,14 @@ Los endpoints On Time exigen query `stream=outbound|inbound`.
 
 | Método | Ruta | Uso |
 |--------|------|-----|
-| GET | `/api/kpi/in-full` | Listado In Full (`limit`, `offset`, `q`, `customer`) |
+| GET | `/api/kpi/in-full` | Listado In Full (`limit`, `offset`, `q`, `customer`, `year`, `month`) |
 | POST | `/api/kpi/in-full` | Alta / update manual In Full |
 | POST | `/api/kpi/in-full/upload` | Excel In Full `.xlsx` |
 | GET | `/api/kpi/in-full/template` | Plantilla In Full |
 | PATCH | `/api/kpi/in-full/bulk` | Actualización por claves ORDER+SKU |
 | POST | `/api/kpi/in-full/delete` | Eliminación In Full (solo `company_admin`) |
-| GET | `/api/kpi/on-time` | Listado On Time (`stream` obligatorio) |
-| POST | `/api/kpi/on-time` | Alta / update manual On Time |
-| POST | `/api/kpi/on-time/upload` | Excel On Time `.xlsx` |
-| GET | `/api/kpi/on-time/template` | Plantilla On Time por stream |
-| PATCH | `/api/kpi/on-time/bulk` | Actualización por ORDER en el stream |
-| POST | `/api/kpi/on-time/delete` | Eliminación On Time (solo `company_admin`) |
+| GET | `/api/kpi/on-time` | Late On Time / Late ASNs + justifications (`year`, `month`, `client`, `page`) |
+| PUT | `/api/kpi/on-time/justification` | Guardar Novedad / Responsible / Observation |
 
 El listado acepta `customer` (coincide con el filtro Client: `UPPER(TRIM(CUSTOMER))`). `All` o vacío no restringe. Los usuarios `client` quedan forzados a su `clientShortname`.
 
@@ -102,12 +95,13 @@ La página **Outbound** muestra la sección **DETAIL IN FULL** con los registros
 
 # 5. UI
 
-La página está en `AppShell` con tema Ledger ([page-ui.md](../platform/page-ui.md)). Tres pestañas; cada una con:
+La página está en `AppShell` con tema Ledger ([page-ui.md](../platform/page-ui.md)). Tres pestañas.
 
-1. Loader Excel + descarga de plantilla
-2. Formulario con los mismos campos (In Full incluye SKU/QTY/COST; On Time no)
-3. Tabla de novedades ya cargadas + CSV, flags de selección, edición por fila
-4. Botones **Eliminar** visibles solo para Administrador Quick
+Filtros **Year / Month / Client** encima de las pestañas, persistentes al cambiar de pestaña. Las tablas no cargan hasta que los tres tienen un valor concreto (`All` no cuenta).
+
+**On Time:** tabla Late On-Time / Late ASNs; clic abre modal de justificación.
+
+**In Full:** loader Excel, formulario de alta y tabla de novedades filtrada por Year / Month / Client. Eliminar solo Administrador Quick.
 
 # 6. Archivos
 

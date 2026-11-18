@@ -11,6 +11,7 @@ type KpiCardProps = {
   label: string;
   value: string;
   sublabel?: string;
+  badge?: string;
   accent?: "yellow" | "green" | "red" | "neutral";
   plain?: boolean;
   delta?: SummaryDelta;
@@ -150,6 +151,7 @@ function LedgerKpiCard({
   label,
   value,
   sublabel,
+  badge,
   accent,
   delta,
   reserveSublabelSpace,
@@ -158,6 +160,7 @@ function LedgerKpiCard({
   label: string;
   value: string;
   sublabel?: string;
+  badge?: string;
   accent: NonNullable<KpiCardProps["accent"]>;
   delta?: SummaryDelta;
   reserveSublabelSpace: boolean;
@@ -189,9 +192,15 @@ function LedgerKpiCard({
         <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
           {label}
         </p>
-        <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${chip}`}>
-          <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-        </span>
+        {badge ? (
+          <span className={`inline-flex shrink-0 items-center rounded-[6px] px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${chip}`}>
+            {badge}
+          </span>
+        ) : (
+          <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${chip}`}>
+            <Icon className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+          </span>
+        )}
       </div>
       <p className="mt-2 font-sans text-[25px] font-semibold leading-none tracking-[-0.4px] text-ledger-ink tabular-nums">
         {value}
@@ -224,6 +233,7 @@ export default memo(function KpiCard({
   label,
   value,
   sublabel,
+  badge,
   accent = "neutral",
   plain = false,
   delta,
@@ -243,6 +253,7 @@ export default memo(function KpiCard({
         label={label}
         value={value}
         sublabel={sublabel}
+        badge={badge}
         accent={showAccentCard ? resolvedAccent : "neutral"}
         delta={delta}
         reserveSublabelSpace={reserveSublabelSpace}
@@ -254,7 +265,12 @@ export default memo(function KpiCard({
   if (!showAccentCard) {
     return (
       <div className="rounded-xl border border-white/10 bg-quick-black/40 p-4 sm:p-5">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
+          {badge ? (
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{badge}</span>
+          ) : null}
+        </div>
         <p className="mt-2 font-display text-2xl font-bold leading-none text-white sm:text-3xl">{value}</p>
         <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
         <DeltaSlot delta={delta} reserveSpace={reserveDeltaSpace} accent={resolvedAccent} />
@@ -264,8 +280,13 @@ export default memo(function KpiCard({
 
   return (
     <div className={`relative overflow-hidden rounded-xl border p-4 sm:p-5 ${style.card}`}>
-      <span className={`absolute right-3 top-3 h-2 w-2 rounded-full ${style.dot} opacity-80`} />
-      <p className="pr-4 text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
+      {badge ? null : <span className={`absolute right-3 top-3 h-2 w-2 rounded-full ${style.dot} opacity-80`} />}
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{label}</p>
+        {badge ? (
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-quick-gray-light">{badge}</span>
+        ) : null}
+      </div>
       <p className={`mt-2 font-display text-2xl font-bold leading-none sm:text-3xl ${style.value}`}>{value}</p>
       <SublabelRow sublabel={sublabel} reserveSpace={reserveSublabelSpace} />
       <DeltaSlot delta={delta} reserveSpace={reserveDeltaSpace} accent={resolvedAccent} />
@@ -290,9 +311,21 @@ export function HelpPanel({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function KpiGrid({ children, cols = 3 }: { children: React.ReactNode; cols?: 3 | 4 | 5 | 6 }) {
+export function KpiGrid({
+  children,
+  cols = 3,
+}: {
+  children: React.ReactNode;
+  cols?: 3 | 4 | 5 | 6 | 7 | 8 | 9;
+}) {
   const colClass =
-    cols === 6
+    cols === 9
+      ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-9"
+      : cols === 8
+      ? "sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8"
+      : cols === 7
+      ? "sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7"
+      : cols === 6
       ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
       : cols === 5
         ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"

@@ -26,6 +26,14 @@ export type KpiSummary = {
   in_full_orders?: number;
   in_full_issue_orders?: number;
   in_full_pct?: number;
+  on_time_net_orders?: number;
+  on_time_net_pct?: number;
+  late_net_orders?: number;
+  late_net_pct?: number;
+  on_time_customer_excused?: number;
+  in_full_net_orders?: number;
+  in_full_net_issue_orders?: number;
+  in_full_net_pct?: number;
   avg_lines_per_order?: number;
   total_quantity?: number;
   avg_quantity_per_order?: number;
@@ -74,7 +82,7 @@ export type InboundDashboard = {
   tabKey?: "total" | "normal" | "return";
   tab?: InboundTabData;
   detailTableMeta?: { totalRows: number };
-  measurementHelp?: { title: string; body: string } | null;
+  measurementHelp?: Array<{ title: string; body: string }> | { title: string; body: string } | null;
   lateAsnsMeta?: { totalRows: number };
   topProductsMeta?: { totalRows: number };
   cached?: boolean;

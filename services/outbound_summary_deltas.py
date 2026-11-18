@@ -31,26 +31,32 @@ PRIOR_QUARTER: dict[str, str] = {"Q1": "Q4", "Q2": "Q1", "Q3": "Q2", "Q4": "Q3"}
 SUMMARY_DELTA_METRICS: tuple[str, ...] = (
     "total_orders",
     "on_time_pct",
+    "on_time_net_pct",
     "late_pct",
+    "late_net_pct",
     "cutoff_on_time_pct",
     "cutoff_late_pct",
     "in_full_pct",
+    "in_full_net_pct",
     "total_lines",
     "avg_lines_per_order",
     "total_quantity",
     "avg_quantity_per_order",
 )
 
-INVERSE_DELTA_METRICS = frozenset({"late_pct", "cutoff_late_pct"})
+INVERSE_DELTA_METRICS = frozenset({"late_pct", "late_net_pct", "cutoff_late_pct"})
 FLAT_THRESHOLD_PCT = 1.0
 
 METRIC_VALUE_KIND: dict[str, str] = {
     "total_orders": "count",
     "on_time_pct": "percent",
+    "on_time_net_pct": "percent",
     "late_pct": "percent",
+    "late_net_pct": "percent",
     "cutoff_on_time_pct": "percent",
     "cutoff_late_pct": "percent",
     "in_full_pct": "percent",
+    "in_full_net_pct": "percent",
     "total_lines": "count",
     "avg_lines_per_order": "decimal",
     "total_quantity": "count",

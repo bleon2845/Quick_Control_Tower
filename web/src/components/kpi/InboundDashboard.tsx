@@ -6,14 +6,15 @@ import {
   apiGetInboundTable,
   apiInvalidateKpiCache,
 } from "@/lib/api";
-import { formatNumber, formatPct } from "@/lib/kpiFormat";
+import { formatNumber, formatPct, inFullComplianceAccent, lateComplianceAccent } from "@/lib/kpiFormat";
 import {
   defaultKpiFilters,
   useKpiProgressiveDashboard,
 } from "@/hooks/useKpiProgressiveDashboard";
 import KpiModuleFrame from "@/components/platform/KpiModuleFrame";
 import KpiFiltersBar from "@/components/kpi/KpiFiltersPanel";
-import KpiCard, { HelpPanel, KpiGrid, SectionTitle } from "@/components/kpi/KpiCard";
+import KpiCard, { KpiGrid, SectionTitle } from "@/components/kpi/KpiCard";
+import KpiCalculationHelp from "@/components/kpi/KpiCalculationHelp";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyDetailTable from "@/components/kpi/LazyDetailTable";
@@ -194,6 +195,8 @@ export default function InboundDashboardView() {
           className="transition-opacity duration-300 ease-out"
           style={{ opacity: refreshing ? 0.85 : 1 }}
         >
+          <KpiCalculationHelp items={data.measurementHelp} />
+
           <KpiSectionTitle
             title="Orders Compliance"
             updatedAt={zoneTimestamps.summary ?? zoneTimestamps.charts}
@@ -228,10 +231,6 @@ export default function InboundDashboardView() {
               zoneRefreshing={zoneRefreshing}
               onRefreshZone={refreshZone}
             />
-          )}
-
-          {data.measurementHelp && (
-            <HelpPanel title={data.measurementHelp.title} body={data.measurementHelp.body} />
           )}
 
           {(data.lateAsnsMeta?.totalRows ?? 0) > 0 && (
@@ -308,7 +307,7 @@ const InboundTabContent = memo(function InboundTabContent({
     <div
       className={`space-y-6 transition-all duration-300 ease-out ${tabLoading ? "opacity-80" : "opacity-100"}`}
     >
-      <KpiGrid cols={3}>
+      <KpiGrid cols={5}>
         <KpiCard
           label="Total Orders"
           value={formatNumber(s.total_orders)}
@@ -319,19 +318,35 @@ const InboundTabContent = memo(function InboundTabContent({
         />
         <KpiCard
           label="On Time"
+          badge="Gross"
           value={formatPct(s.on_time_pct)}
           sublabel={`${formatNumber(s.on_time_orders)} / ${formatNumber(s.total_orders)}`}
-          accent="green"
+          accent="yellow"
           delta={summaryDelta(deltas, "on_time_pct")}
-          deltaDrivesAccent
         />
         <KpiCard
           label="Late"
+          badge="Gross"
           value={formatPct(s.late_pct)}
           sublabel={`${formatNumber(s.late_orders)} / ${formatNumber(s.total_orders)}`}
-          accent="red"
+          accent="yellow"
           delta={summaryDelta(deltas, "late_pct")}
-          deltaDrivesAccent
+        />
+        <KpiCard
+          label="On Time"
+          badge="Net"
+          value={formatPct(s.on_time_net_pct ?? s.on_time_pct)}
+          sublabel={`${formatNumber(s.on_time_net_orders ?? s.on_time_orders)} / ${formatNumber(s.total_orders)}`}
+          accent={inFullComplianceAccent(s.on_time_net_pct ?? s.on_time_pct)}
+          delta={summaryDelta(deltas, "on_time_net_pct")}
+        />
+        <KpiCard
+          label="Late"
+          badge="Net"
+          value={formatPct(s.late_net_pct ?? s.late_pct)}
+          sublabel={`${formatNumber(s.late_net_orders ?? s.late_orders)} / ${formatNumber(s.total_orders)}`}
+          accent={lateComplianceAccent(s.late_net_pct ?? s.late_pct)}
+          delta={summaryDelta(deltas, "late_net_pct")}
         />
       </KpiGrid>
 

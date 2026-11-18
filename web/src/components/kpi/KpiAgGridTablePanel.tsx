@@ -25,6 +25,7 @@ export type KpiGridPage = {
   rows: Record<string, unknown>[];
   totalPages?: number;
   page?: number;
+  totalRows?: number;
 };
 
 type Props = {
@@ -40,6 +41,9 @@ type Props = {
   getRowId?: (row: Record<string, unknown>, index: number) => string;
   exportColumns?: string[];
   mapExportRow?: (row: KpiGridRecord) => Record<string, unknown>;
+  defaultOpen?: boolean;
+  hideWhenEmpty?: boolean;
+  onRowClicked?: (row: KpiGridRecord) => void;
 };
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -99,12 +103,16 @@ function KpiAgGridTablePanelInner({
   getRowId,
   exportColumns: exportColumnsProp,
   mapExportRow,
+  defaultOpen = false,
+  hideWhenEmpty = true,
+  onRowClicked,
 }: Props) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [rows, setRows] = useState<KpiGridRecord[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [loadedTotal, setLoadedTotal] = useState(totalRows);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
@@ -117,7 +125,12 @@ function KpiAgGridTablePanelInner({
   getRowIdRef.current = getRowId;
 
   useEffect(() => {
-    if (!open || totalRows <= 0) return;
+    setPage(1);
+  }, [reloadKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (hideWhenEmpty && totalRows <= 0) return;
     const controller = new AbortController();
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
@@ -132,7 +145,8 @@ function KpiAgGridTablePanelInner({
           const res = await pageFn(page, pageSize, controller.signal);
           if (controller.signal.aborted || requestId !== requestIdRef.current) return;
           setRows(withRowIds(res.rows, getRowIdRef.current, res.page ?? page));
-          setTotalPages(Math.max(1, res.totalPages ?? Math.ceil(totalRows / pageSize)));
+          if (typeof res.totalRows === "number") setLoadedTotal(res.totalRows);
+          setTotalPages(Math.max(1, res.totalPages ?? Math.ceil((res.totalRows ?? totalRows) / pageSize)));
         } else if (allFn) {
           const collected = await allFn(controller.signal);
           if (controller.signal.aborted || requestId !== requestIdRef.current) return;
@@ -154,7 +168,7 @@ function KpiAgGridTablePanelInner({
       requestIdRef.current += 1;
       controller.abort();
     };
-  }, [open, page, pageSize, reloadKey, t, totalRows]);
+  }, [hideWhenEmpty, open, page, pageSize, reloadKey, t]);
 
   const columnDefs = useMemo<ColDef<KpiGridRecord>[]>(
     () => columnDefsProp ?? deriveColumnDefs(rows),
@@ -193,7 +207,7 @@ function KpiAgGridTablePanelInner({
     });
   }, [columnDefs, exportColumns, mapExportRow, rows]);
 
-  if (totalRows <= 0) return null;
+  if (hideWhenEmpty && totalRows <= 0) return null;
 
   const showGrid = columnDefs.length > 0 && rows.length > 0;
 
@@ -209,7 +223,7 @@ function KpiAgGridTablePanelInner({
               {title}
             </h3>
             <p className="text-xs text-ledger-ink-3">
-              {totalRows.toLocaleString()} {t("kpi.outbound.tableRows")}
+              {(loadedTotal || totalRows).toLocaleString()} {t("kpi.outbound.tableRows")}
               {loading ? "…" : ""}
             </p>
           </div>
@@ -280,6 +294,10 @@ function KpiAgGridTablePanelInner({
                   rowHeight={38}
                   getRowId={(params) => params.data.__rowId}
                   overlayNoRowsTemplate={`<span class="ops-grid-empty">${t("kpi.outbound.noTableData")}</span>`}
+                  getRowClass={() => (onRowClicked ? "cursor-pointer" : "")}
+                  onRowClicked={(event) => {
+                    if (event.data) onRowClicked?.(event.data);
+                  }}
                 />
               </div>
             </div>

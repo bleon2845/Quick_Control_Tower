@@ -335,6 +335,16 @@ export const translations = {
         inFullChartMonthly: "MONTHLY",
         inFullBlank: "(Blank)",
       },
+      help: {
+        sectionTitle: "How On Time and In Full are calculated",
+        onTimeSectionTitle: "How On Time is calculated",
+        onTimeGrossNetTitle: "How is On Time Gross and Net calculated?",
+        onTimeGrossNetBody:
+          "Gross On Time is the share of orders or ASNs that met the operational on-time rule, with no Settings adjustment.\n\nNet On Time treats late records whose Settings justification has Responsible = Customer as on time. Example: 10 ASNs with 2 late = Gross 8/10 (80%). If both late ASNs are Customer-responsible, Net is 10/10 (100%). Quick-responsible late records stay late.",
+        inFullGrossNetTitle: "How is In Full Gross and Net calculated?",
+        inFullGrossNetBody:
+          "Gross In Full is despatched orders without an Approved In Full exception in Settings.\n\nNet In Full ignores Approved exceptions whose Responsible is Customer, so customer-caused shortage or overage does not reduce the KPI. Quick-responsible Approved exceptions still count against Net.",
+      },
       settings: {
         title: "Customer KPI — Configuración",
         subtitle: "Carga y registro de novedades On Time e In Full para análisis posteriores",
@@ -343,6 +353,7 @@ export const translations = {
           outboundInFull: "Outbound In Full",
           inboundOnTime: "Inbound On Time",
         },
+        selectAllFilters: "Seleccione Year, Month y Client para cargar los registros.",
       },
       inFull: {
         badge: "IN FULL",
@@ -443,6 +454,12 @@ export const translations = {
       onTime: {
         badgeOutbound: "OUTBOUND ON TIME",
         badgeInbound: "INBOUND ON TIME",
+        lateAsns: "Late ASNs",
+        modalTitle: "Edit On Time Exception",
+        modalHint: "Update the exception, responsible and observation for this late order.",
+        selectNovedad: "Select exception",
+        saveJustification: "Save Changes",
+        justificationSaved: "Justification saved.",
         uploadTitle: "Cargar Excel",
         uploadHintOutbound:
           "Use un archivo .xlsx con las columnas On Time de Outbound. Las filas sin ORDER se omiten.",
@@ -503,7 +520,9 @@ export const translations = {
           customer: "Customer",
           order: "Order number",
           asn: "ASN ID",
-          responsible: "Responsible",
+          responsible: "Responsable",
+          novedad: "Novedad",
+          observation: "Observación",
           reportDate: "Report date",
           resolutionDate: "Resolution date (optional)",
           type: "Exception type",
@@ -515,6 +534,7 @@ export const translations = {
           order: "E.g. 26001900",
           asn: "E.g. 88421",
           comments: "E.g. Carrier delayed collection until the next cut-off…",
+          observation: "Describe the delay and any follow-up…",
           evidence: "Drag a file here or click to attach",
         },
         fields: {
@@ -2143,6 +2163,16 @@ export const translations = {
         inFullChartMonthly: "MONTHLY",
         inFullBlank: "(Blank)",
       },
+      help: {
+        sectionTitle: "How On Time and In Full are calculated",
+        onTimeSectionTitle: "How On Time is calculated",
+        onTimeGrossNetTitle: "How is On Time Gross and Net calculated?",
+        onTimeGrossNetBody:
+          "Gross On Time is the share of orders or ASNs that met the operational on-time rule, with no Settings adjustment.\n\nNet On Time treats late records whose Settings justification has Responsible = Customer as on time. Example: 10 ASNs with 2 late = Gross 8/10 (80%). If both late ASNs are Customer-responsible, Net is 10/10 (100%). Quick-responsible late records stay late.",
+        inFullGrossNetTitle: "How is In Full Gross and Net calculated?",
+        inFullGrossNetBody:
+          "Gross In Full is despatched orders without an Approved In Full exception in Settings.\n\nNet In Full ignores Approved exceptions whose Responsible is Customer, so customer-caused shortage or overage does not reduce the KPI. Quick-responsible Approved exceptions still count against Net.",
+      },
       settings: {
         title: "Customer KPI — Settings",
         subtitle: "Upload and register On Time and In Full exceptions for later KPI analysis",
@@ -2151,6 +2181,7 @@ export const translations = {
           outboundInFull: "Outbound In Full",
           inboundOnTime: "Inbound On Time",
         },
+        selectAllFilters: "Select Year, Month and Client to load records.",
       },
       inFull: {
         badge: "IN FULL",
@@ -2251,6 +2282,12 @@ export const translations = {
       onTime: {
         badgeOutbound: "OUTBOUND ON TIME",
         badgeInbound: "INBOUND ON TIME",
+        lateAsns: "Late ASNs",
+        modalTitle: "Edit On Time Exception",
+        modalHint: "Update the exception, responsible and observation for this late order.",
+        selectNovedad: "Select exception",
+        saveJustification: "Save Changes",
+        justificationSaved: "Justification saved.",
         uploadTitle: "Upload Excel",
         uploadHintOutbound:
           "Use an .xlsx file with the Outbound On Time columns. Rows without ORDER are skipped.",
@@ -2311,7 +2348,9 @@ export const translations = {
           customer: "Customer",
           order: "Order number",
           asn: "ASN ID",
-          responsible: "Responsible",
+          responsible: "Responsable",
+          novedad: "Novedad",
+          observation: "Observación",
           reportDate: "Report date",
           resolutionDate: "Resolution date (optional)",
           type: "Exception type",
@@ -2323,6 +2362,7 @@ export const translations = {
           order: "E.g. 26001900",
           asn: "E.g. 88421",
           comments: "E.g. Carrier delayed collection until the next cut-off…",
+          observation: "Describe the delay and any follow-up…",
           evidence: "Drag a file here or click to attach",
         },
         fields: {

@@ -16,6 +16,7 @@ from services.kpi_in_full import (
     normalize_in_full_order_number,
     parse_in_full_dataframe,
     parse_in_full_excel,
+    parse_kpi_year_month,
     record_from_manual,
     sanitize_in_full_patch,
     template_excel_bytes,
@@ -187,6 +188,12 @@ def test_approved_status_accepts_excel_typo() -> None:
     assert is_approved_status("APPROVED")
     assert not is_approved_status("DENIED")
     assert not is_approved_status("Pending")
+
+
+def test_parse_kpi_year_month_maps_named_month() -> None:
+    assert parse_kpi_year_month("2026", "November") == (2026, 11)
+    assert parse_kpi_year_month("All", "All") == (0, 0)
+    assert parse_kpi_year_month("", "") == (0, 0)
 
 
 def test_classify_issue_family_maps_excel_types() -> None:

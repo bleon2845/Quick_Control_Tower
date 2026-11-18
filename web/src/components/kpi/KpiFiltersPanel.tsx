@@ -28,7 +28,7 @@ export default function KpiFiltersBar({
 }: KpiFiltersProps) {
   const { t, locale } = useTranslation();
   const clients = meta?.clients ?? ["All"];
-  const singleClient = clients.length === 1;
+  const singleClient = clients.length === 1 && clients[0] !== "All";
   const lastSyncLabel = formatLastSyncDateTime(meta?.lastSync?.finishedAt, locale);
 
   return (

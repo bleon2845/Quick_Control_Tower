@@ -22,6 +22,7 @@ import {
   apiUploadKpiInFullExcel,
 } from "@/lib/api";
 import type { InFullNovedad, InFullNovedadPayload } from "@/types/kpi-in-full";
+import type { KpiFilterState } from "@/types/kpi";
 
 function emptyForm(): InFullNovedadPayload {
   return {
@@ -73,7 +74,12 @@ function novedadToForm(row: InFullNovedad): InFullNovedadPayload {
   };
 }
 
-export default function InFullSettingsSection() {
+type InFullSettingsSectionProps = {
+  filters: KpiFilterState;
+  filtersReady: boolean;
+};
+
+export default function InFullSettingsSection({ filters, filtersReady }: InFullSettingsSectionProps) {
   const { isAuthenticated, user } = useAuth();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -98,11 +104,13 @@ export default function InFullSettingsSection() {
   const canDelete = user?.profile?.name === "company_admin";
 
   const resetForm = useCallback(() => {
-    setForm(emptyForm());
+    const next = emptyForm();
+    if (filters.client && filters.client !== "All") next.customer = filters.client;
+    setForm(next);
     setQtyInput("0");
     setCostInput("");
     setEditingKey(null);
-  }, []);
+  }, [filters.client]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -110,10 +118,24 @@ export default function InFullSettingsSection() {
   }, [searchInput]);
 
   const listQuery = useQuery({
-    queryKey: ["kpi-in-full", search],
-    enabled: isAuthenticated && isCompany,
-    queryFn: () => apiListKpiInFull(null, { limit: 500, q: search }),
+    queryKey: ["kpi-in-full", search, filters.year, filters.month, filters.client],
+    enabled: isAuthenticated && isCompany && filtersReady,
+    queryFn: () =>
+      apiListKpiInFull(null, {
+        limit: 500,
+        q: search,
+        customer: filters.client,
+        year: filters.year,
+        month: filters.month,
+      }),
   });
+
+  useEffect(() => {
+    if (editingKey) return;
+    if (filters.client && filters.client !== "All") {
+      setForm((current) => (current.customer === filters.client ? current : { ...current, customer: filters.client }));
+    }
+  }, [editingKey, filters.client]);
 
   const metaQuery = useQuery({
     queryKey: ["kpi-in-full", "inbound-meta"],
@@ -375,10 +397,6 @@ export default function InFullSettingsSection() {
 
   return (
       <section className="space-y-6">
-        <div className="inline-flex items-center gap-2 rounded-full border border-quick-yellow/30 bg-quick-yellow/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-quick-yellow">
-          {t("kpi.inFull.badge")}
-        </div>
-
         {feedback && (
           <div
             className={`rounded-lg border px-4 py-3 text-sm ${
@@ -483,7 +501,11 @@ export default function InFullSettingsSection() {
             </div>
           </div>
 
-          {listQuery.isLoading ? (
+          {!filtersReady ? (
+            <p className="px-5 py-10 text-center text-sm text-quick-gray-light">
+              {t("kpi.settings.selectAllFilters")}
+            </p>
+          ) : listQuery.isLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="h-8 w-8 animate-spin text-ledger-ink" />
             </div>

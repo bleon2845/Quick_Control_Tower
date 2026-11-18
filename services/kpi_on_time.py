@@ -27,6 +27,13 @@ _SCHEMA_READY = False
 
 STREAMS: tuple[str, ...] = ("outbound", "inbound")
 
+ON_TIME_NOVEDAD_OPTIONS: tuple[str, ...] = (
+    "Retraso en Asignación de Vehículo",
+    "Cliente Modifica Fecha de Entrega",
+)
+
+ON_TIME_RESPONSIBLE_OPTIONS: tuple[str, ...] = ("Quick", "Customer")
+
 EXCEL_COLUMNS: tuple[str, ...] = (
     "CUSTOMER",
     "REPORT DATE",
@@ -139,6 +146,24 @@ _EXISTING_KEYS_SQL = text(
     """
 ).bindparams(bindparam("orders", expanding=True))
 
+_CUSTOMER_RESPONSIBLE_SQL = text(
+    """
+    SELECT order_number
+    FROM kpi_on_time_novedad
+    WHERE stream = :stream
+      AND UPPER(BTRIM(COALESCE(responsible, ''))) = 'CUSTOMER'
+    """
+)
+
+_JUSTIFICATIONS_SQL = text(
+    """
+    SELECT order_number, issue_type, responsible, comments
+    FROM kpi_on_time_novedad
+    WHERE stream = :stream
+      AND order_number IN :orders
+    """
+).bindparams(bindparam("orders", expanding=True))
+
 _INBOUND_DATES_SQL = text(
     """
     SELECT
@@ -166,6 +191,20 @@ _REFRESH_TOKEN_SQL = text(
 )
 
 
+def _sql_statements(body: str) -> list[str]:
+    statements: list[str] = []
+    for raw in body.split(";"):
+        lines = [
+            line
+            for line in raw.splitlines()
+            if line.strip() and not line.strip().startswith("--")
+        ]
+        stmt = "\n".join(lines).strip()
+        if stmt:
+            statements.append(stmt)
+    return statements
+
+
 def ensure_kpi_on_time_schema(eng: Engine | None = None) -> None:
     global _SCHEMA_READY
     if _SCHEMA_READY:
@@ -173,9 +212,8 @@ def ensure_kpi_on_time_schema(eng: Engine | None = None) -> None:
     db = eng or engine
     scripts = Path(__file__).resolve().parents[1] / "scripts"
     body = (scripts / "109_kpi_on_time.sql").read_text(encoding="utf-8")
-    statements = [s.strip() for s in body.split(";") if s.strip() and not s.strip().startswith("--")]
     with db.begin() as conn:
-        for stmt in statements:
+        for stmt in _sql_statements(body):
             conn.execute(text(stmt))
     _SCHEMA_READY = True
 
@@ -477,9 +515,11 @@ _PATCH_COLUMNS: dict[str, str] = {
     "resolution_date": "resolution_date",
     "type": "issue_type",
     "issue_type": "issue_type",
+    "novedad": "issue_type",
     "responsible": "responsible",
     "status": "status",
     "comments": "comments",
+    "observation": "comments",
 }
 
 
@@ -566,3 +606,152 @@ def on_time_refresh_token(*, stream: str, eng: Engine | None = None) -> str:
     with db.connect() as conn:
         value = conn.execute(_REFRESH_TOKEN_SQL, {"stream": normalize_stream(stream)}).scalar()
     return str(value or "0")
+
+
+def row_order_number(row: dict[str, Any], stream: str) -> str:
+    stream_value = normalize_stream(stream)
+    keys = ("ID", "orderNumber", "ASN_ID", "asnId") if stream_value == "inbound" else ("ORDERNUMBER", "orderNumber")
+    for key in keys:
+        value = _as_order(row.get(key))
+        if value:
+            return value
+    return ""
+
+
+def load_customer_responsible_orders(
+    stream: str,
+    *,
+    eng: Engine | None = None,
+) -> set[str]:
+    db = eng or engine
+    ensure_kpi_on_time_schema(db)
+    with db.connect() as conn:
+        rows = conn.execute(
+            _CUSTOMER_RESPONSIBLE_SQL,
+            {"stream": normalize_stream(stream)},
+        ).fetchall()
+    return {str(row.order_number).strip() for row in rows if str(row.order_number or "").strip()}
+
+
+def apply_on_time_net(
+    summary: dict[str, Any],
+    late_order_ids: set[str],
+    customer_orders: set[str],
+) -> dict[str, Any]:
+    """Treat Customer-responsible late orders as on time for the Net KPI."""
+    total = int(summary.get("total_orders") or 0)
+    on_time = int(summary.get("on_time_orders") or 0)
+    late = int(summary.get("late_orders") or 0)
+    excused = len({order for order in late_order_ids if order in customer_orders})
+    excused = min(excused, late)
+    net_on_time = min(on_time + excused, total) if total else 0
+    net_late = max(total - net_on_time, 0)
+    summary["on_time_net_orders"] = net_on_time
+    summary["late_net_orders"] = net_late
+    summary["on_time_net_pct"] = round((net_on_time / total) * 100, 1) if total else 0
+    summary["late_net_pct"] = round((net_late / total) * 100, 1) if total else 0
+    summary["on_time_customer_excused"] = excused
+    return summary
+
+
+def load_justification_map(
+    stream: str,
+    orders: list[str],
+    *,
+    eng: Engine | None = None,
+) -> dict[str, dict[str, str]]:
+    unique = [order for order in dict.fromkeys(orders) if order]
+    if not unique:
+        return {}
+    db = eng or engine
+    ensure_kpi_on_time_schema(db)
+    with db.connect() as conn:
+        rows = conn.execute(
+            _JUSTIFICATIONS_SQL,
+            {"stream": normalize_stream(stream), "orders": unique},
+        ).fetchall()
+    found: dict[str, dict[str, str]] = {}
+    for row in rows:
+        found[str(row.order_number)] = {
+            "issue_type": str(row.issue_type or ""),
+            "responsible": str(row.responsible or ""),
+            "comments": str(row.comments or ""),
+        }
+    return found
+
+
+def attach_justifications(
+    stream: str,
+    rows: list[dict[str, Any]],
+    *,
+    justifications: dict[str, dict[str, str]] | None = None,
+    eng: Engine | None = None,
+) -> list[dict[str, Any]]:
+    stream_value = normalize_stream(stream)
+    if not rows:
+        return []
+    mapping = justifications
+    if mapping is None:
+        mapping = load_justification_map(
+            stream_value,
+            [row_order_number(row, stream_value) for row in rows],
+            eng=eng,
+        )
+    attached: list[dict[str, Any]] = []
+    for row in rows:
+        key = row_order_number(row, stream_value)
+        just = mapping.get(key) or {}
+        attached.append(
+            {
+                **row,
+                "NOVEDAD": just.get("issue_type") or "",
+                "RESPONSIBLE": just.get("responsible") or "",
+                "OBSERVATION": just.get("comments") or "",
+            }
+        )
+    return attached
+
+
+def justification_report_headers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """English Late On Time report columns: Responsible, Observation, Novedad."""
+    remapped: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        novedad = item.pop("NOVEDAD", "")
+        if "Novedad" in item:
+            novedad = item.pop("Novedad") or novedad
+        responsible = item.pop("RESPONSIBLE", "")
+        if "Responsible" in item:
+            responsible = item.pop("Responsible") or responsible
+        observation = item.pop("OBSERVATION", "")
+        if "Observation" in item:
+            observation = item.pop("Observation") or observation
+        item["Responsible"] = responsible or ""
+        item["Observation"] = observation or ""
+        item["Novedad"] = novedad or ""
+        remapped.append(item)
+    return remapped
+
+
+def upsert_on_time_justification(
+    *,
+    stream: str,
+    order_number: str,
+    customer: str = "",
+    novedad: str = "",
+    responsible: str = "",
+    observation: str = "",
+    actor: str = "",
+    eng: Engine | None = None,
+) -> dict[str, Any]:
+    record = record_from_manual(
+        {
+            "orderNumber": order_number,
+            "customer": customer,
+            "type": novedad,
+            "responsible": responsible,
+            "comments": observation,
+        },
+        stream=stream,
+    )
+    return upsert_on_time_records([record], stream=stream, source="manual", actor=actor, eng=eng)

@@ -421,6 +421,17 @@ def build_late_asn_table(
     return late_asns[list(LATE_ASN_TABLE_COLUMNS)].reset_index(drop=True)
 
 
+def late_asn_ids(
+    df: pd.DataFrame,
+    *,
+    type_filter: str | None = None,
+) -> set[str]:
+    table = build_late_asn_table(df, type_filter=type_filter)
+    if table.empty or "ID" not in table.columns:
+        return set()
+    return {str(value).strip() for value in table["ID"].tolist() if str(value).strip()}
+
+
 def client_has_product_images(
     df: pd.DataFrame,
     image_column: str = "ITEM_PRODUCTIMAGEURL",

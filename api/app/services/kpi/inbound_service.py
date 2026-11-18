@@ -28,8 +28,15 @@ from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, get_pipeline_last_s
 from services.inbound_asn_pipeline import HISTORICAL_DATE_COLUMN
 from services.inbound_summary_deltas import build_inbound_summary_deltas
 from services.kpi_chart_data import inbound_historical_chart_data
-from services.kpi_help_text import inbound_ontime_help
+from services.kpi_help_text import inbound_ontime_help, on_time_gross_net_help
 from services.kpi_json import dataframe_to_records, summary_dict
+from services.kpi_on_time import (
+    apply_on_time_net,
+    attach_justifications,
+    justification_report_headers,
+    load_customer_responsible_orders,
+    on_time_refresh_token,
+)
 
 DISPLAY_DATE_COLUMNS = [
     "ESTIMATEDDELIVERY",
@@ -45,6 +52,11 @@ EMPTY_SUMMARY = {
     "late_orders": 0,
     "on_time_pct": 0,
     "late_pct": 0,
+    "on_time_net_orders": 0,
+    "on_time_net_pct": 0,
+    "late_net_orders": 0,
+    "late_net_pct": 0,
+    "on_time_customer_excused": 0,
     "quantity_expected": 0,
     "quantity_received": 0,
     "quantity_received_pct": 0,
@@ -132,13 +144,20 @@ def _params_hash(params: KpiFilterParams, **extra: str) -> str:
     )
 
 
-def _inbound_summary_for_df(df: pd.DataFrame) -> dict[str, Any]:
-    return asn_analysis.calculate_poreference_on_time_summary(
+def _inbound_summary_for_df(
+    df: pd.DataFrame,
+    *,
+    customer_orders: set[str] | None = None,
+) -> dict[str, Any]:
+    summary = asn_analysis.calculate_poreference_on_time_summary(
         df,
         order_column="POREFERENCE",
         status_column="ON_TIME",
         type_column="TYPE",
     )
+    if customer_orders is None:
+        return summary
+    return apply_on_time_net(summary, asn_analysis.late_asn_ids(df), customer_orders)
 
 
 def _tab_charts_payload(
@@ -153,7 +172,12 @@ def _tab_charts_payload(
     df_hist = _filter_tab_df(df_historical, type_filter)
     df_raw_tab = _filter_tab_df(df_raw, type_filter)
 
-    summary = _inbound_summary_for_df(df_tab)
+    try:
+        customer_orders = load_customer_responsible_orders("inbound")
+    except Exception:
+        customer_orders = set()
+
+    summary = _inbound_summary_for_df(df_tab, customer_orders=customer_orders)
     summary_payload = summary_dict(summary)
     summary_deltas = build_inbound_summary_deltas(
         df_raw_tab,
@@ -162,7 +186,9 @@ def _tab_charts_payload(
         period=params.period,
         client=params.client,
         summary_current=summary_payload,
-        calculate_summary=lambda frame: summary_dict(_inbound_summary_for_df(frame)),
+        calculate_summary=lambda frame: summary_dict(
+            _inbound_summary_for_df(frame, customer_orders=customer_orders)
+        ),
     )
     charts = inbound_historical_chart_data(
         df_hist,
@@ -192,7 +218,11 @@ def build_inbound_meta(user: AppUser) -> dict[str, Any]:
 
 def build_inbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, Any]:
     refresh = get_analytics_refresh_token()
-    params_hash = _params_hash(params, section="summary")
+    try:
+        on_time_token = on_time_refresh_token(stream="inbound")
+    except Exception:
+        on_time_token = "0"
+    params_hash = _params_hash(params, section="summary", on_time=on_time_token)
 
     def _build() -> dict[str, Any]:
         frames, err = _load_frames(user, params)
@@ -201,23 +231,29 @@ def build_inbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, A
         assert frames is not None
         _, df_filtered, df_detail_view = frames
 
-        summary_all = asn_analysis.calculate_poreference_on_time_summary(
-            df_filtered,
-            order_column="POREFERENCE",
-            status_column="ON_TIME",
-            type_column="TYPE",
-        )
+        try:
+            customer_orders = load_customer_responsible_orders("inbound")
+        except Exception:
+            customer_orders = set()
+        summary_all = _inbound_summary_for_df(df_filtered, customer_orders=customer_orders)
         by_type = asn_analysis.calculate_poreference_on_time_summary_by_type(
             df_filtered,
             order_column="POREFERENCE",
             status_column="ON_TIME",
             type_column="TYPE",
         )
+        for type_key, type_summary in by_type.items():
+            type_df = df_filtered
+            if type_key in {"NORMAL", "RETURN"}:
+                type_df = _filter_tab_df(df_filtered, type_key)
+            apply_on_time_net(type_summary, asn_analysis.late_asn_ids(type_df), customer_orders)
 
-        help_panel = None
+        help_panels: list[dict[str, str]] = []
+        title, body = on_time_gross_net_help()
+        help_panels.append({"title": title, "body": body})
         if params.client != "All":
-            title, body = inbound_ontime_help(params.client)
-            help_panel = {"title": title, "body": body}
+            client_title, client_body = inbound_ontime_help(params.client)
+            help_panels.append({"title": client_title, "body": client_body})
 
         return {
             "empty": False,
@@ -235,7 +271,7 @@ def build_inbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, A
                 "RETURN": summary_dict(by_type.get("RETURN", EMPTY_SUMMARY)),
             },
             "detailTableMeta": {"totalRows": int(len(df_detail_view))},
-            "measurementHelp": help_panel,
+            "measurementHelp": help_panels,
         }
 
     return with_kpi_last_sync(
@@ -258,7 +294,11 @@ def build_inbound_charts(
 ) -> dict[str, Any]:
     tab_key, type_filter = _resolve_tab(tab)
     refresh = get_analytics_refresh_token()
-    params_hash = _params_hash(params, section="charts", tab=tab_key)
+    try:
+        on_time_token = on_time_refresh_token(stream="inbound")
+    except Exception:
+        on_time_token = "0"
+    params_hash = _params_hash(params, section="charts", tab=tab_key, on_time=on_time_token)
 
     def _build() -> dict[str, Any]:
         frames, err = _load_frames(user, params)
@@ -306,6 +346,10 @@ def build_inbound_table(
         return {"error": f"Unknown table: {table}", "rows": [], "totalRows": 0}
 
     refresh = get_analytics_refresh_token()
+    try:
+        on_time_token = on_time_refresh_token(stream="inbound") if table == "late_asns" else "0"
+    except Exception:
+        on_time_token = "0"
     params_hash = _params_hash(
         params,
         section="tables",
@@ -313,6 +357,7 @@ def build_inbound_table(
         table=table,
         page=str(page),
         page_size=str(page_size),
+        on_time=on_time_token,
     )
 
     def _build() -> dict[str, Any]:
@@ -328,7 +373,9 @@ def build_inbound_table(
             total = int(len(late_df))
             start = (page - 1) * page_size
             page_df = late_df.iloc[start : start + page_size]
-            rows = dataframe_to_records(page_df, limit=None)
+            rows = justification_report_headers(
+                attach_justifications("inbound", dataframe_to_records(page_df, limit=None))
+            )
             result_page = page
             result_page_size = page_size
         else:

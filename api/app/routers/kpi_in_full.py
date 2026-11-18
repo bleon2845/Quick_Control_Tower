@@ -83,9 +83,13 @@ def list_in_full(
     offset: Annotated[int, Query(ge=0)] = 0,
     q: Annotated[str, Query()] = "",
     customer: Annotated[str, Query()] = "",
+    year: Annotated[str, Query()] = "",
+    month: Annotated[str, Query()] = "",
 ) -> dict[str, Any]:
     scoped = enforce_client_for_user((customer or "").strip() or "All", auth.user)
-    return list_in_full_novedades(limit=limit, offset=offset, q=q, customer=scoped)
+    return list_in_full_novedades(
+        limit=limit, offset=offset, q=q, customer=scoped, year=year, month=month
+    )
 
 
 @router.get("/template")

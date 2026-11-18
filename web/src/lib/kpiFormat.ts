@@ -23,6 +23,12 @@ export function inFullComplianceAccent(pct: number | null | undefined): "green" 
   return "yellow";
 }
 
+export function lateComplianceAccent(pct: number | null | undefined): "green" | "yellow" | "red" {
+  const value = Number(pct);
+  if (!Number.isFinite(value)) return "red";
+  return inFullComplianceAccent(100 - value);
+}
+
 export const MONTHS = [
   "All",
   "January",
@@ -49,4 +55,19 @@ export function currentKpiYearMonth(now: Date = new Date()): { year: string; mon
     year: String(now.getFullYear()),
     month: MONTHS[now.getMonth() + 1],
   };
+}
+
+export function kpiSettingsFiltersReady(filters: {
+  year: string;
+  month: string;
+  client: string;
+}): boolean {
+  return (
+    Boolean(filters.year) &&
+    filters.year !== "All" &&
+    Boolean(filters.month) &&
+    filters.month !== "All" &&
+    Boolean(filters.client) &&
+    filters.client !== "All"
+  );
 }

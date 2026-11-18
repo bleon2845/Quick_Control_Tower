@@ -7,14 +7,21 @@ import {
   apiGetOutboundMeta,
   apiGetOutboundTable,
 } from "@/lib/api";
-import { formatDecimal, formatNumber, formatPct, inFullComplianceAccent } from "@/lib/kpiFormat";
+import {
+  formatDecimal,
+  formatNumber,
+  formatPct,
+  inFullComplianceAccent,
+  lateComplianceAccent,
+} from "@/lib/kpiFormat";
 import {
   defaultOutboundKpiFilters,
   useKpiProgressiveDashboard,
 } from "@/hooks/useKpiProgressiveDashboard";
 import KpiModuleFrame from "@/components/platform/KpiModuleFrame";
 import KpiFiltersBar from "@/components/kpi/KpiFiltersPanel";
-import KpiCard, { HelpPanel, KpiGrid, SectionTitle } from "@/components/kpi/KpiCard";
+import KpiCard, { KpiGrid, SectionTitle } from "@/components/kpi/KpiCard";
+import KpiCalculationHelp from "@/components/kpi/KpiCalculationHelp";
 import { ChartCard } from "@/components/kpi/charts/ChartCard";
 import LazyEChart from "@/components/kpi/charts/LazyEChart";
 import LazyDetailTable from "@/components/kpi/LazyDetailTable";
@@ -247,12 +254,14 @@ export default function OutboundDashboardView() {
           className="transition-opacity duration-300 ease-out"
           style={{ opacity: refreshing ? 0.85 : 1 }}
         >
+          <KpiCalculationHelp items={data.measurementHelp} includeInFull />
+
           <KpiSectionTitle
             title="Orders Compliance"
             updatedAt={zoneTimestamps.summary}
             onRefresh={refresh}
           />
-          <KpiGrid cols={isLanders ? 6 : 4}>
+          <KpiGrid cols={isLanders ? 9 : 7}>
             <KpiCard
               label="Total Orders"
               value={formatNumber(summary.total_orders)}
@@ -263,26 +272,51 @@ export default function OutboundDashboardView() {
             />
             <KpiCard
               label="On Time"
+              badge="Gross"
               value={formatPct(summary.on_time_pct)}
               sublabel={`${formatNumber(summary.on_time_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent="green"
+              accent="yellow"
               delta={summaryDelta(summaryDeltas, "on_time_pct")}
-              deltaDrivesAccent
             />
             <KpiCard
               label="Late"
+              badge="Gross"
               value={formatPct(summary.late_pct)}
               sublabel={`${formatNumber(summary.late_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent="red"
+              accent="yellow"
               delta={summaryDelta(summaryDeltas, "late_pct")}
-              deltaDrivesAccent
+            />
+            <KpiCard
+              label="On Time"
+              badge="Net"
+              value={formatPct(summary.on_time_net_pct ?? summary.on_time_pct)}
+              sublabel={`${formatNumber(summary.on_time_net_orders ?? summary.on_time_orders)} / ${formatNumber(summary.total_orders)}`}
+              accent={inFullComplianceAccent(summary.on_time_net_pct ?? summary.on_time_pct)}
+              delta={summaryDelta(summaryDeltas, "on_time_net_pct")}
+            />
+            <KpiCard
+              label="Late"
+              badge="Net"
+              value={formatPct(summary.late_net_pct ?? summary.late_pct)}
+              sublabel={`${formatNumber(summary.late_net_orders ?? summary.late_orders)} / ${formatNumber(summary.total_orders)}`}
+              accent={lateComplianceAccent(summary.late_net_pct ?? summary.late_pct)}
+              delta={summaryDelta(summaryDeltas, "late_net_pct")}
             />
             <KpiCard
               label="In Full"
+              badge="Gross"
               value={formatPct(summary.in_full_pct)}
               sublabel={`${formatNumber(summary.in_full_orders)} / ${formatNumber(summary.total_orders)}`}
               accent={inFullComplianceAccent(summary.in_full_pct)}
               delta={summaryDelta(summaryDeltas, "in_full_pct")}
+            />
+            <KpiCard
+              label="In Full"
+              badge="Net"
+              value={formatPct(summary.in_full_net_pct ?? summary.in_full_pct)}
+              sublabel={`${formatNumber(summary.in_full_net_orders ?? summary.in_full_orders)} / ${formatNumber(summary.total_orders)}`}
+              accent={inFullComplianceAccent(summary.in_full_net_pct ?? summary.in_full_pct)}
+              delta={summaryDelta(summaryDeltas, "in_full_net_pct")}
             />
             {isLanders && (
               <>
@@ -305,10 +339,6 @@ export default function OutboundDashboardView() {
               </>
             )}
           </KpiGrid>
-
-          {data.measurementHelp?.map((h) => (
-            <HelpPanel key={h.title} title={h.title} body={h.body} />
-          ))}
 
           <SectionTitle>Orders Lines &amp; Quantity</SectionTitle>
           <KpiGrid cols={4}>

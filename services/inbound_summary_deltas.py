@@ -32,7 +32,9 @@ CLIENT_COLUMN = "CLIENTSHORTNAME"
 INBOUND_SUMMARY_DELTA_METRICS: tuple[str, ...] = (
     "total_orders",
     "on_time_pct",
+    "on_time_net_pct",
     "late_pct",
+    "late_net_pct",
     "quantity_expected",
     "quantity_received",
     "quantity_received_pct",
@@ -40,12 +42,14 @@ INBOUND_SUMMARY_DELTA_METRICS: tuple[str, ...] = (
     "total_lines",
 )
 
-INVERSE_DELTA_METRICS = frozenset({"late_pct", "quantity_pending"})
+INVERSE_DELTA_METRICS = frozenset({"late_pct", "late_net_pct", "quantity_pending"})
 
 METRIC_VALUE_KIND: dict[str, str] = {
     "total_orders": "count",
     "on_time_pct": "percent",
+    "on_time_net_pct": "percent",
     "late_pct": "percent",
+    "late_net_pct": "percent",
     "quantity_expected": "count",
     "quantity_received": "count",
     "quantity_received_pct": "percent",
