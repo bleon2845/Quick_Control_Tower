@@ -80,7 +80,7 @@ function LineDot({ line }: { line: TransportSummaryLine }) {
   return (
     <span
       aria-hidden
-      className="mr-2 inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] align-[-1px]"
+      className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-[2px] align-[-1px]"
       style={{ background: LINE_COLOR[line] }}
     />
   );
@@ -294,22 +294,22 @@ function StageCards({ cards }: { cards: TransportSummaryStageCard[] }) {
 }
 
 function DailySpark({ row, color }: { row: TransportSummaryLineRow; color: string }) {
-  const w = 120;
-  const h = 22;
+  const w = 72;
+  const h = 16;
   const { current, previous } = row.daily;
   const days = Math.max(previous.length, current.length, 2);
   const max = Math.max(1, ...current, ...previous) * 1.05;
-  const x = (i: number) => 2 + (i / (days - 1)) * (w - 4);
-  const y = (v: number) => h - 2 - (v / max) * (h - 4);
+  const x = (i: number) => 1 + (i / (days - 1)) * (w - 2);
+  const y = (v: number) => h - 1 - (v / max) * (h - 2);
   const path = (values: number[]) => values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const last = current.length - 1;
   return (
     <svg width={w} height={h} aria-hidden className="shrink-0">
       {previous.length > 1 ? (
-        <polyline points={path(previous)} fill="none" stroke="#BDB8AC" strokeWidth={1.2} strokeDasharray="3 3" />
+        <polyline points={path(previous)} fill="none" stroke="#BDB8AC" strokeWidth={1} strokeDasharray="2 2" />
       ) : null}
-      {current.length > 1 ? <polyline points={path(current)} fill="none" stroke={color} strokeWidth={1.8} /> : null}
-      {last >= 0 ? <circle cx={x(last)} cy={y(current[last])} r={2.2} fill={color} /> : null}
+      {current.length > 1 ? <polyline points={path(current)} fill="none" stroke={color} strokeWidth={1.4} /> : null}
+      {last >= 0 ? <circle cx={x(last)} cy={y(current[last])} r={1.6} fill={color} /> : null}
     </svg>
   );
 }
@@ -347,12 +347,13 @@ function LinesTable({ data }: { data: SummaryData }) {
     fill(t("brokerage.summaryPanel.vsPrevious"), { month: monthName, previous: prevName }),
     dailyTitle,
   ];
+  const colWidths = ["11%", "9%", "7%", "8%", "9%", "9%", "9%", "7%", "11%", "20%"];
   return (
     <div className="fin-table-wrap mb-2 rounded-lg border border-ledger-rule">
-      <table className="fin-table fin-table-compliance fin-table-transport min-w-[1100px]">
+      <table className="fin-table fin-table-compliance fin-table-transport">
         <colgroup>
-          {headers.map((col) => (
-            <col key={col} />
+          {headers.map((col, i) => (
+            <col key={col} style={{ width: colWidths[i] }} />
           ))}
         </colgroup>
         <thead>
@@ -383,12 +384,12 @@ function LinesTable({ data }: { data: SummaryData }) {
               <td className={`text-center tabular-nums ${growthTone(row.monthGrowth)}`}>
                 <Growth value={row.monthGrowth} />
               </td>
-              <td className="text-center tabular-nums">
-                <span className="inline-flex items-center justify-center gap-2">
+              <td className="fin-daily text-center tabular-nums">
+                <span className="fin-daily-inner">
                   <DailySpark row={row} color={LINE_COLOR[row.line]} />
-                  <span className="min-w-[64px]">
-                    <span className="block font-semibold">{usdShort(row.daily.total)}</span>
-                    <span className={`text-[10px] ${growthTone(row.daily.pace)}`}>
+                  <span className="min-w-0 shrink truncate text-left">
+                    <span className="block font-semibold leading-tight">{usdShort(row.daily.total)}</span>
+                    <span className={`block text-[10px] leading-tight ${growthTone(row.daily.pace)}`}>
                       <Growth value={row.daily.pace} />
                     </span>
                   </span>
@@ -408,8 +409,11 @@ function LinesTable({ data }: { data: SummaryData }) {
             <td className={`text-center tabular-nums ${growthTone(total.monthGrowth)}`}>
               <Growth value={total.monthGrowth} />
             </td>
-            <td className="text-center tabular-nums">
-              {usdShort(total.dailyTotal)} <Growth value={total.dailyPace} />
+            <td className="fin-daily text-center tabular-nums">
+              <span className="fin-daily-inner">
+                <span className="font-semibold">{usdShort(total.dailyTotal)}</span>
+                <Growth value={total.dailyPace} />
+              </span>
             </td>
           </tr>
         </tbody>
@@ -499,10 +503,11 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
   const headers = [t("brokerage.summaryPanel.line"), ...labels.map((label) => label.split(" ")[0])];
   return (
     <div className="fin-table-wrap mb-2 rounded-lg border border-ledger-rule">
-      <table className="fin-table fin-table-compliance fin-table-transport min-w-[960px]">
+      <table className="fin-table fin-table-compliance fin-table-transport">
         <colgroup>
-          {headers.map((col) => (
-            <col key={col} />
+          <col style={{ width: "12%" }} />
+          {labels.map((label) => (
+            <col key={label} />
           ))}
         </colgroup>
         <thead>
@@ -536,10 +541,10 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
                     const v = valueOf(line, i);
                     const g = i ? change(v, valueOf(line, i - 1)) : null;
                     return (
-                      <td key={label} className={`text-center tabular-nums ${growthTone(g)}`}>
-                        {fmt(v)}
+                      <td key={label} className={`text-center tabular-nums leading-tight ${growthTone(g)}`}>
+                        <span className="block">{fmt(v)}</span>
                         {i > 0 ? (
-                          <span className="block text-[10px]">
+                          <span className="block text-[9px] font-normal leading-tight">
                             <Growth value={g} />
                           </span>
                         ) : null}
@@ -553,10 +558,13 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
           <tr className="fin-total-row">
             <td className="fin-left text-center">{t("brokerage.summaryPanel.allLines")}</td>
             {totals.map((v, i) => (
-              <td key={labels[i]} className={`text-center tabular-nums ${growthTone(i ? change(v, totals[i - 1]) : null)}`}>
-                {fmt(v)}
+              <td
+                key={labels[i]}
+                className={`text-center tabular-nums leading-tight ${growthTone(i ? change(v, totals[i - 1]) : null)}`}
+              >
+                <span className="block">{fmt(v)}</span>
                 {i > 0 ? (
-                  <span className="block text-[10px] font-normal">
+                  <span className="block text-[9px] font-normal leading-tight">
                     <Growth value={change(v, totals[i - 1])} />
                   </span>
                 ) : null}
