@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { apiGetMe, apiLogout, AuthUser } from "@/lib/api";
+import { canAccessFeature, canAccessHref } from "@/lib/feature-access";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -19,6 +20,11 @@ interface AuthContextValue {
   login: (user: AuthUser) => void;
   logout: () => void;
   hasPermission: (permission: string) => boolean;
+  hasFeature: (pageKey: string, featureKey: string, options?: { write?: boolean }) => boolean;
+  canAccessPath: (
+    href: string,
+    options?: { write?: boolean; exact?: boolean },
+  ) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -74,6 +80,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const hasFeature = useCallback(
+    (pageKey: string, featureKey: string, options?: { write?: boolean }) =>
+      canAccessFeature(user, pageKey, featureKey, options),
+    [user],
+  );
+
+  const canAccessPath = useCallback(
+    (href: string, options?: { write?: boolean; exact?: boolean }) =>
+      canAccessHref(user, href, options),
+    [user],
+  );
+
   const value = useMemo(
     () => ({
       user,
@@ -82,8 +100,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       hasPermission,
+      hasFeature,
+      canAccessPath,
     }),
-    [user, isLoading, login, logout, hasPermission],
+    [user, isLoading, login, logout, hasPermission, hasFeature, canAccessPath],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

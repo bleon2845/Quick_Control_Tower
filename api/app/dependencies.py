@@ -129,3 +129,73 @@ def require_users_admin(
             detail="User administration permission required",
         )
     return auth
+
+
+def _effective_features_for_user(user_id: int) -> dict:
+    from sqlalchemy import text
+
+    from services.app_auth_store import find_user_by_id
+    from services.database import engine
+    from services.profile_dashboard import ensure_user_profile
+    from services.user_features import resolve_effective_features
+
+    user = find_user_by_id(user_id)
+    if user is None:
+        return {"full_access": False, "items": []}
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT profile_id FROM app_users WHERE id = :id"),
+            {"id": user_id},
+        ).first()
+    profile_id = int(row.profile_id) if row and row.profile_id else None
+    profile = ensure_user_profile(user_id, user.user_type, profile_id)
+    return resolve_effective_features(
+        user_type=user.user_type,
+        profile_key=profile.name,
+        user_id=user_id,
+    )
+
+
+def require_feature(page_key: str, feature_key: str, *, write: bool = False):
+    """FastAPI dependency factory: require a catalog feature (read or write)."""
+
+    def _dependency(
+        auth: Annotated[AuthContext, Depends(require_auth_context)],
+    ) -> AuthContext:
+        from services.user_features import feature_allows
+
+        features = _effective_features_for_user(auth.user.id)
+        if feature_allows(features, page_key, feature_key, write=write):
+            return auth
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Feature access required",
+        )
+
+    return _dependency
+
+
+def require_page_access(page_key: str, *, write: bool = False):
+    """Require any feature under a page_key (or full admin access)."""
+
+    def _dependency(
+        auth: Annotated[AuthContext, Depends(require_auth_context)],
+    ) -> AuthContext:
+        features = _effective_features_for_user(auth.user.id)
+        if features.get("full_access"):
+            return auth
+        items = features.get("items") or []
+        for item in items:
+            if item.get("page_key") != page_key:
+                continue
+            if write:
+                if item.get("can_write"):
+                    return auth
+            elif item.get("can_read") or item.get("can_write"):
+                return auth
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Page access required",
+        )
+
+    return _dependency

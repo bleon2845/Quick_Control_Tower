@@ -23,7 +23,7 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import BrandLogo from "@/components/BrandLogo";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useAuth } from "@/context/AuthContext";
@@ -48,10 +48,6 @@ const SETTINGS_ETL_STATUS_PATH = "/platform/settings/etl-status";
 const customerKpiItems: NavItem[] = [
   { href: `${CUSTOMER_KPI_PATH}/inbound`, labelKey: "sidebar.inbound", icon: PackageOpen },
   { href: `${CUSTOMER_KPI_PATH}/outbound`, labelKey: "sidebar.outbound", icon: Truck },
-];
-
-const customerKpiCompanyItems: NavItem[] = [
-  ...customerKpiItems,
   { href: `${CUSTOMER_KPI_PATH}/settings`, labelKey: "sidebar.customerKpiSettings", icon: Settings },
 ];
 
@@ -86,9 +82,26 @@ type SidebarProps = {
 export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
   const { t } = useTranslation();
-  const { user, hasPermission } = useAuth();
+  const { user, canAccessPath } = useAuth();
   const isClient = user?.userType === "client";
-  const canManageUsers = hasPermission("users");
+  const fullAccess = Boolean(user?.features?.fullAccess || user?.profile?.name === "company_admin");
+
+  const filterItems = useCallback(
+    (items: NavItem[]) => {
+      if (fullAccess) return items;
+      // Exact href match so nested settings routes do not inherit a parent feature.
+      return items.filter((item) => canAccessPath(item.href, { exact: true }));
+    },
+    [canAccessPath, fullAccess],
+  );
+
+  const visibleKpiItems = useMemo(() => filterItems(customerKpiItems), [filterItems]);
+  const visibleFinancesItems = useMemo(() => filterItems(financesItems), [filterItems]);
+  const visibleWarehouseItems = useMemo(() => filterItems(warehouseItems), [filterItems]);
+  const visibleBrokerageItems = useMemo(() => filterItems(brokerageItems), [filterItems]);
+  const visibleSettingsItems = useMemo(() => filterItems(settingsItems), [filterItems]);
+  const showCommercial = fullAccess || canAccessPath(COMMERCIAL_PATH);
+  const showRates = fullAccess || canAccessPath(RATES_PATH);
 
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const kpiActive = pendingHref?.startsWith(CUSTOMER_KPI_PATH) ?? pathname.startsWith(CUSTOMER_KPI_PATH);
@@ -160,45 +173,48 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
     setOpen: (fn: (v: boolean) => boolean) => void,
     active: boolean,
     items: NavItem[],
-  ) => (
-    <div className="space-y-1">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`${linkClass(path, active)} w-full justify-between`}
-      >
-        <span className="flex items-center gap-3">
-          <Icon className="h-5 w-5 shrink-0 text-quick-yellow" />
-          {!collapsed && <span>{t(labelKey)}</span>}
-        </span>
-        {!collapsed && (
-          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        )}
-      </button>
+  ) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-1">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`${linkClass(path, active)} w-full justify-between`}
+        >
+          <span className="flex items-center gap-3">
+            <Icon className="h-5 w-5 shrink-0 text-quick-yellow" />
+            {!collapsed && <span>{t(labelKey)}</span>}
+          </span>
+          {!collapsed && (
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          )}
+        </button>
 
-      {open && !collapsed && (
-        <div className="ml-3 space-y-1 border-l border-quick-yellow/20 pl-3">
-          {items.map((item) => {
-            const ItemIcon = item.icon;
-            const itemActive = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch
-                onClick={() => setPendingHref(item.href)}
-                className={linkClass(item.href, itemActive)}
-                title={collapsed ? t(item.labelKey) : undefined}
-              >
-                <ItemIcon className="h-4 w-4 shrink-0" />
-                <span>{t(item.labelKey)}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+        {open && !collapsed && (
+          <div className="ml-3 space-y-1 border-l border-quick-yellow/20 pl-3">
+            {items.map((item) => {
+              const ItemIcon = item.icon;
+              const itemActive = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch
+                  onClick={() => setPendingHref(item.href)}
+                  className={linkClass(item.href, itemActive)}
+                  title={collapsed ? t(item.labelKey) : undefined}
+                >
+                  <ItemIcon className="h-4 w-4 shrink-0" />
+                  <span>{t(item.labelKey)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderClientNav = () => (
     <nav className="flex flex-col gap-2 p-3">
@@ -209,7 +225,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         kpiOpen,
         setKpiOpen,
         kpiActive,
-        customerKpiItems,
+        visibleKpiItems,
       )}
     </nav>
   );
@@ -234,7 +250,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         kpiOpen,
         setKpiOpen,
         kpiActive,
-        customerKpiCompanyItems,
+        visibleKpiItems,
       )}
 
       {renderExpandableSection(
@@ -244,19 +260,21 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         financesOpen,
         setFinancesOpen,
         financesActive,
-        financesItems,
+        visibleFinancesItems,
       )}
 
-      <Link
-        href={COMMERCIAL_PATH}
-        prefetch
-        onClick={() => setPendingHref(COMMERCIAL_PATH)}
-        className={linkClass(COMMERCIAL_PATH, commercialActive)}
-        title={collapsed ? t("sidebar.commercial") : undefined}
-      >
-        <BarChart3 className="h-5 w-5 shrink-0 text-quick-yellow" />
-        {!collapsed && <span>{t("sidebar.commercial")}</span>}
-      </Link>
+      {showCommercial && (
+        <Link
+          href={COMMERCIAL_PATH}
+          prefetch
+          onClick={() => setPendingHref(COMMERCIAL_PATH)}
+          className={linkClass(COMMERCIAL_PATH, commercialActive)}
+          title={collapsed ? t("sidebar.commercial") : undefined}
+        >
+          <BarChart3 className="h-5 w-5 shrink-0 text-quick-yellow" />
+          {!collapsed && <span>{t("sidebar.commercial")}</span>}
+        </Link>
+      )}
 
       {renderExpandableSection(
         OPERATIONAL_OVERVIEW_PATH,
@@ -265,7 +283,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         warehouseOpen,
         setWarehouseOpen,
         warehouseActive,
-        warehouseItems,
+        visibleWarehouseItems,
       )}
 
       {renderExpandableSection(
@@ -275,30 +293,31 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         brokerageOpen,
         setBrokerageOpen,
         brokerageActive,
-        brokerageItems,
+        visibleBrokerageItems,
       )}
 
-      <Link
-        href={RATES_PATH}
-        prefetch
-        onClick={() => setPendingHref(RATES_PATH)}
-        className={linkClass(RATES_PATH, ratesActive)}
-        title={collapsed ? t("sidebar.rates") : undefined}
-      >
-        <Package className="h-5 w-5 shrink-0 text-quick-yellow" />
-        {!collapsed && <span>{t("sidebar.rates")}</span>}
-      </Link>
+      {showRates && (
+        <Link
+          href={RATES_PATH}
+          prefetch
+          onClick={() => setPendingHref(RATES_PATH)}
+          className={linkClass(RATES_PATH, ratesActive)}
+          title={collapsed ? t("sidebar.rates") : undefined}
+        >
+          <Package className="h-5 w-5 shrink-0 text-quick-yellow" />
+          {!collapsed && <span>{t("sidebar.rates")}</span>}
+        </Link>
+      )}
 
-      {canManageUsers &&
-        renderExpandableSection(
-          "/platform/settings",
-          "sidebar.settings",
-          Settings,
-          settingsOpen,
-          setSettingsOpen,
-          settingsActive,
-          settingsItems,
-        )}
+      {renderExpandableSection(
+        "/platform/settings",
+        "sidebar.settings",
+        Settings,
+        settingsOpen,
+        setSettingsOpen,
+        settingsActive,
+        visibleSettingsItems,
+      )}
     </nav>
   );
 

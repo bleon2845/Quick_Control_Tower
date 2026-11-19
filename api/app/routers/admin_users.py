@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from api.app.config import Settings, auth_dev_show_code_enabled, get_settings
 from api.app.dependencies import AuthContext, require_users_admin
@@ -14,6 +14,8 @@ from api.app.schemas.admin_users import (
     AssignableProfileResponse,
     CreateAdminUserRequest,
     CreateAdminUserResponse,
+    FeatureAccessInput,
+    FeatureCatalogItemResponse,
     ResendInviteResponse,
     UpdateAdminUserRequest,
 )
@@ -21,6 +23,7 @@ from services.admin_users import (
     AdminUserRecord,
     admin_user_to_dict,
     create_user_with_invite,
+    delete_user,
     ensure_admin_users_schema,
     list_active_clients,
     list_assignable_profiles,
@@ -31,6 +34,7 @@ from services.admin_users import (
 from services.auth_email import email_configured, send_user_invite_email
 from services.database import engine
 from services.profile_dashboard import _fetch_profile_by_id
+from services.user_features import list_feature_catalog
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -45,6 +49,20 @@ def _bootstrap_admin_schema() -> None:
 
 def _to_user_response(data: dict) -> AdminUserResponse:
     return AdminUserResponse(**data)
+
+
+def _features_payload(features: list[FeatureAccessInput] | None) -> list[dict[str, Any]] | None:
+    if features is None:
+        return None
+    return [
+        {
+            "pageKey": f.pageKey,
+            "featureKey": f.featureKey,
+            "canRead": f.canRead,
+            "canWrite": f.canWrite,
+        }
+        for f in features
+    ]
 
 
 def _profile_label_for_user(record: AdminUserRecord) -> str:
@@ -104,6 +122,27 @@ def admin_profiles(
     ]
 
 
+@router.get("/features", response_model=list[FeatureCatalogItemResponse])
+def admin_feature_catalog(
+    _auth: Annotated[AuthContext, Depends(require_users_admin)],
+) -> list[FeatureCatalogItemResponse]:
+    # Include admin_only rows so Admins can grant/revoke them on existing Analysts.
+    items = list_feature_catalog(assignable_only=False)
+    return [
+        FeatureCatalogItemResponse(
+            pageKey=i["page_key"],
+            featureKey=i["feature_key"],
+            labelEs=i["label_es"],
+            labelEn=i["label_en"],
+            href=i["href"],
+            sortOrder=i["sort_order"],
+            allowWrite=i["allow_write"],
+            adminOnly=i["admin_only"],
+        )
+        for i in items
+    ]
+
+
 @router.get("/clients/active", response_model=list[ActiveClientResponse])
 def admin_active_clients(
     _auth: Annotated[AuthContext, Depends(require_users_admin)],
@@ -140,6 +179,7 @@ def admin_create_user(
             last_name=body.lastName,
             profile_id=body.profileId,
             client_shortname=body.clientShortname,
+            features=_features_payload(body.features),
             created_by_user_id=auth.user.id,
         )
     except ValueError as exc:
@@ -212,9 +252,22 @@ def admin_update_user(
             profile_id=body.profileId,
             client_shortname=body.clientShortname,
             is_active=body.isActive,
+            features=_features_payload(body.features),
             acting_user_id=auth.user.id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return _to_user_response(admin_user_to_dict(record))
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def admin_delete_user(
+    user_id: int,
+    auth: Annotated[AuthContext, Depends(require_users_admin)],
+) -> Response:
+    try:
+        delete_user(user_id, acting_user_id=auth.user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

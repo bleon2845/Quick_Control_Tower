@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from api.app.config import get_settings
-from api.app.dependencies import AuthContext, require_auth_context, require_company_admin, require_company_user
+from api.app.dependencies import AuthContext, require_auth_context, require_company_admin
 from api.app.services.kpi.common import KpiFilterParams, enforce_client_for_user
 from api.app.services.kpi.inbound_service import build_inbound_table
 from api.app.services.kpi.outbound_service import build_outbound_table
@@ -129,7 +129,7 @@ def list_on_time(
 
 @router.get("/template")
 def download_template(
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     stream: Annotated[OnTimeStream, Query()],
 ) -> Response:
     del auth
@@ -144,7 +144,7 @@ def download_template(
 @router.post("/upload")
 async def upload_on_time_excel(
     request: Request,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     stream: Annotated[OnTimeStream, Query()],
     file: UploadFile = File(...),
 ) -> dict[str, Any]:
@@ -171,7 +171,7 @@ async def upload_on_time_excel(
 @router.put("/justification")
 def save_on_time_justification(
     payload: OnTimeJustificationWrite,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     stream: Annotated[OnTimeStream, Query()],
 ) -> dict[str, Any]:
     order_number = row_order_number(
@@ -198,7 +198,7 @@ def save_on_time_justification(
 @router.post("")
 def create_on_time_manual(
     payload: OnTimeNovedadCreate,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     stream: Annotated[OnTimeStream, Query()],
 ) -> dict[str, Any]:
     try:
@@ -212,7 +212,7 @@ def create_on_time_manual(
 @router.patch("/bulk")
 def patch_on_time_bulk(
     payload: OnTimeBulkPatch,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     stream: Annotated[OnTimeStream, Query()],
 ) -> dict[str, Any]:
     patch = payload.model_dump(by_alias=True, exclude_unset=True)

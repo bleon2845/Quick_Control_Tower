@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from api.app.services.commercial.charts_service import build_commercial_charts
 from api.app.services.commercial.common import BlockFilterParams, CommercialFilterParams, FreqCode
 from api.app.services.commercial.data_service import (
@@ -22,7 +22,11 @@ from api.app.services.commercial.summary_service import build_commercial_summary
 from api.app.services.commercial.tables_service import TableKey, build_commercial_table, build_commercial_tables_meta
 from api.app.services.kpi.observability import record_latency_ms
 
-router = APIRouter(prefix="/commercial", tags=["commercial"])
+router = APIRouter(
+    prefix="/commercial",
+    tags=["commercial"],
+    dependencies=[Depends(require_page_access("commercial"))],
+)
 
 
 def _block_params(

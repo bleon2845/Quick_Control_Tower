@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/platform/AppShell";
+import PlatformFeatureGuard from "@/components/platform/PlatformFeatureGuard";
 import { useAuth } from "@/context/AuthContext";
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
@@ -23,5 +24,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
     );
   }
 
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AppShell>
+      <PlatformFeatureGuard>{children}</PlatformFeatureGuard>
+    </AppShell>
+  );
 }

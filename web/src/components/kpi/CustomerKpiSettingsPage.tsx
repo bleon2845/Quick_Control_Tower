@@ -53,23 +53,25 @@ export default function CustomerKpiSettingsPage() {
   const [filters, setFilters] = useState<KpiFilterState>(() => defaultKpiFilters());
   const [refreshNonce, setRefreshNonce] = useState(0);
 
-  const isCompany = user?.userType === "company";
+  const isCompanyAdmin = user?.profile?.name === "company_admin";
   const filtersReady = kpiSettingsFiltersReady(filters);
 
   useEffect(() => {
-    if (!authLoading && user && !isCompany) {
-      router.replace("/platform/customer-kpi/inbound");
+    if (!authLoading && user && !isCompanyAdmin) {
+      router.replace(
+        user.userType === "client" ? "/platform/customer-kpi/inbound" : "/platform",
+      );
     }
-  }, [authLoading, isCompany, router, user]);
+  }, [authLoading, isCompanyAdmin, router, user]);
 
   const outboundMetaQuery = useQuery({
     queryKey: ["kpi-settings", "outbound-meta"],
-    enabled: isAuthenticated && isCompany,
+    enabled: isAuthenticated && isCompanyAdmin,
     queryFn: () => apiGetOutboundMeta(),
   });
   const inboundMetaQuery = useQuery({
     queryKey: ["kpi-settings", "inbound-meta"],
-    enabled: isAuthenticated && isCompany,
+    enabled: isAuthenticated && isCompanyAdmin,
     queryFn: () => apiGetInboundMeta(),
   });
 
@@ -79,7 +81,7 @@ export default function CustomerKpiSettingsPage() {
   );
   const metaLoading = outboundMetaQuery.isFetching || inboundMetaQuery.isFetching;
 
-  if (authLoading || !user || !isCompany) {
+  if (authLoading || !user || !isCompanyAdmin) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-ledger-ink" />

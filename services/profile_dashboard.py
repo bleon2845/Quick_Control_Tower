@@ -25,7 +25,7 @@ Permission = Literal[
 UserType = Literal["company", "client"]
 
 DEFAULT_PROFILE_BY_TYPE = {
-    "company": "company_viewer",
+    "company": "company_analyst",
     "client": "client_viewer",
 }
 
@@ -33,6 +33,8 @@ __all__ = [
     "ensure_profiles_dashboard_schema",
     "build_auth_user_payload",
     "get_dashboards_for_user",
+    "user_has_permission",
+    "user_is_company_admin",
 ]
 
 
@@ -63,11 +65,15 @@ def ensure_profiles_dashboard_schema(eng: Engine | None = None) -> None:
     from services.etl.schema_bootstrap import _sql_statements
 
     db = eng or engine
-    path = Path(__file__).resolve().parents[1] / "scripts" / "044_app_profiles_dashboards.sql"
-    body = path.read_text(encoding="utf-8")
-    with db.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
+    scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+    for script_name in (
+        "044_app_profiles_dashboards.sql",
+        "070_app_profiles_phase_a.sql",
+    ):
+        body = (scripts_dir / script_name).read_text(encoding="utf-8")
+        with db.begin() as conn:
+            for stmt in _sql_statements(body):
+                conn.execute(text(stmt))
 
 
 def _parse_permissions(raw: Any) -> list[str]:
@@ -333,6 +339,15 @@ def build_auth_user_payload(user_id: int, *, eng: Engine | None = None) -> dict[
         eng=eng,
     )
 
+    from services.user_features import resolve_effective_features
+
+    features = resolve_effective_features(
+        user_type=user_type,
+        profile_key=profile.name,
+        user_id=int(row.id),
+        engine=eng,
+    )
+
     return {
         "id": int(row.id),
         "email": str(row.email),
@@ -342,4 +357,17 @@ def build_auth_user_payload(user_id: int, *, eng: Engine | None = None) -> dict[
         "clientShortname": str(row.client_shortname).strip().upper() if row.client_shortname else None,
         "profile": _profile_to_dict(profile),
         "dashboards": [_dashboard_to_dict(d) for d in dashboards],
+        "features": {
+            "fullAccess": bool(features.get("full_access")),
+            "items": [
+                {
+                    "pageKey": item.get("page_key"),
+                    "featureKey": item.get("feature_key"),
+                    "canRead": bool(item.get("can_read")),
+                    "canWrite": bool(item.get("can_write")),
+                    "href": item.get("href"),
+                }
+                for item in (features.get("items") or [])
+            ],
+        },
     }

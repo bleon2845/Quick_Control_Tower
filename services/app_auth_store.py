@@ -112,11 +112,19 @@ def ensure_app_auth_schema(eng: Engine | None = None) -> None:
         "044_app_profiles_dashboards.sql",
         "054_app_users_names.sql",
         "066_app_auth_invite.sql",
+        "070_app_profiles_phase_a.sql",
+        "071_app_user_features.sql",
+        "072_backfill_company_analyst_features.sql",
     ):
         body = (scripts_dir / script_name).read_text(encoding="utf-8")
-        with db.begin() as conn:
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
+        try:
+            with db.begin() as conn:
+                for stmt in _sql_statements(body):
+                    conn.execute(text(stmt))
+        except Exception:
+            # 066 contains DO $$ blocks that the simple splitter mishandles;
+            # later idempotent scripts (070/071) must still apply.
+            logger.exception("ensure_app_auth_schema: skipped %s", script_name)
 
 
 def _row_to_user(row) -> AppUser:

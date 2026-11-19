@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from api.app.config import get_settings
-from api.app.dependencies import AuthContext, require_auth_context, require_company_admin, require_company_user
+from api.app.dependencies import AuthContext, require_auth_context, require_company_admin
 from api.app.services.kpi.common import enforce_client_for_user
 from api.app.uploads import read_upload_limited
 from services.kpi_in_full import (
@@ -94,7 +94,7 @@ def list_in_full(
 
 @router.get("/template")
 def download_template(
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
 ) -> Response:
     del auth
     content, filename = template_excel_bytes()
@@ -108,7 +108,7 @@ def download_template(
 @router.post("/upload")
 async def upload_in_full_excel(
     request: Request,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
     file: UploadFile = File(...),
 ) -> dict[str, Any]:
     content = await read_upload_limited(
@@ -134,7 +134,7 @@ async def upload_in_full_excel(
 @router.post("")
 def create_in_full_manual(
     payload: InFullNovedadCreate,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
 ) -> dict[str, Any]:
     try:
         record = record_from_manual(payload.model_dump(by_alias=True))
@@ -147,7 +147,7 @@ def create_in_full_manual(
 @router.patch("/bulk")
 def patch_in_full_bulk(
     payload: InFullBulkPatch,
-    auth: Annotated[AuthContext, Depends(require_company_user)],
+    auth: Annotated[AuthContext, Depends(require_company_admin)],
 ) -> dict[str, Any]:
     patch = payload.model_dump(by_alias=True, exclude_unset=True)
     keys_raw = patch.pop("keys", [])

@@ -9,9 +9,12 @@ from services.admin_users import ASSIGNABLE_PROFILES, _profile_user_type
 
 
 class AdminUsersValidationTests(unittest.TestCase):
-    def test_assignable_profiles_include_admin_and_client(self) -> None:
-        self.assertIn("company_admin", ASSIGNABLE_PROFILES)
-        self.assertIn("client_viewer", ASSIGNABLE_PROFILES)
+    def test_assignable_profiles_phase_a(self) -> None:
+        self.assertEqual(
+            ASSIGNABLE_PROFILES,
+            ("company_admin", "company_analyst", "client_viewer"),
+        )
+        self.assertNotIn("company_viewer", ASSIGNABLE_PROFILES)
 
     def test_profile_user_type_mapping(self) -> None:
         self.assertEqual(_profile_user_type("company_admin"), "company")

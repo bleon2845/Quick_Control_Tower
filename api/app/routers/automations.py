@@ -7,10 +7,14 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import ProgrammingError
 
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from services.automations.import_documents.queries import fetch_asns, fetch_mails, fetch_summary
 
-router = APIRouter(prefix="/automations", tags=["automations"])
+router = APIRouter(
+    prefix="/automations",
+    tags=["automations"],
+    dependencies=[Depends(require_page_access("finances"))],
+)
 
 _MISSING_TABLES = (
     "Faltan las tablas de la automatización. Aplique scripts/093, 103 y 104 en la base de datos."

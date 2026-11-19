@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from api.app.routers.public_quotes import _to_input
 from api.app.schemas.public_quotes import PublicQuoteCreate, PublicQuoteCreated
 from api.app.services.brokerage.common import BrokerageFilterParams, ModeCode, resolve_period
@@ -34,7 +34,11 @@ from services.public_freight_quotes import (
     update_public_freight_quote,
 )
 
-router = APIRouter(prefix="/brokerage", tags=["brokerage"])
+router = APIRouter(
+    prefix="/brokerage",
+    tags=["brokerage"],
+    dependencies=[Depends(require_page_access("brokerage"))],
+)
 
 
 def _filter_params(

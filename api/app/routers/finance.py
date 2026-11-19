@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from api.app.config import get_settings
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from api.app.jobs.enqueue import (
     JobConflictError,
     QueueUnavailableError,
@@ -53,7 +53,11 @@ from api.app.services.finance.upload_service import (
 from services.finance_closed_month import close_finance_month
 from api.app.services.kpi.observability import record_latency_ms
 
-router = APIRouter(prefix="/finance", tags=["finance"])
+router = APIRouter(
+    prefix="/finance",
+    tags=["finance"],
+    dependencies=[Depends(require_page_access("finances"))],
+)
 logger = logging.getLogger("qct.finance.api")
 
 

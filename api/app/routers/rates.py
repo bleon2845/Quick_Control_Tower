@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import Response, StreamingResponse
 
 from api.app.config import get_settings
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from api.app.uploads import read_upload_limited
 from api.app.services.rates.meta_service import build_rates_meta
 from api.app.services.rates.quote_service import (
@@ -28,7 +28,11 @@ from api.app.services.rates.upload_service import (
 )
 from services.easypost_rates_service import read_rates_file, replace_master_rates
 
-router = APIRouter(prefix="/rates", tags=["rates"])
+router = APIRouter(
+    prefix="/rates",
+    tags=["rates"],
+    dependencies=[Depends(require_page_access("rates"))],
+)
 
 ProgressCallback = Callable[[int, int], None]
 

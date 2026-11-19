@@ -53,6 +53,7 @@ import type {
   AssignableProfile,
   CreateAdminUserPayload,
   CreateAdminUserResult,
+  FeatureCatalogItem,
   ResendInviteResult,
   UpdateAdminUserPayload,
 } from "@/types/admin-users";
@@ -134,6 +135,19 @@ export interface Dashboard {
   moduleKey: string;
 }
 
+export interface UserFeatureAccess {
+  pageKey: string;
+  featureKey: string;
+  canRead: boolean;
+  canWrite: boolean;
+  href?: string | null;
+}
+
+export interface AuthUserFeatures {
+  fullAccess: boolean;
+  items: UserFeatureAccess[];
+}
+
 export interface AuthUser {
   id: number;
   email: string;
@@ -150,6 +164,7 @@ export interface AuthUser {
     userTypeScope: string;
   };
   dashboards: Dashboard[];
+  features?: AuthUserFeatures;
 }
 
 async function parseError(res: Response): Promise<string> {
@@ -181,7 +196,8 @@ async function parseError(res: Response): Promise<string> {
 }
 
 /** Cookie session only (QCT-2026-02) — never put JWTs in Authorization / localStorage. */
-function authHeaders(_token?: string | null): HeadersInit {
+function authHeaders(_token?: string | null, options?: { json?: boolean }): HeadersInit {
+  if (options?.json === false) return {};
   return { "Content-Type": "application/json" };
 }
 
@@ -1765,7 +1781,12 @@ export async function apiUpdateAdminUser(
     credentials: "include",
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(await parseError(res));
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error("Session expired. Sign in again and retry.");
+    }
+    throw new Error(await parseError(res));
+  }
   return res.json();
 }
 
@@ -1775,6 +1796,31 @@ export async function apiResendAdminInvite(
 ): Promise<ResendInviteResult> {
   const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users/${userId}/resend-invite`, {
     method: "POST",
+    headers: authHeaders(token),
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function apiDeleteAdminUser(token: string | null, userId: number): Promise<void> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/users/${userId}`, {
+    method: "DELETE",
+    headers: authHeaders(token, { json: false }),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error("Session expired. Sign in again and retry.");
+    }
+    throw new Error(await parseError(res));
+  }
+}
+
+export async function apiListAdminFeatures(
+  token?: string | null,
+): Promise<FeatureCatalogItem[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/admin/features`, {
     headers: authHeaders(token),
     credentials: "include",
   });

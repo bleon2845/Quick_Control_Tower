@@ -12,6 +12,25 @@ export interface ActiveClientOption {
   dashboardCount: number;
 }
 
+export interface FeatureAccess {
+  pageKey: string;
+  featureKey: string;
+  canRead: boolean;
+  canWrite: boolean;
+  href?: string | null;
+}
+
+export interface FeatureCatalogItem {
+  pageKey: string;
+  featureKey: string;
+  labelEs: string;
+  labelEn: string;
+  href: string;
+  sortOrder: number;
+  allowWrite: boolean;
+  adminOnly: boolean;
+}
+
 export interface AdminUser {
   id: number;
   email: string;
@@ -26,6 +45,7 @@ export interface AdminUser {
   profileDisplayEn: string | null;
   lastLoginAt: string | null;
   createdAt: string | null;
+  features?: FeatureAccess[];
 }
 
 export interface CreateAdminUserPayload {
@@ -34,6 +54,7 @@ export interface CreateAdminUserPayload {
   lastName: string;
   profileId: number;
   clientShortname?: string | null;
+  features?: FeatureAccess[] | null;
 }
 
 export interface UpdateAdminUserPayload {
@@ -42,6 +63,7 @@ export interface UpdateAdminUserPayload {
   profileId?: number;
   clientShortname?: string | null;
   isActive?: boolean;
+  features?: FeatureAccess[] | null;
 }
 
 export interface CreateAdminUserResult {

@@ -6,13 +6,17 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from services.api.warehouse_locations import WAREHOUSE_ID
 from services.etl.sync_warehouse_locations import run_sync
 from services.warehouse_location_store import load_location_layout
 from services.warehouse_storage_occupancy import load_storage_occupancy
 
-router = APIRouter(prefix="/warehouse/locations", tags=["warehouse-locations"])
+router = APIRouter(
+    prefix="/warehouse/locations",
+    tags=["warehouse-locations"],
+    dependencies=[Depends(require_page_access("warehouse"))],
+)
 
 
 # No trailing slash. Next strips it before proxying, and a slash redirect

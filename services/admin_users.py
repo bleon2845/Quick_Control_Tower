@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 
 UserTypeScope = Literal["company", "client"]
 
+# Corporate Admin | Analyst; Client viewer. Analyst access is per-feature (Phase B).
 ASSIGNABLE_PROFILES = (
     "company_admin",
     "company_analyst",
-    "company_viewer",
     "client_viewer",
 )
 
@@ -38,6 +38,7 @@ __all__ = [
     "ActiveClientOption",
     "AssignableProfile",
     "create_user_with_invite",
+    "delete_user",
     "ensure_admin_users_schema",
     "list_active_clients",
     "list_assignable_profiles",
@@ -79,6 +80,7 @@ class AdminUserRecord:
     profile_display_en: str | None
     last_login_at: datetime | None
     created_at: datetime | None
+    features: tuple[dict[str, Any], ...] = ()
 
 
 def ensure_admin_users_schema(eng: Engine | None = None) -> None:
@@ -104,8 +106,7 @@ def list_assignable_profiles(*, eng: Engine | None = None) -> list[AssignablePro
                     CASE name
                         WHEN 'company_admin' THEN 1
                         WHEN 'company_analyst' THEN 2
-                        WHEN 'company_viewer' THEN 3
-                        WHEN 'client_viewer' THEN 4
+                        WHEN 'client_viewer' THEN 3
                         ELSE 99
                     END
                 """
@@ -167,7 +168,7 @@ def validate_client_shortname(shortname: str | None, *, eng: Engine | None = Non
     return normalized in active
 
 
-def _row_to_admin_user(row) -> AdminUserRecord:
+def _row_to_admin_user(row, features: list[dict[str, Any]] | None = None) -> AdminUserRecord:
     return AdminUserRecord(
         id=int(row.id),
         email=str(row.email),
@@ -184,10 +185,13 @@ def _row_to_admin_user(row) -> AdminUserRecord:
         profile_display_en=str(row.profile_display_en) if row.profile_display_en else None,
         last_login_at=row.last_login_at,
         created_at=row.created_at,
+        features=tuple(features or ()),
     )
 
 
 def list_users(*, eng: Engine | None = None) -> list[AdminUserRecord]:
+    from services.user_features import get_user_feature_rows
+
     db = eng or engine
     with db.connect() as conn:
         rows = conn.execute(
@@ -213,7 +217,22 @@ def list_users(*, eng: Engine | None = None) -> list[AdminUserRecord]:
                 """
             )
         ).all()
-    return [_row_to_admin_user(row) for row in rows]
+        result: list[AdminUserRecord] = []
+        for row in rows:
+            feature_rows: list[dict[str, Any]] = []
+            if str(row.profile_name or "") == "company_analyst":
+                feature_rows = [
+                    {
+                        "pageKey": f["page_key"],
+                        "featureKey": f["feature_key"],
+                        "canRead": f["can_read"],
+                        "canWrite": f["can_write"],
+                        "href": f.get("href"),
+                    }
+                    for f in get_user_feature_rows(int(row.id), conn=conn)
+                ]
+            result.append(_row_to_admin_user(row, feature_rows))
+    return result
 
 
 def _resolve_profile(profile_id: int, *, eng: Engine | None = None):
@@ -254,10 +273,13 @@ def create_user_with_invite(
     last_name: str,
     profile_id: int,
     client_shortname: str | None = None,
+    features: list[dict[str, Any]] | None = None,
     created_by_user_id: int | None = None,
     eng: Engine | None = None,
 ) -> tuple[AdminUserRecord, str | None, str | None]:
     """Create user, return (record, invite_code_or_none, warning_or_none)."""
+    from services.user_features import replace_user_features
+
     del created_by_user_id  # reserved for future audit table
 
     normalized_email = _normalize_email(email)
@@ -273,6 +295,7 @@ def create_user_with_invite(
         client_shortname=client_shortname,
         eng=eng,
     )
+    profile = _resolve_profile(profile_id, eng=eng)
 
     temp_password = secrets.token_urlsafe(24)
     password_hash = hash_password(temp_password)
@@ -325,6 +348,17 @@ def create_user_with_invite(
             },
         ).first()
         user_id = int(row.id)
+        if profile.name == "company_analyst":
+            replace_user_features(
+                user_id,
+                features or [],
+                conn=conn,
+                preserve_admin_only=False,
+            )
+        else:
+            replace_user_features(
+                user_id, [], conn=conn, preserve_admin_only=False
+            )
 
     invite_code = issue_auth_code(user_id, purpose="invite", eng=eng)
     users = list_users(eng=eng)
@@ -360,9 +394,12 @@ def update_user(
     profile_id: int | None = None,
     client_shortname: str | None = None,
     is_active: bool | None = None,
+    features: list[dict[str, Any]] | None = None,
     acting_user_id: int | None = None,
     eng: Engine | None = None,
 ) -> AdminUserRecord:
+    from services.user_features import replace_user_features
+
     db = eng or engine
     with db.connect() as conn:
         existing = conn.execute(
@@ -407,7 +444,7 @@ def update_user(
 
     if profile_id is not None or client_shortname is not None:
         if next_profile_id is None:
-            default_name = "client_viewer" if existing.user_type == "client" else "company_viewer"
+            default_name = "client_viewer" if existing.user_type == "client" else "company_analyst"
             default_profile = _fetch_profile_by_name(default_name, eng=eng)
             if default_profile is None:
                 raise ValueError("Default profile not found.")
@@ -424,31 +461,76 @@ def update_user(
     if is_active is not None:
         updates["is_active"] = bool(is_active)
 
-    if not updates:
+    resolved_profile_id = updates.get("profile_id", next_profile_id)
+    resolved_profile = (
+        _resolve_profile(int(resolved_profile_id), eng=eng)
+        if resolved_profile_id is not None
+        else None
+    )
+
+    if not updates and features is None:
         users = list_users(eng=eng)
         record = next((u for u in users if u.id == user_id), None)
         if record is None:
             raise ValueError("User not found.")
         return record
 
-    set_clause = ", ".join(f"{key} = :{key}" for key in updates)
-    updates["id"] = user_id
-
     with db.begin() as conn:
-        conn.execute(
-            text(
-                f"""
-                UPDATE app_users
-                SET {set_clause}, updated_at = now()
-                WHERE id = :id
-                """
-            ),
-            updates,
-        )
+        if updates:
+            set_clause = ", ".join(f"{key} = :{key}" for key in updates)
+            params = dict(updates)
+            params["id"] = user_id
+            conn.execute(
+                text(
+                    f"""
+                    UPDATE app_users
+                    SET {set_clause}, updated_at = now()
+                    WHERE id = :id
+                    """
+                ),
+                params,
+            )
+
+        if resolved_profile is not None and (
+            features is not None or profile_id is not None
+        ):
+            if resolved_profile.name == "company_analyst":
+                # Full replace from Users UI (including admin-only screens).
+                replace_user_features(
+                    user_id,
+                    features or [],
+                    conn=conn,
+                    preserve_admin_only=False,
+                )
+            else:
+                replace_user_features(
+                    user_id, [], conn=conn, preserve_admin_only=False
+                )
 
     users = list_users(eng=eng)
     record = next(u for u in users if u.id == user_id)
     return record
+
+
+def delete_user(
+    user_id: int,
+    *,
+    acting_user_id: int | None = None,
+    eng: Engine | None = None,
+) -> None:
+    """Hard-delete a user. Auth codes and feature rows cascade; login log keeps SET NULL."""
+    if acting_user_id is not None and acting_user_id == user_id:
+        raise ValueError("You cannot delete your own account.")
+
+    db = eng or engine
+    with db.begin() as conn:
+        existing = conn.execute(
+            text("SELECT id FROM app_users WHERE id = :id"),
+            {"id": user_id},
+        ).first()
+        if existing is None:
+            raise ValueError("User not found.")
+        conn.execute(text("DELETE FROM app_users WHERE id = :id"), {"id": user_id})
 
 
 def admin_user_to_dict(record: AdminUserRecord) -> dict[str, Any]:
@@ -466,4 +548,5 @@ def admin_user_to_dict(record: AdminUserRecord) -> dict[str, Any]:
         "profileDisplayEn": record.profile_display_en,
         "lastLoginAt": record.last_login_at.isoformat() if record.last_login_at else None,
         "createdAt": record.created_at.isoformat() if record.created_at else None,
+        "features": list(record.features),
     }

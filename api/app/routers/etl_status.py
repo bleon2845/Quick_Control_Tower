@@ -7,11 +7,15 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
-from api.app.dependencies import AuthContext, require_company_user
+from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from services.etl.etl_status import ACTIVE_ETL_PIPELINES, classify_etl_health
 from services.etl.sync_run_log import fetch_recent_runs, serialize_etl_last_sync, serialize_etl_run
 
-router = APIRouter(prefix="/etl", tags=["etl"])
+router = APIRouter(
+    prefix="/etl",
+    tags=["etl"],
+    dependencies=[Depends(require_page_access("settings"))],
+)
 
 _MAX_RUNS = 500
 
