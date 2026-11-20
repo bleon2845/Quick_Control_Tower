@@ -47,6 +47,25 @@ class PublicQuoteCreate(BaseModel):
     quote_status: str = Field(min_length=2, max_length=40)
     service_number: str | None = Field(default=None, max_length=80)
     price_confirmed: bool | None = None
+    email_subject: str | None = Field(default=None, max_length=180)
+
+
+class FreightQuoteNotificationSetting(BaseModel):
+    service_type: str
+    message: str = ""
+    recipients: list[str] = Field(default_factory=list)
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class FreightQuoteNotificationSettingsResponse(BaseModel):
+    settings: list[FreightQuoteNotificationSetting]
+
+
+class FreightQuoteNotificationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recipients: list[str] = Field(default_factory=list, max_length=20)
 
 
 class PublicQuoteCreated(BaseModel):

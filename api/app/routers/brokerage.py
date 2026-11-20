@@ -12,7 +12,12 @@ from fastapi.responses import StreamingResponse
 
 from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from api.app.routers.public_quotes import _to_input
-from api.app.schemas.public_quotes import PublicQuoteCreate, PublicQuoteCreated
+from api.app.schemas.public_quotes import (
+    FreightQuoteNotificationSettingsResponse,
+    FreightQuoteNotificationUpdate,
+    PublicQuoteCreate,
+    PublicQuoteCreated,
+)
 from api.app.services.brokerage.common import BrokerageFilterParams, ModeCode, resolve_period
 from api.app.services.brokerage.dashboard_service import (
     build_brokerage_charts,
@@ -26,6 +31,7 @@ from api.app.services.kpi.observability import record_latency_ms
 from services.brokerage_analysis import build_quotes_vs_booked
 from services.brokerage_quotes_panel import build_transport_quotes_panel
 from services.brokerage_services_panel import build_transport_services_panel
+from services.freight_quote_notifications import list_quote_notifications, save_quote_notification
 from services.public_freight_quotes import (
     PublicQuoteNotFoundError,
     PublicQuoteValidationError,
@@ -217,6 +223,34 @@ async def brokerage_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/freight-quote-notifications", response_model=FreightQuoteNotificationSettingsResponse)
+def brokerage_freight_quote_notifications(
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> FreightQuoteNotificationSettingsResponse:
+    del auth
+    try:
+        return FreightQuoteNotificationSettingsResponse(settings=list_quote_notifications())
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/freight-quote-notifications/{service_type}", response_model=FreightQuoteNotificationSettingsResponse)
+def brokerage_save_freight_quote_notification(
+    service_type: str,
+    body: FreightQuoteNotificationUpdate,
+    auth: Annotated[AuthContext, Depends(require_company_user)],
+) -> FreightQuoteNotificationSettingsResponse:
+    try:
+        save_quote_notification(
+            service_type,
+            recipients=body.recipients,
+            updated_by=auth.user.email,
+        )
+        return FreightQuoteNotificationSettingsResponse(settings=list_quote_notifications())
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/freight-quotes")

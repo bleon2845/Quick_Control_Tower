@@ -104,7 +104,7 @@ const COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
 const LOCAL_COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   COMMODITIES[0],
   { value: "Bonded", label: "Bonded", icon: Shield },
-  ...COMMODITIES.slice(1),
+  COMMODITIES[1],
 ];
 
 const PREPARER_EMAILS = [
@@ -171,6 +171,7 @@ interface QuoteFormState {
   assignedBdm: string;
   clientEmail: string;
   preparerEmail: string;
+  emailSubject: string;
   clientPhonePrefix: string;
   clientPhone: string;
   origin: LocationValue;
@@ -222,6 +223,7 @@ const EMPTY_FORM: QuoteFormState = {
   assignedBdm: "",
   clientEmail: "",
   preparerEmail: "",
+  emailSubject: "",
   clientPhonePrefix: "",
   clientPhone: "",
   origin: EMPTY_LOCATION,
@@ -297,6 +299,7 @@ function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
     assignedBdm: quote.customer_not_in_catalog ? quote.assigned_bdm || "" : "",
     clientEmail: quote.client_email || "",
     preparerEmail: quote.preparer_email || "",
+    emailSubject: quote.email_subject || "",
     clientPhonePrefix: phone.prefix,
     clientPhone: phone.number,
     origin: locationFromQuote(
@@ -319,7 +322,10 @@ function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
     serviceType: quote.service_type,
     equipmentType: quote.equipment_type,
     rateType: quote.rate_type || "",
-    commodity: drayage ? "" : quote.commodity || "",
+    commodity:
+      drayage || (quote.service_type === "Local" && !LOCAL_COMMODITIES.some((item) => item.value === quote.commodity))
+        ? ""
+        : quote.commodity || "",
     commodityFlags: flags,
     weightLb: quote.weight_lb || "",
     lengthIn: quote.length_in || "",
@@ -638,6 +644,7 @@ export default function PublicQuotePage({
         client_company_name: form.clientCompanyName.trim(),
         client_email: form.clientEmail.trim(),
         preparer_email: form.preparerEmail.trim(),
+        email_subject: form.emailSubject.trim() || null,
         client_phone: phone,
         customer_not_in_catalog: form.customerNotListed,
         assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
@@ -718,6 +725,7 @@ export default function PublicQuotePage({
         assignedBdm: "",
         clientEmail: "",
         preparerEmail: "",
+        emailSubject: "",
         clientPhonePrefix: "",
         clientPhone: "",
       }));
@@ -909,6 +917,18 @@ export default function PublicQuotePage({
                           </select>
                           <p className="mt-1.5 text-xs text-ledger-ink-3">Email of the person completing this quote.</p>
                         </div>
+                        <TextField
+                          id="email-subject"
+                          label="Subject"
+                          value={form.emailSubject}
+                          required={false}
+                          maxLength={180}
+                          placeholder="Subject of the notification email"
+                          onChange={(value) => setForm((current) => ({ ...current, emailSubject: value }))}
+                        />
+                        <p className="-mt-2 text-xs text-ledger-ink-3">
+                          Optional. Used as the email subject and to find the quote in the list.
+                        </p>
                         <PhoneField
                           idPrefix="client"
                           prefix={form.clientPhonePrefix}
@@ -977,7 +997,10 @@ export default function PublicQuotePage({
                                         ? ""
                                         : current.quoteStatus,
                                     commodity:
-                                      drayageBoundary || (item.value !== "Local" && current.commodity === "Bonded")
+                                      drayageBoundary ||
+                                      (item.value !== "Local" && current.commodity === "Bonded") ||
+                                      (item.value === "Local" &&
+                                        !LOCAL_COMMODITIES.some((option) => option.value === current.commodity))
                                         ? ""
                                         : current.commodity,
                                     commodityFlags: drayageBoundary ? [] : current.commodityFlags,
@@ -3279,6 +3302,8 @@ function TextField({
   inputMode,
   required = true,
   readOnly = false,
+  maxLength,
+  placeholder,
 }: {
   id: string;
   label: string;
@@ -3289,6 +3314,8 @@ function TextField({
   inputMode?: "text" | "decimal" | "numeric" | "tel" | "email";
   required?: boolean;
   readOnly?: boolean;
+  maxLength?: number;
+  placeholder?: string;
 }) {
   return (
     <div>
@@ -3303,6 +3330,8 @@ function TextField({
         autoComplete={autoComplete}
         inputMode={inputMode}
         readOnly={readOnly}
+        maxLength={maxLength}
+        placeholder={placeholder}
         className={`${FIELD_CLASS} ${readOnly ? "bg-ledger-paper" : ""}`}
         onChange={(event) => onChange(event.target.value)}
       />

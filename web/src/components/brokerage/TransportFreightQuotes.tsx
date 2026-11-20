@@ -42,6 +42,7 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
   const [refreshKey, setRefreshKey] = useState(0);
   const [editing, setEditing] = useState<FreightQuoteDetail | null>(null);
   const [opening, setOpening] = useState(false);
+  const [search, setSearch] = useState("");
 
   const [year, month] = monthValue.split("-").map((part) => Number(part));
   const monthLabel = useMemo(() => {
@@ -89,6 +90,7 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
   const columns = useMemo(
     () => [
       t("brokerage.freightQuotes.columns.quote"),
+      t("brokerage.freightQuotes.columns.subject"),
       t("brokerage.freightQuotes.columns.issued"),
       t("brokerage.freightQuotes.columns.user"),
       t("brokerage.freightQuotes.columns.company"),
@@ -103,21 +105,35 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
     [t],
   );
 
+  const visibleQuotes = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const quotes = list?.quotes ?? [];
+    if (!needle) return quotes;
+    return quotes.filter((quote) =>
+      [quote.quote_number, quote.email_subject, quote.client_company_name, quote.service_type].some((value) =>
+        String(value || "")
+          .toLowerCase()
+          .includes(needle),
+      ),
+    );
+  }, [list?.quotes, search]);
+
   const rows = useMemo(() => {
-    return (list?.quotes ?? []).map((quote) => ({
+    return visibleQuotes.map((quote) => ({
       [columns[0]]: quote.quote_number,
-      [columns[1]]: formatIssued(quote.issued_at),
-      [columns[2]]: quote.preparer_email || "",
-      [columns[3]]: quote.client_company_name,
-      [columns[4]]: quote.service_type,
-      [columns[5]]: quote.origin,
-      [columns[6]]: quote.destination,
-      [columns[7]]: quote.equipment_type,
-      [columns[8]]: quote.cost_amount || "",
-      [columns[9]]: quote.sale_amount || "",
-      [columns[10]]: quote.quote_status || "",
+      [columns[1]]: quote.email_subject || "",
+      [columns[2]]: formatIssued(quote.issued_at),
+      [columns[3]]: quote.preparer_email || "",
+      [columns[4]]: quote.client_company_name,
+      [columns[5]]: quote.service_type,
+      [columns[6]]: quote.origin,
+      [columns[7]]: quote.destination,
+      [columns[8]]: quote.equipment_type,
+      [columns[9]]: quote.cost_amount || "",
+      [columns[10]]: quote.sale_amount || "",
+      [columns[11]]: quote.quote_status || "",
     }));
-  }, [columns, list?.quotes]);
+  }, [columns, visibleQuotes]);
 
   async function openQuote(row: Record<string, unknown>) {
     const quoteNumber = String(row[columns[0]] ?? "");
@@ -167,7 +183,7 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
 
       <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-3">
+        <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <label className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
             {t("brokerage.freightQuotes.month")}
             <input
@@ -206,6 +222,16 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
                 </option>
               ))}
             </select>
+          </label>
+          <label className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2">
+            {t("brokerage.freightQuotes.search")}
+            <input
+              type="search"
+              value={search}
+              placeholder={t("brokerage.freightQuotes.searchPlaceholder")}
+              className={`${FIELD_CLASS} mt-1.5`}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </label>
         </div>
           <TableCsvExportButton

@@ -72,6 +72,7 @@ const settingsItems: NavItem[] = [
 const brokerageItems: NavItem[] = [
   { href: `${BROKERAGE_PATH}/dashboard`, labelKey: "sidebar.brokerageDashboard", icon: LayoutDashboard },
   { href: `${BROKERAGE_PATH}/quotes`, labelKey: "sidebar.brokerageQuotes", icon: ClipboardList },
+  { href: `${BROKERAGE_PATH}/settings`, labelKey: "sidebar.brokerageSettings", icon: Settings },
 ];
 
 type SidebarProps = {

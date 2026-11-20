@@ -48,7 +48,7 @@ EQUIPMENT_TYPES = (
     "Conestoga",
 )
 COMMODITIES = ("General Cargo", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
-LOCAL_COMMODITIES = ("General Cargo", "Bonded", "Hazmat", "Hazmat Reefer", "Reefer", "Product")
+LOCAL_COMMODITIES = ("General Cargo", "Bonded", "Hazmat")
 DRAYAGE_EQUIPMENT = ("Container 20'", "Container 40'", "HC", "Flat Rack", "OGG")
 LOCAL_EQUIPMENT = ("Flatbed", "Trailer", "Truck 26", "Van")
 LOCAL_RATE_TYPES = ("Dedicated / Distribution", "LTL", "Airport Transfer", "FTL")
@@ -95,6 +95,8 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "098_public_freight_quotes_drayage_optional_weight.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "100_public_freight_quotes_drayage_price_pending.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "107_public_freight_quotes_service_number.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "110_public_freight_quotes_email_subject.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "111_freight_quote_notification_settings.sql",
 )
 
 _schema_ready = False
@@ -147,6 +149,7 @@ class PublicQuoteInput:
     quote_status: str
     service_number: str | None = None
     price_confirmed: bool | None = None
+    email_subject: str | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +191,7 @@ class NormalizedPublicQuote:
     quote_status: str
     service_number: str | None = None
     price_confirmed: bool | None = None
+    email_subject: str | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +230,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         required=service_type != "Local" and price_confirmed is not False,
     )
     service_number = _service_number(payload.service_number, quote_status=quote_status)
+    email_subject = _optional_text(payload.email_subject, field="Subject", max_len=180)
 
     quote = NormalizedPublicQuote(
         issued_at=issued_at,
@@ -274,6 +279,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         quote_status=quote_status,
         service_number=service_number,
         price_confirmed=price_confirmed,
+        email_subject=email_subject,
     )
     if quote.service_type == "Drayage" and quote.drayage_port_side == "pickup":
         quote = replace(
@@ -606,7 +612,7 @@ def create_public_freight_quote(
             service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
             packaging_type, packaging_quantity, special_requirements,
-            cost_amount, sale_amount, quote_status, service_number, price_confirmed, source_ip
+            cost_amount, sale_amount, quote_status, service_number, price_confirmed, email_subject, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
             :client_company_name, :client_email, :preparer_email, :client_phone,
@@ -619,7 +625,7 @@ def create_public_freight_quote(
             :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
             :packaging_type, :packaging_quantity, :special_requirements,
-            :cost_amount, :sale_amount, :quote_status, :service_number, :price_confirmed, :source_ip
+            :cost_amount, :sale_amount, :quote_status, :service_number, :price_confirmed, :email_subject, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -670,6 +676,7 @@ def create_public_freight_quote(
                 "quote_status": quote.quote_status,
                 "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
+                "email_subject": quote.email_subject,
                 "source_ip": (source_ip or "").strip() or None,
             },
         ).mappings().one()
@@ -817,7 +824,7 @@ def list_freight_quotes(
         SELECT quote_number, issued_at, preparer_email, client_company_name, service_type,
                origin_city, origin_state, origin_location_name,
                destination_city, destination_state, destination_location_name,
-               equipment_type, cost_amount, sale_amount, quote_status, service_number
+               equipment_type, cost_amount, sale_amount, quote_status, service_number, email_subject
         FROM public_freight_quotes
         WHERE EXTRACT(YEAR FROM issued_at AT TIME ZONE :zone) = :year
           AND EXTRACT(MONTH FROM issued_at AT TIME ZONE :zone) = :month
@@ -860,7 +867,7 @@ def get_freight_quote(quote_number: str) -> dict[str, object]:
                service_type, equipment_type, rate_type, commodity, weight_lb,
                length_in, width_in, height_in,
                packaging_type, packaging_quantity, special_requirements,
-               cost_amount, sale_amount, quote_status, service_number, price_confirmed
+               cost_amount, sale_amount, quote_status, service_number, price_confirmed, email_subject
         FROM public_freight_quotes
         WHERE quote_number = :quote_number
         """
@@ -920,7 +927,8 @@ def update_public_freight_quote(
             sale_amount = :sale_amount,
             quote_status = :quote_status,
             service_number = :service_number,
-            price_confirmed = :price_confirmed
+            price_confirmed = :price_confirmed,
+            email_subject = :email_subject
         WHERE quote_number = :quote_number
         RETURNING quote_number, issued_at, valid_until
         """
@@ -981,6 +989,7 @@ def update_public_freight_quote(
                 "quote_status": quote.quote_status,
                 "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
+                "email_subject": quote.email_subject,
             },
         ).mappings().one()
     logger.info("public freight quote updated quote_number=%s", number)
@@ -1095,6 +1104,7 @@ def _quote_list_item(row) -> dict[str, object]:
         "sale_amount": _money_text(row["sale_amount"]),
         "quote_status": row["quote_status"],
         "service_number": row["service_number"],
+        "email_subject": row["email_subject"],
     }
 
 
@@ -1140,6 +1150,7 @@ def _quote_detail(row) -> dict[str, object]:
         "quote_status": row["quote_status"],
         "service_number": row["service_number"],
         "price_confirmed": row["price_confirmed"],
+        "email_subject": row["email_subject"],
     }
 
 

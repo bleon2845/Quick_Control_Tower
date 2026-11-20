@@ -71,6 +71,7 @@ import type {
 import type {
   FreightQuoteDetail,
   FreightQuoteList,
+  FreightQuoteNotificationSetting,
   PublicQuoteCreated,
   PublicQuoteCityMatch,
   PublicQuoteCustomerOption,
@@ -1943,6 +1944,33 @@ export async function apiListPublicQuoteBdms(): Promise<string[]> {
   if (!res.ok) throw new Error(await parseError(res));
   const data = (await res.json()) as { bdms: string[] };
   return data.bdms;
+}
+
+export async function apiListFreightQuoteNotifications(): Promise<FreightQuoteNotificationSetting[]> {
+  const res = await apiFetch(`${resolveApiBaseUrl()}/api/brokerage/freight-quote-notifications`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { settings: FreightQuoteNotificationSetting[] };
+  return data.settings;
+}
+
+export async function apiSaveFreightQuoteNotification(
+  serviceType: string,
+  payload: { recipients: string[] },
+): Promise<FreightQuoteNotificationSetting[]> {
+  const res = await apiFetch(
+    `${resolveApiBaseUrl()}/api/brokerage/freight-quote-notifications/${encodeURIComponent(serviceType)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  const data = (await res.json()) as { settings: FreightQuoteNotificationSetting[] };
+  return data.settings;
 }
 
 export async function apiListFreightQuotes(filters: {

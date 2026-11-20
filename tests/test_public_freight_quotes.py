@@ -226,6 +226,7 @@ def test_equipment_follows_the_service() -> None:
             service_type="Local",
             equipment_type="Truck 26",
             rate_type="Airport Transfer",
+            commodity="General Cargo",
             destination_state="FL",
             destination_city="Orlando",
             destination_zip="32801",
@@ -248,12 +249,26 @@ def test_equipment_follows_the_service() -> None:
     )
     assert bonded.commodity == "Bonded"
     with pytest.raises(PublicQuoteValidationError, match="Commodity"):
+        normalize_public_quote(
+            _quote(
+                service_type="Local",
+                equipment_type="Van",
+                rate_type="LTL",
+                commodity="Reefer",
+                destination_state="FL",
+                destination_city="Miami",
+                destination_zip="33101",
+            ),
+            now=issued,
+        )
+    with pytest.raises(PublicQuoteValidationError, match="Commodity"):
         normalize_public_quote(_quote(commodity="Bonded"), now=issued)
     blank_cost = normalize_public_quote(
         _quote(
             service_type="Local",
             equipment_type="Van",
             rate_type="FTL",
+            commodity="Hazmat",
             destination_state="FL",
             destination_city="Miami",
             destination_zip="33101",
@@ -264,7 +279,7 @@ def test_equipment_follows_the_service() -> None:
     assert blank_cost.cost_amount is None
     with pytest.raises(PublicQuoteValidationError, match="Florida"):
         normalize_public_quote(
-            _quote(service_type="Local", equipment_type="Van", rate_type="FTL"),
+            _quote(service_type="Local", equipment_type="Van", rate_type="FTL", commodity="General Cargo"),
             now=issued,
         )
     with pytest.raises(PublicQuoteValidationError, match="Rate type"):

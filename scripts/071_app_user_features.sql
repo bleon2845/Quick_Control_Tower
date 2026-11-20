@@ -47,6 +47,7 @@ VALUES
     ('warehouse', 'storage', 'Storage', 'Storage', '/platform/warehouse/storage', 20, false, false),
     ('brokerage', 'dashboard', 'Dashboard', 'Dashboard', '/platform/brokerage/dashboard', 10, false, false),
     ('brokerage', 'quotes', 'Create Quote', 'Create Quote', '/platform/brokerage/quotes', 20, true, false),
+    ('brokerage', 'settings', 'Settings', 'Settings', '/platform/brokerage/settings', 30, true, false),
     ('rates', 'rates', 'Rates EasyPost', 'Rates EasyPost', '/platform/rates', 10, true, false),
     ('settings', 'users', 'Users', 'Users', '/platform/settings/users', 10, true, true),
     ('settings', 'etl_status', 'ETL Status', 'ETL Status', '/platform/settings/etl-status', 20, false, true)

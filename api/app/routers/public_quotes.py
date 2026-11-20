@@ -92,6 +92,7 @@ def _to_input(body: PublicQuoteCreate) -> PublicQuoteInput:
         quote_status=body.quote_status,
         service_number=body.service_number,
         price_confirmed=body.price_confirmed,
+        email_subject=body.email_subject,
     )
 
 

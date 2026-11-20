@@ -40,6 +40,7 @@ export interface PublicQuotePayload {
   quote_status: string;
   service_number: string | null;
   price_confirmed: boolean | null;
+  email_subject: string | null;
 }
 
 export interface PublicQuoteCreated {
@@ -85,6 +86,14 @@ export interface PublicQuotePort {
   zip_code: string;
 }
 
+export interface FreightQuoteNotificationSetting {
+  service_type: string;
+  message: string;
+  recipients: string[];
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
 export interface FreightQuoteListItem {
   quote_number: string;
   issued_at: string;
@@ -98,6 +107,7 @@ export interface FreightQuoteListItem {
   sale_amount: string | null;
   quote_status: string | null;
   service_number: string | null;
+  email_subject: string | null;
 }
 
 export interface FreightQuoteCount {
@@ -165,4 +175,5 @@ export interface FreightQuoteDetail {
   quote_status: string | null;
   service_number: string | null;
   price_confirmed: boolean | null;
+  email_subject: string | null;
 }

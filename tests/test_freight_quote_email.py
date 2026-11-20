@@ -2,9 +2,13 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import pytest
+
 from services.freight_quote_email import _included_equipment, notify_freight_quote_created, quote_created_message
+from services.freight_quote_notifications import QuoteNoticeSetting, parse_notice_recipients
 from services.public_freight_quotes import (
     PublicQuoteInput,
+    PublicQuoteValidationError,
     StoredPublicQuote,
     normalize_public_quote,
 )
@@ -60,21 +64,47 @@ def _stored() -> tuple[object, StoredPublicQuote]:
 
 def test_quote_email_goes_to_the_preparer_with_the_stored_details() -> None:
     quote, stored = _stored()
-    to_addr, subject, body = quote_created_message(quote, stored)
+    message = quote_created_message(quote, stored)
 
-    assert to_addr == "laura.aguirre@quick.us"
-    assert subject == "Quick Control Tower — quote QCT-20261001-00007"
-    assert "QCT-20261001-00007" in body
-    assert "Acme Logistics" in body
-    assert "ops@acme.com" in body
-    assert "Miami, FL, 33101" in body
-    assert "Dallas, TX, 75201" in body
-    assert "FTL" in body
-    assert "Quoted" in body
-    assert "$1,500.00" in body
-    assert "$1,890.50" in body
-    assert "Keep at 34 F" in body
+    assert message.recipients == ("laura.aguirre@quick.us",)
+    assert message.subject == "Your FTL rate Miami → Dallas: $1,890.50 (Quote QCT-20261001-00007)"
+    assert "Your freight quote is ready, Acme Logistics" in message.body
+    assert "QCT-20261001-00007" in message.body
+    assert "ops@acme.com" in message.body
+    assert "Miami, FL 33101" in message.body
+    assert "Dallas, TX 75201" in message.body
+    assert "Laura Aguirre" in message.body
+    assert "$1,890.50" in message.body
+    assert "Keep at 34 F" in message.body
+    assert "Accept This Rate" in (message.html or "")
+    assert "Ask A Question" in (message.html or "")
+    assert message.html is not None
+    assert "#FDD402" in message.html
+    assert "#0A0A0A" in message.html
     assert stored.valid_until - stored.issued_at == timedelta(hours=72)
+
+
+def test_extra_recipients_are_copied_and_the_message_stays_standard() -> None:
+    quote, stored = _stored()
+    named = replace(quote, email_subject="Miami van Thursday")
+    message = quote_created_message(
+        named,
+        stored,
+        QuoteNoticeSetting(message="Please confirm this lane.", recipients=("ops@quick.us", "laura.aguirre@quick.us")),
+    )
+    assert message.subject == "Your FTL rate Miami → Dallas: $1,890.50 (Quote QCT-20261001-00007)"
+    assert message.recipients == ("laura.aguirre@quick.us", "ops@quick.us")
+    assert "Please confirm this lane." not in message.body
+    assert message.html is not None and "Please confirm this lane." not in message.html
+
+
+def test_notice_recipients_reject_an_invalid_address() -> None:
+    assert parse_notice_recipients("Ops@Quick.us, ops@quick.us\nmaria.ferrer@quick.us") == (
+        "ops@quick.us",
+        "maria.ferrer@quick.us",
+    )
+    with pytest.raises(PublicQuoteValidationError):
+        parse_notice_recipients("not-an-email")
 
 
 def test_drayage_email_uses_the_rate_message() -> None:
@@ -121,12 +151,15 @@ def test_drayage_email_uses_the_rate_message() -> None:
         issued_at=quote.issued_at,
         valid_until=quote.valid_until,
     )
-    _to, _subject, body = quote_created_message(quote, stored)
+    message = quote_created_message(quote, stored)
+    body = message.body
+    assert message.html is None
+    assert message.recipients == ("laura.aguirre@quick.us",)
 
     assert "Good day," in body
     assert "Route: Miami, FL → Miami, FL 33132" in body
     delivery_side = replace(quote, drayage_port_side="delivery")
-    assert "Route: Miami, FL 33101 → Miami, FL" in quote_created_message(delivery_side, stored)[2]
+    assert "Route: Miami, FL 33101 → Miami, FL" in quote_created_message(delivery_side, stored).body
     assert "All-In Rate: USD $470.00" in body
     assert "40' dry container (DRY)" in body
     assert _included_equipment(replace(quote, equipment_type="Container 20'")) == "20' dry container (DRY)"
@@ -150,8 +183,12 @@ def test_notify_skips_send_when_smtp_is_not_configured(monkeypatch) -> None:
     calls: list[str] = []
     monkeypatch.setattr("services.freight_quote_email.email_configured", lambda: False)
     monkeypatch.setattr(
-        "services.freight_quote_email.send_plain_email",
-        lambda **kwargs: calls.append(kwargs["to_addr"]),
+        "services.freight_quote_email.load_quote_notification",
+        lambda _service: QuoteNoticeSetting(),
+    )
+    monkeypatch.setattr(
+        "services.freight_quote_email.deliver_quote_email",
+        lambda **kwargs: calls.append(",".join(kwargs["recipients"])),
     )
 
     notify_freight_quote_created(quote, stored)
@@ -165,10 +202,14 @@ def test_notify_sends_and_keeps_going_when_smtp_fails(monkeypatch) -> None:
     sent: list[str] = []
 
     def fail(**kwargs: object) -> None:
-        sent.append(str(kwargs["to_addr"]))
+        sent.append(",".join(kwargs["recipients"]))  # type: ignore[arg-type]
         raise RuntimeError("mailbox unavailable")
 
-    monkeypatch.setattr("services.freight_quote_email.send_plain_email", fail)
+    monkeypatch.setattr(
+        "services.freight_quote_email.load_quote_notification",
+        lambda _service: QuoteNoticeSetting(),
+    )
+    monkeypatch.setattr("services.freight_quote_email.deliver_quote_email", fail)
 
     notify_freight_quote_created(quote, stored)
 
