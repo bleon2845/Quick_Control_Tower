@@ -69,9 +69,9 @@ def deliver_quote_email(
     message = EmailMessage()
     message["Subject"] = subject
     message["To"] = ", ".join(recipients)
-    message.set_content(body)
+    message.set_content(body, charset="utf-8", cte="quoted-printable")
     if html:
-        message.add_alternative(html, subtype="html")
+        message.add_alternative(html, subtype="html", charset="utf-8", cte="quoted-printable")
     send_email_message(message)
 
 
@@ -227,6 +227,7 @@ def _standard_text(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> s
 
 
 def _standard_html(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> str:
+    """Table layout Outlook and Gmail render the same way Mailpit does."""
     pickup_geo, pickup_detail = _stop_lines(quote, "origin")
     delivery_geo, delivery_detail = _stop_lines(quote, "destination")
     valid = stored.valid_until.astimezone(_EASTERN)
@@ -242,77 +243,72 @@ def _standard_html(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> s
     phone = html.escape(quote.client_phone or "—")
     contact = html.escape(_contact_name(quote.preparer_email))
     preparer = html.escape(quote.preparer_email)
+    font = "font-family:'Segoe UI',Arial,sans-serif;"
     return f"""<!DOCTYPE html>
 <html>
-<body style="margin:0;background:{_CREAM};color:{_INK};font-family:'Segoe UI',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{_CREAM};padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border:1px solid #e6e1d6;">
-        <tr><td style="border-left:6px solid {_YELLOW};padding:28px 32px 24px;">
-          <div style="font-size:12px;letter-spacing:0.14em;font-weight:700;color:#6b6560;">QUICK &nbsp;|&nbsp; Quote {number}</div>
-          <h1 style="margin:16px 0 8px;font-size:28px;line-height:1.2;font-weight:700;color:{_INK};">Your freight quote is ready, {company}</h1>
-          <p style="margin:0 0 22px;font-size:15px;line-height:1.5;color:#3f3c36;">{intro}</p>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
-            <tr>
-              <td width="48%" style="background:{_INK};padding:16px 18px;vertical-align:top;">
-                <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#c8c2b4;">All-In Rate (USD)</div>
-                <div style="margin-top:6px;font-size:32px;font-weight:700;color:{_YELLOW};">{html.escape(_usd(quote.sale_amount))}</div>
-              </td>
-              <td width="4%"></td>
-              <td width="48%" style="background:{_PAPER};padding:16px 18px;vertical-align:top;">
-                <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#8a8478;">Valid For 72 Hours</div>
-                <div style="margin-top:8px;font-size:18px;font-weight:700;color:{_INK};">Until {html.escape(valid.strftime('%b %d, %Y'))}</div>
-                <div style="margin-top:2px;font-size:14px;color:#3f3c36;">{html.escape(_clock(valid))}</div>
-              </td>
-            </tr>
-          </table>
-          <h2 style="margin:0 0 12px;font-size:18px;">Route</h2>
-          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
-            <tr>
-              <td style="padding:0 12px 12px 0;vertical-align:top;color:{_INK};font-size:16px;">&#9679;</td>
-              <td style="padding:0 0 12px;vertical-align:top;">
-                <div style="font-size:12px;color:#8a8478;">Pickup</div>
-                <div style="font-size:16px;font-weight:700;">{html.escape(pickup_geo)}</div>
-                <div style="font-size:14px;color:#3f3c36;">{html.escape(pickup_detail) or '&nbsp;'}</div>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:0 12px 0 0;vertical-align:top;color:{_YELLOW};font-size:16px;">&#9679;</td>
-              <td style="vertical-align:top;">
-                <div style="font-size:12px;color:#8a8478;">Delivery</div>
-                <div style="font-size:16px;font-weight:700;">{html.escape(delivery_geo)}</div>
-                <div style="font-size:14px;color:#3f3c36;">{html.escape(delivery_detail) or '&nbsp;'}</div>
-              </td>
-            </tr>
-          </table>
-          <h2 style="margin:0 0 8px;font-size:18px;">Shipment</h2>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #efeae0;">
-            {_shipment_row(("Service", quote.service_type), ("Equipment", quote.equipment_type), ("Commodity", quote.commodity or "—"))}
-            {_shipment_row(("Packaging", f"{quote.packaging_quantity} {quote.packaging_type}"), ("Dimensions", _dimensions(quote)), ("Weight", _weight_label(quote.weight_lb)))}
-          </table>
-          <div style="padding:12px 0 18px;border-bottom:1px solid #efeae0;">
-            <div style="font-size:12px;color:#8a8478;">Special Requirements</div>
-            <div style="margin-top:4px;font-size:14px;">{html.escape(quote.special_requirements or "—")}</div>
-          </div>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;background:#f6f5f1;">
-            <tr><td style="padding:14px 16px;font-size:14px;line-height:1.5;">
-              <div><strong>Prepared for:</strong> {company}, {html.escape(quote.client_email)}, {phone}</div>
-              <div><strong>Your contact:</strong> {contact}, {preparer}</div>
-            </td></tr>
-          </table>
-          <table role="presentation" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="background:{_YELLOW};border-radius:2px;">
-                <a href="{accept}" style="display:inline-block;padding:12px 18px;font-size:14px;font-weight:700;color:{_INK};text-decoration:none;">Accept This Rate</a>
-              </td>
-              <td width="10"></td>
-              <td style="border:1px solid {_INK};border-radius:2px;">
-                <a href="{question}" style="display:inline-block;padding:11px 18px;font-size:14px;font-weight:700;color:{_INK};text-decoration:none;">Ask A Question</a>
-              </td>
-            </tr>
-          </table>
-        </td></tr>
-        <tr><td style="background:{_INK};padding:16px 32px;color:#ffffff;font-size:13px;line-height:1.45;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quote {number}</title>
+</head>
+<body style="margin:0;padding:0;background:{_CREAM};color:{_INK};{font}">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{_CREAM};">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:640px;background:#ffffff;border:1px solid #e6e1d6;border-collapse:collapse;">
+        <tr>
+          <td width="6" style="width:6px;background:{_YELLOW};font-size:1px;line-height:1px;">&nbsp;</td>
+          <td style="padding:28px 32px 24px;{font}color:{_INK};">
+            <div style="{font}font-size:12px;line-height:16px;letter-spacing:0.14em;font-weight:700;color:#6b6560;">QUICK &nbsp;|&nbsp; Quote {number}</div>
+            <div style="{font}margin:16px 0 8px;font-size:28px;line-height:34px;font-weight:700;color:{_INK};">Your freight quote is ready, {company}</div>
+            <div style="{font}margin:0 0 22px;font-size:15px;line-height:22px;color:#3f3c36;">{intro}</div>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+              <tr>
+                <td width="292" valign="top" style="width:292px;background:{_INK};padding:16px 18px;{font}">
+                  <div style="{font}font-size:11px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;color:#c8c2b4;">All-In Rate (USD)</div>
+                  <div style="{font}margin-top:6px;font-size:32px;line-height:36px;font-weight:700;color:{_YELLOW};">{html.escape(_usd(quote.sale_amount))}</div>
+                </td>
+                <td width="16" style="width:16px;font-size:1px;line-height:1px;">&nbsp;</td>
+                <td width="292" valign="top" style="width:292px;background:{_PAPER};padding:16px 18px;{font}">
+                  <div style="{font}font-size:11px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;color:#8a8478;">Valid For 72 Hours</div>
+                  <div style="{font}margin-top:8px;font-size:18px;line-height:24px;font-weight:700;color:{_INK};">Until {html.escape(valid.strftime('%b %d, %Y'))}</div>
+                  <div style="{font}margin-top:2px;font-size:14px;line-height:20px;color:#3f3c36;">{html.escape(_clock(valid))}</div>
+                </td>
+              </tr>
+            </table>
+            <div style="{font}margin:26px 0 12px;font-size:18px;line-height:24px;font-weight:700;">Route</div>
+            {_route_row(_INK, "Pickup", pickup_geo, pickup_detail, font, gap=True)}
+            {_route_row(_YELLOW, "Delivery", delivery_geo, delivery_detail, font, gap=False)}
+            <div style="{font}margin:22px 0 8px;font-size:18px;line-height:24px;font-weight:700;">Shipment</div>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:1px solid #efeae0;">
+              {_shipment_row(("Service", quote.service_type), ("Equipment", quote.equipment_type), ("Commodity", quote.commodity or "—"))}
+              {_shipment_row(("Packaging", f"{quote.packaging_quantity} {quote.packaging_type}"), ("Dimensions", _dimensions(quote)), ("Weight", _weight_label(quote.weight_lb)))}
+            </table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:1px solid #efeae0;">
+              <tr><td style="padding:12px 0 16px;{font}">
+                <div style="{font}font-size:12px;line-height:16px;color:#8a8478;">Special Requirements</div>
+                <div style="{font}margin-top:4px;font-size:14px;line-height:20px;">{html.escape(quote.special_requirements or "—")}</div>
+              </td></tr>
+            </table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:18px;background:#f6f5f1;">
+              <tr><td style="padding:14px 16px;{font}font-size:14px;line-height:22px;">
+                <div style="{font}font-size:14px;line-height:22px;"><strong>Prepared for:</strong> {company}, {html.escape(quote.client_email)}, {phone}</div>
+                <div style="{font}font-size:14px;line-height:22px;"><strong>Your contact:</strong> {contact}, {preparer}</div>
+              </td></tr>
+            </table>
+            <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:18px;">
+              <tr>
+                <td bgcolor="{_YELLOW}" style="background:{_YELLOW};">
+                  <a href="{accept}" style="{font}display:inline-block;padding:12px 18px;font-size:14px;line-height:18px;font-weight:700;color:{_INK};text-decoration:none;">Accept This Rate</a>
+                </td>
+                <td width="10" style="width:10px;font-size:1px;">&nbsp;</td>
+                <td style="border:1px solid {_INK};">
+                  <a href="{question}" style="{font}display:inline-block;padding:11px 18px;font-size:14px;line-height:18px;font-weight:700;color:{_INK};text-decoration:none;">Ask A Question</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr><td colspan="2" style="background:{_INK};padding:16px 32px;{font}color:#ffffff;font-size:13px;line-height:20px;">
           This rate is subject to availability and confirmation at the time of booking. Additional charges may apply if the shipment changes.
         </td></tr>
       </table>
@@ -321,6 +317,27 @@ def _standard_html(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> s
 </body>
 </html>
 """
+
+
+def _route_row(dot: str, label: str, geo: str, detail: str, font: str, *, gap: bool) -> str:
+    bottom = "10px" if gap else "0"
+    detail_html = (
+        f'<div style="{font}font-size:14px;line-height:20px;color:#3f3c36;">{html.escape(detail)}</div>'
+        if detail
+        else ""
+    )
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
+        "<tr>"
+        f'<td width="22" valign="top" style="width:22px;padding:2px 10px {bottom} 0;">'
+        f'<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        f'<td width="10" height="10" bgcolor="{dot}" style="width:10px;height:10px;background:{dot};font-size:1px;line-height:10px;">&nbsp;</td>'
+        "</tr></table></td>"
+        f'<td valign="top" style="padding:0 0 {bottom} 0;{font}">'
+        f'<div style="{font}font-size:12px;line-height:16px;color:#8a8478;">{html.escape(label)}</div>'
+        f'<div style="{font}font-size:16px;line-height:22px;font-weight:700;color:{_INK};">{html.escape(geo)}</div>'
+        f"{detail_html}</td></tr></table>"
+    )
 
 
 def _shipment_row(*cells: tuple[str, str]) -> str:
