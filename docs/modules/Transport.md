@@ -43,7 +43,6 @@ Autenticación: rol **company** (`require_company_user`). Usuarios `client` son 
 | `GET` | `/api/brokerage/charts` | Series mensuales LTL/FTL, tendencia por comercial, clientes nuevos |
 | `GET` | `/api/brokerage/tables` | Booking, tránsito (+ status filters), clientes, ranking |
 | `GET` | `/api/brokerage/quotes` | Quotes vs booked (paginado, Primus cost quotes) |
-| `GET` | `/api/brokerage/quotes-panel` | Pestaña Quotes: tarjetas LTL/FTL/Dedicated/Transfer/Drayage + tabla unificada Primus+QuickApp |
 | `GET` | `/api/brokerage/freight-quotes` | Registro de cotizaciones del formulario. Filtros: `year`, `month` (mes de emisión, America/New_York), `preparer_email`, `service_type`. `summary` cuenta el mes completo (total, línea, usuario y estado) aunque la tabla esté filtrada |
 | `GET` | `/api/brokerage/freight-quote-notifications` | Mensaje y correos de aviso por línea |
 | `PUT` | `/api/brokerage/freight-quote-notifications/{service_type}` | Guarda el mensaje y los correos de esa línea |
@@ -102,7 +101,7 @@ Alineado al estándar visual de **Finances** (no al patrón AG Grid de Warehouse
 ### Tabs
 
 1. **Summary** — panel por línea de servicio (LTL, FTL, Dedicated, Transfer, Drayage): Overall Performance, Services By Stage, Service Lines, Revenue & GP By Month, Top Performers, Month Over Month; al final el reporte Services (Primus + QuickApp). Ver [Summary por línea de servicio](#summary-por-línea-de-servicio).  
-2. **Quotes** — tarjetas por línea (Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage) y tabla unificada de cotizaciones  
+2. **Quotes** — cotizaciones registradas en el formulario de Quick Control Tower  
 3. **Pending Booking** — KPIs de riesgo + tabla de shipments  
 4. **In Transit** — tabla filtrable por `transitStatus` (filtro en panel superior)  
 5. **Client Concentration** — ranking o detalle por cliente (select Client en filtros)  
@@ -183,9 +182,9 @@ Variables: `PRIMUS_USER`, `PRIMUS_PASSWORD`, opcional `PRIMUS_BASE_URL`, `PRIMUS
 
 El mismo job diario alimenta Transport (analytics shipments) y Finances (proyección Primus desde `primus_shipments_open`). Ver [Finances.md](Finances.md).
 
-## Pestaña Quotes — fuentes y homologación de campos
+## Clasificación Primus / QuickApp
 
-Implementación: `services/brokerage_quotes_panel.py`, UI `web/src/components/brokerage/TransportQuotesTab.tsx`, API `GET /api/brokerage/quotes-panel`.
+La pestaña Quotes ya no muestra las tarjetas ni el reporte Primus + QuickApp. Summary y Services siguen clasificando esas filas con `services/brokerage_quotes_panel.py`.
 
 ### Fuentes de datos
 
@@ -251,8 +250,6 @@ Campos obligatorios homologados entre Primus y QuickApp:
 | **Client** | `primus_shipments_analytics.third_party_name` (join por `cost_quote_id`) | `client_company_name` (fallback `client_name`) |
 
 ### Cómo se unen Quotes ↔ Shipments / Servicios
-
-UI: desplegable al inicio de la pestaña Quotes (`TransportQuotesMethodologyNotice`).
 
 | Origen | Join | Status | Service Numb. |
 |--------|------|--------|---------------|

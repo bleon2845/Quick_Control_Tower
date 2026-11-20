@@ -255,7 +255,7 @@ export default function BrokerageDashboard() {
       </div>
 
       <div className={contentOpacity}>
-        {tab === "quotes" ? <TransportQuotesTab filters={filters} /> : null}
+        {tab === "quotes" ? <TransportQuotesTab /> : null}
         {tab === "resumen" ? (
           <div className="space-y-2">
             <TransportSummaryPanel filters={filters} />
