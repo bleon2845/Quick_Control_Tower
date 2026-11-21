@@ -57,7 +57,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 | **Activo** | `sync_mintsoft_orders` | Cada hora **:00** de **11:00 a 23:00** | **06:00–18:00** | → `orders_new` subprocess si OK |
 | **Activo** | `sync_mintsoft_orders_new` | Tras orders + cron **:15** UTC de respaldo | Tras orders; reintento **06:15–18:15** | Solo si orders OK y no hay success posterior |
 | **Activo** | `sync_outbound_dashboard_snapshots` | Cron **:05** UTC **11:05–23:05** (subprocess) | Tras el primer orders **06:00** (si ese falló, el :05 siguiente) | All + BENECASA / LANDERS / SALONIN. No se encadena a orders (OOM/SIGKILL -9 en 1G). Omite si ya hay success, si orders sigue `running`, si pisa ASN **:30** o el :00 siguiente. Timeout **12 min**. |
-| **Opcional** | `send_warehouse_hourly_email` | Cron **:20 y :45** UTC **11–23** (subprocess) | Tras orders_new; el :45 recoge un sync tardío | Un correo por corte nuevo. Solo con `QCT_WAREHOUSE_EMAIL_ENABLED=true`. Timeout **5 min**. Ver `docs/modules/Warehouse.md`. |
+| **Opcional** | `send_warehouse_hourly_email` | Cron **:20 y :45** UTC **11–23**, **lun–vie** (subprocess) | Tras orders_new; el :45 recoge un sync tardío | Un correo por corte nuevo. No sale sábado ni domingo. Solo con `QCT_WAREHOUSE_EMAIL_ENABLED=true`. Timeout **5 min**. Ver `docs/modules/Warehouse.md`. |
 | **Activo** | `sync_mintsoft_asn` | **12:30, 17:30, 22:30** | **07:30, 12:30, 17:30** | Caen a :30 dentro de la franja orders |
 | **Activo** | `sync_bigin_deals` | **06:30, 10:00, 18:30, 23:30** | **01:30, 05:00, 13:30, 18:30** | Fuera de orders en punto (11:00–23:00 UTC) |
 | **Activo** | `sync_bigin_activities` | +5 min vs deals | **01:35, 05:05, 13:35, 18:35** | No solapa el :00 de orders |

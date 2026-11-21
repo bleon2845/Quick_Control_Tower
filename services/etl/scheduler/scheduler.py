@@ -18,8 +18,8 @@ Horario por defecto (cron, hora local del servidor = UTC; negocio Colombia = UTC
     → sync_mintsoft_orders_new: subprocess inmediato si orders OK; follow-up :15 si no cerró
     → sync_outbound_dashboard_snapshots: subprocess propio :05 UTC (11:05–23:05)
       tras el primer orders OK del día Colombia (omite si ya hay success o si pisa ASN/:00)
-    → send_warehouse_hourly_email: :20 y :45 UTC (11–23), un correo por corte nuevo,
-      solo con QCT_WAREHOUSE_EMAIL_ENABLED=true
+    → send_warehouse_hourly_email: :20 y :45 UTC (11–23), lunes a viernes,
+      un correo por corte nuevo, solo con QCT_WAREHOUSE_EMAIL_ENABLED=true
   - sync_services_report_all: 01:00 UTC = 20:00 Colombia del día anterior
   - sync_quickapp_quotes: 06:20 UTC (diario) = 01:20 Colombia (después de Primus; no encadenado a BI Smart)
   - sync_primus_quotes: 06:22 UTC (diario) = 01:22 Colombia (Transport Quotes LTL/FTL)
@@ -492,10 +492,11 @@ def main() -> None:
         misfire_grace_time=300,
     )
     # Correo Warehouse por hora (:20 tras orders_new; :45 recoge un sync tardío).
-    # Solo envía con QCT_WAREHOUSE_EMAIL_ENABLED=true y un corte nuevo sin enviar.
+    # Lunes a viernes. Solo envía con QCT_WAREHOUSE_EMAIL_ENABLED=true y un corte nuevo.
     scheduler.add_job(
         lambda: _run_warehouse_hourly_email_job(logger),
         trigger="cron",
+        day_of_week="mon-fri",
         hour="11-23",
         minute="20,45",
         id="warehouse_hourly_email",

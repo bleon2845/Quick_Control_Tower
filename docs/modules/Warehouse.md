@@ -1421,7 +1421,7 @@ Correo automático tras cada sync de órdenes con la imagen del estado actual y 
 
 ## Envío y configuración
 
-- Job del scheduler `warehouse_hourly_email` a :20 y :45 UTC entre 11 y 23 h. Envía solo si hay un sync de `mintsoft_orders_new` de hoy que ningún correo haya cubierto (un correo por corte). Cada envío queda en `etl_sync_run` con pipeline `warehouse_hourly_email`.
+- Job del scheduler `warehouse_hourly_email` a :20 y :45 UTC entre 11 y 23 h, de lunes a viernes. No sale sábado ni domingo. Envía solo si hay un sync de `mintsoft_orders_new` de hoy que ningún correo haya cubierto (un correo por corte). Cada envío queda en `etl_sync_run` con pipeline `warehouse_hourly_email`.
 - Usa el SMTP existente (`SMTP_*`).
 - Variables: `QCT_WAREHOUSE_EMAIL_ENABLED` (default false), `QCT_WAREHOUSE_EMAIL_TO` (lista separada por comas), `QCT_WAREHOUSE_EMAIL_CLIENT` (default All), `QCT_WAREHOUSE_EMAIL_FROM` (opcional), `QCT_PUBLIC_APP_URL` (opcional, agrega el botón a la vista).
 - Pruebas manuales:

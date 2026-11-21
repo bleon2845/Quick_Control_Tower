@@ -1,6 +1,6 @@
 """Send the Warehouse hourly status email after each Mintsoft orders sync.
 
-Scheduler: subprocess at :20 and :45 UTC between 11 and 23 h (06:20–18:45 Colombia).
+Scheduler: subprocess at :20 and :45 UTC, Monday–Friday, between 11 and 23 h (06:20–18:45 Colombia).
 It sends only when there is a successful ``mintsoft_orders_new`` sync today that no email
 has covered yet, so each cut goes out once and a late sync is caught at :45.
 
