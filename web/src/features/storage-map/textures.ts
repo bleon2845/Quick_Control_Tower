@@ -66,7 +66,7 @@ export function concreteTexture(repeatX: number, repeatY: number): THREE.CanvasT
     512,
     512,
     (context, width, height) => {
-      context.fillStyle = "#8b8e90";
+      context.fillStyle = "#c4c6c6";
       context.fillRect(0, 0, width, height);
       const random = seeded(17);
       for (let index = 0; index < 60; index += 1) {
@@ -80,7 +80,7 @@ export function concreteTexture(repeatX: number, repeatY: number): THREE.CanvasT
         context.fillStyle = gradient;
         context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
       }
-      speckle(context, width, height, 9000, ["#6f7272", "#c4c6c4", "#858888"], 2, 23);
+      speckle(context, width, height, 9000, ["#a9acac", "#e2e3e1", "#b7b9b9"], 2, 23);
       context.strokeStyle = "rgba(55,58,60,0.55)";
       context.lineWidth = 2;
       context.strokeRect(1, 1, width - 2, height - 2);
@@ -94,9 +94,9 @@ export function asphaltTexture(repeatX: number, repeatY: number): THREE.CanvasTe
     256,
     256,
     (context, width, height) => {
-      context.fillStyle = "#3d4146";
+      context.fillStyle = "#a9aeb3";
       context.fillRect(0, 0, width, height);
-      speckle(context, width, height, 7000, ["#24272b", "#5b6066", "#6c7076"], 2, 31);
+      speckle(context, width, height, 7000, ["#8f9499", "#bcc0c4", "#9ca1a6"], 2, 31);
     },
     { repeat: [repeatX, repeatY] },
   );
@@ -469,73 +469,179 @@ export function calloutTexture(text: string): THREE.CanvasTexture {
   });
 }
 
+function drawWalker(context: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  context.save();
+  context.translate(x, y);
+  context.fillStyle = "#ffffff";
+  context.strokeStyle = "#ffffff";
+  context.lineCap = "round";
+  context.lineWidth = size * 0.17;
+  context.beginPath();
+  context.arc(0, -size * 0.42, size * 0.14, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.moveTo(0, -size * 0.22);
+  context.lineTo(0, size * 0.1);
+  context.moveTo(0, size * 0.1);
+  context.lineTo(-size * 0.2, size * 0.48);
+  context.moveTo(0, size * 0.1);
+  context.lineTo(size * 0.22, size * 0.48);
+  context.moveTo(-size * 0.24, -size * 0.04);
+  context.lineTo(0, -size * 0.18);
+  context.lineTo(size * 0.24, -size * 0.04);
+  context.stroke();
+  context.restore();
+}
+
+/** Green pedestrian lane along a wall. One tile repeats every 8 m of lane. */
+export function walkwayTexture(repeat: number): THREE.CanvasTexture {
+  return canvasTexture(
+    96,
+    512,
+    (context, width, height) => {
+      context.fillStyle = "#2FA35B";
+      context.fillRect(0, 0, width, height);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, 5, height);
+      context.fillRect(width - 5, 0, 5, height);
+      drawWalker(context, width / 2, height / 2, 58);
+    },
+    { repeat: [1, repeat] },
+  );
+}
+
 /**
- * Floor paint for the dock apron inside the building: staging squares,
- * walkway dashes and the INBOUND / OUTBOUND stencils.
+ * Floor marks between the dock wall and the first rack, as painted in a real warehouse:
+ * dock safety hatch, staging zone, forklift lane, walkway, crossings and aisle-start line.
+ * Canvas y=0 is the dock wall (z=0) and grows into the building.
  */
 export function stagingFloorTexture(
   widthMeters: number,
   depthMeters: number,
   docks: readonly number[],
   doorWidth: number,
+  marks: {
+    stagingStart: number;
+    stagingEnd: number;
+    laneStart: number;
+    laneEnd: number;
+    walkStart: number;
+    walkEnd: number;
+    aisleLine: number;
+  },
 ): THREE.CanvasTexture {
-  const pxPerMeter = Math.min(48, 4096 / widthMeters);
+  const pxPerMeter = Math.min(48, 8192 / widthMeters);
   const width = Math.round(widthMeters * pxPerMeter);
   const height = Math.round(depthMeters * pxPerMeter);
   const m = (value: number) => value * pxPerMeter;
-  return canvasTexture(width, height, (context) => {
-    context.clearRect(0, 0, width, height);
-    context.strokeStyle = "#f2c200";
-    context.fillStyle = "#f2c200";
-    context.lineWidth = Math.max(2, m(0.1));
-    // Canvas y=0 is the dock wall (z=0); y grows into the building.
-    for (const x of docks) {
-      for (const row of [0, 1]) {
-        const top = m(3 + row * 2.6);
-        context.strokeRect(m(x - doorWidth / 2 + 0.2), top, m(doorWidth - 0.4), m(2.1));
+  const YELLOW = "#F2C200";
+  const edge = 2.2;
+  const usable = widthMeters - edge * 2;
+  return canvasTexture(
+    width,
+    height,
+    (context) => {
+      context.clearRect(0, 0, width, height);
+
+      // Staging zone: tinted area with a solid border, split into receiving and shipping.
+      context.fillStyle = "rgba(253,212,2,0.2)";
+      context.fillRect(m(edge), m(marks.stagingStart), m(usable), m(marks.stagingEnd - marks.stagingStart));
+      context.strokeStyle = YELLOW;
+      context.lineWidth = Math.max(3, m(0.16));
+      context.strokeRect(m(edge), m(marks.stagingStart), m(usable), m(marks.stagingEnd - marks.stagingStart));
+      context.fillStyle = "#1C1B19";
+      for (let z = marks.stagingStart + 0.2; z < marks.stagingEnd - 0.3; z += 1) {
+        context.fillRect(m(widthMeters / 2) - 1, m(z), Math.max(2, m(0.1)), m(0.55));
       }
-    }
-    // Dock safety hatching right behind each door.
-    for (const x of docks) {
-      context.save();
-      context.beginPath();
-      context.rect(m(x - doorWidth / 2), m(0.15), m(doorWidth), m(1.2));
-      context.clip();
-      for (let stripe = -4; stripe < 20; stripe += 1) {
-        context.fillStyle = stripe % 2 === 0 ? "#f2c200" : "rgba(30,30,30,0.85)";
+
+      // Pallet positions and the safety hatch right behind each door.
+      context.strokeStyle = YELLOW;
+      context.lineWidth = Math.max(2, m(0.09));
+      for (const x of docks) {
+        for (const row of [0, 1]) {
+          context.strokeRect(m(x - doorWidth / 2 + 0.2), m(3.05 + row * 2.6), m(doorWidth - 0.4), m(2.1));
+        }
+        const left = x - doorWidth / 2;
+        for (let stripe = 0; stripe < 8; stripe += 1) {
+          context.fillStyle = stripe % 2 === 0 ? YELLOW : "#1C1B19";
+          context.fillRect(m(left + (stripe * doorWidth) / 8), m(2.2), m(doorWidth / 8) + 1, m(0.55));
+        }
+      }
+
+      // Forklift lane: two-way, with center dashes and direction arrows.
+      context.fillStyle = "rgba(150,155,160,0.55)";
+      context.fillRect(0, m(marks.laneStart), width, m(marks.laneEnd - marks.laneStart));
+      context.fillStyle = YELLOW;
+      context.fillRect(0, m(marks.laneStart), width, Math.max(3, m(0.12)));
+      context.fillRect(0, m(marks.laneEnd) - Math.max(3, m(0.12)), width, Math.max(3, m(0.12)));
+      const center = (marks.laneStart + marks.laneEnd) / 2;
+      context.fillStyle = "#ffffff";
+      for (let x = 0; x < widthMeters; x += 2.4) context.fillRect(m(x), m(center) - 1, m(1.3), Math.max(2, m(0.09)));
+      const arrow = (x: number, z: number, direction: number) => {
         context.beginPath();
-        const start = m(x - doorWidth / 2) + stripe * m(0.35);
-        context.moveTo(start, m(0.15));
-        context.lineTo(start + m(0.35), m(0.15));
-        context.lineTo(start + m(0.35) - m(1.2), m(1.35));
-        context.lineTo(start - m(1.2), m(1.35));
+        context.moveTo(m(x - 0.35 * direction), m(z - 0.38));
+        context.lineTo(m(x + 0.1 * direction), m(z - 0.38));
+        context.lineTo(m(x + 0.5 * direction), m(z));
+        context.lineTo(m(x + 0.1 * direction), m(z + 0.38));
+        context.lineTo(m(x - 0.35 * direction), m(z + 0.38));
+        context.lineTo(m(x + 0.05 * direction), m(z));
         context.closePath();
         context.fill();
+      };
+      for (let x = 6; x < widthMeters - 3; x += 12) {
+        arrow(x, marks.laneStart + 0.72, 1);
+        arrow(x + 6, marks.laneEnd - 0.72, -1);
       }
-      context.restore();
-    }
-    // Main cross aisle: solid edge plus dashed center line.
-    context.fillStyle = "#f2c200";
-    context.fillRect(0, m(9.2), width, m(0.12));
-    context.fillStyle = "rgba(255,255,255,0.8)";
-    for (let x = 0; x < widthMeters; x += 2.2) {
-      context.fillRect(m(x), m(11.0), m(1.2), m(0.1));
-    }
-    context.fillStyle = "rgba(235,235,235,0.55)";
-    context.font = `700 ${Math.round(m(0.75))}px sans-serif`;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    // Read from the dock side: the camera looks toward +Z, so the text is turned 180°.
-    const half = widthMeters / 2;
-    for (const [text, x] of [
-      ["INBOUND · STAGING", half * 0.5],
-      ["OUTBOUND · STAGING", half * 1.5],
-    ] as const) {
-      context.save();
-      context.translate(m(x), m(10.1));
-      context.rotate(Math.PI);
-      context.fillText(text, 0, 0);
-      context.restore();
-    }
-  }, { anisotropy: 16 });
+
+      // Pedestrian walkway across the aisle heads.
+      context.fillStyle = "#2FA35B";
+      context.fillRect(0, m(marks.walkStart), width, m(marks.walkEnd - marks.walkStart));
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, m(marks.walkStart), width, Math.max(2, m(0.07)));
+      context.fillRect(0, m(marks.walkEnd) - Math.max(2, m(0.07)), width, Math.max(2, m(0.07)));
+      const walkMid = (marks.walkStart + marks.walkEnd) / 2;
+      for (let x = 4; x < widthMeters - 1; x += 7) drawWalker(context, m(x), m(walkMid), m(1.1));
+
+      // Zebra crossings from staging over the lane to the walkway.
+      const crossings: number[] = [];
+      for (let index = 1; index < docks.length; index += 3) {
+        const a = docks[index - 1];
+        const b = docks[index];
+        if (a !== undefined && b !== undefined) crossings.push((a + b) / 2);
+      }
+      if (crossings.length === 0) crossings.push(widthMeters / 2);
+      for (const x of crossings) {
+        context.fillStyle = "#2FA35B";
+        context.fillRect(m(x - 1.2), m(marks.laneStart), m(2.4), m(marks.laneEnd - marks.laneStart));
+        context.fillStyle = "#ffffff";
+        for (let z = marks.laneStart + 0.12; z < marks.laneEnd - 0.2; z += 0.56) {
+          context.fillRect(m(x - 1.2), m(z), m(2.4), m(0.28));
+        }
+      }
+
+      // Line where the aisles begin.
+      for (let x = 0; x < widthMeters; x += 1) {
+        context.fillStyle = Math.floor(x) % 2 === 0 ? YELLOW : "#1C1B19";
+        context.fillRect(m(x), m(marks.aisleLine), m(1) + 1, m(0.2));
+      }
+
+      // Stencils, once for each reading direction: from the docks and from the aisles.
+      context.fillStyle = "rgba(122,100,0,0.9)";
+      context.font = `800 ${Math.round(m(0.62))}px sans-serif`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      for (const [text, x] of [
+        ["RECEPCIÓN · STAGING", widthMeters * 0.25],
+        ["DESPACHO · STAGING", widthMeters * 0.75],
+      ] as const) {
+        context.fillText(text, m(x), m(8.45));
+        context.save();
+        context.translate(m(x), m(9.55));
+        context.rotate(Math.PI);
+        context.fillText(text, 0, 0);
+        context.restore();
+      }
+    },
+    { anisotropy: 16 },
+  );
 }

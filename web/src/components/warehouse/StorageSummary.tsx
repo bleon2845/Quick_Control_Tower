@@ -1,6 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
+import type { EChartsOption } from "echarts";
+import { Boxes, Layers, LayoutGrid, Rows3 } from "lucide-react";
+import FinanceMetricCard from "@/components/finance/FinanceMetricCard";
+import { ChartCard } from "@/components/kpi/charts/ChartCard";
+import LazyEChart from "@/components/kpi/charts/LazyEChart";
+import { ECHART_BASE, LEDGER_COLORS, axisStyle, tooltipStyle } from "@/components/kpi/charts/theme";
 import type { ClientColor } from "@/features/storage-map/clients";
 import { enumerateAisle } from "@/features/storage-map/data";
 import type { SlotInfo } from "@/features/storage-map/scene";
@@ -29,11 +35,46 @@ function busiest(rows: readonly Share[]): Share | undefined {
   return [...rows].sort((a, b) => b.pct - a.pct || b.occupied - a.occupied)[0];
 }
 
+function levelOption(rows: readonly Share[]): EChartsOption {
+  const max = Math.max(...rows.map((row) => row.pct), 0);
+  return {
+    ...ECHART_BASE,
+    grid: { left: 6, right: 6, top: 22, bottom: 24 },
+    tooltip: {
+      trigger: "axis",
+      ...tooltipStyle(),
+      valueFormatter: (value) => `${Number(value).toFixed(1)}%`,
+    },
+    xAxis: { type: "category", data: rows.map((row) => row.id), ...axisStyle() },
+    yAxis: { type: "value", max: 100, show: false },
+    series: [
+      {
+        type: "bar",
+        barMaxWidth: 38,
+        data: rows.map((row) => ({
+          value: Number(row.pct.toFixed(1)),
+          itemStyle: {
+            color: row.pct === max && max > 0 ? LEDGER_COLORS.midBar : LEDGER_COLORS.ink,
+            borderRadius: [2, 2, 0, 0],
+          },
+        })),
+        label: {
+          show: true,
+          position: "top",
+          color: LEDGER_COLORS.ink,
+          fontSize: 11,
+          fontWeight: 600,
+          formatter: (params) => `${Math.round(Number(params.value))}%`,
+        },
+      },
+    ],
+  };
+}
+
 /**
- * Horizontal summary above the map: occupancy gauge, busiest aisle and level,
- * level breakdown, and the client list that highlights one client on the map.
- * Uses literal colors (not text-white / quick-* utilities) so the platform's
- * light ledger theme cannot repaint it.
+ * Indicators below the map, on the platform's Ledger card and chart standard:
+ * occupancy gauge, busiest aisle and level, level chart and the client ranking,
+ * which also highlights one client on the map.
  */
 export default function StorageSummary({
   layout,
@@ -89,132 +130,123 @@ export default function StorageSummary({
   const occupied = totals.locations ? totals.occupied : stats.rackOccupied;
   const pct = locations ? (occupied / locations) * 100 : 0;
   const levelRows = (aisleId && stats.levelsByAisle.get(aisleId)) || stats.warehouseLevels;
+  const option = useMemo(() => levelOption(levelRows), [levelRows]);
+  const maxClient = Math.max(...clientRanking.map((item) => item.locations), 1);
 
   return (
-    <section className="shrink-0 overflow-hidden rounded-xl border border-[#FDD402]/40 bg-[#0A0A0A] text-[#ffffff]">
-      <div className="flex flex-wrap items-stretch gap-x-4 gap-y-3 px-4 py-3">
-        <Gauge value={pct} label={t("storage.occupancyPct")} />
-
-        <div className="grid min-w-[16rem] flex-1 grid-cols-2 gap-2 lg:max-w-[30rem]">
-          <Kpi label={t("storage.totalLocations")} value={locations.toLocaleString()} />
-          <Kpi label={t("storage.occupiedTotal")} value={occupied.toLocaleString()} />
-          <Kpi
-            label={t("storage.topAisle")}
-            value={stats.topAisle ? `${t("storage.captionAisle")} ${stats.topAisle.id}` : "—"}
-            detail={stats.topAisle ? `${stats.topAisle.pct.toFixed(1)}%` : undefined}
-            accent
-          />
-          <Kpi
-            label={t("storage.topLevel")}
-            value={stats.topLevel ? `${t("storage.level")} ${stats.topLevel.id}` : "—"}
-            detail={stats.topLevel ? `${stats.topLevel.pct.toFixed(1)}%` : undefined}
-            accent
-          />
-        </div>
-
-        <div className="flex min-w-[16rem] flex-1 flex-col rounded-lg border border-white/15 bg-[#141414] px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#FDD402]">
-            {t("storage.levelOccupancy")} ·{" "}
-            <span className="text-[#ffffff]">
-              {aisleId ? `${t("storage.captionAisle")} ${aisleId}` : t("storage.tourScopeAll")}
-            </span>
-          </p>
-          <div className="mt-2 flex min-h-[4.5rem] flex-1 items-end gap-2">
-            {levelRows.map((row) => (
-              <div key={row.id} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.occupied}/${row.total}`}>
-                <span className="text-[11px] font-semibold text-[#ffffff]">{Math.round(row.pct)}%</span>
-                <div className="relative h-12 w-full max-w-[2.5rem] overflow-hidden rounded-sm bg-[#2A2A2A]">
-                  <div
-                    className="absolute inset-x-0 bottom-0 rounded-sm"
-                    style={{ height: `${Math.min(row.pct, 100)}%`, backgroundColor: levelColor(row.pct) }}
-                  />
-                </div>
-                <span className="text-[11px] font-bold text-[#FDD402]">{row.id}</span>
-              </div>
-            ))}
+    <section
+      aria-label={t("storage.levelOccupancy")}
+      className="grid gap-2.5 md:grid-cols-2 2xl:grid-cols-[minmax(22rem,1fr)_minmax(24rem,1fr)_1fr_1.2fr]"
+    >
+      <article
+        className="flex min-w-0 flex-col rounded-[6px] border border-ledger-rule bg-ledger-surface px-3.5 py-3.5 shadow-[0_1px_2px_rgba(28,27,25,0.05)]"
+        style={{ borderLeftWidth: 3, borderLeftColor: LEDGER_COLORS.midBar }}
+      >
+        <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+          {t("storage.occupancyPct")}
+        </p>
+        <div className="mt-1 flex flex-1 flex-wrap items-center gap-3">
+          <Gauge value={pct} label={t("storage.occupancyPct")} />
+          <div>
+            <p className="font-sans text-[32px] font-bold leading-none tracking-[-0.6px] text-ledger-ink tabular-nums">
+              {pct.toFixed(1)}%
+            </p>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-ledger-ink-2">
+              <strong className="font-semibold text-ledger-ink">{occupied.toLocaleString()}</strong>{" "}
+              {t("storage.highlightOccupied").toLowerCase()}
+              <br />
+              <strong className="font-semibold text-ledger-ink">
+                {Math.max(locations - occupied, 0).toLocaleString()}
+              </strong>{" "}
+              {t("storage.highlightEmpty").toLowerCase()}
+            </p>
           </div>
         </div>
+      </article>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <FinanceMetricCard title={t("storage.locations")} value={locations.toLocaleString()} icon={LayoutGrid} compact />
+        <FinanceMetricCard title={t("storage.highlightOccupied")} value={occupied.toLocaleString()} icon={Boxes} compact />
+        <FinanceMetricCard
+          title={t("storage.kpiTopAisle")}
+          value={stats.topAisle ? `${stats.topAisle.id} · ${stats.topAisle.pct.toFixed(1)}%` : "—"}
+          icon={Rows3}
+          compact
+        />
+        <FinanceMetricCard
+          title={t("storage.kpiTopLevel")}
+          value={stats.topLevel ? `${stats.topLevel.id} · ${stats.topLevel.pct.toFixed(1)}%` : "—"}
+          icon={Layers}
+          compact
+        />
       </div>
 
-      <div className="flex items-center gap-2 border-t border-white/10 px-4 py-2">
-        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[#FDD402]">
-          {t("storage.clients")}
-        </span>
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5">
-          {clientRanking.length === 0 ? (
-            <span className="text-[12px] text-[#a3a3a3]">{t("storage.emptySlot")}</span>
-          ) : (
-            clientRanking.map((client) => {
+      <ChartCard
+        title={t("storage.levelOccupancy")}
+        subtitle={aisleId ? `${t("storage.captionAisle")} ${aisleId}` : t("storage.tourScopeAll")}
+        height={150}
+        empty={levelRows.length === 0}
+      >
+        <LazyEChart option={option} height={150} />
+      </ChartCard>
+
+      <ChartCard
+        title={t("storage.clientLocations")}
+        subtitle={t("storage.clientFocusHint")}
+        height={150}
+        headerExtra={
+          focusClient ? (
+            <button type="button" onClick={() => onFocusClient(null)} className="btn-secondary rounded-[6px] px-2.5 py-1 text-[11px] font-semibold">
+              {t("storage.clientFocusClear")}
+            </button>
+          ) : null
+        }
+      >
+        {clientRanking.length === 0 ? (
+          <p className="text-[12px] text-ledger-ink-2">{t("storage.emptySlot")}</p>
+        ) : (
+          <ul className="max-h-[150px] space-y-0.5 overflow-y-auto pr-1">
+            {clientRanking.map((client) => {
               const active = focusClient === client.client;
-              const dimmed = focusClient !== null && !active;
-              const percent = locations ? (client.locations / locations) * 100 : 0;
+              const color = clientColors.get(client.client)?.hex ?? LEDGER_COLORS.neutral;
               return (
-                <button
-                  key={client.client}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={client.client}
-                  title={t("storage.clientFocusHint")}
-                  onClick={() => onFocusClient(active ? null : client.client)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] transition-colors ${
-                    active
-                      ? "border-[#FDD402] bg-[#FDD402] text-[#0A0A0A]"
-                      : "border-white/15 bg-[#1A1A1A] text-[#f5f5f5] hover:border-[#FDD402]"
-                  } ${dimmed ? "opacity-50" : ""}`}
-                >
-                  <span
-                    className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/30"
-                    style={{ backgroundColor: clientColors.get(client.client)?.hex ?? "#8d9299" }}
-                  />
-                  <span className="max-w-[10rem] truncate font-medium">{client.client}</span>
-                  <span className={active ? "text-[#0A0A0A]" : "text-[#a3a3a3]"}>
-                    {client.locations.toLocaleString()} · {percent.toFixed(1)}%
-                  </span>
-                </button>
+                <li key={client.client}>
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onFocusClient(active ? null : client.client)}
+                    className={`grid w-full grid-cols-[10px_minmax(5rem,8.5rem)_1fr_3.25rem] items-center gap-2 rounded-[4px] px-1.5 py-1 text-left text-[12.5px] transition ${
+                      active ? "bg-ledger-mid-bg" : "hover:bg-ledger-neutral-bg"
+                    } ${focusClient && !active ? "opacity-50" : ""}`}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: color }} />
+                    <span className="truncate text-ledger-ink">{client.client}</span>
+                    <span className="block h-1.5 overflow-hidden rounded-[2px] bg-ledger-rule-soft">
+                      <span
+                        className="block h-full"
+                        style={{ width: `${Math.max(1.5, (client.locations / maxClient) * 100)}%`, backgroundColor: color }}
+                      />
+                    </span>
+                    <span className="text-right font-semibold tabular-nums text-ledger-ink">
+                      {client.locations.toLocaleString()}
+                    </span>
+                  </button>
+                </li>
               );
-            })
-          )}
-        </div>
-        {focusClient ? (
-          <button
-            type="button"
-            onClick={() => onFocusClient(null)}
-            className="shrink-0 rounded-md border border-[#FDD402] px-2 py-1 text-[11px] font-semibold text-[#FDD402] hover:bg-[#FDD402] hover:text-[#0A0A0A]"
-          >
-            {t("storage.clientFocusClear")}
-          </button>
-        ) : null}
-      </div>
+            })}
+          </ul>
+        )}
+      </ChartCard>
     </section>
   );
 }
 
-function levelColor(pct: number): string {
-  if (pct >= 85) return "#e11d48";
-  if (pct >= 60) return "#FDD402";
-  return "#22c55e";
-}
-
-function Kpi({ label, value, detail, accent }: { label: string; value: string; detail?: string; accent?: boolean }) {
-  return (
-    <div className="rounded-lg border border-white/15 bg-[#141414] px-3 py-2">
-      <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3]">{label}</p>
-      <p className="mt-0.5 flex items-baseline justify-between gap-2">
-        <span className={`truncate text-[18px] font-bold leading-tight ${accent ? "text-[#FDD402]" : "text-[#ffffff]"}`}>
-          {value}
-        </span>
-        {detail ? <span className="shrink-0 text-[13px] font-semibold text-[#ffffff]">{detail}</span> : null}
-      </p>
-    </div>
-  );
-}
-
-/** Speedometer: green to 60%, yellow to 85%, red above, with a needle at the value. */
+/** Half-circle gauge in Ledger colors: ink value arc over a soft track, with a needle. */
 function Gauge({ value, label }: { value: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, value));
-  const cx = 80;
-  const cy = 78;
-  const radius = 62;
+  const cx = 112;
+  const cy = 116;
+  const radius = 80;
   const point = (fraction: number, r = radius) => {
     const angle = Math.PI * (1 - fraction);
     return { x: cx + r * Math.cos(angle), y: cy - r * Math.sin(angle) };
@@ -224,24 +256,28 @@ function Gauge({ value, label }: { value: number; label: string }) {
     const end = point(to);
     return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`;
   };
-  const needle = point(clamped / 100, radius - 14);
+  const fraction = clamped / 100;
+  const tip = point(fraction, radius - 16);
   return (
-    <div className="flex w-40 shrink-0 flex-col items-center justify-center">
-      <svg viewBox="0 0 160 92" className="h-[5.5rem] w-40" role="img" aria-label={`${label} ${clamped.toFixed(1)}%`}>
-        <path d={arc(0, 1)} stroke="#2A2A2A" strokeWidth="14" fill="none" />
-        <path d={arc(0, 0.6)} stroke="#22c55e" strokeWidth="14" fill="none" opacity="0.85" />
-        <path d={arc(0.6, 0.85)} stroke="#FDD402" strokeWidth="14" fill="none" opacity="0.9" />
-        <path d={arc(0.85, 1)} stroke="#e11d48" strokeWidth="14" fill="none" opacity="0.9" />
-        {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
-          const outer = point(tick, radius + 9);
-          const inner = point(tick, radius + 4);
-          return <line key={tick} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="#6b6b6b" strokeWidth="1.5" />;
-        })}
-        <line x1={cx} y1={cy} x2={needle.x} y2={needle.y} stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" />
-        <circle cx={cx} cy={cy} r="7" fill="#FDD402" stroke="#0A0A0A" strokeWidth="2" />
-      </svg>
-      <p className="-mt-1 text-[22px] font-bold leading-none text-[#FDD402]">{clamped.toFixed(1)}%</p>
-      <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3]">{label}</p>
-    </div>
+    <svg width="224" height="130" viewBox="0 0 224 130" role="img" aria-label={`${label} ${clamped.toFixed(1)}%`} className="shrink-0">
+      <path d={arc(0, 1)} stroke={LEDGER_COLORS.ruleSoft} strokeWidth="15" fill="none" />
+      {fraction > 0 ? <path d={arc(0, fraction)} stroke={LEDGER_COLORS.ink} strokeWidth="15" fill="none" /> : null}
+      {[0, 25, 50, 75, 100].map((tick) => {
+        const inner = point(tick / 100, radius + 9);
+        const outer = point(tick / 100, radius + 14);
+        const text = point(tick / 100, radius + 24);
+        return (
+          <g key={tick}>
+            <line x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke={LEDGER_COLORS.ink3} strokeWidth="1.3" />
+            <text x={text.x} y={text.y} textAnchor="middle" dominantBaseline="middle" fontSize="10.5" fontWeight="500" fill={LEDGER_COLORS.ink2}>
+              {tick}
+            </text>
+          </g>
+        );
+      })}
+      <line x1={cx} y1={cy} x2={tip.x} y2={tip.y} stroke={LEDGER_COLORS.ink} strokeWidth="3" strokeLinecap="round" />
+      <circle cx={cx} cy={cy} r="7.5" fill={LEDGER_COLORS.surface} stroke={LEDGER_COLORS.ink} strokeWidth="2.5" />
+      <circle cx={cx} cy={cy} r="2.8" fill={LEDGER_COLORS.midBar} />
+    </svg>
   );
 }

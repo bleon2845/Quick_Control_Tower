@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import ModulePageHeader from "@/components/platform/ModulePageHeader";
 import StorageMapView from "@/components/warehouse/StorageMapView";
 import {
   fetchWarehouseLocationCatalog,
@@ -84,53 +83,44 @@ export default function StoragePage() {
 
   const totalLocations = catalog?.locationCount ?? 0;
   const occupiedLocations = occupancy?.occupiedCount ?? 0;
-  const occupancyPct = totalLocations ? (occupiedLocations / totalLocations) * 100 : 0;
 
   const captured = catalog?.capturedAt
     ? new Date(catalog.capturedAt).toLocaleString(locale === "es" ? "es-CO" : "en-US")
     : null;
 
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[760px] flex-col">
-      <div className="shrink-0">
-        <ModulePageHeader
-          kicker={t("sidebar.operationalOverview")}
-          title={t("storage.title")}
-          subtitle={t("storage.subtitle")}
-          aside={
+    <div className="flex flex-col">
+      {error && layout ? (
+        <p className="mb-2 shrink-0 rounded-[6px] border border-ledger-rule bg-ledger-neg-bg px-3 py-2 text-[12px] text-ledger-neg">{error}</p>
+      ) : null}
+      {layout && catalog ? (
+        <StorageMapView
+          layout={layout}
+          occupancy={occupancy}
+          slotColors={slotColors}
+          clientColors={clientColors}
+          clientRanking={clientTotals}
+          totals={{ locations: totalLocations, occupied: occupiedLocations }}
+          subtitle={`${t("storage.warehouse")} ${catalog.warehouseId} · ${catalog.aisles.length} ${t("storage.aisles")}`}
+          captured={captured}
+          onRefresh={() => void refresh()}
+          syncing={syncing}
+        />
+      ) : (
+        <div className="flex h-[calc(100dvh-8.25rem)] min-h-[640px] flex-col items-center justify-center gap-4 rounded-[6px] border border-ledger-rule bg-ledger-surface px-6 text-center text-sm text-ledger-ink-2">
+          <p>{loading ? t("storage.loading") : error ?? t("storage.empty")}</p>
+          {!loading ? (
             <button
               type="button"
               onClick={() => void refresh()}
               disabled={syncing}
-              className="rounded-md bg-quick-yellow px-3 py-2 text-xs font-semibold uppercase tracking-wide text-quick-black disabled:opacity-60"
+              className="rounded-[6px] bg-quick-yellow px-3 py-2 text-xs font-semibold uppercase tracking-wide text-quick-black disabled:opacity-60"
             >
               {syncing ? t("storage.syncing") : t("storage.sync")}
             </button>
-          }
-        />
-      </div>
-
-      {error && layout ? (
-        <p className="mb-2 shrink-0 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p>
-      ) : null}
-      <div className="flex min-h-0 flex-1">
-        {layout && catalog ? (
-          <StorageMapView
-            layout={layout}
-            occupancy={occupancy}
-            slotColors={slotColors}
-            clientColors={clientColors}
-            clientRanking={clientTotals}
-            totals={{ locations: totalLocations, occupied: occupiedLocations }}
-            footnote={`${t("storage.warehouse")} ${catalog.warehouseId} · ${catalog.aisles.length} ${t("storage.aisles")} · ${catalog.rackLocationCount.toLocaleString()} ${t("storage.locations")}${captured ? ` · ${t("storage.captured")} ${captured}` : ""}`}
-          />
-        ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-xl border border-ledger-rule bg-[#1a222d] px-6 text-center text-sm text-white/70">
-            {loading ? t("storage.loading") : error ?? t("storage.empty")}
-          </div>
-        )}
-
-      </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

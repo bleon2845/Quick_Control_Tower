@@ -1,3 +1,4 @@
+import type gsap from "gsap";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { enumerateAisle } from "./data";
@@ -5,10 +6,9 @@ import { createMapControls } from "./interaction";
 import {
   GROUND_Y,
   aisleFrontal,
-  aisleTour,
+  guidedTour,
   slotView,
   viewPreset,
-  warehouseTour,
   type ViewPreset,
 } from "./layout";
 import {
@@ -26,7 +26,10 @@ export type StorageMapController = {
   showOverview: () => void;
   showAisle: (aisleId: string) => boolean;
   setView: (preset: ViewPreset) => void;
-  startTour: (aisleId: string | null, onDone?: () => void) => void;
+  startGuidedTour: (aisleId: string | null, code: string | null, handlers: GuidedTourHandlers) => void;
+  pauseTour: (paused: boolean) => void;
+  seekTourStop: (stop: number) => void;
+  setTourSpeed: (speed: number) => void;
   stopTour: () => void;
   setHighlight: (filter: HighlightFilter) => void;
   setColorMode: (mode: ColorMode) => void;
@@ -34,6 +37,14 @@ export type StorageMapController = {
   selectLocation: (code: string | null, fly?: boolean) => boolean;
   nudge: (direction: NudgeDirection) => void;
   dispose: () => void;
+};
+
+export type GuidedTourHandlers = {
+  /** The tour reached a new stop (0 to 3). */
+  onStop: (stop: number) => void;
+  /** Progress inside the current stop, from 0 to 1. */
+  onProgress: (stop: number, progress: number) => void;
+  onDone: () => void;
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -65,7 +76,7 @@ export function mountStorageMap(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   // The racks never move, so the shadow map is redrawn only when the scene changes.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -90,15 +101,10 @@ export function mountStorageMap(
   }
   let pointerDown: { x: number; y: number } | null = null;
   let focusedAisle: string | null = null;
-  /** Set while a tour runs; called when it ends or the user grabs the camera. */
-  let tourDone: (() => void) | null = null;
-  const endTour = () => {
-    const done = tourDone;
-    tourDone = null;
-    done?.();
-  };
+  /** The running guided tour; the camera ignores the pointer until it ends. */
+  let tour: { timeline: gsap.core.Timeline; starts: number[] } | null = null;
   const stopCamera = () => {
-    tourDone = null;
+    tour = null;
     controls.stop();
   };
 
@@ -155,10 +161,7 @@ export function mountStorageMap(
     const camera = view.camera;
     const distance = camera.position.distanceTo(controls.target);
     const step = Math.min(Math.max(distance * 0.14, 1.1), 14);
-    if (tourDone) {
-      controls.stop();
-      endTour();
-    }
+    if (tour) return;
     if (direction === "in" || direction === "out") {
       controls.dolly(direction === "in" ? step : -step);
       return;
@@ -196,8 +199,8 @@ export function mountStorageMap(
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    if (tour) return;
     controls.stop();
-    endTour();
     pointerDown = { x: event.clientX, y: event.clientY };
   };
   const onPointerUp = (event: PointerEvent) => {
@@ -245,29 +248,66 @@ export function mountStorageMap(
     showAisle,
     setView: (preset) => {
       stopCamera();
+      isolate(null);
       setFov(preset === "docks" ? 55 : 45);
       const pose = viewPreset(layout, preset);
       controls.flyTo(pose.camera, pose.target, 1.8);
     },
-    startTour: (aisleId, onDone) => {
+    startGuidedTour: (aisleId, code, tourHandlers) => {
       stopCamera();
-      tourDone = onDone ?? null;
-      const aisle = aisleId ? aislesById.get(aisleId) : undefined;
-      view.selectSlot(null);
-      if (aisle) {
-        isolate(aisle.id);
-        setFov(50);
-        controls.flyPath(aisleTour(aisle, layout.slot), endTour);
-        return;
-      }
       isolate(null);
-      setFov(55);
-      controls.flyPath(warehouseTour(layout), endTour);
+      view.selectSlot(null);
+      setFov(52);
+      const place = code ? locations.get(code) : undefined;
+      const aisle = place?.aisle ?? (aisleId ? aislesById.get(aisleId) : undefined) ?? layout.aisles[0];
+      const finish = place ? slotView(place.aisle, layout.slot, place.column, place.level) : undefined;
+      const stops = guidedTour(layout, aisle, finish);
+      const starts: number[] = [];
+      let total = 0;
+      for (const stop of stops) {
+        starts.push(total);
+        total += stop.reduce((sum, step) => sum + step.duration, 0);
+      }
+      starts.push(total);
+      const timeline = controls.flyPath(stops.flat(), () => {
+        tour = null;
+        tourHandlers.onProgress(stops.length - 1, 1);
+        tourHandlers.onDone();
+      });
+      if (!timeline) return;
+      tour = { timeline, starts };
+      let current = -1;
+      const report = () => {
+        const time = timeline.time();
+        let stop = 0;
+        while (stop < stops.length - 1 && time >= (starts[stop + 1] ?? total)) stop += 1;
+        if (stop !== current) {
+          current = stop;
+          view.selectSlot(stop === stops.length - 1 ? code : null);
+          tourHandlers.onStop(stop);
+        }
+        const from = starts[stop] ?? 0;
+        const to = starts[stop + 1] ?? total;
+        tourHandlers.onProgress(stop, to > from ? (time - from) / (to - from) : 1);
+      };
+      timeline.eventCallback("onUpdate", report);
+      report();
     },
-    stopTour: () => {
-      controls.stop();
-      endTour();
+    pauseTour: (paused) => {
+      if (!tour) return;
+      if (paused) tour.timeline.pause();
+      else tour.timeline.play();
     },
+    seekTourStop: (stop) => {
+      if (!tour) return;
+      const time = tour.starts[Math.max(0, Math.min(stop, tour.starts.length - 2))] ?? 0;
+      // A hair past the boundary so the new stop is the one reported.
+      tour.timeline.seek(time + 0.001, false);
+    },
+    setTourSpeed: (speed) => {
+      tour?.timeline.timeScale(speed);
+    },
+    stopTour: () => stopCamera(),
     setHighlight: (filter) => view.setHighlight(filter),
     setColorMode: (mode) => view.setColorMode(mode),
     setClientFocus: (client, hex) => view.setClientFocus(client, hex),

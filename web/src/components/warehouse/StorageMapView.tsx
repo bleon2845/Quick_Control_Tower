@@ -1,18 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import BrandLogo from "@/components/BrandLogo";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  Maximize,
+  Minimize,
+  Minus,
+  PanelRightOpen,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  SkipBack,
+  SkipForward,
+  X,
+} from "lucide-react";
 import StorageSummary from "@/components/warehouse/StorageSummary";
 import type { ClientColor } from "@/features/storage-map/clients";
 import { enumerateAisle, stepLocation, type StepDirection } from "@/features/storage-map/data";
 import type { ViewPreset } from "@/features/storage-map/layout";
+import { NEIGHBORHOOD, NEIGHBORHOOD_ATTRIBUTION } from "@/features/storage-map/neighborhood";
 import type { ColorMode, HighlightFilter, SlotInfo } from "@/features/storage-map/scene";
 import type { AisleLayout, OccupiedSlot, WarehouseLayout, WarehouseOccupancy } from "@/features/storage-map/types";
-import { NEIGHBORHOOD_ATTRIBUTION } from "@/features/storage-map/neighborhood";
 import type { NudgeDirection, StorageMapController } from "@/features/storage-map/ui";
 import { useTranslation } from "@/i18n/LanguageProvider";
-
-type Mode = "overview" | "aisle" | "tour";
 
 type Props = {
   layout: WarehouseLayout;
@@ -23,25 +41,26 @@ type Props = {
   clientRanking: ReadonlyArray<{ client: string; locations: number }>;
   /** Warehouse totals from the catalog, for the occupancy gauge. */
   totals: { locations: number; occupied: number };
-  /** Small text under the caption, e.g. warehouse id and snapshot time. */
-  footnote?: string;
-  demo?: boolean;
+  /** Warehouse and aisle count, shown under the page title. */
+  subtitle: string;
+  /** Snapshot time of the location catalog. */
+  captured?: string | null;
+  onRefresh: () => void;
+  syncing: boolean;
 };
+
+type Place = { aisle: AisleLayout; column: number; level: string };
+
+/** The four views of the journey, from outside the building to one location. */
+const STOP_VIEWS: ReadonlyArray<ViewPreset | null> = ["neighborhood", "exterior", "docks", null];
+const STOP_LABELS = ["storage.stepNeighborhood", "storage.stepDocks", "storage.stepStaging", "storage.stepAisle"];
+const NEXT_LABELS = ["storage.goDocks", "storage.goStaging", "storage.goAisle", "storage.backNeighborhood"];
+const TOUR_TEXT = ["storage.tourText1", "storage.tourText2", "storage.tourText3", "storage.tourText4"];
+const TOUR_SPEEDS = [1, 1.5, 2];
 
 /** Most code chips drawn at once in the location picker. */
 const CHIP_LIMIT = 240;
 const FALLBACK_COLOR = "#8d9299";
-
-/*
- * The platform runs a light "ledger" theme that remaps text-white, text-quick-yellow,
- * bg-quick-black and form fields to light colors. The map is a dark surface, so it is
- * wrapped in `.qct-dark` (see globals.css) and uses literal colors for the brand yellow
- * and black instead of the quick-* utilities.
- */
-const selectClass =
-  "h-8 rounded-md border border-white/15 bg-[#1A1A1A] px-2 text-[12px] font-medium text-white outline-none focus:border-[#FDD402]";
-
-type Place = { aisle: AisleLayout; column: number; level: string };
 
 export default function StorageMapView({
   layout,
@@ -50,8 +69,10 @@ export default function StorageMapView({
   clientColors,
   clientRanking,
   totals,
-  footnote,
-  demo,
+  subtitle,
+  captured,
+  onRefresh,
+  syncing,
 }: Props) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -64,7 +85,8 @@ export default function StorageMapView({
   const mapRef = useRef<StorageMapController | null>(null);
   const canvasLabel = t("storage.canvasLabel");
 
-  const [mode, setMode] = useState<Mode>("overview");
+  /** Current step of the journey; null on the general and top views. */
+  const [stop, setStop] = useState<number | null>(null);
   const [aisleId, setAisleId] = useState<string>("");
   const [view, setView] = useState<ViewPreset>("overview");
   const [highlight, setHighlight] = useState<HighlightFilter>("none");
@@ -72,12 +94,17 @@ export default function StorageMapView({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [queryError, setQueryError] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
   const [filterAisle, setFilterAisle] = useState("");
   const [filterRack, setFilterRack] = useState("");
   /** Beam letter (A, B, C…), not the pallet position (A1, A2). */
   const [filterLevel, setFilterLevel] = useState("");
   const [focusClient, setFocusClient] = useState<string | null>(null);
+  const [touring, setTouring] = useState(false);
+  const [tourPaused, setTourPaused] = useState(false);
+  const [tourSpeed, setTourSpeed] = useState(1);
+  /** The tour bar listens here so camera progress does not re-render the whole page. */
+  const tourProgress = useRef<((stop: number, progress: number) => void) | null>(null);
 
   const slotsByCode = useMemo(() => {
     const map = new Map<string, OccupiedSlot>();
@@ -107,7 +134,7 @@ export default function StorageMapView({
     return map;
   }, [layout]);
 
-  const scopeAisle = mode === "aisle" && aisleId ? aislesById.get(aisleId) : undefined;
+  const scopeAisle = stop === 3 && aisleId ? aislesById.get(aisleId) : undefined;
   const scopeCodes = useMemo(() => {
     const aisles = scopeAisle ? [scopeAisle] : layout.aisles;
     return aisles.flatMap((aisle) => enumerateAisle(aisle).map((row) => row.code));
@@ -159,8 +186,8 @@ export default function StorageMapView({
   const focusHex = focusClient ? (clientColors.get(focusClient)?.hex ?? null) : null;
 
   // Latest values for the mount effect, without remounting the scene on every change.
-  const live = useRef({ highlight, colorMode, view, mode, aisleId, selectedCode, focusClient, focusHex });
-  live.current = { highlight, colorMode, view, mode, aisleId, selectedCode, focusClient, focusHex };
+  const live = useRef({ highlight, colorMode, view, stop, aisleId, selectedCode, focusClient, focusHex });
+  live.current = { highlight, colorMode, view, stop, aisleId, selectedCode, focusClient, focusHex };
 
   /**
    * Select a location. When it falls outside the current filter (a click on the map,
@@ -172,14 +199,15 @@ export default function StorageMapView({
       const place = locations.get(code);
       if (!place) {
         setQueryError(t("storage.locationMissing"));
+        setPanelOpen(true);
         return false;
       }
       setQueryError(null);
       setSelectedCode(code);
       setQuery(code);
       setPanelOpen(true);
-      setMode((current) => (current === "tour" ? "overview" : current));
-      setAisleId((current) => (current && current !== place.aisle.id ? place.aisle.id : current));
+      setStop(3);
+      setAisleId(place.aisle.id);
       setFilterAisle((current) => (current === place.aisle.id ? current : place.aisle.id));
       setFilterRack((current) => (current && Number(current) !== place.column ? String(place.column) : current));
       setFilterLevel((current) => (current && current !== place.level.charAt(0) ? place.level.charAt(0) : current));
@@ -195,65 +223,118 @@ export default function StorageMapView({
     mapRef.current?.selectLocation(null);
   }, []);
 
-  /** A filter change narrows the picker; with a rack chosen it jumps to the first match. */
-  const changeFilter = useCallback(
-    (next: { aisle?: string; rack?: string; level?: string }) => {
-      const aisle = next.aisle ?? filterAisle;
-      const rack = next.aisle !== undefined ? (next.rack ?? "") : (next.rack ?? filterRack);
-      const level = next.aisle !== undefined ? (next.level ?? "") : (next.level ?? filterLevel);
-      setFilterAisle(aisle);
-      setFilterRack(rack);
-      setFilterLevel(level);
-      const codes = codesFor(aisle, rack, level);
-      if (selectedCode && codes.includes(selectedCode)) return;
-      const first = codes[0];
-      if (rack && first) {
-        setSelectedCode(first);
-        setQuery(first);
-        setQueryError(null);
-        mapRef.current?.selectLocation(first, true);
-        return;
-      }
-      setSelectedCode(null);
-      setQuery("");
-      mapRef.current?.selectLocation(null);
-    },
-    [codesFor, filterAisle, filterLevel, filterRack, selectedCode],
-  );
-
-  /* ------------------------------------------------------------- modes */
+  /* --------------------------------------------------------------- views */
 
   const showAisle = useCallback(
     (id: string) => {
       if (!aislesById.has(id)) return;
-      setMode("aisle");
+      setStop(3);
       setAisleId(id);
       setFilterAisle(id);
       setFilterRack("");
       setFilterLevel("");
       setSelectedCode(null);
+      setQuery("");
       mapRef.current?.selectLocation(null);
       mapRef.current?.showAisle(id);
     },
     [aislesById],
   );
 
-  const showOverview = useCallback(() => {
-    setMode("overview");
-    setView("overview");
+  const showPreset = useCallback((preset: ViewPreset, nextStop: number | null) => {
+    setStop(nextStop);
+    setView(preset);
     setSelectedCode(null);
+    setQuery("");
     mapRef.current?.selectLocation(null);
-    mapRef.current?.showOverview();
+    mapRef.current?.setView(preset);
   }, []);
 
-  const startTour = useCallback((scope: string) => {
-    setMode("tour");
-    setAisleId(scope);
-    setSelectedCode(null);
-    mapRef.current?.startTour(scope || null, () => {
-      setMode(scope ? "aisle" : "overview");
+  const goToStop = useCallback(
+    (index: number) => {
+      const preset = STOP_VIEWS[index];
+      if (preset) showPreset(preset, index);
+      else showAisle(filterAisle || aisleId || layout.aisles[0]?.id || "");
+    },
+    [aisleId, filterAisle, layout, showAisle, showPreset],
+  );
+
+  /** A filter change narrows the picker; with a rack chosen it jumps to the first match. */
+  const changeFilter = useCallback(
+    (next: { aisle?: string; rack?: string; level?: string }) => {
+      if (next.aisle !== undefined) {
+        if (next.aisle) {
+          showAisle(next.aisle);
+        } else {
+          setFilterAisle("");
+          setFilterRack("");
+          setFilterLevel("");
+          setAisleId("");
+          showPreset("overview", null);
+        }
+        return;
+      }
+      const rack = next.rack ?? filterRack;
+      const level = next.level ?? filterLevel;
+      setFilterRack(rack);
+      setFilterLevel(level);
+      const codes = codesFor(filterAisle, rack, level);
+      if (selectedCode && codes.includes(selectedCode)) return;
+      const first = codes[0];
+      if (rack && first) {
+        selectCode(first);
+        return;
+      }
+      setSelectedCode(null);
+      setQuery("");
+      mapRef.current?.selectLocation(null);
+    },
+    [codesFor, filterAisle, filterLevel, filterRack, selectCode, selectedCode, showAisle, showPreset],
+  );
+
+  /* -------------------------------------------------------- guided tour */
+
+  const startTour = useCallback(() => {
+    const code = selectedCode ?? enumerateAisle(aislesById.get(filterAisle || aisleId) ?? layout.aisles[0]!)
+      .map((row) => row.code)
+      .find((item) => slotInfo.has(item)) ?? null;
+    const tourAisle = (code ? locations.get(code)?.aisle.id : null) ?? filterAisle ?? aisleId;
+    setTouring(true);
+    setTourPaused(false);
+    setTourSpeed(1);
+    setPanelOpen(true);
+    mapRef.current?.startGuidedTour(tourAisle || null, code, {
+      onStop: (index) => setStop(index),
+      onProgress: (index, progress) => tourProgress.current?.(index, progress),
+      onDone: () => {
+        setTouring(false);
+        setTourPaused(false);
+        setStop(3);
+        if (code) {
+          const place = locations.get(code);
+          setSelectedCode(code);
+          setQuery(code);
+          if (place) {
+            setAisleId(place.aisle.id);
+            setFilterAisle(place.aisle.id);
+          }
+        }
+      },
     });
-  }, []);
+  }, [aisleId, aislesById, filterAisle, layout, locations, selectedCode, slotInfo]);
+
+  const exitTour = useCallback(() => {
+    mapRef.current?.stopTour();
+    mapRef.current?.selectLocation(null);
+    setTouring(false);
+    setTourPaused(false);
+    setSelectedCode(null);
+    setQuery("");
+    const current = live.current.stop;
+    const preset = current === null ? "overview" : STOP_VIEWS[current];
+    if (preset) mapRef.current?.setView(preset);
+    else if (current === 3) goToStop(3);
+  }, [goToStop]);
 
   const handlers = useRef({ selectCode, showAisle });
   handlers.current = { selectCode, showAisle };
@@ -273,10 +354,10 @@ export default function StorageMapView({
       map.setHighlight(state.highlight);
       map.setColorMode(state.colorMode);
       map.setClientFocus(state.focusClient, state.focusHex);
-      if (state.mode === "aisle" && state.aisleId) map.showAisle(state.aisleId);
+      setTouring(false);
+      if (state.stop === 3 && state.aisleId) map.showAisle(state.aisleId);
       else if (state.view !== "overview") map.setView(state.view);
-      if (state.selectedCode) map.selectLocation(state.selectedCode, state.mode !== "tour");
-      if (state.mode === "tour") setMode(state.aisleId ? "aisle" : "overview");
+      if (state.selectedCode) map.selectLocation(state.selectedCode, true);
       mapRef.current = map;
     });
     return () => {
@@ -366,8 +447,12 @@ export default function StorageMapView({
         setWindowFull(false);
         return;
       }
+      if (event.key === "Escape" && touring) {
+        exitTour();
+        return;
+      }
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
+      if (touring || (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))) return;
       const keys: Record<string, NudgeDirection> = {
         ArrowLeft: "left",
         ArrowRight: "right",
@@ -387,61 +472,494 @@ export default function StorageMapView({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [clearSelection, move, windowFull]);
+  }, [clearSelection, exitTour, move, touring, windowFull]);
 
   const selectedSlot = selectedCode ? slotsByCode.get(selectedCode) : undefined;
-  const selectedPlace = selectedCode ? locations.get(selectedCode) : undefined;
   const selectedIndex = selectedCode ? filteredCodes.indexOf(selectedCode) : -1;
-  const showPanel = panelOpen || Boolean(selectedCode);
   /** Aisle whose level occupancy the summary shows. */
-  const summaryAisle = (showPanel && filterAisle) || (mode === "aisle" ? aisleId : "");
+  const summaryAisle = filterAisle || (stop === 3 ? aisleId : "");
+  const locationsTotal = totals.locations;
+  const occupiedPct = locationsTotal ? (totals.occupied / locationsTotal) * 100 : 0;
+  const nextStop = stop === null ? 0 : (stop + 1) % 4;
+  const nextLabel = stop === null ? "storage.stepNeighborhood" : NEXT_LABELS[stop]!;
+  const addressParts = NEIGHBORHOOD.address.split(",").map((part) => part.trim());
+  const street = addressParts[0] ?? NEIGHBORHOOD.address;
+  const city = addressParts.slice(1).join(", ");
 
-  const caption = (() => {
-    if (mode === "tour") {
+  const detail = (() => {
+    if (selectedCode) return { title: selectedCode, rows: null };
+    if (stop === 0) {
       return {
-        title: aisleId ? `${t("storage.captionTour")} · ${t("storage.captionAisle")} ${aisleId}` : t("storage.captionTour"),
-        sub: t("storage.captionTourSub"),
+        title: street,
+        rows: [
+          [t("storage.detailCity"), city],
+          ["Suite", "100"],
+          [t("storage.detailDock"), "Door 60"],
+        ],
       };
     }
-    if (selectedCode && selectedPlace) {
+    if (stop === 1) {
       return {
-        title: selectedCode,
-        sub: `${t("storage.captionAisle")} ${selectedPlace.aisle.id} · ${t("storage.filterRack")} ${String(selectedPlace.column).padStart(2, "0")} · ${t("storage.level")} ${selectedPlace.level}`,
+        title: "Door 60",
+        rows: [
+          ["Suite", "100"],
+          [t("storage.detailZone"), t("storage.detailTruckYard")],
+          [t("storage.detailNext"), t("storage.detailReceiving")],
+        ],
       };
     }
-    if (focusClient) {
-      const locationsOfClient = clientRanking.find((item) => item.client === focusClient)?.locations ?? 0;
+    if (stop === 2) {
       return {
-        title: focusClient,
-        sub: `${t("storage.clientFocusActive")} · ${locationsOfClient.toLocaleString()} ${t("storage.locations")}`,
+        title: "Staging",
+        rows: [
+          [t("storage.detailZone"), t("storage.detailStagingZones")],
+          [t("storage.detailAccess"), "Door 60"],
+          [t("storage.detailNext"), `${layout.aisles.length} ${t("storage.aisles")}`],
+        ],
       };
     }
-    if (mode === "aisle" && aisleId) {
-      const pct = counts.total ? Math.round((counts.occupied / counts.total) * 100) : 0;
+    if (stop === 3 && aisleId) {
+      const pct = counts.total ? (counts.occupied / counts.total) * 100 : 0;
       return {
         title: `${t("storage.captionAisle")} ${aisleId}`,
-        sub: `${counts.total.toLocaleString()} ${t("storage.locations")} · ${pct}% ${t("storage.occupancy")}`,
+        rows: [
+          [t("storage.locations"), counts.total.toLocaleString()],
+          [t("storage.highlightOccupied"), counts.occupied.toLocaleString()],
+          [t("storage.occupancy"), `${pct.toFixed(1)}%`],
+        ],
       };
     }
-    const byView: Record<ViewPreset, [string, string]> = {
-      overview: ["storage.captionOverview", "storage.captionOverviewSub"],
-      exterior: ["storage.captionExterior", "storage.captionExteriorSub"],
-      docks: ["storage.captionDocks", "storage.captionDocksSub"],
-      top: ["storage.captionTop", "storage.captionTopSub"],
-      neighborhood: ["storage.captionNeighborhood", "storage.captionNeighborhoodSub"],
+    return {
+      title: view === "top" ? t("storage.captionTop") : t("storage.captionOverview"),
+      rows: [
+        [t("storage.aisles"), layout.aisles.length.toLocaleString()],
+        [t("storage.highlightOccupied"), totals.occupied.toLocaleString()],
+        [t("storage.highlightEmpty"), Math.max(locationsTotal - totals.occupied, 0).toLocaleString()],
+      ],
     };
-    const [title, sub] = byView[view];
-    return { title: t(title), sub: t(sub) };
   })();
 
-  const modes: Array<{ id: Mode; label: string }> = [
-    { id: "overview", label: t("storage.modeOverview") },
-    { id: "aisle", label: t("storage.modeAisle") },
-    { id: "tour", label: t("storage.modeTour") },
-  ];
+  const showChips = !selectedCode && stop === 3;
 
   return (
-    <div className="qct-dark flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div
+        ref={mapAreaRef}
+        className={`storage-stage select-none overflow-hidden border border-ledger-rule bg-[#EDF1F5] ${
+          windowFull
+            ? "fixed inset-0 z-[200] rounded-none"
+            : nativeFull
+              ? "relative rounded-none"
+              : "relative h-[calc(100dvh-8.25rem)] min-h-[640px] rounded-[6px]"
+        }`}
+      >
+        <div ref={hostRef} className="absolute inset-0" />
+
+        {touring ? (
+          <TourOverlay
+            stop={stop ?? 0}
+            paused={tourPaused}
+            speed={tourSpeed}
+            expanded={expanded}
+            listener={tourProgress}
+            onExit={exitTour}
+            onFullscreen={() => void toggleFullscreen()}
+            onPause={() => {
+              mapRef.current?.pauseTour(!tourPaused);
+              setTourPaused(!tourPaused);
+            }}
+            onSeek={(index) => mapRef.current?.seekTourStop(index)}
+            onSpeed={() => {
+              const next = TOUR_SPEEDS[(TOUR_SPEEDS.indexOf(tourSpeed) + 1) % TOUR_SPEEDS.length] ?? 1;
+              setTourSpeed(next);
+              mapRef.current?.setTourSpeed(next);
+            }}
+          />
+        ) : (
+          <div className="pointer-events-none absolute inset-3 z-10 flex flex-col gap-3 sm:inset-4">
+            {/* Command bar */}
+            <div className="storage-glass pointer-events-auto shrink-0 rounded-2xl">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+                <div className="border-r border-[rgba(40,40,36,0.14)] pr-4 leading-tight">
+                  <h1 className="text-[18px] font-bold tracking-[-0.2px] text-ledger-ink">{t("storage.title")}</h1>
+                  <p className="whitespace-nowrap text-[12px] text-ledger-ink-2">{subtitle}</p>
+                </div>
+                <ol className="flex flex-wrap items-center" aria-label={t("storage.journeyLabel")}>
+                  {STOP_LABELS.map((label, index) => {
+                    const done = stop !== null && index < stop;
+                    const active = stop === index;
+                    return (
+                      <li key={label} className="flex items-center">
+                        {index > 0 ? (
+                          <span className={`h-0.5 w-4 rounded xl:w-6 ${done || active ? "bg-ledger-ink" : "bg-[rgba(40,40,36,0.17)]"}`} />
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-current={active ? "step" : undefined}
+                          onClick={() => goToStop(index)}
+                          className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-full py-0 pl-1.5 pr-3 text-[13px] font-semibold transition-colors ${
+                            active
+                              ? "bg-quick-yellow text-quick-black shadow-[0_5px_14px_rgba(190,155,0,0.28)]"
+                              : done
+                                ? "text-ledger-ink hover:bg-[rgba(255,255,255,0.55)]"
+                                : "text-ledger-ink-2 hover:bg-[rgba(255,255,255,0.55)]"
+                          }`}
+                        >
+                          <span
+                            className={`grid h-[26px] w-[26px] place-items-center rounded-full text-[12px] font-bold ${
+                              active
+                                ? "bg-[rgba(255,255,255,0.72)]"
+                                : done
+                                  ? "bg-[#1C1B19] text-[#F4F1E8]"
+                                  : "bg-[rgba(255,255,255,0.75)] shadow-[inset_0_0_0_1px_rgba(40,40,36,0.17)]"
+                            }`}
+                          >
+                            {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.6} /> : index + 1}
+                          </span>
+                          {t(label)}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <form
+                    className="storage-field flex h-[38px] w-48 items-center gap-2 rounded-[10px] px-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      selectCode(query);
+                    }}
+                  >
+                    <Search className="h-4 w-4 shrink-0 text-ledger-ink-2" strokeWidth={1.9} aria-hidden />
+                    <input
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value.toUpperCase())}
+                      placeholder={t("storage.searchLocation")}
+                      aria-label={t("storage.searchLocation")}
+                      list="storage-location-codes"
+                      spellCheck={false}
+                      className="min-w-0 flex-1 text-[13px] font-medium outline-none"
+                    />
+                    <datalist id="storage-location-codes">
+                      {filteredCodes.slice(0, 400).map((code) => (
+                        <option key={code} value={code} />
+                      ))}
+                    </datalist>
+                  </form>
+                  <button
+                    type="button"
+                    onClick={startTour}
+                    className="flex h-[38px] items-center gap-2 rounded-[10px] bg-[#1C1B19] px-3.5 text-[13px] font-bold text-[#FDD402] transition hover:bg-[#34332E]"
+                  >
+                    <Play className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden />
+                    {t("storage.tour3d")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRefresh}
+                    disabled={syncing}
+                    className="flex h-[38px] items-center gap-2 rounded-[10px] bg-quick-yellow px-3.5 text-[13px] font-bold text-quick-black transition hover:bg-quick-yellow-light disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} strokeWidth={2.2} aria-hidden />
+                    {syncing ? t("storage.syncing") : t("storage.refreshShort")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void toggleFullscreen()}
+                    aria-pressed={expanded}
+                    className="storage-field flex h-[38px] items-center gap-2 rounded-[10px] px-3 text-[13px] font-bold text-ledger-ink transition hover:bg-white"
+                  >
+                    {expanded ? <Minimize className="h-4 w-4" strokeWidth={1.9} /> : <Maximize className="h-4 w-4" strokeWidth={1.9} />}
+                    {expanded ? `${t("storage.exitShort")} (Esc)` : t("storage.fullscreen")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[rgba(40,40,36,0.09)] px-3.5 py-2">
+                <ChipSelect label={t("storage.filterAisle")} value={filterAisle} onChange={(value) => changeFilter({ aisle: value })}>
+                  <option value="">{t("storage.filterAll")}</option>
+                  {layout.aisles.map((aisle) => (
+                    <option key={aisle.id} value={aisle.id}>
+                      {aisle.id}
+                    </option>
+                  ))}
+                </ChipSelect>
+                <ChipSelect label={t("storage.filterRack")} value={filterRack} onChange={(value) => changeFilter({ rack: value })}>
+                  <option value="">{t("storage.filterAll")}</option>
+                  {rackOptions.map((column) => (
+                    <option key={column} value={String(column)}>
+                      {String(column).padStart(2, "0")}
+                    </option>
+                  ))}
+                </ChipSelect>
+                <ChipSelect label={t("storage.filterLevel")} value={filterLevel} onChange={(value) => changeFilter({ level: value })}>
+                  <option value="">{t("storage.filterAll")}</option>
+                  {levelOptions.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </ChipSelect>
+                <span className="mx-1 hidden h-6 w-px bg-[rgba(40,40,36,0.14)] md:block" />
+                <ChipSelect
+                  label={t("storage.highlightLabel")}
+                  value={highlight}
+                  onChange={(value) => setHighlight(value as HighlightFilter)}
+                >
+                  <option value="none">{t("storage.highlightNone")}</option>
+                  <option value="empty">
+                    {t("storage.highlightEmpty")} ({counts.empty.toLocaleString()})
+                  </option>
+                  <option value="occupied">
+                    {t("storage.highlightOccupied")} ({counts.occupied.toLocaleString()})
+                  </option>
+                  <option value="multi">
+                    {t("storage.highlightMulti")} ({counts.multi.toLocaleString()})
+                  </option>
+                </ChipSelect>
+                <ChipSelect
+                  label={t("storage.clients")}
+                  value={focusClient ?? ""}
+                  onChange={(value) => setFocusClient(value || null)}
+                >
+                  <option value="">{t("storage.filterAll")}</option>
+                  {clientRanking.map((item) => (
+                    <option key={item.client} value={item.client}>
+                      {item.client}
+                    </option>
+                  ))}
+                </ChipSelect>
+                <ChipSelect
+                  label={t("storage.viewLabel")}
+                  value={view === "overview" || view === "top" ? (stop === null ? view : "") : ""}
+                  onChange={(value) => {
+                    if (value) showPreset(value as ViewPreset, null);
+                  }}
+                >
+                  <option value="" hidden>
+                    {t("storage.viewJourney")}
+                  </option>
+                  <option value="overview">{t("storage.viewOverview")}</option>
+                  <option value="top">{t("storage.viewTop")}</option>
+                </ChipSelect>
+                <span className="mx-1 hidden h-6 w-px bg-[rgba(40,40,36,0.14)] md:block" />
+                <div className="flex rounded-[9px] bg-[rgba(40,40,36,0.08)] p-[3px]" role="group" aria-label={t("storage.colorLabel")}>
+                  {(["client", "real"] as const).map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={colorMode === item}
+                      onClick={() => setColorMode(item)}
+                      className={`h-[30px] rounded-[7px] px-3 text-[13px] font-semibold ${
+                        colorMode === item
+                          ? "bg-[rgba(255,255,255,0.95)] text-ledger-ink shadow-[0_1px_4px_rgba(0,0,0,0.14)]"
+                          : "text-[#4A4740]"
+                      }`}
+                    >
+                      {item === "client" ? t("storage.colorClient") : t("storage.colorReal")}
+                    </button>
+                  ))}
+                </div>
+                {captured ? (
+                  <p className="ml-auto flex items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold text-[#3E3B35]">
+                    <span className="h-2 w-2 rounded-full bg-ledger-pos shadow-[0_0_0_4px_rgba(31,111,74,0.16)]" />
+                    {t("storage.captured")} {captured}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Everything over the map */}
+            <div className="relative min-h-0 flex-1">
+              {panelOpen ? (
+                <aside className="storage-glass storage-glass-strong pointer-events-auto absolute right-0 top-0 flex max-h-[calc(100%-10rem)] w-[20rem] max-w-full flex-col overflow-hidden rounded-2xl">
+                  <div className="flex shrink-0 items-start justify-between gap-2 bg-quick-yellow px-4 py-3 text-quick-black">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#3A3000]">{t("storage.detail")}</p>
+                      <p className="truncate text-[24px] font-bold leading-tight">{detail.title}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={t("storage.close")}
+                      onClick={() => setPanelOpen(false)}
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-md hover:bg-[rgba(255,255,255,0.5)]"
+                    >
+                      <X className="h-4 w-4" strokeWidth={2} />
+                    </button>
+                  </div>
+
+                  <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
+                    {queryError ? <p className="py-2 text-[12px] font-medium text-ledger-neg">{queryError}</p> : null}
+                    {detail.rows?.map(([label, value]) => (
+                      <p key={label} className="flex justify-between gap-3 border-b border-[rgba(40,40,36,0.1)] py-2 text-[13.5px] last:border-b-0">
+                        <span className="capitalize text-ledger-ink-2">{label}</span>
+                        <span className="text-right font-bold text-ledger-ink">{value}</span>
+                      </p>
+                    ))}
+
+                    {selectedCode ? (
+                      <>
+                        <p className="flex justify-between gap-3 border-b border-[rgba(40,40,36,0.1)] py-2 text-[13.5px]">
+                          <span className="text-ledger-ink-2">{t("storage.status")}</span>
+                          <span className={`font-bold ${selectedSlot ? "text-ledger-pos" : "text-ledger-ink-2"}`}>
+                            {selectedSlot ? t("storage.statusOccupied") : t("storage.statusEmpty")}
+                          </span>
+                        </p>
+                        <p className="flex justify-between gap-3 border-b border-[rgba(40,40,36,0.1)] py-2 text-[13.5px]">
+                          <span className="text-ledger-ink-2">{t("storage.totalQuantity")}</span>
+                          <span className="font-bold text-ledger-ink">
+                            {(selectedSlot?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0).toLocaleString()}
+                          </span>
+                        </p>
+                        <ul className="space-y-2 py-2">
+                          {selectedSlot?.lines.map((line, index) => (
+                            <li key={`${line.sku}-${index}`} className="rounded-lg bg-[rgba(255,255,255,0.62)] p-2.5 shadow-[inset_0_0_0_1px_rgba(40,40,36,0.1)]">
+                              <p className="font-mono text-[13px] font-bold text-ledger-ink">{line.sku}</p>
+                              {line.description ? <p className="mt-0.5 text-[12px] text-ledger-ink-2">{line.description}</p> : null}
+                              <p className="mt-1.5 flex items-center justify-between gap-2 text-[12px]">
+                                <span className="flex min-w-0 items-center gap-1.5 text-ledger-ink">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                                    style={{ backgroundColor: clientColors.get(line.client.trim())?.hex ?? FALLBACK_COLOR }}
+                                  />
+                                  <span className="truncate">{line.client}</span>
+                                </span>
+                                <span className="shrink-0 font-bold text-ledger-ink">
+                                  {line.quantity.toLocaleString()} {t("storage.units")}
+                                </span>
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+
+                    {showChips ? (
+                      <>
+                        <p className="pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+                          {filteredCodes.length.toLocaleString()} {t("storage.filterMatches")}
+                          {filteredCodes.length > CHIP_LIMIT ? ` · ${t("storage.filterShowing")} ${CHIP_LIMIT}` : ""}
+                        </p>
+                        <div className="grid grid-cols-2 gap-1 pb-2">
+                          {filteredCodes.slice(0, CHIP_LIMIT).map((code) => {
+                            const info = slotInfo.get(code);
+                            const mine = focusClient ? info?.clients.includes(focusClient) : false;
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => selectCode(code)}
+                                className="flex items-center gap-1.5 truncate rounded-md bg-[rgba(255,255,255,0.62)] px-2 py-1 text-left font-mono text-[11.5px] font-semibold text-ledger-ink shadow-[inset_0_0_0_1px_rgba(40,40,36,0.1)] hover:bg-quick-yellow"
+                              >
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: mine ? (focusHex ?? "#1F6F4A") : info ? "#1F6F4A" : "#A9A498" }}
+                                />
+                                {code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+
+                  {selectedCode ? (
+                    <div className="shrink-0 border-t border-[rgba(40,40,36,0.1)] px-4 py-2">
+                      <p className="mb-1.5 text-center text-[11px] text-ledger-ink-2">
+                        {t("storage.position")} {(selectedIndex + 1).toLocaleString()} {t("storage.of")} {filteredCodes.length.toLocaleString()}
+                      </p>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => stepPosition(-1)} className="storage-field flex h-9 flex-1 items-center justify-center gap-1 rounded-lg text-[12.5px] font-semibold text-ledger-ink hover:bg-white">
+                          <ChevronUp className="h-4 w-4" /> {t("storage.previousShort")}
+                        </button>
+                        <button type="button" onClick={() => stepPosition(1)} className="storage-field flex h-9 flex-1 items-center justify-center gap-1 rounded-lg text-[12.5px] font-semibold text-ledger-ink hover:bg-white">
+                          <ChevronDown className="h-4 w-4" /> {t("storage.nextShort")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </aside>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPanelOpen(true)}
+                  className="storage-glass pointer-events-auto absolute right-0 top-0 flex h-10 items-center gap-2 rounded-xl px-3 text-[13px] font-bold text-ledger-ink"
+                >
+                  <PanelRightOpen className="h-4 w-4" strokeWidth={1.9} aria-hidden />
+                  {t("storage.detail")}
+                </button>
+              )}
+
+              {/* Legend and live indicators */}
+              <div className="absolute bottom-0 left-0 hidden flex-col items-start gap-2.5 md:flex">
+                {stop !== null && stop >= 2 ? <FloorLegend stop={stop} /> : null}
+                <div className="storage-glass pointer-events-auto flex overflow-hidden rounded-2xl">
+                  <Indicator label={t("storage.occupancy")} value={`${occupiedPct.toFixed(1)}%`} accent />
+                  <Indicator label={t("storage.highlightOccupied")} value={totals.occupied.toLocaleString()} />
+                  <Indicator label={t("storage.highlightEmpty")} value={Math.max(locationsTotal - totals.occupied, 0).toLocaleString()} />
+                  <Indicator label={t("storage.locations")} value={locationsTotal.toLocaleString()} />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => goToStop(nextStop)}
+                className="pointer-events-auto absolute bottom-1 left-1/2 flex h-12 -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-[rgba(253,212,2,0.94)] pl-5 pr-2 text-[14px] font-bold text-quick-black shadow-[0_10px_26px_rgba(32,36,44,0.2)] transition hover:bg-quick-yellow"
+              >
+                {t(nextLabel)}
+                <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[rgba(255,255,255,0.72)]">
+                  <ArrowRight className="h-4 w-4" strokeWidth={2.2} aria-hidden />
+                </span>
+              </button>
+
+              {/* Camera / location control */}
+              <div className="storage-glass pointer-events-auto absolute bottom-0 right-0 flex items-center gap-2.5 rounded-[20px] p-2.5">
+                <div
+                  className="relative h-[118px] w-[118px] rounded-full bg-[rgba(255,255,255,0.55)] shadow-[inset_0_0_0_1px_rgba(40,40,36,0.1)]"
+                  role="group"
+                  aria-label={selectedCode ? t("storage.moveLocation") : t("storage.moveCamera")}
+                >
+                  <DialButton className="left-[41px] top-[3px]" label={t("storage.nudgeUp")} onClick={() => move("up")}>
+                    <ChevronUp className="h-5 w-5" strokeWidth={2.2} />
+                  </DialButton>
+                  <DialButton className="left-[3px] top-[41px]" label={t("storage.nudgeLeft")} onClick={() => move("left")}>
+                    <ChevronLeft className="h-5 w-5" strokeWidth={2.2} />
+                  </DialButton>
+                  <DialButton
+                    className="left-[41px] top-[41px] bg-quick-yellow hover:bg-quick-yellow-light"
+                    label={t("storage.overview")}
+                    onClick={() => (selectedCode ? clearSelection() : showPreset("overview", null))}
+                  >
+                    <Crosshair className="h-4 w-4" strokeWidth={2} />
+                  </DialButton>
+                  <DialButton className="right-[3px] top-[41px]" label={t("storage.nudgeRight")} onClick={() => move("right")}>
+                    <ChevronRight className="h-5 w-5" strokeWidth={2.2} />
+                  </DialButton>
+                  <DialButton className="bottom-[3px] left-[41px]" label={t("storage.nudgeDown")} onClick={() => move("down")}>
+                    <ChevronDown className="h-5 w-5" strokeWidth={2.2} />
+                  </DialButton>
+                </div>
+                <div className="flex flex-col overflow-hidden rounded-xl bg-[rgba(255,255,255,0.55)] shadow-[inset_0_0_0_1px_rgba(40,40,36,0.1)]">
+                  <button type="button" aria-label={t("storage.nudgeIn")} title={t("storage.nudgeIn")} onClick={() => move("in")} className="grid h-[58px] w-10 place-items-center text-ledger-ink hover:bg-quick-yellow">
+                    <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                  </button>
+                  <button type="button" aria-label={t("storage.nudgeOut")} title={t("storage.nudgeOut")} onClick={() => move("out")} className="grid h-[58px] w-10 place-items-center border-t border-[rgba(40,40,36,0.1)] text-ledger-ink hover:bg-quick-yellow">
+                    <Minus className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Required by the OpenStreetMap license (ODbL) for the neighborhood data. */}
+        <p className="pointer-events-none absolute bottom-0.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap text-[10px] text-ledger-ink-2">
+          {NEIGHBORHOOD_ATTRIBUTION}
+        </p>
+      </div>
+
       <StorageSummary
         layout={layout}
         slotInfo={slotInfo}
@@ -452,391 +970,59 @@ export default function StorageMapView({
         onFocusClient={setFocusClient}
         aisleId={summaryAisle}
       />
-
-      <div
-        ref={mapAreaRef}
-        className={`min-h-0 flex-1 select-none overflow-hidden border border-[#0A0A0A] bg-[#141414] ${
-          windowFull ? "fixed inset-0 z-[200] rounded-none" : nativeFull ? "relative rounded-none" : "relative rounded-xl"
-        }`}
-      >
-        <div ref={hostRef} className="absolute inset-0" />
-
-        {/* Top control bar */}
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex flex-wrap items-center gap-2 border-b border-[#FDD402]/30 bg-[#0A0A0A] px-3 py-2 text-white">
-          <BrandLogo className="mr-1 h-5 w-auto" />
-          <span className="mr-1 hidden h-6 w-px bg-[#FDD402]/60 lg:block" />
-          <div className="flex items-center rounded-md border border-white/15 bg-[#1A1A1A] p-0.5" role="group" aria-label={t("storage.modeLabel")}>
-            {modes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={mode === item.id}
-                onClick={() => {
-                  if (item.id === "overview") showOverview();
-                  else if (item.id === "aisle") showAisle(aisleId || layout.aisles[0]?.id || "");
-                  else startTour(mode === "aisle" ? aisleId : "");
-                }}
-                className={`h-7 rounded px-2.5 text-[12px] font-semibold transition-colors ${
-                  mode === item.id ? "bg-[#FDD402] text-[#0A0A0A]" : "text-[#e5e5e5] hover:bg-[#2A2A2A]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {mode !== "overview" ? (
-            <select
-              aria-label={t("storage.aislePicker")}
-              value={aisleId}
-              onChange={(event) => (mode === "tour" ? startTour(event.target.value) : showAisle(event.target.value))}
-              className={selectClass}
-            >
-              {mode === "tour" ? <option value="">{t("storage.tourScopeAll")}</option> : null}
-              {layout.aisles.map((aisle) => (
-                <option key={aisle.id} value={aisle.id}>
-                  {t("storage.captionAisle")} {aisle.id}
-                </option>
-              ))}
-            </select>
-          ) : null}
-
-          <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-[#a3a3a3]">
-            {t("storage.highlightLabel")}
-            <select
-              value={highlight}
-              onChange={(event) => setHighlight(event.target.value as HighlightFilter)}
-              className={selectClass}
-            >
-              <option value="none">{t("storage.highlightNone")}</option>
-              <option value="empty">
-                {t("storage.highlightEmpty")} ({counts.empty.toLocaleString()})
-              </option>
-              <option value="occupied">
-                {t("storage.highlightOccupied")} ({counts.occupied.toLocaleString()})
-              </option>
-              <option value="multi">
-                {t("storage.highlightMulti")} ({counts.multi.toLocaleString()})
-              </option>
-            </select>
-          </label>
-
-          <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-[#a3a3a3]">
-            {t("storage.viewsLabel")}
-            <select
-              value={view}
-              onChange={(event) => {
-                const preset = event.target.value as ViewPreset;
-                setView(preset);
-                setSelectedCode(null);
-                mapRef.current?.selectLocation(null);
-                if (mode === "tour") setMode(aisleId ? "aisle" : "overview");
-                mapRef.current?.setView(preset);
-              }}
-              className={selectClass}
-            >
-              <option value="overview">{t("storage.viewOverview")}</option>
-              <option value="exterior">{t("storage.viewExterior")}</option>
-              <option value="docks">{t("storage.viewDocks")}</option>
-              <option value="top">{t("storage.viewTop")}</option>
-              <option value="neighborhood">{t("storage.viewNeighborhood")}</option>
-            </select>
-          </label>
-
-          <div className="flex items-center rounded-md border border-white/15 bg-[#1A1A1A] p-0.5" role="group" aria-label={t("storage.colorLabel")}>
-            {(["client", "real"] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-pressed={colorMode === item}
-                onClick={() => setColorMode(item)}
-                className={`h-7 rounded px-2 text-[12px] font-semibold ${
-                  colorMode === item ? "bg-[#FDD402] text-[#0A0A0A]" : "text-[#e5e5e5] hover:bg-[#2A2A2A]"
-                }`}
-              >
-                {item === "client" ? t("storage.colorClient") : t("storage.colorReal")}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => (showPanel ? (clearSelection(), setPanelOpen(false)) : setPanelOpen(true))}
-            aria-pressed={showPanel}
-            className={`h-8 rounded-md border px-3 text-[12px] font-semibold ${
-              showPanel
-                ? "border-[#FDD402] bg-[#FDD402] text-[#0A0A0A]"
-                : "border-[#FDD402]/60 text-[#FDD402] hover:bg-[#FDD402]/10"
-            }`}
-          >
-            {t("storage.locationsButton")}
-          </button>
-
-          <span className="ml-auto flex items-center gap-1.5 text-[12px] font-medium text-[#4ade80]">
-            <span className="inline-block h-2 w-2 rounded-full bg-[#4ade80]" />
-            {demo ? t("storage.demoData") : t("storage.operational")}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            aria-pressed={expanded}
-            aria-label={expanded ? t("storage.exitFullscreen") : t("storage.fullscreen")}
-            title={expanded ? `${t("storage.exitFullscreen")} (Esc)` : t("storage.fullscreen")}
-            className={`flex h-8 items-center gap-1.5 rounded-md border px-2 text-[12px] font-semibold transition-colors ${
-              expanded
-                ? "border-[#FDD402] bg-[#FDD402] text-[#0A0A0A] hover:bg-[#FEE566]"
-                : "border-white/20 text-[#ffffff] hover:border-[#FDD402] hover:text-[#FDD402]"
-            }`}
-          >
-            <FullscreenIcon expanded={expanded} />
-            {expanded ? <span>{t("storage.exitShort")} (Esc)</span> : null}
-          </button>
-        </div>
-
-        {/* Caption, as in a broadcast lower third */}
-        <div className="pointer-events-none absolute bottom-4 left-4 z-10 max-w-[55%] text-[#ffffff] [text-shadow:0_1px_6px_rgba(0,0,0,0.85)]">
-          <p className="text-[26px] font-medium leading-tight">{caption.title}</p>
-          <p className="mt-1 text-[13px] text-[#f0f0f0]">{caption.sub}</p>
-          {footnote ? <p className="mt-1 text-[11px] text-[#c8c8c8]">{footnote}</p> : null}
-        </div>
-
-        {/* Direction pad */}
-        <div
-          className={`pointer-events-auto absolute bottom-4 z-10 transition-[right] ${
-            showPanel ? "right-[22.5rem]" : "right-4"
-          }`}
-        >
-          <div className="rounded-lg border border-[#FDD402]/40 bg-[#0A0A0A]/90 p-2">
-            <p className="mb-1.5 text-center text-[10px] font-semibold uppercase tracking-wider text-[#FDD402]">
-              {selectedCode ? t("storage.moveLocation") : t("storage.moveCamera")}
-            </p>
-            <div className="grid grid-cols-3 gap-1">
-              <span />
-              <PadButton label={t("storage.nudgeUp")} onClick={() => move("up")} glyph="▲" />
-              <span />
-              <PadButton label={t("storage.nudgeLeft")} onClick={() => move("left")} glyph="◀" />
-              <PadButton
-                label={t("storage.overview")}
-                onClick={() => (selectedCode ? clearSelection() : showOverview())}
-                glyph="●"
-                muted
-              />
-              <PadButton label={t("storage.nudgeRight")} onClick={() => move("right")} glyph="▶" />
-              <span />
-              <PadButton label={t("storage.nudgeDown")} onClick={() => move("down")} glyph="▼" />
-              <span />
-            </div>
-            <div className="mt-1 grid grid-cols-2 gap-1">
-              <PadButton label={t("storage.nudgeIn")} onClick={() => move("in")} glyph="+" />
-              <PadButton label={t("storage.nudgeOut")} onClick={() => move("out")} glyph="−" />
-            </div>
-          </div>
-        </div>
-        {/* Required by the OpenStreetMap license (ODbL) for the neighborhood data. */}
-        <p className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 text-[10px] text-[#c8c8c8] [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
-          {NEIGHBORHOOD_ATTRIBUTION}
-        </p>
-        <p className="pointer-events-none absolute bottom-1 right-4 z-10 hidden text-[10px] text-[#9a9a9a] xl:block">
-          {t("storage.keyboardHint")}
-        </p>
-
-        {/* Location panel: filters first, then the position picker they narrow down */}
-        {showPanel ? (
-          <aside className="pointer-events-auto absolute bottom-3 right-3 top-[3.75rem] z-20 flex w-[21rem] flex-col overflow-hidden rounded-xl border border-[#FDD402]/40 bg-[#0A0A0A]/95 text-[#ffffff]">
-            <div className="shrink-0 border-b border-white/10 p-3">
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDD402]">
-                  {t("storage.locationsButton")}
-                </p>
-                <button
-                  type="button"
-                  aria-label={t("storage.close")}
-                  onClick={() => {
-                    clearSelection();
-                    setPanelOpen(false);
-                  }}
-                  className="flex h-7 w-7 items-center justify-center rounded-md border border-white/20 text-[#ffffff] hover:border-[#FDD402] hover:text-[#FDD402]"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                <FilterSelect
-                  label={t("storage.filterAisle")}
-                  value={filterAisle}
-                  allLabel={t("storage.filterAll")}
-                  options={layout.aisles.map((aisle) => ({ value: aisle.id, label: aisle.id }))}
-                  onChange={(value) => changeFilter({ aisle: value })}
-                />
-                <FilterSelect
-                  label={t("storage.filterRack")}
-                  value={filterRack}
-                  allLabel={t("storage.filterAll")}
-                  options={rackOptions.map((column) => ({ value: String(column), label: String(column).padStart(2, "0") }))}
-                  onChange={(value) => changeFilter({ rack: value })}
-                />
-                <FilterSelect
-                  label={t("storage.filterLevel")}
-                  value={filterLevel}
-                  allLabel={t("storage.filterAll")}
-                  options={levelOptions.map((level) => ({ value: level, label: level }))}
-                  onChange={(value) => changeFilter({ level: value })}
-                />
-              </div>
-
-              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-[#a3a3a3]">
-                {t("storage.selectPosition")}
-              </p>
-              <form
-                className="mt-1 flex gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  selectCode(query);
-                }}
-              >
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value.toUpperCase())}
-                  placeholder={filteredCodes[0] ?? "AA-01-A1"}
-                  list="storage-location-codes"
-                  spellCheck={false}
-                  className="h-10 min-w-0 flex-1 rounded-md border border-[#FDD402]/70 bg-[#1A1A1A] px-3 font-mono text-[16px] font-semibold tracking-wide text-white outline-none focus:border-[#FDD402]"
-                />
-                <datalist id="storage-location-codes">
-                  {filteredCodes.slice(0, 400).map((code) => (
-                    <option key={code} value={code} />
-                  ))}
-                </datalist>
-                <button
-                  type="button"
-                  aria-label={t("storage.previousPosition")}
-                  onClick={() => stepPosition(-1)}
-                  className="h-10 w-9 rounded-md border border-white/20 bg-[#1A1A1A] text-[#ffffff] hover:border-[#FDD402] hover:text-[#FDD402]"
-                >
-                  ▲
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("storage.nextPosition")}
-                  onClick={() => stepPosition(1)}
-                  className="h-10 w-9 rounded-md border border-white/20 bg-[#1A1A1A] text-[#ffffff] hover:border-[#FDD402] hover:text-[#FDD402]"
-                >
-                  ▼
-                </button>
-              </form>
-              <p className="mt-1 text-[11px] text-[#a3a3a3]">
-                {queryError ??
-                  (selectedIndex >= 0
-                    ? `${t("storage.position")} ${(selectedIndex + 1).toLocaleString()} ${t("storage.of")} ${filteredCodes.length.toLocaleString()}`
-                    : `${filteredCodes.length.toLocaleString()} ${t("storage.filterMatches")}`)}
-              </p>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {selectedCode ? (
-                <>
-                  <div className="grid grid-cols-3 gap-2">
-                    <Stat label={t("storage.status")}>
-                      <span className={selectedSlot ? "text-[#4ade80]" : "text-[#38bdf8]"}>
-                        {selectedSlot ? t("storage.statusOccupied") : t("storage.statusEmpty")}
-                      </span>
-                    </Stat>
-                    <Stat label={t("storage.contents")}>{(selectedSlot?.lines.length ?? 0).toLocaleString()}</Stat>
-                    <Stat label={t("storage.totalQuantity")}>
-                      {(selectedSlot?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0).toLocaleString()}
-                    </Stat>
-                  </div>
-                  <ul className="mt-3 space-y-2">
-                    {selectedSlot?.lines.map((line, index) => (
-                      <li
-                        key={`${line.sku}-${index}`}
-                        className={`rounded-lg border p-2.5 ${
-                          index === 0 ? "border-[#FDD402]/70 bg-[#FDD402]/10" : "border-white/10 bg-[#ffffff08]"
-                        }`}
-                      >
-                        <p className="font-mono text-[14px] font-bold text-[#FDD402]">{line.sku}</p>
-                        {line.description ? <p className="mt-0.5 text-[12px] text-[#e5e5e5]">{line.description}</p> : null}
-                        <div className="mt-2 flex items-end justify-between gap-2 text-[11px]">
-                          <span className="flex min-w-0 items-center gap-1.5 text-[#cfcfcf]">
-                            <span
-                              className="inline-block h-3 w-3 shrink-0 rounded-sm border border-white/30"
-                              style={{ backgroundColor: clientColors.get(line.client.trim())?.hex ?? FALLBACK_COLOR }}
-                            />
-                            <span className="truncate">{line.client}</span>
-                          </span>
-                          <span className="shrink-0 text-right text-[#a3a3a3]">
-                            <span className="block text-[10px] uppercase tracking-wide">{t("storage.units")}</span>
-                            <span className="text-[14px] font-semibold text-[#ffffff]">{line.quantity.toLocaleString()}</span>
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <>
-                  {filteredCodes.length > CHIP_LIMIT ? (
-                    <p className="mb-2 text-[11px] text-[#a3a3a3]">
-                      {t("storage.filterShowing")} {CHIP_LIMIT}
-                    </p>
-                  ) : null}
-                  <div className="grid grid-cols-3 gap-1">
-                    {filteredCodes.slice(0, CHIP_LIMIT).map((code) => {
-                      const info = slotInfo.get(code);
-                      const mine = focusClient ? info?.clients.includes(focusClient) : false;
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => selectCode(code)}
-                          className="flex items-center gap-1 truncate rounded border border-white/15 bg-[#1A1A1A] px-1.5 py-1 text-left font-mono text-[11px] text-[#f5f5f5] hover:border-[#FDD402] hover:text-[#FDD402]"
-                        >
-                          <span
-                            className="inline-block h-2 w-2 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: mine ? (focusHex ?? "#22c55e") : info ? "#22c55e" : "#38bdf8",
-                            }}
-                          />
-                          {code}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          </aside>
-        ) : null}
-      </div>
     </div>
   );
 }
 
-/** Four corners pointing out (enter) or in (exit). */
-function FullscreenIcon({ expanded }: { expanded: boolean }) {
-  const corners = expanded
-    ? ["M6 2v4H2", "M10 2v4h4", "M6 14v-4H2", "M10 14v-4h4"]
-    : ["M2 6V2h4", "M14 6V2h-4", "M2 10v4h4", "M14 10v4h-4"];
+function ChipSelect({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
   return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      {corners.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
+    <label className="storage-field relative flex h-9 max-w-[15rem] items-center gap-1.5 rounded-[9px] pl-3 text-[12px] font-medium text-ledger-ink-2">
+      <span className="whitespace-nowrap">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-full min-w-0 cursor-pointer appearance-none truncate pr-7 text-[13.5px] font-semibold outline-none"
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-ledger-ink-2" strokeWidth={2} aria-hidden />
+    </label>
   );
 }
 
-function PadButton({
+function Indicator({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div
+      className={`flex flex-col border-l border-[rgba(40,40,36,0.13)] px-4 py-2.5 first:border-l-0 ${
+        accent ? "bg-quick-yellow text-[#3A3000]" : "text-[#3E3B35]"
+      }`}
+    >
+      <span className="whitespace-nowrap text-[12px] font-semibold capitalize">{label}</span>
+      <span className="text-[20px] font-bold leading-tight tabular-nums text-ledger-ink">{value}</span>
+    </div>
+  );
+}
+
+function DialButton({
+  className,
   label,
-  glyph,
   onClick,
-  muted,
+  children,
 }: {
+  className: string;
   label: string;
-  glyph: string;
   onClick: () => void;
-  muted?: boolean;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -844,55 +1030,183 @@ function PadButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex h-8 w-9 items-center justify-center rounded-md border text-[14px] transition-colors ${
-        muted
-          ? "border-white/15 bg-[#141414] text-[#9a9a9a] hover:border-[#FDD402] hover:text-[#FDD402]"
-          : "border-white/25 bg-[#1A1A1A] text-[#ffffff] hover:border-[#FDD402] hover:bg-[#FDD402] hover:text-[#0A0A0A]"
-      }`}
+      className={`absolute grid h-9 w-9 place-items-center rounded-full text-ledger-ink transition hover:bg-quick-yellow ${className}`}
     >
-      {glyph}
+      {children}
     </button>
   );
 }
 
-function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+function FloorLegend({ stop }: { stop: number }) {
+  const { t } = useTranslation();
+  const rows =
+    stop === 3
+      ? [["#2FA35B", "storage.legendWalkway"]]
+      : [
+          ["#FDD402", "storage.legendStaging"],
+          ["#C9CCCE", "storage.legendForklift"],
+          ["#2FA35B", "storage.legendWalkway"],
+          ["repeating-linear-gradient(90deg,#fff 0 3px,#2FA35B 3px 6px)", "storage.legendCrossing"],
+        ];
   return (
-    <div className="rounded-lg border border-white/15 bg-[#1A1A1A] px-2.5 py-2">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3]">{label}</p>
-      <p className="mt-1 truncate text-[16px] font-semibold text-[#ffffff]">{children}</p>
+    <div className="storage-glass pointer-events-auto grid gap-1.5 rounded-xl px-3.5 py-2.5 text-[12.5px] font-semibold text-[#26241F]">
+      <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#4A4740]">{t("storage.legendTitle")}</p>
+      {rows.map(([color, label]) => (
+        <p key={label} className="flex items-center gap-2">
+          <span className="block h-3 w-6 rounded-[2px]" style={{ background: color }} />
+          {t(label!)}
+        </p>
+      ))}
     </div>
   );
 }
 
-function FilterSelect({
-  label,
-  value,
-  allLabel,
-  options,
-  onChange,
+function TourOverlay({
+  stop,
+  paused,
+  speed,
+  expanded,
+  listener,
+  onExit,
+  onFullscreen,
+  onPause,
+  onSeek,
+  onSpeed,
 }: {
-  label: string;
-  value: string;
-  allLabel: string;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
+  stop: number;
+  paused: boolean;
+  speed: number;
+  expanded: boolean;
+  listener: React.MutableRefObject<((stop: number, progress: number) => void) | null>;
+  onExit: () => void;
+  onFullscreen: () => void;
+  onPause: () => void;
+  onSeek: (stop: number) => void;
+  onSpeed: () => void;
 }) {
+  const { t } = useTranslation();
+  const bars = useRef<Array<HTMLSpanElement | null>>([]);
+
+  // Painted directly: the camera reports progress every frame.
+  useEffect(() => {
+    listener.current = (current, progress) => {
+      bars.current.forEach((bar, index) => {
+        if (!bar) return;
+        const value = index < current ? 1 : index === current ? progress : 0;
+        bar.style.width = `${Math.min(100, value * 100)}%`;
+      });
+    };
+    return () => {
+      listener.current = null;
+    };
+  }, [listener]);
+
   return (
-    <label className="flex min-w-0 flex-col gap-0.5">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#a3a3a3]">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-8 min-w-0 rounded-md border border-white/15 bg-[#1A1A1A] px-1.5 text-[12px] text-white outline-none focus:border-[#FDD402]"
-      >
-        <option value="">{allLabel}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="pointer-events-none absolute inset-3 z-10 sm:inset-4">
+      <div className="storage-glass pointer-events-auto absolute left-0 top-0 flex h-14 items-center gap-3 rounded-2xl px-4">
+        <span className="text-[22px] font-extrabold tracking-[-0.6px] text-ledger-ink">Quick</span>
+        <span className="h-6 w-px bg-quick-yellow" />
+        <span className="text-[14px] font-bold text-ledger-ink">{t("storage.tour3d")}</span>
+      </div>
+      <div className="storage-glass pointer-events-auto absolute right-0 top-0 flex h-14 items-center gap-2 rounded-2xl px-2.5">
+        <button
+          type="button"
+          onClick={onFullscreen}
+          aria-label={expanded ? t("storage.exitFullscreen") : t("storage.fullscreen")}
+          title={expanded ? t("storage.exitFullscreen") : t("storage.fullscreen")}
+          className="storage-field grid h-[38px] w-[38px] place-items-center rounded-[10px] text-ledger-ink hover:bg-white"
+        >
+          {expanded ? <Minimize className="h-4 w-4" strokeWidth={1.9} /> : <Maximize className="h-4 w-4" strokeWidth={1.9} />}
+        </button>
+        <button
+          type="button"
+          onClick={onExit}
+          className="flex h-[38px] items-center gap-2 rounded-[10px] bg-quick-yellow px-3.5 text-[13px] font-bold text-quick-black hover:bg-quick-yellow-light"
+        >
+          <X className="h-4 w-4" strokeWidth={2.2} aria-hidden />
+          {t("storage.tourExit")}
+        </button>
+      </div>
+
+      <div className="storage-glass pointer-events-auto absolute bottom-3 left-1/2 grid w-[min(70rem,100%)] -translate-x-1/2 grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 rounded-2xl px-5 py-4">
+        <div className="min-w-0" aria-live="polite">
+          <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-ledger-mid">
+            {t("storage.tour3d")} · {t("storage.tourStop")} {stop + 1} {t("storage.of")} 4
+          </p>
+          <h2 className="text-[19px] font-bold text-ledger-ink">{t(STOP_LABELS[stop] ?? STOP_LABELS[0]!)}</h2>
+          <p className="mt-0.5 text-[14px] text-[#37342E]">{t(TOUR_TEXT[stop] ?? TOUR_TEXT[0]!)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <TourButton label={t("storage.tourPrev")} disabled={stop === 0} onClick={() => onSeek(stop - 1)}>
+            <SkipBack className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          </TourButton>
+          <button
+            type="button"
+            onClick={onPause}
+            aria-label={paused ? t("storage.tourPlay") : t("storage.tourPause")}
+            title={paused ? t("storage.tourPlay") : t("storage.tourPause")}
+            className="grid h-[52px] w-[52px] place-items-center rounded-full bg-quick-yellow text-quick-black hover:bg-quick-yellow-light"
+          >
+            {paused ? <Play className="h-5 w-5" strokeWidth={2.4} /> : <Pause className="h-5 w-5" strokeWidth={2.4} />}
+          </button>
+          <TourButton label={t("storage.tourNext")} disabled={stop === 3} onClick={() => onSeek(stop + 1)}>
+            <SkipForward className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          </TourButton>
+          <button
+            type="button"
+            onClick={onSpeed}
+            aria-label={t("storage.tourSpeed")}
+            title={t("storage.tourSpeed")}
+            className="storage-field h-[42px] min-w-[46px] rounded-[10px] px-2 text-[13px] font-bold text-ledger-ink hover:bg-white"
+          >
+            {speed}x
+          </button>
+        </div>
+        <ol className="col-span-2 grid grid-cols-4 gap-2">
+          {STOP_LABELS.map((label, index) => (
+            <li key={label}>
+              <button type="button" onClick={() => onSeek(index)} className="block w-full text-left">
+                <span className="mb-1 block h-1.5 overflow-hidden rounded-[3px] bg-[rgba(40,40,36,0.16)]">
+                  <span
+                    ref={(node) => {
+                      bars.current[index] = node;
+                    }}
+                    className="block h-full w-0 bg-quick-yellow shadow-[inset_0_0_0_1px_rgba(10,10,10,0.25)]"
+                  />
+                </span>
+                <span className={`block truncate text-[12px] font-semibold ${index === stop ? "text-ledger-ink" : "text-[#4A4740]"}`}>
+                  {index + 1}. {t(label)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
   );
 }
 
+function TourButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="storage-field grid h-[42px] w-[42px] place-items-center rounded-full text-ledger-ink hover:bg-white disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}

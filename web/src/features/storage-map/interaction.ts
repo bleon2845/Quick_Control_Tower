@@ -18,7 +18,7 @@ export type MapControls = {
   dispose: () => void;
   stop: () => void;
   flyTo: (cameraPosition: MapPose, targetPosition: MapPose, seconds?: number) => void;
-  flyPath: (steps: PathStep[], onDone?: () => void) => void;
+  flyPath: (steps: PathStep[], onDone?: () => void) => gsap.core.Timeline | null;
   /** Slide camera and target together by a world offset. */
   shift: (offset: THREE.Vector3, minY?: number) => void;
   /** Move toward (positive) or away from (negative) the target. */
@@ -100,7 +100,7 @@ export function createMapControls(
     flyTo,
     flyPath: (steps, onDone) => {
       flight?.kill();
-      if (steps.length === 0) return;
+      if (steps.length === 0) return null;
       flying = true;
       controls.enabled = false;
       const pose = snapshot();
@@ -121,11 +121,12 @@ export function createMapControls(
           ty: step.target.y,
           tz: step.target.z,
           duration: step.duration ?? 4,
-          ease: index === 0 ? "power2.in" : last ? "power2.out" : "none",
+          ease: last ? "power2.out" : "sine.inOut",
           onUpdate: () => apply(pose),
         });
       });
       flight = timeline;
+      return timeline;
     },
     shift: (offset, minY = 0.4) => {
       const nextCamera = camera.position.clone().add(offset);

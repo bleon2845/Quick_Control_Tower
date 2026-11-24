@@ -187,8 +187,17 @@ export const GROUND_Y = -1.2;
 const THREE_DEG = Math.PI / 180;
 export const DOOR_WIDTH = 3.2;
 export const DOOR_HEIGHT = 3.6;
-/** Depth of the inbound/outbound staging apron painted behind the dock wall. */
-export const STAGING_DEPTH = 12;
+/** Painted floor between the dock wall and the first rack (meters from the dock wall). */
+export const FLOOR_MARKS = {
+  depth: 16,
+  stagingStart: 2.9,
+  stagingEnd: 10.4,
+  laneStart: 10.6,
+  laneEnd: 13.4,
+  walkStart: 13.6,
+  walkEnd: 15.3,
+  aisleLine: 15.45,
+} as const;
 
 export type CameraPose = { target: Vec3; camera: Vec3 };
 export type TourStep = CameraPose & { duration: number };
@@ -263,8 +272,8 @@ export function viewPreset(layout: WarehouseLayout, preset: ViewPreset): CameraP
       };
     case "docks":
       return {
-        camera: { x: width * 0.62, y: 5.4, z: STAGING_DEPTH + 2.6 },
-        target: { x: width * 0.42, y: 1.2, z: 1 },
+        camera: { x: width * 0.62, y: 7.2, z: 12.5 },
+        target: { x: width * 0.62 - 32, y: 0, z: 3 },
       };
     case "top":
       return {
@@ -316,68 +325,55 @@ export function slotView(aisle: AisleLayout, slot: SlotSize, column: number, lev
   const y = deckTopY(parts.beamIndex, slot.height) + PALLET_THICKNESS + CARGO_HEIGHT / 2;
   return {
     camera: worldPoint(aisle, along - 1.7, -4.2, Math.min(y + 0.9, metrics.rackHeight + 0.5)),
-    target: worldPoint(aisle, along, metrics.depth * 0.3, y),
+    // Aimed a little above the slot so it sits below the command bar.
+    target: worldPoint(aisle, along, metrics.depth * 0.3, y + 0.6),
   };
 }
 
-/** Yard → dock door → staging → aisle fronts → down the first aisle → up to the overview. */
-export function warehouseTour(layout: WarehouseLayout): TourStep[] {
+/**
+ * Guided 3D tour, one list of camera moves per stop:
+ * neighborhood → docks → receiving and staging → aisle and location.
+ */
+export function guidedTour(layout: WarehouseLayout, aisle: AisleLayout | undefined, finish?: CameraPose): TourStep[][] {
   const shell = buildingShell(layout);
   const width = layout.building.width;
+  const depth = layout.building.depth;
   const door = shell.docks[shell.tourDock] ?? width / 2;
-  const first = layout.aisles[0];
-  const last = layout.aisles[layout.aisles.length - 1] ?? first;
-  const steps: TourStep[] = [
-    { ...viewPreset(layout, "exterior"), duration: 3 },
-    {
-      camera: { x: door - 6, y: 5, z: -22 },
-      target: { x: door, y: 1.5, z: 0 },
-      duration: 5,
-    },
-    {
-      camera: { x: door, y: 2.2, z: -4 },
-      target: { x: door, y: 1.8, z: 8 },
-      duration: 4,
-    },
-    {
-      camera: { x: door, y: 2.0, z: 4 },
-      target: { x: door + 4, y: 1.2, z: 14 },
-      duration: 3.5,
-    },
-    { ...viewPreset(layout, "docks"), duration: 4 },
+  const stops: TourStep[][] = [
+    [
+      { ...viewPreset(layout, "neighborhood"), duration: 3 },
+      { camera: { x: width / 2 - 130, y: 150, z: -200 }, target: { x: width / 2, y: 0, z: depth * 0.2 }, duration: 6 },
+    ],
+    [
+      { camera: { x: width + 34, y: 26, z: -30 }, target: { x: width * 0.6, y: 2, z: 0 }, duration: 4 },
+      { ...viewPreset(layout, "exterior"), duration: 3.5 },
+      { camera: { x: door + 16, y: 5, z: -19 }, target: { x: door, y: 1.8, z: 0 }, duration: 6 },
+    ],
+    [
+      { camera: { x: door, y: 2.4, z: -9 }, target: { x: door, y: 1.8, z: 6 }, duration: 3 },
+      { camera: { x: door, y: 2, z: 3.5 }, target: { x: door, y: 1.2, z: 14 }, duration: 3 },
+      { ...viewPreset(layout, "docks"), duration: 4 },
+      { camera: { x: width * 0.62 - 26, y: 7.2, z: 12.5 }, target: { x: width * 0.62 - 58, y: 0, z: 3 }, duration: 7 },
+    ],
   ];
-  if (first && last) {
-    const metrics = rackMetrics(first, layout.slot);
-    steps.push({
-      camera: { x: first.origin.x - 3, y: 3, z: first.origin.z - 4 },
-      target: { x: last.origin.x, y: 1.8, z: first.origin.z + 4 },
-      duration: 4,
-    });
-    const walkEnd = Math.max(metrics.length - 6, 2);
-    steps.push({ ...aisleWalk(first, layout.slot, 0), duration: 3 });
-    steps.push({
-      ...aisleWalk(first, layout.slot, walkEnd),
-      duration: Math.max(5, Math.min(walkEnd / 1.6, 18)),
-    });
+  if (aisle) {
+    const metrics = rackMetrics(aisle, layout.slot);
+    const walkEnd = Math.max(Math.min(metrics.length - 6, 26), 2);
+    const walk: TourStep[] = [
+      {
+        camera: { x: aisle.origin.x - 2.2, y: 2.6, z: aisle.origin.z - 3 },
+        target: { x: aisle.origin.x - 0.7, y: 1.9, z: aisle.origin.z + 6 },
+        duration: 4,
+      },
+      { ...aisleWalk(aisle, layout.slot, 0), duration: 2 },
+      { ...aisleWalk(aisle, layout.slot, walkEnd), duration: Math.max(4, walkEnd / 1.8) },
+    ];
+    if (finish) walk.push({ ...finish, duration: 3.5 });
+    stops.push(walk);
+  } else {
+    stops.push([{ ...viewPreset(layout, "overview"), duration: 5 }]);
   }
-  steps.push({ ...viewPreset(layout, "overview"), duration: 5 });
-  return steps;
-}
-
-/** Dolly along the face of one aisle, then walk it at eye level. */
-export function aisleTour(aisle: AisleLayout, slot: SlotSize): TourStep[] {
-  const metrics = rackMetrics(aisle, slot);
-  const start = Math.min(metrics.length / 2, 7);
-  const end = Math.max(metrics.length - start, start);
-  const dolly = Math.max(5, Math.min((end - start) / 2.2, 22));
-  const walkEnd = Math.max(metrics.length - 6, 2);
-  return [
-    { ...aisleFrontal(aisle, slot, start), duration: 2.5 },
-    { ...aisleFrontal(aisle, slot, end), duration: dolly },
-    { ...aisleWalk(aisle, slot, -3), duration: 4 },
-    { ...aisleWalk(aisle, slot, walkEnd), duration: Math.max(5, Math.min(walkEnd / 1.6, 20)) },
-    { ...aisleFrontal(aisle, slot, start), duration: 4 },
-  ];
+  return stops;
 }
 
 export function aisleFocus(aisle: AisleLayout, slot: SlotSize): CameraPose {

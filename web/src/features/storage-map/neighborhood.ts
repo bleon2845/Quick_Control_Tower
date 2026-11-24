@@ -91,7 +91,7 @@ export function addNeighborhood(scene: THREE.Scene, track: Track, shell: Buildin
       track,
       roads.map((road) => ({ points: road.points, width: road.w })),
       ROAD_Y,
-      new THREE.MeshStandardMaterial({ color: 0x3a3d41, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0xa4aab0, roughness: 0.9 }),
     ),
   );
   group.add(
@@ -156,12 +156,12 @@ function groundTexture(repeat: number): THREE.CanvasTexture {
     256,
     256,
     (context, width, height) => {
-      context.fillStyle = "#6f726c";
+      context.fillStyle = "#dde3d6";
       context.fillRect(0, 0, width, height);
       const random = seeded(211);
       for (let index = 0; index < 5000; index += 1) {
         const tone = random();
-        context.fillStyle = tone > 0.6 ? "#858780" : tone > 0.3 ? "#5f625c" : "#5e6b4f";
+        context.fillStyle = tone > 0.6 ? "#e8ece2" : tone > 0.3 ? "#cfd6c7" : "#c5d0b8";
         context.globalAlpha = 0.15 + random() * 0.2;
         const size = 1 + random() * 3;
         context.fillRect(random() * width, random() * height, size, size);

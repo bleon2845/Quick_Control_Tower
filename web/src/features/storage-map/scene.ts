@@ -8,7 +8,7 @@ import {
   DOOR_WIDTH,
   GROUND_Y,
   PALLET_THICKNESS,
-  STAGING_DEPTH,
+  FLOOR_MARKS,
   aisleBounds,
   buildingShell,
   deckTopY,
@@ -37,6 +37,7 @@ import {
   quickDecalTexture,
   quickTrailerTexture,
   wallPanelTexture,
+  walkwayTexture,
   wireDeckTexture,
   type QuickLivery,
 } from "./textures";
@@ -125,15 +126,15 @@ export function createStorageScene(
   scene.background = disposer.track(
     canvasTexture(4, 256, (context, width, height) => {
       const gradient = context.createLinearGradient(0, 0, 0, height);
-      gradient.addColorStop(0, "#1a222d");
-      gradient.addColorStop(0.55, "#33404f");
-      gradient.addColorStop(1, "#4b5664");
+      gradient.addColorStop(0, "#F7F9FB");
+      gradient.addColorStop(0.55, "#EDF1F5");
+      gradient.addColorStop(1, "#E2E7EC");
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
     }),
   );
   // The real neighborhood reaches ~650 m out, so the haze starts far away.
-  scene.fog = new THREE.Fog(0x4b5664, Math.max(span * 1.6, 380), Math.max(span * 5, 1600));
+  scene.fog = new THREE.Fog(0xe9edf1, Math.max(span * 1.6, 380), Math.max(span * 5, 1600));
 
   addLights(scene, layout, shell);
   const hood = addNeighborhood(scene, (item) => disposer.track(item), shell);
@@ -509,10 +510,10 @@ function addFloor(scene: THREE.Scene, disposer: Disposer, shell: BuildingShell):
   scene.add(floor);
 
   const paint = new THREE.Mesh(
-    disposer.track(new THREE.PlaneGeometry(width, STAGING_DEPTH)),
+    disposer.track(new THREE.PlaneGeometry(width, FLOOR_MARKS.depth)),
     disposer.track(
       new THREE.MeshStandardMaterial({
-        map: disposer.track(stagingFloorTexture(width, STAGING_DEPTH, shell.docks, DOOR_WIDTH)),
+        map: disposer.track(stagingFloorTexture(width, FLOOR_MARKS.depth, shell.docks, DOOR_WIDTH, FLOOR_MARKS)),
         transparent: true,
         roughness: 0.6,
         polygonOffset: true,
@@ -521,9 +522,28 @@ function addFloor(scene: THREE.Scene, disposer: Disposer, shell: BuildingShell):
     ),
   );
   paint.rotation.x = -Math.PI / 2;
-  paint.position.set(width / 2, 0.006, STAGING_DEPTH / 2);
+  paint.position.set(width / 2, 0.006, FLOOR_MARKS.depth / 2);
   paint.receiveShadow = true;
   scene.add(paint);
+
+  // Pedestrian lanes along both side walls, from the dock wall to the back of the building.
+  const laneLength = Math.max(depth - 0.6, 1);
+  const walkway = disposer.track(
+    new THREE.MeshStandardMaterial({
+      map: disposer.track(walkwayTexture(laneLength / 8)),
+      roughness: 0.6,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    }),
+  );
+  const laneGeometry = disposer.track(new THREE.PlaneGeometry(1.5, laneLength));
+  for (const x of [1.05, width - 1.05]) {
+    const lane = new THREE.Mesh(laneGeometry, walkway);
+    lane.rotation.x = -Math.PI / 2;
+    lane.position.set(x, 0.008, depth / 2);
+    lane.receiveShadow = true;
+    scene.add(lane);
+  }
 }
 
 function addFence(scene: THREE.Scene, disposer: Disposer, x0: number, x1: number, z0: number, z1: number): void {
@@ -1546,7 +1566,7 @@ function addForklift(scene: THREE.Scene, disposer: Disposer, layout: WarehouseLa
 
   const from = 4;
   const to = Math.max(layout.building.width - 4, from + 8);
-  const z = STAGING_DEPTH + 1.6;
+  const z = (FLOOR_MARKS.laneStart + FLOOR_MARKS.laneEnd) / 2;
   const leg = (to - from) / 2.2;
   return (seconds) => {
     const cycle = leg * 2 + 2;
