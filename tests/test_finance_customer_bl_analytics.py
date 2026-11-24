@@ -61,6 +61,10 @@ def test_merge_bl_analysis_upserts_selected_month_only(monkeypatch) -> None:
         "services.finance_quickbooks_customer_bl_analytics.engine",
         FakeEngine(),
     )
+    monkeypatch.setattr(
+        "services.finance_quickbooks_customer_bl_analytics.attach_assigned_bdm_to_records",
+        lambda records, eng=None: records,
+    )
 
     file_summary = pd.DataFrame(
         {

@@ -17,7 +17,8 @@
 
 | Documento | Contenido |
 |-----------|-----------|
-| [architecture/overview.md](architecture/overview.md) | Capas técnicas: Next.js, FastAPI, `services/`, ETL |
+| [architecture/target-architecture.md](architecture/target-architecture.md) | **Arquitectura objetivo obligatoria**: módulos, patrones, base de datos, infraestructura y migración |
+| [architecture/overview.md](architecture/overview.md) | Capas técnicas actuales: Next.js, FastAPI, `services/`, ETL |
 | [architecture/c4/README.md](architecture/c4/README.md) | **Modelo C4** (Context → Containers → Components → Code) |
 
 ## Reference

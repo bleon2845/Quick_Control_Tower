@@ -60,8 +60,13 @@ def test_upload_replaces_table_and_rebuilds_derived_tables(monkeypatch) -> None:
 
     count = upsert_newcustomer_by_bdm_upload_rows(upload_df, eng=db)
     assert count == 1
-    delete_sql = str(conn.execute.call_args_list[0].args[0])
-    assert "DELETE FROM quickbooks_newcustomer_by_bdm" in delete_sql
+    statements = [str(call.args[0]) for call in conn.execute.call_args_list if call.args]
+    delete_at = next(
+        index
+        for index, sql in enumerate(statements)
+        if "DELETE FROM quickbooks_newcustomer_by_bdm" in sql
+    )
+    assert delete_at > 0
     summary_refresh.assert_called_once_with(eng=db)
     bl_refresh.assert_called_once_with(eng=db)
     set_manual.assert_called_once_with(eng=db)

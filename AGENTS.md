@@ -1,5 +1,16 @@
 # Quick Control Tower — Agent Guide
 
+## Target architecture (mandatory)
+
+- **Before creating or migrating any module, table, job, agent or feature, read and follow [`docs/architecture/target-architecture.md`](docs/architecture/target-architecture.md).**
+- Architecture: modular monolith, hexagonal modules, light CQRS, queues and Outbox. It is not MVC.
+- New backend code goes in `qct/modules/<module>/`; new frontend code goes in `web/src/features/<module>/`. `api/` and `services/` are legacy under migration: only small fixes there.
+- Any exception requires an ADR in `docs/architecture/adr/`.
+
+## Current system
+
+The directory map and the commands in this file describe the system that runs today (`api/`, `services/`, and `uvicorn api.app.main:app`). For new code, [`docs/architecture/target-architecture.md`](docs/architecture/target-architecture.md) prevails.
+
 ## Stack
 
 | Layer | Dir | Tech |
@@ -17,8 +28,8 @@
 - `services/` — Shared Python. Auth (`app_auth_store.py`), DB (`database.py`), secrets (`secrets_env.py`), ETL sync jobs, analytics modules.
 - `services/etl/` — ETL pipelines. Each `sync_*.py` has its own `run_sync()` entry.
 - `utils/` — Small helpers used by the web app (`formatters.py`).
-- `scripts/` — SQL migrations (numbered 001–060, run manually) + utility scripts.
-- `tests/` — pytest for `services.*` modules. No conftest, no pytest config file.
+- `scripts/` — SQL migrations (numbered sequentially; check the latest number before creating one; run manually) + utility scripts.
+- `tests/` — pytest for `services.*` and `qct.*`. `tests/conftest.py` isolates tests from production PostgreSQL.
 
 ## Dev commands
 
@@ -68,9 +79,24 @@ cd web && npm run build
 
 ## Testing quirks
 
-- No conftest, no pytest config, no fixtures. Tests import `services.*` directly.
-- Most tests are unit tests with inline `pd.DataFrame` fixtures.
-- Some tests (e.g., `test_dashboard_snapshots.py`) need a real DB — check before running.
+- Production uses Python 3.11. Do not treat another local interpreter as the production runtime.
+- The local `.env` points at AWS RDS. No test may connect to that database.
+- `tests/conftest.py` loads before the application. It discards `DATABASE_URL` from `.env` and from the shell, blocks every PostgreSQL connection, and ignores local flags such as `QCT_COOKIE_INSECURE_DEV` and `QCT_COOKIE_SECURE`.
+- Unit tests are the default. They cannot open PostgreSQL; a connection raises a clear error.
+
+```powershell
+pytest -q
+```
+
+- Integration tests carry the `integration` marker. They connect only through `QCT_TEST_DATABASE_URL`, and only when the host is `localhost`, `127.0.0.1`, or `db`. Any other host stops the run.
+
+```powershell
+$env:QCT_TEST_DATABASE_URL = "postgresql+psycopg2://qct:qct@127.0.0.1:5432/qct"
+pytest -q -m integration
+```
+
+- Most tests are unit tests with inline `pd.DataFrame` fixtures. Tests import `services.*` directly.
+- A test that needs a real database must be marked `integration` and must use a local `QCT_TEST_DATABASE_URL`.
 - No CI/CD config in the repo.
 
 ## Key gotchas

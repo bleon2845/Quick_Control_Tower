@@ -346,8 +346,13 @@ def test_issue_time_must_be_close_to_the_server_clock() -> None:
 def test_quote_status_uses_the_current_options() -> None:
     issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
     for status in ("Quoted", "Awaiting a Response", "Pending Review", "Won", "Lost", "Cancelled"):
-        quote = normalize_public_quote(_quote(quote_status=status), now=issued)
+        overrides: dict[str, object] = {"quote_status": status}
+        if status == "Won":
+            overrides["service_number"] = "BOL-100"
+        quote = normalize_public_quote(_quote(**overrides), now=issued)
         assert quote.quote_status == status
+        if status == "Won":
+            assert quote.service_number == "BOL-100"
     with pytest.raises(PublicQuoteValidationError, match="Quote status"):
         normalize_public_quote(_quote(quote_status="Pending Quotation"), now=issued)
 
@@ -360,12 +365,18 @@ def test_freight_quote_list_filters_keep_the_month_and_reject_unknown_lines() ->
         service_type="FTL",
     )
     assert (year, month, email, service) == (2026, 10, "laura.aguirre@quick.us", "FTL")
+    assert freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type="LTL")[3] == "LTL"
     assert freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type=None)[2:] == (
         None,
         None,
     )
     with pytest.raises(PublicQuoteValidationError, match="Business line"):
-        freight_quote_list_filters(year=2026, month=10, preparer_email=None, service_type="LTL")
+        freight_quote_list_filters(
+            year=2026,
+            month=10,
+            preparer_email=None,
+            service_type="Intermodal",
+        )
 
 
 def test_open_status_is_everything_except_won_lost_cancelled() -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from pydantic import BaseModel, EmailStr
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -17,6 +18,11 @@ from api.app.rate_limit import (
     limit_auth,
     limiter,
 )
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
 
 
 def test_auth_rate_limit_constants() -> None:
@@ -65,15 +71,9 @@ def test_limiter_blocks_after_quota() -> None:
 
 def test_limit_auth_preserves_body_model() -> None:
     """Regression: SlowAPI + future annotations turned body into query (login 422)."""
-    from pydantic import BaseModel, EmailStr
-
     app = FastAPI()
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-
-    class LoginIn(BaseModel):
-        email: EmailStr
-        password: str
 
     @app.post("/login")
     @limit_auth("100/minute")

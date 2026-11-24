@@ -65,9 +65,27 @@ def test_summarize_rows_by_client_seq() -> None:
     run_id = uuid4()
     params = build_validation_params(
         [
-            {"_API_CLIENT_SEQ": 1, "REQUESTED_CLIENT_ID": 7, "ID": 1, "ITEM_ID": 0},
-            {"_API_CLIENT_SEQ": 1, "REQUESTED_CLIENT_ID": 7, "ID": 2, "ITEM_ID": 0},
-            {"_API_CLIENT_SEQ": 2, "REQUESTED_CLIENT_ID": 42, "ID": 3, "ITEM_ID": 0},
+            {
+                "_API_CLIENT_SEQ": 1,
+                "REQUESTED_CLIENT_ID": 7,
+                "ID": 1,
+                "ITEM_ID": 0,
+                "ASNSTATUS_NAME": "BOOKEDIN",
+            },
+            {
+                "_API_CLIENT_SEQ": 1,
+                "REQUESTED_CLIENT_ID": 7,
+                "ID": 2,
+                "ITEM_ID": 0,
+                "ASNSTATUS_NAME": "BOOKEDIN",
+            },
+            {
+                "_API_CLIENT_SEQ": 2,
+                "REQUESTED_CLIENT_ID": 42,
+                "ID": 3,
+                "ITEM_ID": 0,
+                "ASNSTATUS_NAME": "BOOKEDIN-PARTIAL",
+            },
         ],
         validation_run_id=run_id,
     )
@@ -127,6 +145,7 @@ def test_detail_row_to_validation_params_enriches_short_name_from_catalog() -> N
             "ID": 200,
             "ITEM_ID": 0,
             "POREFERENCE": "PO-2",
+            "ASNSTATUS_NAME": "BOOKEDIN",
         },
         validation_run_id=run_id,
         client_shortname_lookup={42: "FOCO"},

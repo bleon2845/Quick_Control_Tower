@@ -41,7 +41,8 @@ def _sample_matrix() -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index")
 
 
-def test_remaining_work_days_property() -> None:
+def test_remaining_work_days_property(monkeypatch) -> None:
+    monkeypatch.setattr("services.finance_business_days._holiday_set", lambda: set())
     metrics = compute_month_business_metrics(2026, 3, as_of=pd.Timestamp("2026-03-10"))
     assert metrics.remaining_work_days == metrics.work_days - metrics.cutoff_days
 

@@ -36,8 +36,8 @@ def test_build_summary_records_for_period_computes_mom_pcts() -> None:
         ]
     )
     mar = build_summary_records_for_period(detail, year=2026, month=3)
-    alice = next(row for row in mar if row["bdm"] == "Alice")
-    bob = next(row for row in mar if row["bdm"] == "Bob")
+    alice = next(row for row in mar if row["bdm"] == "ALICE")
+    bob = next(row for row in mar if row["bdm"] == "BOB")
     assert alice["new_customers_count"] == 1
     assert alice["amount"] == 150.0
     assert alice["customers_pct_mom"] == 0.0

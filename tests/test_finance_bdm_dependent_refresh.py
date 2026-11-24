@@ -19,27 +19,27 @@ def test_bdm_refresh_skips_newcustomers_when_manual_source(monkeypatch) -> None:
         lambda *args, **kwargs: frozenset({(2026, 10)}),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_customer_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_analytics.save_customer_analytics_long",
+        "services.finance_analytics_refresh.save_customer_analytics_long",
         lambda *args, **kwargs: 10,
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_bl_analytics.build_customer_bl_analytics_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_customer_bl_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_bl_analytics.save_customer_bl_analytics_long",
+        "services.finance_analytics_refresh.save_customer_bl_analytics_long",
         lambda *args, **kwargs: 11,
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_commercial_ytd.build_commercial_ytd_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_commercial_ytd_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_commercial_ytd.save_commercial_ytd_long",
+        "services.finance_analytics_refresh.save_commercial_ytd_long",
         lambda *args, **kwargs: 12,
     )
     monkeypatch.setattr(
@@ -90,27 +90,27 @@ def test_bdm_refresh_adds_missing_newcustomers_without_scratch(monkeypatch) -> N
         lambda *args, **kwargs: frozenset({(2026, 10)}),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_analytics.build_customer_analytics_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_customer_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_analytics.save_customer_analytics_long",
+        "services.finance_analytics_refresh.save_customer_analytics_long",
         lambda *args, **kwargs: 1,
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_bl_analytics.build_customer_bl_analytics_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_customer_bl_analytics_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_customer_bl_analytics.save_customer_bl_analytics_long",
+        "services.finance_analytics_refresh.save_customer_bl_analytics_long",
         lambda *args, **kwargs: 2,
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_commercial_ytd.build_commercial_ytd_long_from_quickbooks",
+        "services.finance_analytics_refresh.build_commercial_ytd_long_from_quickbooks",
         lambda **kwargs: object(),
     )
     monkeypatch.setattr(
-        "services.finance_quickbooks_commercial_ytd.save_commercial_ytd_long",
+        "services.finance_analytics_refresh.save_commercial_ytd_long",
         lambda *args, **kwargs: 3,
     )
     monkeypatch.setattr(

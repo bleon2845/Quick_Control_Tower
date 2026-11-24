@@ -18,7 +18,11 @@ Ejemplos de automatizaciones previstas (se construyen solo cuando se pidan, una 
 - Envío de mensajes operativos (prioridades, pedidos, asignaciones) al equipo, conductores o clientes.
 - Otras que se definirán más adelante.
 
-## Stack (el actual del repo — respetarlo)
+## Stack (estado actual del repositorio)
+
+> Esta tabla describe el sistema que ya corre. No es el destino del código nuevo. Las decisiones de stack
+> siguen vigentes: sin Celery, sin Alembic, worker propio y SQL numerado. El código nuevo de agentes sigue
+> la sección Arquitectura y [`docs/architecture/target-architecture.md`](../architecture/target-architecture.md).
 
 | Necesidad | Qué usar | Dónde |
 |-----------|----------|-------|
@@ -127,12 +131,19 @@ explicar por qué `requests` no es suficiente.
 
 ## Arquitectura
 
+> Esta capa sigue [`docs/architecture/target-architecture.md`](../architecture/target-architecture.md).
+> Hasta la Fase 2, cada agente vive en `services/automations/<nombre>/` con las capas `domain`,
+> `application`, `infrastructure` e `interface`.
+> Su HTTP solo delega: traduce la entrada, llama un caso de uso y da forma a la salida.
+> El panel nuevo llama desde `web/src/features/automations/api/`.
+> La tabla de stack de arriba describe el estado actual del repositorio.
+
 - **Un módulo por automatización** en `services/automations/<nombre>/`, con su disparador (correo,
   mensaje, horario o webhook), sus pasos, sus prompts y su salida.
 - **Disparadores:**
-  - Por horario → jobs registrados en el scheduler existente.
+  - Por horario → el scheduler existente solo lo registra y lo encola.
   - Trabajo pesado o bajo demanda → tareas en el worker Redis existente.
-  - Webhooks → routers nuevos en `api/app/routers/`.
+  - Webhooks → router delgado que solo delega. Hasta la Fase 2 puede vivir en `api/app/routers/`.
 - **Nunca** se ejecuta una automatización dentro del proceso de la API en producción; solo en
   `scheduler` o `worker`.
 - **Registro central** (tabla en PostgreSQL): cada automatización se activa, desactiva y configura desde

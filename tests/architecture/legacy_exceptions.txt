@@ -1,0 +1,68 @@
+# Excepciones vigentes del código legado.
+# Formato: regla | archivo | elemento
+# Se borra una línea cuando la violación desaparece. No se agregan líneas para código nuevo.
+# Números de migración históricos: 031, 043, 044, 050, 051, 059, 070, 071, 072, 074.
+
+create_engine | api/app/services/brokerage/data_service.py | create_engine
+create_engine | api/app/services/commercial/data_service.py | create_engine
+create_engine | scripts/backfill_quickapp_quotes_history.py | create_engine
+create_engine | scripts/check_database.py | create_engine
+create_engine | scripts/diag_bigin_analytics.py | create_engine
+create_engine | scripts/refresh_newcustomer_summary.py | create_engine
+create_engine | scripts/refresh_quickbooks_analytics.py | create_engine
+create_engine | services/database.py | create_engine
+create_engine | services/etl/sync_quickapp_quotes.py | create_engine
+create_engine | services/etl/sync_services_report_all.py | create_engine
+ddl | scripts/dedupe_customer_quickbooks_names.py | CREATE INDEX
+ddl | services/etl/bigin_deal_analytics_transform.py | TRUNCATE
+ddl | services/etl/bigin_deal_lifecycle_transform.py | TRUNCATE
+ddl | services/etl/schema_bootstrap.py | ALTER TABLE
+ddl | services/etl/schema_bootstrap.py | CREATE INDEX
+ddl | services/etl/schema_bootstrap.py | DROP INDEX
+ddl | services/etl/sync_bigin_activities.py | ALTER TABLE
+ddl | services/etl/sync_bigin_deals.py | TRUNCATE
+ddl | services/etl/sync_mintsoft_asn_download_validation.py | TRUNCATE
+ddl | services/etl/sync_mintsoft_orders_download_validation.py | TRUNCATE
+ddl | services/etl/sync_mintsoft_orders_new.py | TRUNCATE
+ddl | services/etl/sync_services_report_all.py | CREATE TABLE
+ddl | services/etl/sync_services_report_all.py | DROP TABLE
+ddl | services/etl/sync_services_report_all.py | TRUNCATE
+ddl | services/finance_db.py | ALTER TABLE
+ddl | services/finance_db.py | CREATE INDEX
+ddl | services/finance_db.py | TRUNCATE
+ddl | services/finance_holidays.py | TRUNCATE
+ddl | services/finance_primus_analytics.py | TRUNCATE
+ddl | services/finance_quickapp_quotes.py | ALTER TABLE
+ddl | services/finance_quickapp_quotes.py | CREATE TABLE
+ddl | services/finance_quickapp_quotes.py | DROP TABLE
+ddl | services/finance_quickapp_quotes_analytics.py | DROP TABLE
+ddl | services/finance_quickbooks_newcustomer_by_bdm.py | DROP TABLE
+ddl | services/finance_warehouse_schema.py | ALTER TABLE
+migration_duplicate | scripts/031_finance_bl_canonical_names.sql | 031
+migration_duplicate | scripts/031_quickbooks_commercial_ytd.sql | 031
+migration_duplicate | scripts/043_app_auth_login_log.sql | 043
+migration_duplicate | scripts/043_quickbooks_customer_inactive_bl_snapshot.sql | 043
+migration_duplicate | scripts/044_app_profiles_dashboards.sql | 044
+migration_duplicate | scripts/044_quickbooks_newcustomer_source.sql | 044
+migration_duplicate | scripts/050_dashboard_snapshots.sql | 050
+migration_duplicate | scripts/050_mintsoft_orders_download_validation.sql | 050
+migration_duplicate | scripts/051_drop_inventory_container_tables.sql | 051
+migration_duplicate | scripts/051_outbound_monthly_kpi_layers.sql | 051
+migration_duplicate | scripts/059_mintsoft_orders_new_operational_metrics.sql | 059
+migration_duplicate | scripts/059_outbound_monthly_ontime_overrides.sql | 059
+migration_duplicate | scripts/070_app_profiles_phase_a.sql | 070
+migration_duplicate | scripts/070_mintsoft_orders_analytics_numberofparcels.sql | 070
+migration_duplicate | scripts/071_app_user_features.sql | 071
+migration_duplicate | scripts/071_customer_assigned_bdm.sql | 071
+migration_duplicate | scripts/072_backfill_company_analyst_features.sql | 072
+migration_duplicate | scripts/072_customer_quickbooks_unique_name_norm.sql | 072
+migration_duplicate | scripts/074_bigin_deal_probability_history.sql | 074
+migration_duplicate | scripts/074_primus_shipments_cost_quote_idx.sql | 074
+services_imports_api | services/etl/sync_bigin_deals.py | api.app.services.commercial.data_service
+services_imports_api | services/etl/sync_bigin_deals.py | api.app.services.commercial.response_cache
+services_imports_api | services/etl/sync_finance_dashboard_snapshots.py | api.app.services.finance.snapshot_service
+services_imports_api | services/etl/sync_finance_dashboard_snapshots.py | api.app.services.finance.warm_cache
+services_imports_api | services/etl/sync_mintsoft_asn.py | api.app.services.kpi.warm_cache
+services_imports_api | services/etl/sync_outbound_dashboard_snapshots.py | api.app.services.kpi.outbound_snapshot_service
+services_imports_api | services/etl/sync_quickbooks_qbo.py | api.app.services.finance.response_cache
+services_imports_api | services/etl/sync_warehouse_storage.py | api.app.services.finance.response_cache
