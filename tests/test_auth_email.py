@@ -68,6 +68,13 @@ def test_send_auth_code_email_uses_starttls(mock_smtp: MagicMock) -> None:
     smtp_instance.starttls.assert_called_once()
     smtp_instance.login.assert_called_once_with("user@example.com", "secret")
     smtp_instance.send_message.assert_called_once()
+    sent = smtp_instance.send_message.call_args.args[0]
+    assert sent["Subject"] == "Quick Control Tower — sign-in"
+    assert sent.get_content_type() == "multipart/alternative"
+    payloads = sent.get_payload()
+    assert any(part.get_content_type() == "text/html" for part in payloads)
+    html_body = next(part.get_content() for part in payloads if part.get_content_type() == "text/html")
+    assert "123456" in html_body
 
 
 @patch("services.auth_email.smtplib.SMTP")

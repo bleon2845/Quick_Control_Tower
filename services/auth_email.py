@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import smtplib
 import ssl
@@ -162,31 +163,85 @@ def send_plain_email(*, to_addr: str, subject: str, body: str) -> None:
     _send_email(to_addr=to_addr, subject=subject, body=body)
 
 
+def _auth_html(*, heading: str, code: str, expires: str, footnote: str) -> str:
+    """Same cream/ink layout as the Warehouse hourly email so Outlook does not junk it."""
+    safe_code = html.escape(code)
+    font = "font-family:Arial,Helvetica,sans-serif;"
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{html.escape(heading)}</title></head>
+<body style="margin:0;padding:0;background:#F1EEE6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1EEE6;">
+<tr><td align="center" style="padding:20px 10px;">
+<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;background:#FFFFFF;border-collapse:collapse;">
+<tr><td style="padding:18px 24px;background:#141414;">
+<div style="{font}font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#FDD402;font-weight:700;">Quick Control Tower</div>
+</td></tr>
+<tr><td style="padding:28px 24px 8px 24px;">
+<div style="{font}font-size:18px;font-weight:700;color:#141414;">{html.escape(heading)}</div>
+<div style="{font}font-size:13px;color:#4A4740;padding-top:8px;line-height:1.45;">Use this code on the sign-in screen. {html.escape(expires)}</div>
+</td></tr>
+<tr><td style="padding:16px 24px 8px 24px;">
+<div style="{font}font-size:32px;letter-spacing:0.28em;font-weight:700;color:#141414;background:#F4F1E8;border:1px solid #EFEBE2;text-align:center;padding:16px 8px;">{safe_code}</div>
+</td></tr>
+<tr><td style="padding:18px 24px 24px 24px;">
+<div style="{font}font-size:11px;color:#8A857A;line-height:1.5;">{html.escape(footnote)}</div>
+</td></tr>
+</table></td></tr></table></body></html>"""
+
+
+def _send_auth_notice(*, to_addr: str, subject: str, text: str, html_body: str) -> None:
+    settings = _smtp_settings()
+    if settings is None:
+        raise RuntimeError(
+            "SMTP no está configurado. Defina SMTP_HOST (y SMTP_USER/SMTP_PASSWORD si aplica) "
+            "en el entorno o en `.env` / `config/secrets.toml`."
+        )
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = str(settings["from_addr"])
+    message["To"] = to_addr.strip()
+    message.set_content(text)
+    message.add_alternative(html_body, subtype="html")
+    _deliver(message, settings)
+    logger.info("Auth email sent to %s via %s", to_addr, smtp_settings_summary())
+
+
 def send_auth_code_email(*, to_addr: str, code: str) -> None:
-    body = (
-        "Quick Control Tower — código de verificación\n\n"
-        f"Su código de verificación para iniciar sesión es: {code}\n\n"
-        "Este código expira en 10 minutos. Si usted no solicitó este acceso, "
-        "puede ignorar este correo.\n"
+    text = (
+        "Quick Control Tower\n\n"
+        f"Your sign-in code is {code}.\n\n"
+        "It expires in 10 minutes. If you did not try to sign in, ignore this email.\n"
     )
-    _send_email(
+    _send_auth_notice(
         to_addr=to_addr,
-        subject="Quick Control Tower — código de verificación",
-        body=body,
+        subject="Quick Control Tower — sign-in",
+        text=text,
+        html_body=_auth_html(
+            heading="Sign-in code",
+            code=code,
+            expires="It expires in 10 minutes.",
+            footnote="If you did not try to sign in to Quick Control Tower, ignore this email.",
+        ),
     )
 
 
 def send_password_reset_code_email(*, to_addr: str, code: str) -> None:
-    body = (
-        "Quick Control Tower — recuperación de contraseña\n\n"
-        f"Su código para restablecer la contraseña es: {code}\n\n"
-        "Este código expira en 15 minutos. Si usted no solicitó este cambio, "
-        "puede ignorar este correo.\n"
+    text = (
+        "Quick Control Tower\n\n"
+        f"Your password reset code is {code}.\n\n"
+        "It expires in 15 minutes. If you did not request this, ignore this email.\n"
     )
-    _send_email(
+    _send_auth_notice(
         to_addr=to_addr,
-        subject="Quick Control Tower — recuperación de contraseña",
-        body=body,
+        subject="Quick Control Tower — password",
+        text=text,
+        html_body=_auth_html(
+            heading="Password reset",
+            code=code,
+            expires="It expires in 15 minutes.",
+            footnote="If you did not request a password change, ignore this email.",
+        ),
     )
 
 
