@@ -1,92 +1,80 @@
 # Landing (página pública antes del login)
 
-Página principal en `/`: presenta la plataforma, muestra una vista previa de la analítica de cada módulo y da acceso al login y a Quotes. Es solo **Next.js** (no tiene endpoints propios ni consulta la API para pintarse).
+Página principal en `/`. Presenta la plataforma, muestra vistas de ejemplo de cada módulo y abre el acceso y la cotización pública. Es Next.js: no tiene endpoints propios. La cotización y el acceso llaman a la API existente.
 
-## Composición
+## Estructura
 
-`web/src/app/page.tsx` arma la página en este orden:
+`web/src/features/landing/`
+
+| Carpeta | Contenido |
+|---------|-----------|
+| `components/` | Secciones, barra, pie, menú, riel, lienzo de puntos, cotización flotante y metadatos del documento |
+| `hooks/` | `useDotScenes.ts` (escenas del lienzo) y `useSectionPaging.ts` (salto de sección) |
+| `model/` | Mapas de transporte, vistas de módulo, cifras por validar, formas de puntos, logo y menú |
+| `index.ts` | Exporta las secciones que compone `page.tsx` |
+
+`web/src/features/quotes/`
+
+| Archivo | Contenido |
+|---------|-----------|
+| `quote-session.tsx` | Estado del diálogo, `QuoteSessionProvider` y `QuoteOverlay` |
+| `QuoteView.tsx` | Diálogo de cotización sobre el formulario público existente |
+
+El formulario sigue en `web/src/components/quotes/PublicQuotePage.tsx`. `/quotes` lo monta con `Header.tsx`. La variante de plataforma no cambia.
+
+## Secciones, en orden
+
+`web/src/app/page.tsx` solo compone:
 
 | # | Sección | Componente | Ancla |
 |---|---------|------------|-------|
-| 1 | Encabezado fijo (logo, navegación, idioma, Sign In) | `components/Header.tsx` | — |
-| 2 | Hero oscuro + cifras | `components/Hero.tsx` | `#inicio` |
-| 3 | Vista previa del tablero de Finances | `components/landing/PlatformPreview.tsx` | — |
-| 4 | Módulos con mini-analítica | `components/landing/ModulesShowcase.tsx` | `#plataforma` |
-| 5 | Capacidades | `components/Features.tsx` | `#capacidades` |
-| 6 | Integraciones | `components/Integrations.tsx` | `#integraciones` |
-| 7 | Beneficios | `components/Benefits.tsx` | `#beneficios` |
-| 8 | Franja de cierre (Sign In / Get a quote) | `components/landing/CtaBand.tsx` | — |
-| 9 | Pie | `components/Footer.tsx` | `#contacto` |
+| 1 | Barra (logo, módulos, idioma, Sign In, Get a Quote) | `PublicTopBar.tsx` | — |
+| 2 | Lienzo, paginación y riel | `LandingFrame.tsx` | — |
+| 3 | Portada | `Hero.tsx` | `#inicio` |
+| 4 | Plataforma | `PlatformSection.tsx` | `#plataforma` |
+| 5 | Integraciones | `IntegrationsSection.tsx` | `#integ` |
+| 6 | Beneficios | `BenefitsSection.tsx` | `#benef` |
+| 7 | Índice de módulos | `ModulesGrid.tsx` | `#modulos` |
+| 8 | Almacén, Customer KPI, Finanzas y Comercial | `ModuleSection.tsx` | `#m-wh`, `#m-kpi`, `#m-fin`, `#m-com` |
+| 9 | Transporte | `TransportationSection.tsx` | `#red` |
+| 10 | Agentes IA | `AgentsSection.tsx` | `#agentes` |
+| 11 | Equipo | `TeamSection.tsx` | `#equipo` |
+| 12 | Pie | `PublicFooter.tsx` | — |
+| 13 | Botón flotante y diálogo de cotización | `QuoteFab.tsx`, `QuoteOverlay` | `#quote` |
 
-Las anclas `#inicio`, `#plataforma`, `#integraciones`, `#beneficios` y `#contacto` son las que usa la navegación del encabezado; no renombrarlas sin actualizar `Header.tsx`.
+## Cómo agregar una sección
 
-## Diseño
+1. Crear el componente en `features/landing/components/` con `id` y `data-page-section`. Si los puntos deben formar una palabra, agregar `data-landing-scene="word"` y un hijo `[data-dot-anchor]` con `data-word`.
+2. Componerlo dentro de `LandingFrame` en `page.tsx`.
+3. Agregar la parada en `STOPS` de `SectionRail.tsx`. El riel agrupa `#m-wh`, `#m-kpi`, `#m-fin` y `#m-com` bajo Módulos. `useSectionPaging` toma sola cada `data-page-section`.
+4. Registrar la palabra y la etiqueta del riel en `landing.stage.words` y `landing.stage.rail`, en español y en inglés, dentro de `web/src/i18n/translations.ts`. El lienzo descubre la escena por `data-landing-scene`; no hay una lista aparte de escenas.
 
-- **Estructura:** encabezado y hero en oscuro (`#141414`) con acento amarillo de marca; el resto en claro sobre papel (`#FAF8F4`); beneficios y pie vuelven al oscuro.
-- **Tokens:** la página usa los colores `ledger-*` de Tailwind. Las variables CSS se definen en `globals.css` bajo la clase **`.qct-public`**, que `page.tsx` pone en `<main>`.
-- **`.qct-public` vs `[data-theme="ledger"]`:** `.qct-public` solo declara los tokens. `[data-theme="ledger"]` (plataforma tras el login) además remapea clases oscuras (`text-white`, `bg-quick-black`…). No usar `data-theme="ledger"` en la landing: rompería el hero, los beneficios y el pie oscuros.
-- **Tipografía:** títulos en `font-serif` (Source Serif 4, cargada en `app/layout.tsx`); cifras y texto en Inter.
+## Dónde se cambia cada cosa
 
-## Hover de las tarjetas
+| Qué | Dónde |
+|-----|--------|
+| Vistas de ejemplo | `model/module-views.ts`. Las de Plataforma están en `PlatformSection.tsx`. |
+| Líderes de sección y del equipo | Nombres y roles en `landing.stage` de `translations.ts`. Fotos en `model/module-views.ts` (`MODULE_OWNERS`) y en `TeamSection.tsx`. |
+| Servicios y ciudades de Transporte | `model/service-maps.ts` |
+| Cifras 85%, ∞, SOC2, 360° y 10+ | `model/pending-figures.ts` |
+| Textos visibles | `landing.stage.*` y `landing.chrome.*` en `translations.ts` |
 
-| Sección | Efecto |
-|---------|--------|
-| Cifras del hero | `scale-105`, borde amarillo tenue y fondo más claro |
-| Módulos | Se eleva (`-translate-y-1.5`), anillo amarillo de 2px, la miniatura pasa a fondo blanco, el icono y "Open module" se vuelven amarillos |
-| Capacidades | Se eleva, borde y sombra amarilla, el icono se rellena de amarillo |
-| Integraciones | Borde amarillo, el logo crece (`scale-110`) y aparece el check |
-| Beneficios | Borde amarillo y el círculo decorativo crece (`scale-150`) |
+Líderes actuales: Plataforma y Agentes IA, Brayan León; Almacén y Customer KPI, Alfonso Cruz; Finanzas, Yesnery Herrera; Comercial, Mauricio Castro; Transporte, Santiago Dossman.
 
-Todos usan clases `group` / `group-hover:` de Tailwind con `transition duration-300`; no hay JavaScript de animación.
+## Pendientes por validar
 
-## Tarjetas de módulo
+- Ciudades de FTL y cross-border en `model/service-maps.ts`. El comentario del modelo dice que están por validar.
+- Cifras 85%, SOC2, ∞ y 10+ en `model/pending-figures.ts`, con el mismo comentario. 360° está en ese archivo para cambiar las tarjetas juntas.
+- Capturas de `web/public/images/landing/views/`: hay que reemplazarlas por capturas reales sin datos internos. La lista y la vista que representa cada archivo están al inicio de `model/module-views.ts`. El tablero de Finanzas usa `finanzas.jpg`, fuera de `views/`.
+- La cotización pública muestra y guarda los mismos campos que hoy: empresa, cliente no catalogado y BDM, correo de la empresa, correo interno del preparador, asunto, teléfono, fechas, ruta, servicio, equipo, tarifa, carga, precio disponible en drayage, costo, valor de venta, estado y número de servicio cuando queda ganada. No se ocultaron.
 
-Definidas en el arreglo `MODULES` de `ModulesShowcase.tsx`:
+## Diseño e interacción
 
-| Clave | Módulo | Destino | Miniatura |
-|-------|--------|---------|-----------|
-| `kpi` | Customer KPI | `/platform/customer-kpi/inbound` | 3 indicadores + barras con línea de On Time |
-| `finances` | Finances | `/platform/finances/dashboard` | 3 indicadores + tabla de cumplimiento por BL |
-| `commercial` | Commercial | `/platform/commercial` | 3 indicadores + ranking por comercial |
-| `warehouse` | Warehouse | `/platform/operational-overview` | 3 indicadores + distribución por estado + órdenes con prioridad |
-| `transport` | Transport | `/platform/brokerage` | 3 indicadores + mapa de teselas por estado |
-| `rates` | Rates | `/platform/rates` | 3 indicadores + tabla de tarifas |
+- Tema `data-theme="grafito"`. No usar `data-theme="ledger"` en la página pública. `[data-theme="ledger"]` queda para `/platform`.
+- Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Con `prefers-reduced-motion` el logo y los títulos quedan estáticos.
+- En escritorio de más de 1100 px y puntero fino, la rueda, las flechas, Av Pág, Re Pág, espacio, Inicio y Fin saltan a la sección completa. En táctil y en pantallas estrechas el scroll es el del navegador y las listas de vistas se desplazan a lo ancho.
+- El idioma del documento lo escribe `LanguageProvider`. En `/`, título, descripción y Open Graph salen de `meta.*` (inglés en el HTML inicial; español al cambiar el idioma).
 
-- **Los datos de las miniaturas y de `PlatformPreview` son de muestra y están fijos en el código.** No llaman a la API y no deben reemplazarse por datos reales: la página es pública.
-- **Clic sin sesión:** se cancela la navegación y se abre el modal de login. Con sesión, navega al módulo.
+## Acceso
 
-## Abrir el login desde otras secciones
-
-`Header.tsx` es el dueño del `LoginModal` y exporta `OPEN_LOGIN_EVENT` (`"qct:open-login"`). Cualquier componente de la landing lo abre con:
-
-```ts
-window.dispatchEvent(new Event(OPEN_LOGIN_EVENT));
-```
-
-Lo usan `ModulesShowcase` (tarjetas) y `CtaBand` (botón Sign In). Con sesión iniciada, `CtaBand` muestra el enlace al Dashboard en lugar del botón.
-
-## Textos (i18n)
-
-Todo el texto visible sale de `web/src/i18n/translations.ts`, en español e inglés:
-
-| Bloque | Uso |
-|--------|-----|
-| `nav.*`, `hero.*`, `features.*`, `integrations.*`, `benefits.*`, `footer.*` | Existentes; se conservaron sin cambios |
-| `landing.preview.label` | Texto alternativo de la vista previa |
-| `landing.modules.*` | Nombre, fuente y descripción de cada módulo; "Open module" |
-| `landing.capabilities.*` | Etiqueta y subtítulo de Capacidades |
-| `landing.benefits.subtitle` | Subtítulo de Beneficios |
-| `landing.cta.*` | Franja de cierre |
-
-Las etiquetas dentro de las miniaturas (por ejemplo "TOTAL BUDGET") están en inglés fijo, igual que en los tableros reales.
-
-## Cómo agregar un módulo a la landing
-
-1. Añadir el bloque `landing.modules.items.<clave>` (`name`, `source`, `description`) en **es** y **en**.
-2. Crear su miniatura como componente en `ModulesShowcase.tsx` con datos de muestra.
-3. Agregar la entrada a `MODULES` con icono de `lucide-react`, ruta y miniatura.
-
-## Relación con otros módulos
-
-- **Quotes:** el encabezado y la franja de cierre enlazan a `/quotes` — ver [Quotes.md](Quotes.md).
-- **Plataforma:** tras el login el usuario entra a `/platform`, que usa el tema Ledger completo (`AppShell`).
+`PublicTopBar` monta el login y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), exportado por `Header.tsx`. `Header.tsx` sigue en `/quotes`. `LanguageSwitcher.tsx` sigue en la plataforma y en la creación de contraseña.

@@ -1,0 +1,343 @@
+import { LOGO_DOTS } from "@/features/landing/model/logo-dots";
+import { scaleLogo, type DotTarget, type LiveScene } from "@/features/landing/model/dot-shapes";
+import { MAP_VIEW, mapLayout } from "@/features/landing/model/service-maps";
+
+type Tone = "w" | "y";
+
+type Particle = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  base: Tone;
+  tone: Tone;
+  has: boolean;
+  ox: number;
+  oy: number;
+  spring: number;
+  wait: number;
+  settled: boolean;
+  radius: number;
+  alpha: number;
+  targetRadius: number;
+  targetAlpha: number;
+};
+
+const COUNT = LOGO_DOTS.length;
+
+function sampleWord(word: string, width: number, height: number, fontFamily: string, cache: Map<string, { points: DotTarget[]; radius: number }>) {
+  const key = `${word}|${width}x${height}|${fontFamily}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const off = document.createElement("canvas");
+  const context = off.getContext("2d", { willReadFrequently: true });
+  if (!context || width < 2 || height < 2) return { points: [] as DotTarget[], radius: 2 };
+  let size = height * 0.86;
+  context.font = `600 ${size}px ${fontFamily}`;
+  const measured = context.measureText(word).width;
+  if (measured > width * 0.98) size *= (width * 0.98) / measured;
+  off.width = Math.max(1, Math.ceil(width));
+  off.height = Math.max(1, Math.ceil(height));
+  context.clearRect(0, 0, off.width, off.height);
+  context.fillStyle = "#fff";
+  context.textBaseline = "middle";
+  context.font = `600 ${size}px ${fontFamily}`;
+  context.fillText(word, 0, height / 2);
+  const step = Math.max(3, Math.round(size / 17));
+  const pixels = context.getImageData(0, 0, off.width, off.height).data;
+  const points: DotTarget[] = [];
+  for (let y = step / 2; y < height; y += step) {
+    for (let x = step / 2; x < width; x += step) {
+      const alpha = pixels[(Math.floor(y) * off.width + Math.floor(x)) * 4 + 3];
+      if (alpha > 130) points.push({ x, y });
+    }
+  }
+  const shape = { points, radius: step * 0.36 };
+  cache.set(key, shape);
+  return shape;
+}
+
+export class DotEngine {
+  private readonly particles: Particle[];
+  private readonly order: number[];
+  private readonly cache = new Map<string, { points: DotTarget[]; radius: number }>();
+  private scene: LiveScene | null = null;
+  private released = false;
+  private formed = false;
+  private paused = false;
+  private frame = 0;
+  private width = 0;
+  private height = 0;
+  private fontFamily = "IBM Plex Sans, sans-serif";
+  private readonly mouse = { x: -10_000, y: -10_000 };
+  private readonly reduceMotion: boolean;
+  private onFormed: ((scene: LiveScene) => void) | null = null;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    reduceMotion: boolean,
+  ) {
+    this.reduceMotion = reduceMotion;
+    this.particles = Array.from({ length: COUNT }, () => ({
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      base: Math.random() < 0.07 ? "y" : "w",
+      tone: "w" as Tone,
+      has: false,
+      ox: 0,
+      oy: 0,
+      spring: 0.04,
+      wait: 0,
+      settled: false,
+      radius: 2,
+      alpha: 1,
+      targetRadius: 2,
+      targetAlpha: 1,
+    }));
+    this.order = [...this.particles.keys()].sort(() => Math.random() - 0.5);
+  }
+
+  setFontFamily(family: string) {
+    this.fontFamily = family;
+    this.cache.clear();
+  }
+
+  setFormedListener(listener: (scene: LiveScene) => void) {
+    this.onFormed = listener;
+  }
+
+  setPointer(x: number, y: number) {
+    this.mouse.x = x;
+    this.mouse.y = y;
+  }
+
+  start(scene: LiveScene) {
+    this.resize();
+    const reach = Math.hypot(this.width, this.height) * 0.6;
+    for (const particle of this.particles) {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = reach * (0.55 + Math.random() * 0.6);
+      particle.x = this.width / 2 + Math.cos(angle) * distance;
+      particle.y = this.height * 0.3 + Math.sin(angle) * distance;
+      particle.radius = 1.5;
+    }
+    this.assign(scene, true);
+    if (this.reduceMotion) this.snapToTargets();
+    this.frame = window.requestAnimationFrame(this.tick);
+  }
+
+  setPaused(value: boolean) {
+    if (this.paused === value) return;
+    this.paused = value;
+    window.cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (!value) this.frame = window.requestAnimationFrame(this.tick);
+  }
+
+  private readonly tick = (time: number) => {
+    if (this.paused) {
+      this.frame = 0;
+      return;
+    }
+    this.frame = window.requestAnimationFrame(this.tick);
+    this.draw(time);
+  };
+
+  assign(scene: LiveScene, first: boolean) {
+    this.released = false;
+    this.scene = scene;
+    this.formed = false;
+    const shape = this.build(scene);
+    const total = shape.points.length;
+    const now = performance.now();
+    for (const particle of this.particles) {
+      particle.has = false;
+      particle.settled = false;
+    }
+    const used = Math.min(total, COUNT);
+    for (let index = 0; index < used; index += 1) {
+      const particle = this.particles[this.order[index]];
+      const point = shape.points[total > COUNT ? Math.floor((index * total) / COUNT) : index];
+      particle.has = true;
+      particle.ox = point.x;
+      particle.oy = point.y;
+      particle.tone = point.tone ?? particle.base;
+      particle.targetRadius = point.radius ?? shape.radius;
+      particle.targetAlpha = point.alpha ?? 1;
+      particle.spring = 0.03 + Math.random() * 0.035;
+      particle.wait = now + (first ? Math.random() * 900 + (particle.tone === "y" ? 450 : 0) : Math.random() * 380);
+    }
+    if (this.reduceMotion) this.snapToTargets();
+  }
+
+  release() {
+    this.released = true;
+    for (const particle of this.particles) {
+      particle.has = false;
+      particle.settled = false;
+      particle.vx = particle.vx * 0.2 + (Math.random() - 0.5) * 1.2;
+      particle.vy = particle.vy * 0.2 + (Math.random() - 0.5) * 1.2;
+    }
+  }
+
+  resize() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.canvas.width = this.width * ratio;
+    this.canvas.height = this.height * ratio;
+    const context = this.canvas.getContext("2d");
+    context?.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.cache.clear();
+    if (this.scene && !this.released) this.assign(this.scene, false);
+  }
+
+  refresh() {
+    this.cache.clear();
+    if (this.scene && !this.released) this.assign(this.scene, false);
+  }
+
+  destroy() {
+    window.cancelAnimationFrame(this.frame);
+  }
+
+  private paintSettled(context: CanvasRenderingContext2D) {
+    context.globalCompositeOperation = "source-over";
+    context.clearRect(0, 0, this.width, this.height);
+    const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
+    for (const particle of this.particles) {
+      if (!particle.has) continue;
+      context.globalAlpha = particle.targetAlpha;
+      context.fillStyle = particle.tone === "y" ? "#FDD402" : "rgba(237,238,240,0.92)";
+      context.beginPath();
+      context.arc(anchor.left + particle.ox, anchor.top + particle.oy, particle.targetRadius, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+  }
+
+  private snapToTargets() {
+    if (!this.scene) return;
+    const rect = this.scene.anchor.getBoundingClientRect();
+    for (const particle of this.particles) {
+      if (!particle.has) continue;
+      particle.x = rect.left + particle.ox;
+      particle.y = rect.top + particle.oy;
+      particle.radius = particle.targetRadius;
+      particle.vx = 0;
+      particle.vy = 0;
+    }
+    this.formed = true;
+    this.onFormed?.(this.scene);
+  }
+
+  private build(scene: LiveScene) {
+    const rect = scene.anchor.getBoundingClientRect();
+    if (scene.kind === "hero") return scaleLogo(rect.width, window.innerHeight, 0.3, 0.62, 0.26);
+    const word = sampleWord(scene.word, rect.width, rect.height, this.fontFamily, this.cache);
+    if (scene.kind !== "map" || !scene.mapAnchor) return word;
+    if (scene.mapFrame !== "fl" && scene.mapFrame !== "us" && scene.mapFrame !== "na" && scene.mapFrame !== "sfl") return word;
+    const frame = mapLayout(scene.mapFrame as "fl" | "us" | "na" | "sfl");
+    const mapRect = scene.mapAnchor.getBoundingClientRect();
+    if (mapRect.width < 2) return word;
+    const scale = mapRect.width / MAP_VIEW.width;
+    const originX = mapRect.left - rect.left;
+    const originY = mapRect.top - rect.top;
+    const radius = Math.max(1.1, frame.radius * scale);
+    const land: DotTarget[] = frame.points.map((point) => ({
+      x: originX + point.x * scale,
+      y: originY + point.y * scale,
+      alpha: point.alpha,
+      radius,
+    }));
+    return { points: [...word.points, ...land], radius: word.radius };
+  }
+
+  private draw(time: number) {
+    const context = this.canvas.getContext("2d");
+    if (!context) return;
+    if (this.reduceMotion) {
+      this.paintSettled(context);
+      this.setPaused(true);
+      return;
+    }
+    context.globalCompositeOperation = "destination-out";
+    context.fillStyle = "rgba(0,0,0,0.3)";
+    context.fillRect(0, 0, this.width, this.height);
+    context.globalCompositeOperation = "source-over";
+    const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
+    let near = 0;
+    let held = 0;
+    for (const particle of this.particles) {
+      const previousX = particle.x;
+      const previousY = particle.y;
+      if (particle.has && time >= particle.wait) {
+        const targetX = anchor.left + particle.ox;
+        const targetY = anchor.top + particle.oy;
+        const dx = targetX - particle.x;
+        const dy = targetY - particle.y;
+        const distance = Math.hypot(dx, dy);
+        held += 1;
+        if (distance < 2) {
+          particle.settled = true;
+          near += 1;
+        }
+        const spring = particle.settled ? 0.3 : particle.spring;
+        const damp = particle.settled ? 0.55 : 0.82;
+        particle.vx = (particle.vx + dx * spring) * damp;
+        particle.vy = (particle.vy + dy * spring) * damp;
+        const mouseX = particle.x - this.mouse.x;
+        const mouseY = particle.y - this.mouse.y;
+        const mouseDistance = mouseX * mouseX + mouseY * mouseY;
+        if (!this.reduceMotion && mouseDistance < 8100) {
+          const force = (1 - mouseDistance / 8100) * 6;
+          const length = Math.sqrt(mouseDistance) || 1;
+          particle.vx += (mouseX / length) * force;
+          particle.vy += (mouseY / length) * force;
+          particle.settled = false;
+        }
+        particle.radius += (particle.targetRadius - particle.radius) * 0.08;
+        particle.alpha += (particle.targetAlpha - particle.alpha) * 0.08;
+      } else if (!particle.has) {
+        particle.vx = (particle.vx + (Math.random() - 0.5) * 0.08) * 0.985;
+        particle.vy = (particle.vy + (Math.random() - 0.5) * 0.08 - 0.004) * 0.985;
+        particle.radius += (1.1 - particle.radius) * 0.05;
+        particle.alpha += (0.16 - particle.alpha) * 0.05;
+        if (particle.x < -20) particle.x = this.width + 10;
+        if (particle.x > this.width + 20) particle.x = -10;
+        if (particle.y < -20) particle.y = this.height + 10;
+        if (particle.y > this.height + 20) particle.y = -10;
+      } else {
+        particle.vx *= 0.96;
+        particle.vy *= 0.96;
+      }
+      const speed = Math.hypot(particle.vx, particle.vy);
+      if (speed > 70) {
+        particle.vx *= 70 / speed;
+        particle.vy *= 70 / speed;
+      }
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      if (particle.x < -40 || particle.x > this.width + 40 || particle.y < -40 || particle.y > this.height + 40) continue;
+      const twinkle = particle.tone === "y" ? 1 : particle.alpha * (0.8 + 0.2 * Math.sin(time / 900 + particle.oy));
+      if (speed > 2.5 && !this.reduceMotion) {
+        context.strokeStyle = particle.tone === "y" ? "rgba(253,212,2,0.4)" : `rgba(237,238,240,${0.22 * particle.alpha})`;
+        context.lineWidth = Math.max(1, particle.radius * 0.8);
+        context.beginPath();
+        context.moveTo(previousX, previousY);
+        context.lineTo(particle.x, particle.y);
+        context.stroke();
+      }
+      context.fillStyle = particle.tone === "y" ? "#FDD402" : `rgba(237,238,240,${twinkle})`;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fill();
+    }
+    if (!this.formed && held > 0 && near > held * 0.85 && this.scene) {
+      this.formed = true;
+      this.onFormed?.(this.scene);
+    }
+  }
+}

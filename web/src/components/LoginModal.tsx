@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { PublicLanguageSwitcher } from "@/features/landing/components/PublicLanguageSwitcher";
 import { useAuth } from "@/context/AuthContext";
 import { apiLogin, apiVerify2FA } from "@/lib/api";
 import "@/components/login-modal.css";
@@ -58,9 +59,11 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
+      document.body.dataset.overlayOpen = "login";
       if (initialEmail) setEmail(initialEmail);
     } else {
       document.body.style.overflow = "";
+      delete document.body.dataset.overlayOpen;
       setStep("credentials");
       setOtp("");
       setSessionToken("");
@@ -71,6 +74,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
     }
     return () => {
       document.body.style.overflow = "";
+      delete document.body.dataset.overlayOpen;
     };
   }, [initialEmail, isOpen]);
 
@@ -97,6 +101,28 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
     }
     onClose();
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = document.getElementById("login-dialog");
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") handleClose();
+      if (event.key !== "Tab" || !dialog) return;
+      const nodes = [...dialog.querySelectorAll<HTMLElement>("a, button, input, select, textarea")].filter((node) => !node.hasAttribute("disabled"));
+      if (nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [handleClose, isOpen]);
 
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,32 +173,52 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
   const cardState = step === "success" ? "success" : "idle";
 
   return createPortal(
+    <>
+    <div className="fixed inset-0 z-[70] bg-[#0e1013]" aria-hidden />
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+      id="login-dialog"
+      className="fixed inset-0 z-[100] grid min-h-dvh grid-cols-1 bg-transparent min-[861px]:grid-cols-[1.2fr_1fr]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="login-modal-title"
     >
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={handleClose}
-        aria-hidden
-      />
-
+        id="acceso"
+        data-scene-hold
+        data-landing-scene="hero"
+        className="relative hidden min-h-full overflow-hidden min-[861px]:block"
+        aria-hidden="true"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(253,212,2,0.14),transparent)]" />
+        <div className="absolute inset-x-0 bottom-[18%] z-[1] px-8 text-center text-[#edeef0]">
+          <h2 className="mx-auto max-w-[16ch] font-display text-[clamp(26px,2.6vw,38px)] font-semibold leading-[1.1] tracking-[-0.02em]">
+            {t("landing.stage.hero.title")}
+          </h2>
+          <p className="mx-auto mt-3 max-w-md text-sm text-[#a6aab2]">{t("login.tag")}</p>
+        </div>
+      </div>
+      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[#f4f1ea] px-6 py-24 text-[#141414]">
+        <div className="absolute right-4 top-4 z-[2] flex h-[52px] items-center gap-1 rounded-[14px] bg-[#0e1013] px-1.5 text-[#edeef0] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)]">
+          <button
+            type="button"
+            onClick={handleClose}
+            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium text-[#a6aab2] hover:bg-[#15181d] hover:text-[#edeef0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
+          >
+            <X className="h-4 w-4" aria-hidden />
+            {t("login.backHome")}
+          </button>
+          <PublicLanguageSwitcher />
+        </div>
       <div
         key={shakeKey}
-        className="qct-login-card relative z-10 w-full max-w-md px-6 pb-6 pt-8 sm:px-8"
+        className="qct-login-card relative z-10 w-full max-w-[440px] px-6 pb-6 pt-8 sm:px-9"
         data-state={cardState}
         data-shake={shakeKey > 0 && step === "otp" && Boolean(error)}
       >
-        <button
-          type="button"
-          onClick={handleClose}
-          className="absolute right-4 top-4 z-10 rounded-lg p-1 text-quick-gray-light transition-colors hover:bg-white/10 hover:text-white"
-          aria-label={t("login.close")}
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div className="mb-7 flex justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/landing/logo-oscuro.png" alt="Quick" className="h-[30px] w-auto" />
+        </div>
 
         {step === "success" ? (
           <div className="qct-login-view relative text-center" aria-live="polite">
@@ -198,7 +244,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
               <span className="qct-login-ring" aria-hidden />
               <span className="qct-login-ring" aria-hidden />
             </div>
-            <h2 id="login-modal-title" className="mt-6 font-display text-2xl font-bold text-white">
+            <h2 id="login-modal-title" className="mt-6 font-display text-2xl font-bold text-[#141414]">
               {t("login.successTitle")}
             </h2>
             <p className="mt-2 text-sm text-[#B9B5AC]">
@@ -226,14 +272,14 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                   </>
                 )}
               </div>
-              <h2 id="login-modal-title" className="font-display text-2xl font-bold text-white">
+              <h2 id="login-modal-title" className="font-display text-2xl font-bold text-[#141414]">
                 {step === "credentials" ? t("login.title") : t("login.otpTitle")}
               </h2>
               <p className="mt-2 text-sm text-[#B9B5AC]">
                 {step === "credentials" ? t("login.subtitle") : t("login.otpSubtitle")}
               </p>
               {step === "otp" && email ? (
-                <p className="mt-0.5 text-sm font-semibold text-white">{email}</p>
+                <p className="mt-0.5 text-sm font-semibold text-[#141414]">{email}</p>
               ) : null}
             </div>
 
@@ -287,7 +333,8 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-quick-gray-light hover:text-white"
+                      aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#141414]/45 hover:text-[#141414] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
                     >
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </button>
@@ -300,7 +347,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                           : "/auth/setup-password"
                       }
                       onClick={onClose}
-                      className="text-xs font-medium text-quick-yellow transition-colors hover:text-white"
+                      className="text-xs font-medium text-[#141414] underline decoration-[#fdd402] underline-offset-4"
                     >
                       {t("login.setupPassword")}
                     </Link>
@@ -401,11 +448,14 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
               </form>
             )}
 
-            <p className="mt-6 text-center text-xs text-quick-gray-light">{t("login.restricted")}</p>
+            <p className="mt-4 flex items-center justify-center gap-2 text-center text-xs text-[#141414]/45">{t("login.codeNote")}</p>
+            <p className="mt-2 text-center text-xs text-[#141414]/40">{t("login.restricted")}</p>
           </div>
         )}
       </div>
-    </div>,
+      </div>
+    </div>
+    </>,
     document.body,
   );
 }

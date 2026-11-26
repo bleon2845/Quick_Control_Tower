@@ -46,6 +46,7 @@ import type {
   PublicQuoteStateOption,
 } from "@/types/public-quotes";
 import { dialCode, PHONE_COUNTRIES } from "@/components/quotes/phoneCountries";
+import { useTranslation } from "@/i18n/LanguageProvider";
 
 const SERVICE_TYPES: Array<{ value: string; label: string; icon: LucideIcon }> = [
   { value: "FTL", label: "FTL", icon: Truck },
@@ -139,12 +140,12 @@ const FIELD_CLASS =
   "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
 
 const PRIMARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-md bg-[#141414] px-6 py-3 text-sm font-semibold text-[#f4f1e8] transition hover:bg-black active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#d9d4c8] disabled:text-[#1c1b19]";
+  "quote-action inline-flex items-center justify-center gap-2 rounded-md bg-[var(--quote-action-bg,#141414)] px-6 py-3 text-sm font-semibold text-[var(--quote-action-fg,#f4f1e8)] transition hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#d9d4c8] disabled:text-[#1c1b19]";
 
 const SECONDARY_BUTTON_CLASS =
   "inline-flex items-center justify-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-5 py-3 text-sm font-semibold text-ledger-ink transition hover:border-ledger-ink active:scale-[0.98]";
 
-const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-2";
+const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--quote-label,var(--ledger-ink-2))]";
 
 const STEPS = [
   { id: "contact", label: "General details" },
@@ -345,6 +346,7 @@ function formFromQuote(quote: FreightQuoteDetail): QuoteFormState {
 type PublicQuotePageProps = {
   variant?: "public" | "platform";
   layout?: "wizard" | "sheet";
+  embedded?: boolean;
   editing?: FreightQuoteDetail | null;
   onSaved?: () => void;
   onCreateNew?: () => void;
@@ -561,11 +563,14 @@ function buildSummary(form: QuoteFormState): QuoteSummary {
 export default function PublicQuotePage({
   variant = "public",
   layout = "wizard",
+  embedded = false,
   editing = null,
   onSaved,
   onCreateNew,
 }: PublicQuotePageProps) {
+  const { t } = useTranslation();
   const platform = variant === "platform";
+  const cabina = !platform;
   const sheet = layout === "sheet";
   const [form, setForm] = useState<QuoteFormState>(() => (editing ? formFromQuote(editing) : EMPTY_FORM));
   const [now, setNow] = useState<Date | null>(null);
@@ -787,22 +792,17 @@ export default function PublicQuotePage({
 
   return (
     <div
+      data-quote-skin={cabina ? "cabina" : undefined}
       className={
         platform
           ? "relative text-ledger-ink"
-          : "qct-public relative min-h-screen overflow-hidden bg-ledger-paper pt-24 text-ledger-ink"
+          : embedded
+            ? "relative px-6 py-16 font-plex text-grafito-d1 min-[961px]:px-8"
+            : "qct-public relative min-h-screen overflow-hidden bg-grafito-ink px-6 py-28 font-plex text-grafito-d1 min-[961px]:px-8"
       }
     >
-      {platform ? null : (
-        <>
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(28,27,25,0.16)_1px,transparent_1px)] bg-[size:22px_22px] opacity-40" />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(253,212,2,0.22),transparent_62%)]" />
-          <RouteBackdrop originLabel={shortPlace(form.origin) ?? "Pickup"} destinationLabel={shortPlace(form.destination) ?? "Delivery"} />
-        </>
-      )}
-
-      <div className={platform ? "relative" : "relative mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8"}>
-        {sheet ? null : (
+      <div className={platform ? "relative" : "relative mx-auto w-full max-w-[1280px]"}>
+        {sheet || cabina ? null : (
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">
               {platform ? (editing ? `Editing ${editing.quote_number}` : "New quote") : "QUICK QUOTES"}
@@ -828,7 +828,7 @@ export default function PublicQuotePage({
           />
         ) : (
           <>
-            {sheet ? null : (
+            {sheet || cabina ? null : (
               <div className="mt-8 max-w-xl">
                 <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
                   {stepCopy.title}
@@ -837,14 +837,40 @@ export default function PublicQuotePage({
               </div>
             )}
 
-            <form onSubmit={onSubmit} noValidate className={sheet ? "mt-4 grid gap-6" : "mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"}>
-              <div className="space-y-5">
+            <form onSubmit={onSubmit} noValidate className={sheet ? "mt-4 grid gap-6" : cabina ? "grid items-start gap-10 min-[1101px]:grid-cols-[minmax(260px,0.86fr)_1.14fr]" : "mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"}>
+              {cabina ? (
+                <div className="min-w-0">
+                  {embedded ? (
+                    <div data-dot-anchor data-word={t("landing.chrome.quoteWord")} aria-hidden className="h-[clamp(84px,10vw,124px)] w-full" />
+                  ) : null}
+                  <h2 id="quote-title" className="text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.chrome.quoteTitle")}</h2>
+                  <p className="mt-3 text-[16.5px] text-[#a6aab2]">{t("landing.chrome.quoteLead")}</p>
+                  <StepNav
+                    stacked
+                    current={step}
+                    contactComplete={contactComplete}
+                    routeComplete={routeComplete}
+                    cargoComplete={cargoComplete}
+                  />
+                  <div className="mt-4">
+                    <RequestPanel
+                      form={form}
+                      currentStep={step}
+                      quoteReady={step === "cargo" && quoteReady}
+                      submitting={submitting}
+                      canSubmit={(Boolean(editing) || Boolean(now)) && step === "cargo" && quoteReady}
+                      submitLabel={submitLabel}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div className={cabina ? "relative z-[1] min-w-0 space-y-5 rounded-[18px] border border-[#2a2e35] bg-[#15181d] p-5 sm:p-6" : "space-y-5"}>
                 <Reveal key={`${step}-${draftKey}`}>
                   {sheet || step === "contact" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
                       <p className="mt-1 text-sm text-ledger-ink-2">Customer contact for this quote.</p>
-                      <fieldset className="mt-6 max-w-xl space-y-4">
+                      <fieldset className={cabina ? "mt-6 grid gap-4 sm:grid-cols-2" : "mt-6 max-w-xl space-y-4"}>
                         <legend className={LABEL_CLASS}>Customer contact</legend>
                         <CompanyNameField
                           query={form.companyQuery}
@@ -1446,7 +1472,7 @@ export default function PublicQuotePage({
                 ) : null}
               </div>
 
-              {sheet ? null : (
+              {sheet || cabina ? null : (
                 <RequestPanel
                   form={form}
                   currentStep={step}
@@ -1517,11 +1543,13 @@ function StepNav({
   contactComplete,
   routeComplete,
   cargoComplete,
+  stacked = false,
 }: {
   current: QuoteStep;
   contactComplete: boolean;
   routeComplete: boolean;
   cargoComplete: boolean;
+  stacked?: boolean;
 }) {
   const done: Record<QuoteStep, boolean> = {
     contact: contactComplete,
@@ -1529,7 +1557,7 @@ function StepNav({
     cargo: cargoComplete,
   };
   return (
-    <ol className="flex flex-wrap items-center gap-4">
+    <ol className={stacked ? "mt-6 flex flex-col gap-1.5" : "flex flex-wrap items-center gap-4"}>
       {STEPS.map((step, index) => {
         const active = step.id === current;
         const complete = done[step.id];
@@ -1553,27 +1581,6 @@ function StepNav({
         );
       })}
     </ol>
-  );
-}
-
-function RouteBackdrop({ originLabel, destinationLabel }: { originLabel: string; destinationLabel: string }) {
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-20 hidden h-64 lg:block" aria-hidden="true">
-      <svg viewBox="0 0 1200 240" className="h-full w-full">
-        <path
-          d="M660 160 C 800 160, 880 52, 1040 58"
-          fill="none"
-          stroke="#D9A800"
-          strokeWidth="3"
-          strokeDasharray="1.5 10"
-          strokeLinecap="round"
-        />
-        <circle cx="660" cy="160" r="7" fill="#1C1B19" />
-        <circle cx="1040" cy="58" r="7" fill="#1C1B19" />
-      </svg>
-      <p className="absolute right-[46.5%] top-[62%] text-sm font-semibold text-ledger-ink-2">{originLabel}</p>
-      <p className="absolute right-[4%] top-[18%] text-sm font-semibold text-ledger-ink-2">{destinationLabel}</p>
-    </div>
   );
 }
 

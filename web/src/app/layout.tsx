@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Outfit, Source_Serif_4 } from "next/font/google";
+import { IBM_Plex_Sans, Inter, Outfit, Source_Serif_4 } from "next/font/google";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import QueryProvider from "@/providers/QueryProvider";
@@ -23,10 +23,18 @@ const sourceSerif = Source_Serif_4({
   display: "swap",
 });
 
+const plex = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plex",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Quick Control Tower | Centro de Análisis de Datos Empresarial",
+  title: "Quick Control Tower | Enterprise Data Analytics Hub",
   description:
-    "Plataforma empresarial de Quick para centralizar, analizar y visualizar datos desde Mintsoft, Primus, QuickBooks, Bigin CRM y más sistemas en un solo lugar.",
+    "Quick's enterprise platform to centralize, analyze, and visualize transportation, warehousing, finance, and commercial operations in one place.",
+  icons: { icon: "/images/landing/logo-claro.png" },
 };
 
 export default function RootLayout({
@@ -35,7 +43,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${outfit.variable} ${sourceSerif.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${outfit.variable} ${sourceSerif.variable} ${plex.variable}`}>
       <body className="font-sans">
         <LanguageProvider>
           <QueryProvider>
