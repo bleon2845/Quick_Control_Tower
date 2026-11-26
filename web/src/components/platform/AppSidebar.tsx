@@ -33,6 +33,7 @@ type NavItem = {
   labelKey: string;
   icon: React.ComponentType<{ className?: string }>;
   disabled?: boolean;
+  matchPrefix?: string;
 };
 
 const CUSTOMER_KPI_PATH = "/platform/customer-kpi";
@@ -61,6 +62,7 @@ const financesItems: NavItem[] = [
 
 const warehouseItems: NavItem[] = [
   { href: OPERATIONAL_OVERVIEW_PATH, labelKey: "sidebar.warehouseOverview", icon: ClipboardList },
+  { href: `${WAREHOUSE_PATH}/receiving`, labelKey: "sidebar.warehouseReceiving", icon: PackageOpen, matchPrefix: `${WAREHOUSE_PATH}/receiving` },
   { href: `${WAREHOUSE_PATH}/storage`, labelKey: "sidebar.warehouseStorage", icon: Warehouse },
 ];
 
@@ -196,7 +198,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           <div className="ml-3 space-y-1 border-l border-quick-yellow/20 pl-3">
             {items.map((item) => {
               const ItemIcon = item.icon;
-              const itemActive = isActive(item.href);
+              const itemActive = isActive(item.href) || (item.matchPrefix ? pathname.startsWith(item.matchPrefix) : false);
               return (
                 <Link
                   key={item.href}

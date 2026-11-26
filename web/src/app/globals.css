@@ -1,3 +1,5 @@
+@import "../styles/cabina-tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -179,7 +181,44 @@
 
 /* Ledger theme — Finances only. Dark defaults above stay unchanged. */
 /* Public site (landing and /quotes): Ledger tokens only, without the platform remaps. */
-.qct-public {
+[data-quote-skin="cabina"] {
+  --ledger-paper: #0e1013;
+  --ledger-surface: #15181d;
+  --ledger-rule: #2c313a;
+  --ledger-rule-soft: #23272e;
+  --ledger-ink: #edeef0;
+  --ledger-ink-2: #a6aab2;
+  --quote-label: #ffffff;
+  --ledger-ink-3: #6e737c;
+  --ledger-neg: #f0a8a2;
+  --ledger-neg-bg: rgba(168, 51, 43, 0.2);
+  --ledger-mid: #fdd402;
+  --quote-action-bg: #fdd402;
+  --quote-action-fg: #141414;
+  color-scheme: dark;
+}
+
+[data-theme="grafito"] :focus-visible,
+body[data-overlay-open] :focus-visible {
+  outline: 2px solid #fdd402;
+  outline-offset: 3px;
+}
+
+body[data-overlay-open] .landing-rail {
+  display: none;
+}
+
+body[data-overlay-open="quote"] .qct-dot-canvas {
+  z-index: 90;
+}
+
+@media (min-width: 861px) {
+  body[data-overlay-open="login"] .qct-dot-canvas {
+    z-index: 90;
+  }
+}
+
+.qct-public:not([data-quote-skin="cabina"]) {
   --ledger-paper: #faf8f4;
   --ledger-surface: #ffffff;
   --ledger-rule: #d9d4c8;

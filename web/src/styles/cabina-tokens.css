@@ -1,0 +1,93 @@
+/* Copia de docs/design-system/tokens.css para el build de web (la imagen solo copia web/). */
+:root {
+  --bg: #e9ebee;
+  --s1: #ffffff;
+  --s2: #f6f7f8;
+  --s3: #eef0f2;
+  --b1: #dde0e5;
+  --b2: #cdd1d7;
+  --t1: #0e1013;
+  --t2: #4f5560;
+  --t3: #848a94;
+  --y: #fdd402;
+  --y-hover: #ffde2e;
+  --y-ink: #6e5600;
+  --y-soft: rgba(253, 212, 2, 0.24);
+  --on-y: #0b0c0e;
+  --pos: #13834a;
+  --neg: #d23b3b;
+  --warn: #b86200;
+  --info: #45526b;
+  --chart-primary: #fdd402;
+  --chart-primary-line: #e0b800;
+  --chart-compare: #3a3f47;
+  --chart-target: #d23b3b;
+  --chart-trend: #5f6b85;
+  --th-bg: #1f232a;
+  --th-tx: #e6e8eb;
+  --th-icon: #8d9199;
+  --th-accent: #fdd402;
+  --sh: 0 1px 2px rgba(14, 16, 19, 0.06), 0 10px 26px -18px rgba(14, 16, 19, 0.3);
+  --sh-bar: 0 18px 44px -18px rgba(0, 0, 0, 0.7);
+  --sh-menu: 0 40px 90px -30px rgba(14, 16, 19, 0.45);
+  --sh-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.12);
+  --bar-bg: #0e1013;
+  --bar-tx: #b3b7be;
+  --bar-sep: rgba(255, 255, 255, 0.12);
+  --menu-bg: #ffffff;
+  --menu-border: #e1e4e8;
+  --menu-line: #e8eaed;
+  --menu-hover: #f5f6f7;
+  --menu-side: #f8f9fa;
+  --menu-agent-bg: #fff8d6;
+  --menu-agent-border: #f3df77;
+  --menu-scrim: rgba(14, 16, 19, 0.22);
+  --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.4);
+}
+
+[data-theme="grafito"] {
+  --ink: #0e1013;
+  --ink2: #15181d;
+  --ink3: #1f232a;
+  --inkline: #2a2e35;
+  --inkline2: #3a3f47;
+  --d1: #edeef0;
+  --d2: #a6aab2;
+  --d3: #6e737c;
+  --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.18);
+}
+
+.cabina-kpi-hot {
+  border-color: color-mix(in srgb, var(--y) 55%, transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--y) 9%, var(--s1)), var(--s1));
+}
+
+.cabina-row-selected {
+  background: color-mix(in srgb, var(--y) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--y);
+}
+
+.cabina-tone-pos { color: var(--pos); background: color-mix(in srgb, var(--pos) 10%, transparent); border-color: color-mix(in srgb, var(--pos) 24%, transparent); }
+.cabina-tone-neg { color: var(--neg); background: color-mix(in srgb, var(--neg) 10%, transparent); border-color: color-mix(in srgb, var(--neg) 24%, transparent); }
+.cabina-tone-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); border-color: color-mix(in srgb, var(--warn) 24%, transparent); }
+.cabina-tone-info { color: var(--info); background: color-mix(in srgb, var(--info) 10%, transparent); border-color: color-mix(in srgb, var(--info) 24%, transparent); }
+.cabina-tone-y { color: var(--y-ink); background: var(--y-soft); border-color: color-mix(in srgb, var(--y) 45%, transparent); }
+.cabina-tone-n { color: var(--t2); background: var(--s3); border-color: var(--b1); }
+.cabina-error {
+  color: var(--neg);
+  background: color-mix(in srgb, var(--neg) 6%, transparent);
+  border-color: color-mix(in srgb, var(--neg) 30%, transparent);
+}
+
+@keyframes landing-tour-pan {
+  from { object-position: 0% 50%; transform: scale(1.12); }
+  to { object-position: 100% 50%; transform: scale(1); }
+}
+
+.landing-tour-pan {
+  animation: landing-tour-pan 3.8s ease-in-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-tour-pan { animation: none; }
+}

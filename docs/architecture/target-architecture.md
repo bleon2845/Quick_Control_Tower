@@ -411,7 +411,7 @@ Los dashboards nunca leen de `raw`.
 
 ### 8.4 Migraciones
 
-1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 113.**
+1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 116.**
 2. Antes de crear una, revisar el último número. No reutilizar números.
 3. Las migraciones ya aplicadas **no se editan**. Se corrige con una nueva.
 4. Deben ser idempotentes y llevar encabezado con propósito, riesgo y reversa.

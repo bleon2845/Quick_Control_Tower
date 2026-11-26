@@ -1,1 +1,1 @@
-"""Módulos de negocio. Todavía no hay módulos migrados."""
+"""Módulos de negocio. warehouse expone los ASN abiertos."""

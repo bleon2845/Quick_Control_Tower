@@ -1,0 +1,125 @@
+/*
+ * Sistema de diseño Cabina: tokens.
+ * Fuente: docs/design-system/01-fundamentos.md
+ * Cabina clara es el valor por defecto (plataforma interna).
+ * Grafito oscuro se activa con [data-theme="grafito"] (página pública, acceso y cotización).
+ */
+
+:root {
+  /* Superficies y texto: Cabina clara */
+  --bg: #e9ebee;
+  --s1: #ffffff;
+  --s2: #f6f7f8;
+  --s3: #eef0f2;
+  --b1: #dde0e5;
+  --b2: #cdd1d7;
+  --t1: #0e1013;
+  --t2: #4f5560;
+  --t3: #848a94;
+
+  /* Marca */
+  --y: #fdd402;
+  --y-hover: #ffde2e;
+  --y-ink: #6e5600;
+  --y-soft: rgba(253, 212, 2, 0.24);
+  --on-y: #0b0c0e;
+
+  /* Estados */
+  --pos: #13834a;
+  --neg: #d23b3b;
+  --warn: #b86200;
+  --info: #45526b;
+
+  /* Gráficas */
+  --chart-primary: #fdd402;
+  --chart-primary-line: #e0b800;
+  --chart-compare: #3a3f47;
+  --chart-target: #d23b3b;
+  --chart-trend: #5f6b85;
+
+  /* Encabezado de tabla: tinta + amarillo corporativo */
+  --th-bg: #1f232a;
+  --th-tx: #e6e8eb;
+  --th-icon: #8d9199;
+  --th-accent: #fdd402;
+
+  /* Barra superior (igual en las dos variantes) */
+  --bar-bg: #0e1013;
+  --bar-tx: #b3b7be;
+  --bar-act: #fdd402;
+  --bar-act-tx: #0b0c0e;
+  --bar-open: rgba(255, 255, 255, 0.09);
+  --bar-search: rgba(255, 255, 255, 0.07);
+  --bar-search-tx: #8d9199;
+  --bar-sep: rgba(255, 255, 255, 0.12);
+
+  /* Menú de módulo (panel blanco) */
+  --menu-bg: #ffffff;
+  --menu-border: #e1e4e8;
+  --menu-line: #e8eaed;
+  --menu-box: #f3f4f6;
+  --menu-box-border: #e5e7eb;
+  --menu-hover: #f5f6f7;
+  --menu-side: #f8f9fa;
+  --menu-agent-bg: #fff8d6;
+  --menu-agent-border: #f3df77;
+  --menu-scrim: rgba(14, 16, 19, 0.22);
+
+  /* Sombras */
+  --sh: 0 1px 2px rgba(14, 16, 19, 0.06), 0 10px 26px -18px rgba(14, 16, 19, 0.3);
+  --sh-bar: 0 18px 44px -18px rgba(0, 0, 0, 0.7);
+  --sh-menu: 0 40px 90px -30px rgba(14, 16, 19, 0.45);
+  --sh-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.12);
+  --sh-primary: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 1px 2px rgba(0, 0, 0, 0.25);
+
+  /* Radios */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  --r-2xl: 16px;
+
+  /* Foco */
+  --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.4);
+
+  /* Tipografía */
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Capas */
+  --z-rail: 40;
+  --z-fab: 44;
+  --z-overlay-view: 45;
+  --z-scrim: 48;
+  --z-menu: 49;
+  --z-bar: 50;
+  --z-modal: 100;
+}
+
+/* Grafito oscuro */
+[data-theme="grafito"] {
+  --ink: #0e1013;
+  --ink2: #15181d;
+  --ink3: #1f232a;
+  --inkline: #2a2e35;
+  --inkline2: #3a3f47;
+  --d1: #edeef0;
+  --d2: #a6aab2;
+  --d3: #6e737c;
+  --pos-d: #22c55e;
+  --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.18);
+  --grid-dots: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  --grid-size: 28px 28px;
+}
+
+/* Movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
