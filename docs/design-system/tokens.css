@@ -37,7 +37,7 @@
   --chart-target: #d23b3b;
   --chart-trend: #5f6b85;
 
-  /* Encabezado de tabla: tinta + amarillo corporativo */
+  /* Encabezado de tabla: fondo tinta, títulos en --th-tx. --th-accent es solo la línea inferior. */
   --th-bg: #1f232a;
   --th-tx: #e6e8eb;
   --th-icon: #8d9199;

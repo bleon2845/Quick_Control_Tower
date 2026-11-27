@@ -631,3 +631,97 @@ html:has([data-theme="ledger"]) {
   border-top: 2px solid #1c1b19 !important;
 }
 
+/* Cabina pages sit inside the ledger main. Keep the design canvas and card surfaces. */
+[data-theme="ledger"]:has([data-theme="cabina"]) {
+  background-color: var(--bg);
+  color: var(--t1);
+}
+
+[data-theme="ledger"] [data-theme="cabina"] .glass-card {
+  border-radius: 12px;
+  border: 1px solid var(--b1);
+  background: var(--s1);
+  color: var(--t1);
+  box-shadow: var(--sh);
+  backdrop-filter: none;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] thead,
+[data-theme="ledger"] [data-theme="cabina"] thead tr,
+[data-theme="ledger"] [data-theme="cabina"] thead th {
+  background: var(--th-bg) !important;
+  background-color: var(--th-bg) !important;
+  color: var(--y) !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+  border-bottom: 2px solid var(--th-accent) !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] table.finance-cabina-table thead th {
+  color: var(--th-tx) !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid.ag-theme-alpine {
+  --ag-header-background-color: #1f232a;
+  --ag-header-foreground-color: #e6e8eb;
+  --ag-header-cell-hover-background-color: #2a3038;
+  --ag-alpine-active-color: #8d9199;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-row,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-comp-wrapper {
+  background: #1f232a !important;
+  background-color: #1f232a !important;
+  color: #e6e8eb !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header {
+  border-bottom: none !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell {
+  border-bottom: 2px solid #fdd402 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-label,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-text,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-label,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-text {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  color: #e6e8eb !important;
+  border: none !important;
+  box-shadow: none !important;
+  text-decoration: none !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-icon,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-icon,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-icon,
+[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-icon {
+  color: #8d9199 !important;
+  background: transparent !important;
+}
+
+[data-theme="ledger"] [data-theme="cabina"] .transport-cabina-grid .ag-row.transport-row-selected {
+  background-color: rgba(253, 212, 2, 0.12) !important;
+  box-shadow: inset 3px 0 0 #fdd402;
+}
+
+[data-quote-skin="platform"] .text-ledger-ink { color: var(--t1) !important; }
+[data-quote-skin="platform"] .text-ledger-ink-2,
+[data-quote-skin="platform"] .text-ledger-ink-3 { color: var(--t2) !important; }
+[data-quote-skin="platform"] .bg-ledger-surface,
+[data-quote-skin="platform"] .bg-ledger-paper { background-color: var(--s1) !important; }
+[data-quote-skin="platform"] .border-ledger-rule,
+[data-quote-skin="platform"] .border-ledger-rule-soft { border-color: var(--b1) !important; }
+[data-quote-skin="platform"] .bg-ledger-neg-bg { background-color: #f6e3df !important; }
+[data-quote-skin="platform"] .text-ledger-neg,
+[data-quote-skin="platform"] .border-ledger-neg { color: #a8332b !important; border-color: #a8332b !important; }
+

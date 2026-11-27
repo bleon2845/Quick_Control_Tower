@@ -7,7 +7,10 @@ import { UiThemeProvider } from "@/context/UiThemeContext";
 export default function FinanceModuleFrame({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const pathname = usePathname();
+  const isDashboard = pathname === "/platform/finances/dashboard";
   const isBilling = pathname?.startsWith("/platform/finances/billing") ?? false;
+  if (isDashboard || isBilling) return <>{children}</>;
+
   const isCustomers = pathname?.startsWith("/platform/finances/settings/customers") ?? false;
   const isStatusAutomations = pathname?.startsWith("/platform/finances/settings/status-automations") ?? false;
   const title = isBilling

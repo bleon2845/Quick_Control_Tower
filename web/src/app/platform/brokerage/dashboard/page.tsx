@@ -1,5 +1,5 @@
-import BrokerageDashboard from "@/components/brokerage/BrokerageDashboard";
+import { TransportDashboard } from "@/features/transport";
 
 export default function BrokerageDashboardPage() {
-  return <BrokerageDashboard />;
+  return <TransportDashboard />;
 }

@@ -23,6 +23,7 @@ En las dos variantes, el amarillo Quick `#FDD402` se reserva para la acción pri
 | [PROMPT-MIGRACION-PLATAFORMA.md](PROMPT-MIGRACION-PLATAFORMA.md) | Fases y prompts para migrar las páginas de `/platform/*` a Cabina clara, página por página |
 
 **Cambios recientes**
+- 2026-11-26: al revisar Finanzas, el título de columna pasa a `#E6E8EB` (`--th-tx`) sobre `#1F232A`. El amarillo queda solo en la línea de 2 px. El orden de la página, las columnas, las etiquetas y los colores de serie de una pantalla existente se conservan. El detalle está en [PROMPT-MIGRACION-PLATAFORMA.md](PROMPT-MIGRACION-PLATAFORMA.md).
 - 2026-11-24: el encabezado de tabla pasa a tinta + amarillo corporativo (`--th-*`). Se reemplaza el encabezado gris claro anterior.
 - 2026-11-24: se aprueba la división en secciones con título (Titled Sections) para las páginas de módulo: `h2` de 17 px con marca amarilla, línea y enlace a la página de detalle.
 - Las vistas de `web/img/views/*.jpg` sirven como referencia de estructura. Sus títulos de tarjeta y encabezados de tabla son anteriores a estas reglas; en caso de diferencia, mandan las láminas de `img/`.

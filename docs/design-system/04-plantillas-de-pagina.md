@@ -26,12 +26,12 @@ Todas las páginas de la plataforma comparten el mismo esqueleto y cambian solo 
 
 Lámina: [08-secciones-modulo.jpg](img/08-secciones-modulo.jpg) (Warehouse / Overview).
 
-Una **sección** agrupa una o más tarjetas bajo un título de sección (`h2`) que va **fuera** de las tarjetas. Cada página de módulo divide su cuerpo en secciones; por ejemplo, Order Flow y Orders by Priority en Warehouse / Overview.
+Una **sección** agrupa una o más tarjetas bajo un título de sección (`h2`) que va **fuera** de las tarjetas. Cada página de módulo divide su cuerpo en secciones; por ejemplo, Order Flow y Orders by Priority en Warehouse / Overview. Si la página ya existe, se conservan sus secciones, su orden y la cantidad de tarjetas por fila. Esta plantilla no las reemplaza.
 
 ```text
 ▌Order Flow  186 ───────────────── Open Status Out ›    ▌Orders by Priority  ● 12 urgent ── Open List ›
 ┌ Status Distribution ─────────────── 186 orders ┐       ┌ Waiting Orders ───────── Oldest first ┐
-│                                                 │       │ ▓▓ encabezado tinta + amarillo ▓▓▓▓▓ │
+│                                                 │       │ ▓▓ encabezado tinta + línea amarilla ▓│
 └─────────────────────────────────────────────────┘       │ filas                                 │
 ┌ Orders In and Lines Picked by Hour ── leyenda ─┐       │                                       │
 └─────────────────────────────────────────────────┘       └───────────────────────────────────────┘

@@ -1,6 +1,6 @@
 "use client";
 
-import FinancesDashboard from "@/components/finance/FinancesDashboard";
+import { FinancesDashboard } from "@/features/finance";
 
 export default function FinancesDashboardPage() {
   return <FinancesDashboard />;

@@ -25,14 +25,16 @@
 | `--ink-chart` | `#3A3F47` | Serie de comparación en gráficas, barras secundarias |
 | `--slate` | `#5F6B85` | Líneas de tendencia secundarias (sparklines) |
 
-**Encabezado de tabla (tinta + amarillo corporativo).** Lámina: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg).
+**Encabezado de tabla (tinta, título claro y línea amarilla).** Lámina: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg).
 
 | Token | Valor | Uso |
 |---|---|---|
 | `--th-bg` | `#1F232A` | Fondo del encabezado de toda tabla |
-| `--th-tx` | `#E6E8EB` | Texto del encabezado (contraste 13:1) |
+| `--th-tx` | `#E6E8EB` | Título de cada columna y texto claro sobre tinta |
 | `--th-icon` | `#8D9199` | Ícono de orden inactivo |
-| `--th-accent` | `#FDD402` | Borde inferior de 2 px y columna ordenada |
+| `--th-accent` | `#FDD402` | Solo la línea inferior de 2 px y la flecha de la columna ordenada |
+
+El título de columna es `#E6E8EB` (`--th-tx`) sobre `#1F232A`, en una sola fila. El amarillo `#FDD402` no se usa como color de ese título: es únicamente la línea bajo el encabezado.
 
 ### 1.2 Barra superior (igual en las dos variantes)
 
@@ -90,7 +92,7 @@ Ajustes globales: `-webkit-font-smoothing: antialiased`, `font-feature-settings:
 | `body` | 13 / 1.45 | 400 | 0 | Texto base, celdas de tabla |
 | `label` | 12.5 / 1.4 | 500, `--t2` | 0 | Etiquetas, tabs, segmentos |
 | `caption` | 11.5 / 1.4 | 400, `--t3` | 0 | Ayudas, notas bajo KPI, ejes |
-| `table-head` | 12 / 1 | 600, `--th-tx` sobre `--th-bg` | 0 | Encabezado de tabla |
+| `table-head` | 12 / 1 | 600, `#FDD402` sobre `--th-bg` | 0 | Encabezado de tabla |
 | `mono` | 12 / 1.4 | 400–500 | −0.01em | Identificadores |
 
 ### 2.2 Escala de la página pública (Grafito oscuro)

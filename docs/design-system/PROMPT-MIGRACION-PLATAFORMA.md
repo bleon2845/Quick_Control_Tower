@@ -28,7 +28,27 @@ Antes de empezar, haz commit del trabajo en curso de Warehouse Receiving (`web/s
 | 10 | Inicio y Settings | `/platform`, `/platform/settings/users`, `/settings/automations`, `/settings/etl-status` | `A_Grafito_original_1_Centro_de_control.png` |
 | 11 | Cierre | Retiro del tema Ledger, del menú lateral y de los componentes viejos | — |
 
-Las imágenes `*.jpg` sin ruta están en `design-proposals/ct-cabina-2026-11/web/img/views/`. Las `A_Grafito_*` están en `design-proposals/ct-cabina-2026-11/`. Las láminas están en `docs/design-system/img/`. Si una referencia y una lámina no coinciden, manda la lámina.
+Las imágenes `*.jpg` sin ruta están en `design-proposals/ct-cabina-2026-11/web/img/views/`. Las `A_Grafito_*` están en `design-proposals/ct-cabina-2026-11/`. Las láminas están en `docs/design-system/img/`.
+
+Si la página ya existe, manda esa pantalla: mismo orden de secciones, mismas columnas en el orden de la API, mismos títulos visibles, mismos colores de serie y la misma posición de etiquetas. Cabina cambia el cromo (fondo, tarjeta, marca de sección, encabezado de página). La lámina manda solo en un componente que la página todavía no tiene. No sustituyas el contenido por la fila de 4 KPI ni por la columna lateral de la lámina 08.
+
+## Correcciones aprobadas al revisar Finanzas (2026-11-26)
+
+Aplican a esta página y a las fases siguientes. Si un párrafo anterior de este archivo o de `01`–`05` dice lo contrario, manda esta lista.
+
+- Indicadores de una misma franja (ejecución del mes, KPI de una sección, tarjetas de una fila) van en una sola línea. En pantallas estrechas se desplazan en horizontal; no se parten en una cuadrícula de dos por dos ni se alinean a la izquierda.
+- El título de sección, con la marca amarilla y la línea, queda encima de sus tarjetas.
+- Tarjeta de ranking o de persona: título a la izquierda, ícono de estado a la derecha, valor, luego una línea con la insignia y el promedio, y el crecimiento en la línea siguiente con el color del resultado. La insignia no va encima del valor y el crecimiento no es una pastilla de solo «+» o «−».
+- Tablas: el orden de columnas es el que entrega la API. No se reordenan alfabéticamente.
+- Encabezado de tabla: fondo `#1F232A`, título en `--th-tx` (`#E6E8EB`), 12 px y peso 600. El amarillo `#FDD402` es solo la línea inferior de 2 px. El título no va en amarillo.
+- Cada título de columna queda en una sola fila (`white-space: nowrap`). Si no cabe, la tabla se desplaza en horizontal. No se parte el título en dos líneas.
+- No se agrega una barra de título y conteo de filas si la pantalla anterior no la tenía. Tampoco se quita un título que ya estaba encima de la tabla.
+- Celdas de umbral: verde `#E6F0E8` / `#1F6F4A`, ámbar `#FBF3D0` / `#8A6400`, rojo `#F6E3DF` / `#A8332B`. La fila TOTAL no lleva color de estado. Los umbrales numéricos no cambian.
+- Gráficas: no se cambian series, colores ni posición de etiquetas respecto de la gráfica anterior. La leyenda del encabezado usa esos mismos colores.
+- No se escribe dentro del área de la gráfica un nombre de eje que ya está en el título. No se agregan frases explicativas bajo el título si la pantalla anterior no las tenía.
+- Línea de cumplimiento sobre barras: solo el trazo es `#FDD402`. Los porcentajes y los montos no van en amarillo. El monto queda dentro de la barra, en blanco; el porcentaje queda sobre la línea, en texto oscuro y del mismo tamaño.
+- Barras agrupadas: un color pastel distinto por serie y el valor visible sobre cada barra.
+- La leyenda de un mapa de calor no se superpone al gráfico.
 
 ## Prompt de la fase 0 (base)
 
@@ -152,10 +172,12 @@ Reglas de migración:
   Si algo necesita un cambio en el backend, detente y propónlo.
 - web/src/app/platform/.../page.tsx solo compone. Los componentes que rediseñas pasan a web/src/features/<modulo>/components/. Los hooks y los clientes de la API pasan a web/src/features/<modulo>/ sin cambiar su lógica.
 - No borres componentes viejos en esta fase. Al final, lista cuáles quedaron sin uso.
-- Solo tokens de Cabina clara (vía Tailwind). Nada de colores, tamaños ni sombras sueltos. La página migrada no usa clases ni variables del tema Ledger.
-- Secciones con título según 04 §1.1. Una página de lista con una sola tabla no lleva título de sección.
-- Tablas con encabezado tinta + amarillo, identificadores en mono, montos a la derecha en 600, estado con insignia y fila seleccionada en amarillo al 12% con barra izquierda.
-- Gráficas con el tema de ECharts de la fase 0, leyenda en el encabezado de la tarjeta.
+- Solo tokens de Cabina clara (vía Tailwind). Nada de colores, tamaños ni sombras sueltos. La página migrada no usa clases ni variables del tema Ledger. Un color que la pantalla anterior ya tenía y que no existe como token se escribe con su hex y se anota en el plan.
+- Secciones con título según 04 §1.1. Una página de lista con una sola tabla no lleva título de sección. El título queda encima de sus tarjetas. No reordenes las secciones ni las sustituyas por la fila de 4 KPI o la columna lateral de la lámina 08.
+- Indicadores de una misma franja y tarjetas de una misma fila van en una sola línea, con desplazamiento horizontal si no caben.
+- Tarjeta de ranking: título a la izquierda, ícono de estado a la derecha, valor, insignia y promedio en la línea siguiente, crecimiento debajo con el color del resultado.
+- Tablas: columnas en el orden de la API. Encabezado `#1F232A`, títulos en `#E6E8EB` (`--th-tx`) en una sola fila y solo la línea inferior en `#FDD402`. Si no caben, desplazamiento horizontal. No agregues ni quites el título que la tabla ya tenía. Identificadores en mono, montos a la derecha en 600, umbrales con el fondo de la pantalla anterior y fila TOTAL neutra.
+- Gráficas: conserva series, colores y posición de etiquetas. Leyenda en el encabezado, con los mismos colores. Sin nombre de eje pintado sobre el gráfico y sin subtítulos explicativos nuevos. La línea de cumplimiento es amarilla solo en el trazo. Cada barra agrupada muestra su valor y un pastel distinto. La leyenda del mapa de calor no tapa el gráfico.
 - Toda tabla, gráfica y KPI tiene estados de carga (skeleton), vacío (motivo y siguiente paso) y error (qué falló y cómo reintentar).
 - El frontend solo da formato a las cifras, no calcula. Formatos de 05-contenido-y-accesibilidad.md.
 - Todos los textos en web/src/i18n/translations.ts (EN predeterminado y ES), títulos en Title Case.

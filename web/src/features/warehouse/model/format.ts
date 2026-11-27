@@ -35,5 +35,5 @@ export function formatDockHour(hour: number, locale: string): string {
   if (locale === "es") return `${hour}:00`;
   const suffix = hour < 12 ? "AM" : "PM";
   const clock = hour % 12 || 12;
-  return `${clock} ${suffix}`;
+  return `${clock}:00 ${suffix}`;
 }

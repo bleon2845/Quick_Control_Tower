@@ -97,8 +97,8 @@ Láminas de referencia: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg), [03-tabl
 
 | Elemento | Estilo |
 |---|---|
-| Encabezado (tinta + amarillo) | Alto 36 px, relleno `0 12px`, fondo tinta `--th-bg` (#1F232A), texto 12 px 600 `--th-tx` (#E6E8EB) y borde inferior amarillo de 2 px `--th-accent` (#FDD402). Se usa igual en tablas fijas y dinámicas, también en el estado de carga |
-| Orden en encabezado | Ícono de orden en `--th-icon` (#8D9199); la columna ordenada pasa texto y flecha a amarillo `--th-accent`. Una sola columna ordenada a la vez |
+| Encabezado (tinta + línea amarilla) | Alto 36 px, relleno `0 12px`, fondo tinta `--th-bg` (#1F232A), título de columna 12 px 600 en `--th-tx` (#E6E8EB) y solo el borde inferior en `#FDD402` (`--th-accent`), de 2 px. El título no va en amarillo y no se parte en dos líneas. Se usa igual en tablas fijas y dinámicas, también en el estado de carga |
+| Orden en encabezado | Ícono de orden inactivo en `--th-icon` (#8D9199). La columna ordenada muestra la flecha en `--th-accent`. Una sola columna ordenada a la vez |
 | Casilla en encabezado | Fondo transparente con borde #6E737C; parcial o completa en amarillo |
 | Fila | Alto 44 px (36 px en densidad compacta), relleno `0 12px`, texto 13 px, borde inferior `--b1`; la última sin borde |
 | Cifras y dinero | Alineados a la derecha, cifras tabulares; montos en 600 |
@@ -115,7 +115,10 @@ Láminas de referencia: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg), [03-tabl
 | Pie | Conteo ("1–9 of 2,318") y paginación con botones secundarios |
 
 Reglas:
-- No partir texto en celdas: `white-space: nowrap`, con elipsis si no cabe.
+- No partir texto en celdas ni en títulos de columna: `white-space: nowrap`. Si el encabezado no cabe, la tabla se desplaza en horizontal.
+- Las columnas salen en el orden de la API. No se reordenan alfabéticamente.
+- No se agrega una barra de título y conteo si la pantalla anterior no la tenía, ni se quita un título que ya estaba encima de la tabla.
+- Umbral en celda: verde `#E6F0E8` / `#1F6F4A`, ámbar `#FBF3D0` / `#8A6400`, rojo `#F6E3DF` / `#A8332B`. La fila TOTAL queda neutra.
 - Las tablas largas usan paginación o desplazamiento interno; nunca empujan la página.
 
 ## 9. Gráficas
@@ -131,7 +134,8 @@ Láminas de referencia: [05-graficas-comparacion.jpg](img/05-graficas-comparacio
 | Último periodo | Etiqueta del eje en `--t1` 600; resto en `--t3` 400 |
 | Rejilla | Solo horizontal, 4 líneas en `--b1`; valores del eje a la izquierda en 10.5 px `--t3` |
 | Barras | Radio de 3 px arriba; en barras agrupadas, 3 px entre la serie A y la B |
-| Leyenda | En el encabezado de la tarjeta: cuadro de 10 px (o línea de 12 × 2 px) + texto 11.5 px `--t3` |
+| Leyenda | En el encabezado de la tarjeta: cuadro de 10 px (o línea de 12 × 2 px) + texto 11.5 px `--t3`. El color del cuadro es el de su serie |
+| Página que ya existe | Se conservan series, colores y posición de etiquetas. No se pinta un nombre de eje sobre el gráfico ni se agrega un subtítulo explicativo. La línea de cumplimiento es `#FDD402` solo en el trazo; montos y porcentajes no van en amarillo. Barras agrupadas: un pastel distinto por serie y el valor sobre cada barra. La leyenda del mapa de calor no tapa el gráfico |
 | Escala | Si los valores se concentran cerca del máximo (por ejemplo 90–99%), el eje empieza en un mínimo útil (80%) para que las diferencias se vean |
 | Dona | Trazo de 16 px, separación de 2 px entre segmentos y valor al centro en 24 px 600 |
 | Mapa de calor | Celdas de 15 px, radio 3; escala libre → baja → media → alta → llena (`--s3`, amarillo al 18%, al 45%, `#FDD402`, `#0E1013`) |

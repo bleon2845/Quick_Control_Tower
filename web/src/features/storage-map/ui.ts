@@ -26,7 +26,14 @@ export type StorageMapController = {
   showOverview: () => void;
   showAisle: (aisleId: string) => boolean;
   setView: (preset: ViewPreset) => void;
-  startGuidedTour: (aisleId: string | null, code: string | null, handlers: GuidedTourHandlers) => void;
+  startGuidedTour: (
+    aisleId: string | null,
+    code: string | null,
+    handlers: GuidedTourHandlers,
+    options?: { reducedMotion?: boolean },
+  ) => void;
+  /** Read-only hit test. Does not select or move the camera. */
+  pickAt: (clientX: number, clientY: number) => SlotSelection | null;
   pauseTour: (paused: boolean) => void;
   seekTourStop: (stop: number) => void;
   setTourSpeed: (speed: number) => void;
@@ -102,7 +109,7 @@ export function mountStorageMap(
   let pointerDown: { x: number; y: number } | null = null;
   let focusedAisle: string | null = null;
   /** The running guided tour; the camera ignores the pointer until it ends. */
-  let tour: { timeline: gsap.core.Timeline; starts: number[] } | null = null;
+  let tour: { timeline: gsap.core.Timeline; starts: number[]; reduced: boolean } | null = null;
   const stopCamera = () => {
     tour = null;
     controls.stop();
@@ -253,7 +260,16 @@ export function mountStorageMap(
       const pose = viewPreset(layout, preset);
       controls.flyTo(pose.camera, pose.target, 1.8);
     },
-    startGuidedTour: (aisleId, code, tourHandlers) => {
+    pickAt: (clientX, clientY) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, view.camera);
+      const hit = view.pick(raycaster);
+      return hit?.kind === "slot" ? hit.slot : null;
+    },
+    startGuidedTour: (aisleId, code, tourHandlers, options) => {
       stopCamera();
       isolate(null);
       view.selectSlot(null);
@@ -275,7 +291,8 @@ export function mountStorageMap(
         tourHandlers.onDone();
       });
       if (!timeline) return;
-      tour = { timeline, starts };
+      const reduced = options?.reducedMotion === true;
+      tour = { timeline, starts, reduced };
       let current = -1;
       const report = () => {
         const time = timeline.time();
@@ -291,16 +308,38 @@ export function mountStorageMap(
         tourHandlers.onProgress(stop, to > from ? (time - from) / (to - from) : 1);
       };
       timeline.eventCallback("onUpdate", report);
+      if (reduced) {
+        timeline.pause();
+        timeline.seek(Math.max(0, (starts[1] ?? total) - 0.002), false);
+      }
       report();
     },
     pauseTour: (paused) => {
       if (!tour) return;
+      if (tour.reduced) {
+        if (paused) return;
+        const time = tour.timeline.time();
+        let stop = 0;
+        while (stop < tour.starts.length - 2 && time >= (tour.starts[stop + 1] ?? 0) - 0.01) stop += 1;
+        const last = tour.starts.length - 2;
+        if (stop >= last) {
+          tour.timeline.progress(1);
+          return;
+        }
+        tour.timeline.seek(Math.max(0, (tour.starts[stop + 2] ?? tour.timeline.duration()) - 0.002), false);
+        return;
+      }
       if (paused) tour.timeline.pause();
       else tour.timeline.play();
     },
     seekTourStop: (stop) => {
       if (!tour) return;
-      const time = tour.starts[Math.max(0, Math.min(stop, tour.starts.length - 2))] ?? 0;
+      const index = Math.max(0, Math.min(stop, tour.starts.length - 2));
+      if (tour.reduced) {
+        tour.timeline.seek(Math.max(0, (tour.starts[index + 1] ?? tour.timeline.duration()) - 0.002), false);
+        return;
+      }
+      const time = tour.starts[index] ?? 0;
       // A hair past the boundary so the new stop is the one reported.
       tour.timeline.seek(time + 0.001, false);
     },

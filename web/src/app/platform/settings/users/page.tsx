@@ -1,6 +1,6 @@
 "use client";
 
-import UsersAdminPage from "@/components/settings/UsersAdminPage";
+import { UsersAdminPage } from "@/features/users";
 
 export default function SettingsUsersRoute() {
   return <UsersAdminPage />;

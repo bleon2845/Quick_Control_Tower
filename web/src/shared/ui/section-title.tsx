@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
@@ -7,9 +8,10 @@ type SectionTitleProps = {
   badge?: string;
   href?: string;
   linkLabel?: string;
+  actions?: ReactNode;
 };
 
-export function SectionTitle({ title, count, badge, href, linkLabel }: SectionTitleProps) {
+export function SectionTitle({ title, count, badge, href, linkLabel, actions }: SectionTitleProps) {
   return (
     <div className="mb-2.5 flex h-[30px] items-center gap-2">
       <span className="h-[18px] w-1 shrink-0 rounded-sm bg-cabina-y" aria-hidden />
@@ -23,6 +25,7 @@ export function SectionTitle({ title, count, badge, href, linkLabel }: SectionTi
         </span>
       ) : null}
       <span className="h-px min-w-4 flex-1 bg-cabina-b2" aria-hidden />
+      {actions}
       {href && linkLabel ? (
         <Link
           href={href}

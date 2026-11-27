@@ -571,6 +571,7 @@ export default function PublicQuotePage({
   const { t } = useTranslation();
   const platform = variant === "platform";
   const cabina = !platform;
+  const studio = platform && layout !== "sheet";
   const sheet = layout === "sheet";
   const [form, setForm] = useState<QuoteFormState>(() => (editing ? formFromQuote(editing) : EMPTY_FORM));
   const [now, setNow] = useState<Date | null>(null);
@@ -792,7 +793,7 @@ export default function PublicQuotePage({
 
   return (
     <div
-      data-quote-skin={cabina ? "cabina" : undefined}
+      data-quote-skin={studio ? "platform" : cabina ? "cabina" : undefined}
       className={
         platform
           ? "relative text-ledger-ink"
@@ -802,7 +803,7 @@ export default function PublicQuotePage({
       }
     >
       <div className={platform ? "relative" : "relative mx-auto w-full max-w-[1280px]"}>
-        {sheet || cabina ? null : (
+        {sheet || cabina || studio ? null : (
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">
               {platform ? (editing ? `Editing ${editing.quote_number}` : "New quote") : "QUICK QUOTES"}
@@ -828,7 +829,7 @@ export default function PublicQuotePage({
           />
         ) : (
           <>
-            {sheet || cabina ? null : (
+            {sheet || cabina || studio ? null : (
               <div className="mt-8 max-w-xl">
                 <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
                   {stepCopy.title}
@@ -837,14 +838,22 @@ export default function PublicQuotePage({
               </div>
             )}
 
-            <form onSubmit={onSubmit} noValidate className={sheet ? "mt-4 grid gap-6" : cabina ? "grid items-start gap-10 min-[1101px]:grid-cols-[minmax(260px,0.86fr)_1.14fr]" : "mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"}>
-              {cabina ? (
-                <div className="min-w-0">
+            <form onSubmit={onSubmit} noValidate className={sheet ? "mt-4 grid gap-6" : cabina || studio ? "grid items-start gap-10 min-[1101px]:grid-cols-[minmax(0,1.14fr)_minmax(260px,0.86fr)]" : "mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"}>
+              {cabina || studio ? (
+                <div className="min-w-0 min-[1101px]:order-2">
                   {embedded ? (
                     <div data-dot-anchor data-word={t("landing.chrome.quoteWord")} aria-hidden className="h-[clamp(84px,10vw,124px)] w-full" />
                   ) : null}
-                  <h2 id="quote-title" className="text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.chrome.quoteTitle")}</h2>
-                  <p className="mt-3 text-[16.5px] text-[#a6aab2]">{t("landing.chrome.quoteLead")}</p>
+                  {cabina ? (
+                    <>
+                      <h2 id="quote-title" className="text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.chrome.quoteTitle")}</h2>
+                      <p className="mt-3 text-[16.5px] text-[#a6aab2]">{t("landing.chrome.quoteLead")}</p>
+                    </>
+                  ) : (
+                    <h2 id="quote-title" className="text-[22px] font-semibold tracking-[-0.02em] text-cabina-t1">
+                      {editing ? `Editing ${editing.quote_number}` : "New Quote"}
+                    </h2>
+                  )}
                   <StepNav
                     stacked
                     current={step}
@@ -864,13 +873,13 @@ export default function PublicQuotePage({
                   </div>
                 </div>
               ) : null}
-              <div className={cabina ? "relative z-[1] min-w-0 space-y-5 rounded-[18px] border border-[#2a2e35] bg-[#15181d] p-5 sm:p-6" : "space-y-5"}>
+              <div className={cabina ? "relative z-[1] min-w-0 space-y-5 rounded-[18px] border border-[#2a2e35] bg-[#15181d] p-5 min-[1101px]:order-1 sm:p-6" : studio ? "relative z-[1] min-w-0 space-y-5 rounded-xl border border-cabina-b1 bg-cabina-s1 p-5 shadow-card min-[1101px]:order-1 sm:p-6" : "space-y-5"}>
                 <Reveal key={`${step}-${draftKey}`}>
                   {sheet || step === "contact" ? (
                     <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
                       <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
                       <p className="mt-1 text-sm text-ledger-ink-2">Customer contact for this quote.</p>
-                      <fieldset className={cabina ? "mt-6 grid gap-4 sm:grid-cols-2" : "mt-6 max-w-xl space-y-4"}>
+                      <fieldset className={cabina || studio ? "mt-6 grid gap-4 sm:grid-cols-2" : "mt-6 max-w-xl space-y-4"}>
                         <legend className={LABEL_CLASS}>Customer contact</legend>
                         <CompanyNameField
                           query={form.companyQuery}
@@ -1472,7 +1481,7 @@ export default function PublicQuotePage({
                 ) : null}
               </div>
 
-              {sheet || cabina ? null : (
+              {sheet || cabina || studio ? null : (
                 <RequestPanel
                   form={form}
                   currentStep={step}

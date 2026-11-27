@@ -1,6 +1,6 @@
 "use client";
 
-import EtlStatusPage from "@/components/settings/EtlStatusPage";
+import { EtlStatusPage } from "@/features/etl-status";
 
 export default function SettingsEtlStatusRoute() {
   return <EtlStatusPage />;

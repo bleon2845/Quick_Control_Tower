@@ -7,10 +7,12 @@ import ModulePageHeader from "@/components/platform/ModulePageHeader";
 export default function BrokerageModuleFrame({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const pathname = usePathname();
-  const quoteWorkspace =
-    pathname.startsWith("/platform/brokerage/quotes") || pathname.startsWith("/platform/brokerage/settings");
+  const migrated =
+    pathname === "/platform/brokerage/dashboard" ||
+    pathname.startsWith("/platform/brokerage/quotes") ||
+    pathname.startsWith("/platform/brokerage/settings");
 
-  if (quoteWorkspace) return <div className="w-full">{children}</div>;
+  if (migrated) return <>{children}</>;
 
   return (
     <div className="w-full">

@@ -23,6 +23,7 @@
   --chart-compare: #3a3f47;
   --chart-target: #d23b3b;
   --chart-trend: #5f6b85;
+  /* Table header titles use --th-accent. --th-tx is light text on ink outside tables. */
   --th-bg: #1f232a;
   --th-tx: #e6e8eb;
   --th-icon: #8d9199;
@@ -34,6 +35,10 @@
   --bar-bg: #0e1013;
   --bar-tx: #b3b7be;
   --bar-sep: rgba(255, 255, 255, 0.12);
+  --bar-act: #fdd402;
+  --bar-act-tx: #0b0c0e;
+  --bar-open: rgba(255, 255, 255, 0.09);
+  --sh-primary: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 1px 2px rgba(0, 0, 0, 0.25);
   --menu-bg: #ffffff;
   --menu-border: #e1e4e8;
   --menu-line: #e8eaed;
@@ -42,6 +47,8 @@
   --menu-agent-bg: #fff8d6;
   --menu-agent-border: #f3df77;
   --menu-scrim: rgba(14, 16, 19, 0.22);
+  --menu-box: #f3f4f6;
+  --menu-box-border: #e5e7eb;
   --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.4);
 }
 
