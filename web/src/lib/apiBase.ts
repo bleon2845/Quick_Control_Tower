@@ -19,7 +19,7 @@ export function getDirectApiBaseUrl(): string {
  * cross-origin credentialed calls lose the HttpOnly cookie (localhost vs 127.0.0.1,
  * or Chrome third-party cookie rules). Opt out with NEXT_PUBLIC_API_DIRECT=true.
  */
-export function useDevApiProxy(): boolean {
+export function prefersDevApiProxy(): boolean {
   if (process.env.NEXT_PUBLIC_API_DIRECT === "true") return false;
   if (typeof window === "undefined") return false;
   if (isLocalDevHost()) return true;
@@ -28,7 +28,7 @@ export function useDevApiProxy(): boolean {
 }
 
 export function resolveApiBaseUrl(): string {
-  if (useDevApiProxy()) return DEV_API_PROXY_PREFIX;
+  if (prefersDevApiProxy()) return DEV_API_PROXY_PREFIX;
   return DIRECT_API_URL;
 }
 

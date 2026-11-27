@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, LogOut, Menu, Settings } from "lucide-react";
-import LanguageSwitcher from "@/components/LanguageSwitcher";
+import LanguageSwitcher from "@/shared/ui/language-switcher";
 import { useAuth } from "@/context/AuthContext";
 import { activeModuleId, visibleModules, type NavModule } from "@/features/platform/model/navigation";
 import { MODULE_ICONS } from "@/features/platform/components/module-icons";
@@ -78,15 +78,15 @@ export function PlatformChrome() {
       }
       if (armed.current === "g") {
         armed.current = null;
-        const module = modules.find((item) => item.shortcut === key);
-        if (!module) return;
+        const destination = modules.find((item) => item.shortcut === key);
+        if (!destination) return;
         event.preventDefault();
-        if (module.links.length === 0) {
-          router.push(module.href);
+        if (destination.links.length === 0) {
+          router.push(destination.href);
           return;
         }
-        const button = document.getElementById(`module-${module.id}`);
-        openModule(module, button);
+        const button = document.getElementById(`module-${destination.id}`);
+        openModule(destination, button);
         return;
       }
       if (key === "g") armed.current = "g";

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { ChevronDown } from "lucide-react";
-import EChart from "@/components/kpi/charts/EChart";
+import EChart from "@/shared/ui/charts/EChart";
 import type { OperationalHourlyRow, OperationalHourlyView } from "@/types/operational-overview";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { fmt, panelClass } from "./hourlyFormat";
@@ -422,7 +422,7 @@ export default function OperationalHourlyChart({ data }: Props) {
                           aria-selected={checked}
                           checked={checked}
                           onChange={() => toggle(item.id)}
-                          className="h-3.5 w-3.5 accent-ledger-ink"
+                          className="h-3.5 w-3.5 accent-cabina-t1"
                         />
                         <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: SERIES_COLOR[item.id] }} />
                         {item.id === "lastWeek"

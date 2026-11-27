@@ -113,7 +113,7 @@ function CardHeader({
 function Track({ value, max, color }: { value: number; max: number; color: string }) {
   const width = max > 0 ? Math.max((value / max) * 100, value > 0 ? 2 : 0) : 0;
   return (
-    <span className="block h-1.5 overflow-hidden rounded-full bg-ledger-rule-soft">
+    <span className="block h-1.5 overflow-hidden rounded-full bg-cabina-s3">
       <span className="block h-full rounded-full" style={{ width: `${width}%`, background: color }} />
     </span>
   );
@@ -186,7 +186,7 @@ function MiniStat({ label, value, detail, tone }: { label: string; value: string
     <div className="rounded-[6px] border border-cabina-b1 bg-cabina-s2 px-3 py-2">
       <p className="text-[10.5px] font-semibold uppercase tracking-wide text-cabina-t3">{label}</p>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
-        <span className={`text-base font-semibold tabular-nums ${tone === "pos" ? "text-ledger-pos" : "text-cabina-t1"}`}>
+        <span className={`text-base font-semibold tabular-nums ${tone === "pos" ? "text-cabina-pos" : "text-cabina-t1"}`}>
           {value}
         </span>
         <span className="text-[11px] text-cabina-t2">{detail}</span>
@@ -364,7 +364,7 @@ export default function QuoteMonthSummary({
                 >
                   <span
                     className={`grid h-6 w-6 place-items-center rounded-full text-[10.5px] font-bold ${
-                      leader ? "bg-quick-yellow text-cabina-t1" : "bg-ledger-ink"
+                      leader ? "bg-quick-yellow text-cabina-t1" : "bg-cabina-t1"
                     }`}
                     style={leader ? undefined : { color: ON_DARK }}
                   >

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown, MapPin } from "lucide-react";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { SectionTitle } from "@/shared/ui/section-title";
 import {
   apiGetBrokerageServicesPanel,

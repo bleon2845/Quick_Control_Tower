@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetInboundAsns, apiGetOutboundOrders } from "@/lib/api";

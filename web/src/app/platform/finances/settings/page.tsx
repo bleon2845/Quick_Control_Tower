@@ -1,7 +1,7 @@
 "use client";
 
-import FinancesSettingsPage from "@/components/finance/FinancesSettingsPage";
+import { FinancesSettingsDesk } from "@/features/finance";
 
 export default function FinancesSettingsRoute() {
-  return <FinancesSettingsPage />;
+  return <FinancesSettingsDesk />;
 }

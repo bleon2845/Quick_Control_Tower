@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import TransportGrid from "@/features/transport/components/TransportGrid";
 
 type TransportStaticTableProps = {

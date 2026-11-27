@@ -1,6 +1,6 @@
 "use client";
 
-import { OPEN_LOGIN_EVENT } from "@/components/Header";
+import { OPEN_LOGIN_EVENT } from "@/features/landing/model/open-login";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useLandingMotion } from "@/features/landing/hooks/useDotScenes";
 

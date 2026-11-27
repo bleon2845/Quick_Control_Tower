@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { pipelineDumbbellOption } from "@/components/commercial/charts/options";
+import { pipelineDumbbellOption } from "@/features/commercial/charts/options";
 import { CommercialChartPanel } from "@/features/commercial/components/CommercialChart";
 import { CommercialMetricCard } from "@/features/commercial/components/CommercialMetricCard";
 import PipelineByCommercialTablePanel from "@/features/commercial/components/PipelineByCommercialTablePanel";
@@ -37,7 +37,7 @@ export default function PipelineByCommercialSection({ data }: Props) {
     return (
       <div className="mb-6">
         <SectionTitle title={t("commercial.pipeline.title")} />
-        <p className="text-sm text-quick-gray-light">{t("commercial.pipeline.empty")}</p>
+        <p className="text-sm text-cabina-t2">{t("commercial.pipeline.empty")}</p>
       </div>
     );
   }

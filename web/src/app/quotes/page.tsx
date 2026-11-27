@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Header from "@/components/Header";
-import PublicQuotePage from "@/components/quotes/PublicQuotePage";
+import { GrafitoQuoteRequest, QuotePageHeader } from "@/features/quotes";
 
 export const metadata: Metadata = {
   title: "Request a Quote | Quick.us",
@@ -11,8 +10,8 @@ export const metadata: Metadata = {
 export default function QuotesPage() {
   return (
     <main>
-      <Header />
-      <PublicQuotePage />
+      <QuotePageHeader />
+      <GrafitoQuoteRequest />
     </main>
   );
 }

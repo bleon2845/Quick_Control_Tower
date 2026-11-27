@@ -31,10 +31,6 @@
     @apply font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl;
   }
 
-  .glass-card {
-    @apply rounded-2xl border border-white/10 bg-quick-gray-dark/80 backdrop-blur-sm;
-  }
-
   /* Finance tables — parity with legacy qct-fin-table styling */
   .fin-table-wrap {
     @apply overflow-x-auto;
@@ -237,7 +233,7 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   --ledger-neutral-bg: #f0ede6;
 }
 
-[data-theme="ledger"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) {
   --ledger-paper: #faf8f4;
   --ledger-surface: #ffffff;
   --ledger-rule: #d9d4c8;
@@ -279,55 +275,46 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   --finance-error-border: var(--ledger-neg);
   --finance-error-bg: var(--ledger-neg-bg);
   --finance-error-text: var(--ledger-neg);
-  color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .glass-card {
-  border-radius: 3px;
-  border: 1px solid var(--ledger-rule);
-  background: var(--ledger-surface);
-  backdrop-filter: none;
-  box-shadow: none;
-}
-
-[data-theme="ledger"] .text-white {
+:is([data-theme="ledger"], [data-theme="cabina"]) .text-white {
   color: var(--ledger-ink);
 }
 
 /* Ink-filled buttons keep cream text; `.text-white` remap would hide the label. */
-[data-theme="ledger"] button.bg-ledger-ink,
-[data-theme="ledger"] button[class*="bg-ledger-ink"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) button.bg-ledger-ink,
+:is([data-theme="ledger"], [data-theme="cabina"]) button[class*="bg-ledger-ink"] {
   color: #f4f1e8;
 }
 
-[data-theme="ledger"] [class*="text-quick-gray-light"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) [class*="text-quick-gray-light"] {
   color: var(--ledger-ink-2);
 }
 
-[data-theme="ledger"] [class*="text-quick-yellow"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) [class*="text-quick-yellow"] {
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .text-emerald-400 {
+:is([data-theme="ledger"], [data-theme="cabina"]) .text-emerald-400 {
   color: var(--ledger-pos);
 }
 
-[data-theme="ledger"] .text-amber-300 {
+:is([data-theme="ledger"], [data-theme="cabina"]) .text-amber-300 {
   color: var(--ledger-mid);
 }
 
-[data-theme="ledger"] .text-red-300,
-[data-theme="ledger"] .text-red-400 {
+:is([data-theme="ledger"], [data-theme="cabina"]) .text-red-300,
+:is([data-theme="ledger"], [data-theme="cabina"]) .text-red-400 {
   color: var(--ledger-neg);
 }
 
-[data-theme="ledger"] .fin-table-wrap {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table-wrap {
   background: var(--ledger-surface);
   border-color: var(--ledger-rule);
   box-shadow: none;
 }
 
-[data-theme="ledger"] .fin-table thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table thead th {
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
   font-weight: 600 !important;
@@ -336,30 +323,30 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   border-bottom: 2px solid #fdd402 !important;
 }
 
-[data-theme="ledger"] .fin-table tbody td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td {
   background-color: var(--ledger-surface) !important;
   color: var(--ledger-ink) !important;
   border: 1px solid var(--ledger-rule-soft) !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-catalog thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-catalog thead th {
   font-size: 10px !important;
   letter-spacing: 0.04em;
   padding: 8px 10px;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-catalog tbody td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-catalog tbody td {
   font-weight: 400 !important;
   font-size: 0.75rem !important;
   line-height: 1.35;
   padding: 6px 10px;
 }
 
-[data-theme="ledger"] .fin-table tbody tr:hover td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody tr:hover td {
   background-color: var(--ledger-neutral-bg) !important;
 }
 
-[data-theme="ledger"] .fin-table tbody tr.fin-total-row td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody tr.fin-total-row td {
   background-color: #f0ede6 !important;
   color: var(--ledger-ink) !important;
   font-weight: 700 !important;
@@ -367,55 +354,55 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   border-top: 1px solid var(--ledger-ink) !important;
 }
 
-[data-theme="ledger"] .fin-table tbody td.fin-pos {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-pos {
   color: var(--ledger-pos) !important;
   background-color: var(--ledger-pos-bg) !important;
 }
 
-[data-theme="ledger"] .fin-table tbody td.fin-neutral {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-neutral {
   color: var(--ledger-mid) !important;
   background-color: var(--ledger-mid-bg) !important;
 }
 
-[data-theme="ledger"] .fin-table tbody td.fin-neg {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-neg {
   color: var(--ledger-neg) !important;
   background-color: var(--ledger-neg-bg) !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-transport {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport {
   font-size: 0.75rem !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-transport thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport thead th {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: 10.5px !important;
   padding: 6px 5px !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-transport tbody td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody td {
   font-size: 0.75rem !important;
   font-weight: 400 !important;
   line-height: 1.3;
   padding: 5px 5px !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-transport tbody td.fin-left {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody td.fin-left {
   font-weight: 600 !important;
 }
 
-[data-theme="ledger"] .fin-table.fin-table-transport tbody tr.fin-total-row td {
+:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody tr.fin-total-row td {
   font-size: 0.75rem !important;
   padding: 5px 5px !important;
 }
 
-[data-theme="ledger"] .finance-error {
+:is([data-theme="ledger"], [data-theme="cabina"]) .finance-error {
   border-color: var(--ledger-neg);
   background: var(--ledger-neg-bg);
   color: var(--ledger-neg);
 }
 
-[data-theme="ledger"] .finance-empty {
+:is([data-theme="ledger"], [data-theme="cabina"]) .finance-empty {
   background: var(--ledger-surface);
   border: 1px solid var(--ledger-rule);
   color: var(--ledger-ink-2);
@@ -425,29 +412,29 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
  * Dark islands inside the ledger theme (the 3D storage map). They keep white text and
  * dark form fields; the remaps above would otherwise paint dark ink on black.
  */
-[data-theme="ledger"] .qct-dark {
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark {
   color-scheme: dark;
   scrollbar-color: #3a3a3a transparent;
 }
 
-[data-theme="ledger"] .qct-dark .text-white {
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark .text-white {
   color: #ffffff;
 }
 
-[data-theme="ledger"] .qct-dark [class*="border-white/"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark [class*="border-white/"] {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
-[data-theme="ledger"] .qct-dark select,
-[data-theme="ledger"] .qct-dark input:not([type="checkbox"]):not([type="radio"]) {
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark select,
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark input:not([type="checkbox"]):not([type="radio"]) {
   color-scheme: dark;
   background-color: #1a1a1a;
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-[data-theme="ledger"] .qct-dark select:focus,
-[data-theme="ledger"] .qct-dark input:not([type="checkbox"]):not([type="radio"]):focus {
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark select:focus,
+:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark input:not([type="checkbox"]):not([type="radio"]):focus {
   border-color: #fdd402;
 }
 
@@ -472,14 +459,14 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   box-shadow: inset 0 0 0 1px rgba(40, 40, 36, 0.11);
 }
 
-[data-theme="ledger"] .storage-field select,
-[data-theme="ledger"] .storage-field input:not([type="checkbox"]):not([type="radio"]) {
+:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field select,
+:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field input:not([type="checkbox"]):not([type="radio"]) {
   background-color: transparent;
   border: 0;
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .storage-field select option {
+:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field select option {
   background-color: #ffffff;
   color: var(--ledger-ink);
 }
@@ -490,65 +477,65 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   border: 0;
 }
 
-html:has([data-theme="ledger"]) {
+html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
   color-scheme: light;
 }
 
-[data-theme="ledger"] select,
-[data-theme="ledger"] input:not([type="checkbox"]):not([type="radio"]) {
+:is([data-theme="ledger"], [data-theme="cabina"]) select,
+:is([data-theme="ledger"], [data-theme="cabina"]) input:not([type="checkbox"]):not([type="radio"]) {
   color-scheme: light;
   background-color: #ffffff;
   color: #1c1b19;
   border-color: var(--ledger-rule);
 }
 
-[data-theme="ledger"] .btn-secondary {
+:is([data-theme="ledger"], [data-theme="cabina"]) .btn-secondary {
   border-color: var(--ledger-rule);
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .btn-secondary:hover {
+:is([data-theme="ledger"], [data-theme="cabina"]) .btn-secondary:hover {
   background-color: var(--ledger-neutral-bg);
   border-color: var(--ledger-ink);
   color: var(--ledger-ink);
 }
 
 /* Settings keeps dark utility classes. Remap the surfaces that would hide ink text. */
-[data-theme="ledger"] [class*="bg-quick-black"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) [class*="bg-quick-black"] {
   background-color: var(--ledger-surface);
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] [class*="border-white/"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) [class*="border-white/"] {
   border-color: var(--ledger-rule);
 }
 
-[data-theme="ledger"] [class*="bg-quick-gray-dark"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) [class*="bg-quick-gray-dark"] {
   background-color: var(--ledger-surface);
   color: var(--ledger-ink);
 }
 
-[data-theme="ledger"] .btn-primary {
+:is([data-theme="ledger"], [data-theme="cabina"]) .btn-primary {
   background-color: #1c1b19;
   color: #f4f1e8;
   box-shadow: none;
 }
 
-[data-theme="ledger"] .btn-primary:hover {
+:is([data-theme="ledger"], [data-theme="cabina"]) .btn-primary:hover {
   background-color: #34332e;
   color: #f4f1e8;
 }
 
 /* Carbon table headers with the brand yellow rule. Beats yellow utilities and text remaps. */
-[data-theme="ledger"] thead,
-[data-theme="ledger"] thead tr,
-[data-theme="ledger"] thead th,
-[data-theme="ledger"] table.fin-table thead th,
-[data-theme="ledger"] table.fin-table.fin-table-compliance thead th,
-[data-theme="ledger"] thead th[class*="text-quick-yellow"],
-[data-theme="ledger"] thead th[class*="text-white"],
-[data-theme="ledger"] thead th[class*="text-quick-black"],
-[data-theme="ledger"] thead th[class*="bg-quick-yellow"] {
+:is([data-theme="ledger"], [data-theme="cabina"]) thead,
+:is([data-theme="ledger"], [data-theme="cabina"]) thead tr,
+:is([data-theme="ledger"], [data-theme="cabina"]) thead th,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table thead th,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-compliance thead th,
+:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-quick-yellow"],
+:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-white"],
+:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-quick-black"],
+:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="bg-quick-yellow"] {
   background: #2a2925 !important;
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
@@ -558,59 +545,59 @@ html:has([data-theme="ledger"]) {
 }
 
 /* Transport Summary tables keep the light ledger header from the approved design. */
-[data-theme="ledger"] table.transport-summary-table thead,
-[data-theme="ledger"] table.transport-summary-table thead tr,
-[data-theme="ledger"] table.transport-summary-table thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead tr,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th {
   background: transparent !important;
   background-color: transparent !important;
   color: var(--ledger-ink-2) !important;
   font-size: 11.5px !important;
 }
 
-[data-theme="ledger"] table.transport-summary-table thead,
-[data-theme="ledger"] table.transport-summary-table thead tr {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead tr {
   border-bottom: none !important;
 }
 
-[data-theme="ledger"] table.transport-summary-table thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th {
   border-bottom: 1px solid var(--ledger-ink) !important;
   text-align: right !important;
 }
 
-[data-theme="ledger"] table.transport-summary-table thead th:first-child {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th:first-child {
   text-align: left !important;
 }
 
-[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,
-[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-row,
-[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-cell,
-[data-theme="ledger"] .ops-overview-grid .ag-header-cell-label,
-[data-theme="ledger"] .ops-overview-grid .ag-header-cell-text,
-[data-theme="ledger"] .ops-overview-grid .ag-header-icon,
-[data-theme="ledger"] .ops-overview-grid .ag-icon {
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-row,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-cell,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-cell-label,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-cell-text,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-icon,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-icon {
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
 }
 
-[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header,
-[data-theme="ledger"] .ops-overview-grid.ag-theme-alpine .ag-header-cell {
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header,
+:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-cell {
   border-bottom: 2px solid #fdd402 !important;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog thead th {
   font-size: 10px !important;
   letter-spacing: 0.04em;
   padding: 8px 10px;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog tbody td {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog tbody td {
   font-weight: 400 !important;
   font-size: 0.75rem !important;
   line-height: 1.35;
   padding: 6px 10px;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog.fin-table-summary thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog.fin-table-summary thead th {
   font-size: 0.875rem !important;
   font-weight: 700 !important;
   letter-spacing: 0.01em;
@@ -618,37 +605,28 @@ html:has([data-theme="ledger"]) {
   text-transform: uppercase;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog.fin-table-inbound thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog.fin-table-inbound thead th {
   text-transform: uppercase;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog th.fin-week-start,
-[data-theme="ledger"] table.fin-table.fin-table-catalog td.fin-week-start {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog th.fin-week-start,
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog td.fin-week-start {
   box-shadow: inset 1px 0 0 #fdd402;
 }
 
-[data-theme="ledger"] table.fin-table.fin-table-catalog tr.fin-service-start > td {
+:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog tr.fin-service-start > td {
   border-top: 2px solid #1c1b19 !important;
 }
 
 /* Cabina pages sit inside the ledger main. Keep the design canvas and card surfaces. */
-[data-theme="ledger"]:has([data-theme="cabina"]) {
+:is([data-theme="ledger"], [data-theme="cabina"]):has([data-theme="cabina"]) {
   background-color: var(--bg);
   color: var(--t1);
 }
 
-[data-theme="ledger"] [data-theme="cabina"] .glass-card {
-  border-radius: 12px;
-  border: 1px solid var(--b1);
-  background: var(--s1);
-  color: var(--t1);
-  box-shadow: var(--sh);
-  backdrop-filter: none;
-}
-
-[data-theme="ledger"] [data-theme="cabina"] thead,
-[data-theme="ledger"] [data-theme="cabina"] thead tr,
-[data-theme="ledger"] [data-theme="cabina"] thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead tr,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead th {
   background: var(--th-bg) !important;
   background-color: var(--th-bg) !important;
   color: var(--y) !important;
@@ -657,41 +635,41 @@ html:has([data-theme="ledger"]) {
   border-bottom: 2px solid var(--th-accent) !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] table.finance-cabina-table thead th {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] table.finance-cabina-table thead th {
   color: var(--th-tx) !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid.ag-theme-alpine {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid.ag-theme-alpine {
   --ag-header-background-color: #1f232a;
   --ag-header-foreground-color: #e6e8eb;
   --ag-header-cell-hover-background-color: #2a3038;
   --ag-alpine-active-color: #8d9199;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-row,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-comp-wrapper {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-row,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-comp-wrapper {
   background: #1f232a !important;
   background-color: #1f232a !important;
   color: #e6e8eb !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header {
   border-bottom: none !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell {
   border-bottom: 2px solid #fdd402 !important;
   box-shadow: none !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-label,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-text,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-label,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-text {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-label,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-text,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-label,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-text {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -701,15 +679,15 @@ html:has([data-theme="ledger"]) {
   text-decoration: none !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-icon,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-icon,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-icon,
-[data-theme="ledger"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-icon {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-icon,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-icon,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-icon,
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-icon {
   color: #8d9199 !important;
   background: transparent !important;
 }
 
-[data-theme="ledger"] [data-theme="cabina"] .transport-cabina-grid .ag-row.transport-row-selected {
+:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] .transport-cabina-grid .ag-row.transport-row-selected {
   background-color: rgba(253, 212, 2, 0.12) !important;
   box-shadow: inset 3px 0 0 #fdd402;
 }

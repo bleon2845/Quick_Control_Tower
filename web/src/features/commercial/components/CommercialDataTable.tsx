@@ -1,6 +1,6 @@
 "use client";
 
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 const HEAT = ["#ECE8DF", "#DDD8CC", "#A9A498", "#5C5850", "#1C1B19"] as const;
@@ -53,7 +53,7 @@ export default function CommercialDataTable({
   return (
     <div className="overflow-x-auto">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-quick-gray-light">
+        <p className="text-xs text-cabina-t2">
           {totalRows.toLocaleString()} {t("commercial.tableRows")}
         </p>
         <TableCsvExportButton
@@ -87,7 +87,7 @@ export default function CommercialDataTable({
                 return (
                   <td
                     key={col}
-                    className="border border-ledger-rule-soft px-3 py-2 text-center text-[0.75rem] font-normal"
+                    className="border border-cabina-b2 px-3 py-2 text-center text-[0.75rem] font-normal"
                     style={
                       isNum
                         ? heatStyle(num, maxVal)

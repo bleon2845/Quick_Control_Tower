@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
-import { echarts } from "@/components/kpi/charts/echartsCore";
+import { echarts } from "@/shared/ui/charts/echartsCore";
 
 type CabinaChartProps = {
   option: EChartsOption;

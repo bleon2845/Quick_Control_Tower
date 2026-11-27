@@ -9,7 +9,7 @@ import {
   type ColDef,
   type ValueFormatterParams,
 } from "ag-grid-community";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { CommercialMetricCard, CommercialMetricRow } from "@/features/commercial/components/CommercialMetricCard";
 import { formatNumber } from "@/lib/kpiFormat";
 import { SectionTitle } from "@/shared/ui/section-title";
@@ -22,7 +22,7 @@ import type {
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
-import "@/components/operational-overview/operational-overview-grid.css";
+import "@/shared/ui/operational-overview-grid.css";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -163,7 +163,7 @@ function ActivityOwnerTable({ rows }: { rows: CommercialActivityByOwner[] }) {
   if (!rows.length) return null;
 
   return (
-    <div className="mb-4 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
+    <div className="mb-4 overflow-hidden rounded-[6px] border border-cabina-b1 bg-cabina-s1">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
@@ -173,7 +173,7 @@ function ActivityOwnerTable({ rows }: { rows: CommercialActivityByOwner[] }) {
             <h3 className="truncate font-display text-sm font-bold uppercase tracking-wide text-cabina-t1 sm:text-base">
               {t("commercial.activity.byOwnerTitle")}
             </h3>
-            <p className="text-xs text-quick-gray-light">
+            <p className="text-xs text-cabina-t2">
               {rows.length.toLocaleString()} {t("commercial.tableRows")}
             </p>
           </div>
@@ -334,7 +334,7 @@ function StaleAccountsTable({
   if (!rows.length) return null;
 
   return (
-    <div className="mb-6 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
+    <div className="mb-6 overflow-hidden rounded-[6px] border border-cabina-b1 bg-cabina-s1">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
@@ -344,7 +344,7 @@ function StaleAccountsTable({
             <h3 className="truncate font-display text-sm font-bold uppercase tracking-wide text-cabina-t1 sm:text-base">
               {t("commercial.activity.staleTitle")}
             </h3>
-            <p className="text-xs text-quick-gray-light">
+            <p className="text-xs text-cabina-t2">
               {t("commercial.activity.staleSubtitle").replace("{days}", String(staleDays))} ·{" "}
               {rows.length.toLocaleString()} {t("commercial.tableRows")}
             </p>
@@ -417,7 +417,7 @@ function CommercialActivitySectionInner({ data }: Props) {
     return (
       <div className="mb-6">
         <SectionTitle title={t("commercial.activity.title")} />
-        <p className="text-sm text-quick-gray-light">{t("commercial.activity.empty")}</p>
+        <p className="text-sm text-cabina-t2">{t("commercial.activity.empty")}</p>
       </div>
     );
   }
@@ -433,7 +433,7 @@ function CommercialActivitySectionInner({ data }: Props) {
   return (
     <div className="mb-6">
       <SectionTitle title={t("commercial.activity.title")} />
-      <p className="mb-3 text-xs text-ledger-ink-2">
+      <p className="mb-3 text-xs text-cabina-t2">
         {t("commercial.activity.subtitle").replace("{days}", String(staleDays))}
       </p>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { EmptyState } from "@/shared/ui/state-message";
 import { FinanceRowsTable } from "@/features/finance/components/FinanceRowsTable";

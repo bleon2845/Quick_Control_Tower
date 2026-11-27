@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import TransportGrid from "@/features/transport/components/TransportGrid";
 import QuoteMonthSummary from "@/features/transport/components/QuoteMonthSummary";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { PageHeader } from "@/shared/ui/page-header";
-import PublicQuotePage from "@/components/quotes/PublicQuotePage";
+import { CabinaQuoteRequest } from "@/features/quotes";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetFreightQuote, apiListFreightQuotes } from "@/lib/api";
@@ -295,9 +295,8 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
                 {t("brokerage.freightQuotes.close")}
               </button>
             </div>
-            <PublicQuotePage
+            <CabinaQuoteRequest
               key={editing.quote_number}
-              variant="platform"
               layout="sheet"
               editing={editing}
               onSaved={() => {

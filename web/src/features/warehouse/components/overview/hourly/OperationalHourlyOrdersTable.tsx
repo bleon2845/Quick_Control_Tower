@@ -7,7 +7,7 @@ import { buildOperationalOverviewExport } from "@/features/warehouse/components/
 import OverviewMethodology from "@/features/warehouse/components/overview/OverviewMethodology";
 import OperationalOverviewStatusGrid from "@/features/warehouse/components/overview/OperationalOverviewStatusGrid";
 import type { OperationalOverviewSection } from "@/types/operational-overview";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { EmptyState } from "@/shared/ui/state-message";
 import { useTranslation } from "@/i18n/LanguageProvider";
 

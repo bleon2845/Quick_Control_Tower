@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetEtlStatus } from "@/lib/api";
 import { formatLastSyncDateTime } from "@/lib/formatLastSync";
-import { visibleModules } from "@/features/platform/model/navigation";
+import { visibleModules } from "@/features/platform";
 import { PageHeader } from "@/shared/ui/page-header";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { StatusBadge, type BadgeTone } from "@/shared/ui/status-badge";

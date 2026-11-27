@@ -41,18 +41,18 @@ export default function CommercialFiltersPanel({
   };
 
   return (
-    <div className="mb-6 border-b border-ledger-rule border-t-[2px] border-t-ledger-ink py-4">
+    <div className="mb-6 border-b border-cabina-b1 border-t-[2px] border-t-cabina-t1 py-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-ledger-ink">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-cabina-t1">
           <Filter className="h-4 w-4" strokeWidth={1.75} aria-hidden />
           {t("commercial.filters")}
         </h2>
         <div className="flex items-center gap-3">
           {meta?.dataStatus?.message && meta.dataStatus.message !== "OK" && (
-            <p className="text-xs text-ledger-ink-2">{meta.dataStatus.message}</p>
+            <p className="text-xs text-cabina-t2">{meta.dataStatus.message}</p>
           )}
           {lastSyncLabel ? (
-            <span className="text-[10px] tabular-nums text-ledger-ink-2">
+            <span className="text-[10px] tabular-nums text-cabina-t2">
               {t("commercial.lastSync")}: {lastSyncLabel}
             </span>
           ) : null}
@@ -60,7 +60,7 @@ export default function CommercialFiltersPanel({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-1.5 text-xs font-medium text-ledger-ink-2 transition hover:border-ledger-ink hover:text-ledger-ink disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-[6px] border border-cabina-b1 bg-cabina-s1 px-3 py-1.5 text-xs font-medium text-cabina-t2 transition hover:border-cabina-t1 hover:text-cabina-t1 disabled:opacity-50"
             title={t("commercial.refresh")}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} strokeWidth={1.75} />
@@ -120,13 +120,13 @@ function FilterSelect({
 }) {
   return (
     <div>
-      <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-ledger-ink-2">
+      <label className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-cabina-t2">
         {label}
       </label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-[6px] border border-ledger-rule bg-ledger-surface px-3 py-2 text-sm text-ledger-ink"
+        className="w-full rounded-[6px] border border-cabina-b1 bg-cabina-s1 px-3 py-2 text-sm text-cabina-t1"
       >
         {options.map((o) => (
           <option key={o} value={o}>

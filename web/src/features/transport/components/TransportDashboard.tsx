@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { useBrokerageProgressiveDashboard } from "@/hooks/useBrokerageProgressiveDashboard";
+import { useBrokerageProgressiveDashboard } from "@/features/transport/hooks/useBrokerageProgressiveDashboard";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
 import { PageHeader } from "@/shared/ui/page-header";
 import { Button } from "@/shared/ui/button";
@@ -21,7 +21,7 @@ import {
   clientCumulativeOption,
   newClientsOption,
   repTrendOption,
-} from "@/components/brokerage/charts/options";
+} from "@/features/transport/charts/options";
 import { type BrokerageShipmentRow, type BrokerageTab } from "@/types/brokerage";
 
 /** Status accents understood by accentToStatus. */

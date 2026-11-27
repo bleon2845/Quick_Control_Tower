@@ -1,4 +1,4 @@
-import { ReceivingDashboardPage } from "@/features/warehouse/components/ReceivingDashboard";
+import { ReceivingDashboardPage } from "@/features/warehouse";
 
 export default function WarehouseReceivingDashboardPage() {
   return <ReceivingDashboardPage />;

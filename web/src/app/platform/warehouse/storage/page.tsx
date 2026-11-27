@@ -1,4 +1,4 @@
-import { WarehouseStoragePage } from "@/features/warehouse/components/storage/WarehouseStoragePage";
+import { WarehouseStoragePage } from "@/features/warehouse";
 
 export default function WarehouseStorageRoute() {
   return <WarehouseStoragePage />;

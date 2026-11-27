@@ -1,7 +1,7 @@
 "use client";
 
-import ImportDocumentsPage from "@/components/settings/ImportDocumentsPage";
+import { ImportDocumentsDesk } from "@/features/automations";
 
 export default function StatusAutomationsRoute() {
-  return <ImportDocumentsPage />;
+  return <ImportDocumentsDesk />;
 }

@@ -9,14 +9,14 @@ import {
   type ColDef,
   type ValueFormatterParams,
 } from "ag-grid-community";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { formatNumber } from "@/lib/kpiFormat";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type { CommercialFilterState, CommercialPriorityWorkRow } from "@/types/commercial";
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
-import "@/components/operational-overview/operational-overview-grid.css";
+import "@/shared/ui/operational-overview-grid.css";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -225,7 +225,7 @@ function PriorityWorkTablePanelInner({ filters, totalRows, fetchPage }: Props) {
   if (totalRows <= 0) return null;
 
   return (
-    <div className="mb-6 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
+    <div className="mb-6 overflow-hidden rounded-[6px] border border-cabina-b1 bg-cabina-s1">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-quick-yellow/15 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-quick-yellow/25 bg-quick-yellow/10">
@@ -235,7 +235,7 @@ function PriorityWorkTablePanelInner({ filters, totalRows, fetchPage }: Props) {
             <h3 className="truncate font-display text-sm font-bold uppercase tracking-wide text-cabina-t1 sm:text-base">
               {t("commercial.priorityWork")}
             </h3>
-            <p className="text-xs text-quick-gray-light">
+            <p className="text-xs text-cabina-t2">
               {totalRows.toLocaleString()} {t("commercial.tableRows")}
               {loading ? "…" : ""}
             </p>

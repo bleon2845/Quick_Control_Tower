@@ -84,7 +84,7 @@ export default function LazyCommercialTable({
   if (totalRows === 0) return null;
 
   return (
-    <div className="mb-3 overflow-hidden rounded-[6px] border border-ledger-rule bg-ledger-surface">
+    <div className="mb-3 overflow-hidden rounded-[6px] border border-cabina-b1 bg-cabina-s1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -92,14 +92,14 @@ export default function LazyCommercialTable({
       >
         <div>
           <h3 className="font-display text-sm font-bold uppercase text-cabina-t1 sm:text-base">{title}</h3>
-          <p className="text-xs text-quick-gray-light">
+          <p className="text-xs text-cabina-t2">
             {totalRows.toLocaleString()} {t("commercial.tableRows")}
           </p>
         </div>
         {open ? (
-          <ChevronUp className="h-5 w-5 text-quick-gray-light" />
+          <ChevronUp className="h-5 w-5 text-cabina-t2" />
         ) : (
-          <ChevronDown className="h-5 w-5 text-quick-gray-light" />
+          <ChevronDown className="h-5 w-5 text-cabina-t2" />
         )}
       </button>
 
@@ -122,7 +122,7 @@ export default function LazyCommercialTable({
                 fetchAllRowsForExport={fetchAllRowsForExport}
               />
               {totalPages > 1 && (
-                <div className="mt-3 flex items-center justify-between text-xs text-quick-gray-light">
+                <div className="mt-3 flex items-center justify-between text-xs text-cabina-t2">
                   <span>
                     {t("commercial.pageOf")
                       .replace("{page}", String(page))

@@ -125,7 +125,7 @@ export default function BrokerageFiltersPanel({
     formatLastSyncDateTime(meta?.quotesLastSync?.quickApp ?? null, locale) ?? "—";
 
   return (
-    <div className="glass-card mb-6 p-4">
+    <div className="rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card mb-6 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-quick-yellow">
           {t("brokerage.filtersTitle")}

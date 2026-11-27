@@ -1,3 +1,5 @@
+export { PublicLanguageSwitcher } from "@/features/landing/components/PublicLanguageSwitcher";
+export { OPEN_LOGIN_EVENT } from "@/features/landing/model/open-login";
 export { AgentsSection } from "@/features/landing/components/AgentsSection";
 export { BenefitsSection } from "@/features/landing/components/BenefitsSection";
 export { Hero } from "@/features/landing/components/Hero";

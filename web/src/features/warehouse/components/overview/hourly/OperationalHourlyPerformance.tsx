@@ -162,7 +162,7 @@ export function OperationalHourlyPickers({
                   #{rank}
                 </span>
                 {picker.state === "active" ? (
-                  <span className="absolute right-9 top-3 h-2 w-2 rounded-full bg-ledger-pos" aria-hidden />
+                  <span className="absolute right-9 top-3 h-2 w-2 rounded-full bg-cabina-pos" aria-hidden />
                 ) : null}
                 <div className="truncate pr-10 text-sm font-semibold leading-snug text-cabina-t1" title={displayPickerName(picker.user)}>
                   {displayPickerName(picker.user)}

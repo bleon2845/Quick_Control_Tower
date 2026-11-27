@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Truck, X } from "lucide-react";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { useQuoteSession } from "@/features/quotes/quote-session";
+import { useQuoteSession } from "@/features/quotes";
 
 const SEEN_KEY = "qct-bub";
 

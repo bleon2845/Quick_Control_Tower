@@ -1,5 +1,5 @@
 import type { EChartsOption } from "echarts";
-import type { FinanceChartPalette } from "@/components/finance/charts/options";
+import type { FinanceChartPalette } from "@/features/finance/charts/options";
 import {
   bdmGroupedBarOption,
   customerBlHeatmapOption,
@@ -7,7 +7,7 @@ import {
   ytdBlHeatmapOption,
   ytdMonthlyTotalOption,
   type YtdBlHeatmapView,
-} from "@/components/finance/charts/options";
+} from "@/features/finance/charts/options";
 import type { FinanceDashboard } from "@/types/finance";
 import { compactUsd } from "@/features/finance/model/format";
 

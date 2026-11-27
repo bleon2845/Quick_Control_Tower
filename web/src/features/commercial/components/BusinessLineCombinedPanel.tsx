@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { CommercialChartPanel } from "@/features/commercial/components/CommercialChart";
 import { SectionTitle } from "@/shared/ui/section-title";
-import { businessLineHeatmapOption } from "@/components/commercial/charts/options";
+import { businessLineHeatmapOption } from "@/features/commercial/charts/options";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type {
   CommercialBusinessLineHeatmap,
@@ -169,7 +169,7 @@ export default function BusinessLineCombinedPanel({
   return (
     <div className="mb-6">
       <SectionTitle title={t("commercial.businessLineCombined")} />
-      <p className="mb-3 text-xs text-ledger-ink-2">
+      <p className="mb-3 text-xs text-cabina-t2">
         {t("commercial.businessLineHeatmapHint")}
         {loading ? "…" : ""}
       </p>
@@ -198,7 +198,7 @@ export default function BusinessLineCombinedPanel({
           />
         ) : null}
         {!loading && !error && !hasOpen && !hasClosed ? (
-          <p className="py-6 text-center text-sm text-quick-gray-light">{t("commercial.noTableData")}</p>
+          <p className="py-6 text-center text-sm text-cabina-t2">{t("commercial.noTableData")}</p>
         ) : null}
       </div>
     </div>

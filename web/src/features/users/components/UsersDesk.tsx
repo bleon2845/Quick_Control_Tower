@@ -27,13 +27,10 @@ function viewKey(view: UserView): string {
 export default function UsersDesk() {
   const desk = useUsersAdmin();
   const { t, locale, user } = desk;
-  if (!user || !desk.canManage) return <BlockSkeleton />;
-
-  const loading = desk.usersQuery.isLoading || desk.profilesQuery.isLoading || desk.featuresQuery.isLoading;
-  const loadError = desk.usersQuery.error ?? desk.profilesQuery.error ?? desk.featuresQuery.error;
   const selected = desk.users.find((record) => record.id === desk.selectedId) ?? null;
 
   useEffect(() => {
+    if (!user || !desk.canManage) return;
     if (!selected || desk.formMode || desk.deleteTarget || desk.resendTarget) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
@@ -42,7 +39,12 @@ export default function UsersDesk() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [desk, selected]);
+  }, [desk, selected, user]);
+
+  if (!user || !desk.canManage) return <BlockSkeleton />;
+
+  const loading = desk.usersQuery.isLoading || desk.profilesQuery.isLoading || desk.featuresQuery.isLoading;
+  const loadError = desk.usersQuery.error ?? desk.profilesQuery.error ?? desk.featuresQuery.error;
   const counts = {
     all: desk.users.length,
     company: desk.users.filter((record) => record.userType === "company").length,

@@ -14,7 +14,7 @@ import {
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
-import "@/components/operational-overview/operational-overview-grid.css";
+import "@/shared/ui/operational-overview-grid.css";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 

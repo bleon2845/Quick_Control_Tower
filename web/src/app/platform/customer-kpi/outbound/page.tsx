@@ -1,4 +1,4 @@
-import OutboundDashboardView from "@/features/customer-kpi/components/OutboundDashboard";
+import { OutboundDashboardView } from "@/features/customer-kpi";
 
 export default function OutboundKpiRoute() {
   return <OutboundDashboardView />;

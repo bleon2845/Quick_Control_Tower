@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Menu, X } from "lucide-react";
-import LoginModal from "@/components/LoginModal";
-import { OPEN_LOGIN_EVENT } from "@/components/Header";
+import { LoginModal } from "@/features/auth";
+import { OPEN_LOGIN_EVENT } from "@/features/landing/model/open-login";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { ModulesMenu } from "@/features/landing/components/ModulesMenu";
 import { PublicLanguageSwitcher } from "@/features/landing/components/PublicLanguageSwitcher";
-import { useQuoteSession } from "@/features/quotes/quote-session";
+import { useQuoteSession } from "@/features/quotes";
 
 const NAV = [
   { href: "#plataforma", labelKey: "landing.chrome.nav.platform" },

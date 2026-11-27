@@ -13,7 +13,7 @@ import {
   apiGetFinanceWarehouseBilling,
   apiInvalidateFinanceCache,
 } from "@/lib/api";
-import { defaultFinanceFilters } from "@/hooks/useFinanceProgressiveDashboard";
+import { defaultFinanceFilters } from "@/features/finance/hooks/use-finance-dashboard";
 import { Button } from "@/shared/ui/button";
 import { PageHeader } from "@/shared/ui/page-header";
 import { RefreshIndicator } from "@/shared/ui/refresh-indicator";

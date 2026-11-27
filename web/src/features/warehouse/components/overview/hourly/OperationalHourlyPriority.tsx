@@ -285,7 +285,7 @@ export default function OperationalHourlyPriority({ priority, board }: Props) {
             <article
               key={tier}
               className="rounded-[8px] border border-cabina-b1 px-3 py-2.5"
-              style={{ boxShadow: `inset 0 4px 0 ${edge}`, background: must ? TIER_HEADER[tier] : "var(--ledger-surface)" }}
+              style={{ boxShadow: `inset 0 4px 0 ${edge}`, background: must ? TIER_HEADER[tier] : "var(--s1)" }}
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[12px] font-semibold text-cabina-t1">{t(`operationalOverview.hourly.${label}`)}</span>
@@ -536,7 +536,7 @@ function MustShipCell({
       count={client.mustShipToday}
       syncDelta={delta}
       statuses={statuses}
-      tone={{ background: "var(--ledger-surface)", dark: false }}
+      tone={{ background: "var(--s1)", dark: false }}
       numberColor={late ? HOURLY_COLORS.neg : HOURLY_COLORS.ink}
       frame
       center
@@ -611,7 +611,7 @@ function FlipCell({
     return (
       <div
         className={`flex h-full min-h-[58px] items-center justify-center rounded-[4px] text-[12px] ${
-          onDark ? "qct-dark bg-cabina-t1 text-white/35" : "bg-cabina-bg text-ledger-rule"
+          onDark ? "qct-dark bg-cabina-t1 text-white/35" : "bg-cabina-bg text-cabina-b1"
         }`}
         aria-hidden
       >
@@ -627,7 +627,7 @@ function FlipCell({
       aria-pressed={flipped}
       aria-label={label}
       onClick={() => onToggle(cellKey)}
-      className={`h-full min-h-[58px] w-full rounded-[4px] text-left outline-offset-2 transition-shadow [perspective:800px] hover:shadow-[inset_0_0_0_2px_rgba(28,27,25,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ledger-ink ${
+      className={`h-full min-h-[58px] w-full rounded-[4px] text-left outline-offset-2 transition-shadow [perspective:800px] hover:shadow-[inset_0_0_0_2px_rgba(28,27,25,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cabina-t1 ${
         darkText ? "qct-dark" : ""
       } ${frame ? "border-2 border-cabina-t1" : ""}`}
       style={{ background: tone.background }}

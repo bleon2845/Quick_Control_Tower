@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import PublicQuotePage from "@/components/quotes/PublicQuotePage";
+import { CabinaQuoteRequest } from "@/features/quotes";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -21,7 +21,7 @@ export default function TransportQuoteRegisterPage() {
   return (
     <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex text-cabina-t1 sm:-m-5 sm:p-5 lg:-m-6 lg:p-6">
       <PageHeader title={t("brokerage.freightQuotes.registerTitle")} subtitle={t("brokerage.freightQuotes.registerSubtitle")} />
-      <PublicQuotePage variant="platform" />
+      <CabinaQuoteRequest />
     </div>
   );
 }

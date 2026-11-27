@@ -3,10 +3,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiGetCommercialTable } from "@/lib/api";
-import { useCommercialProgressiveDashboard } from "@/hooks/useCommercialProgressiveDashboard";
+import { useCommercialProgressiveDashboard } from "@/features/commercial/hooks/useCommercialProgressiveDashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import { dealsCreatedComboOption } from "@/components/commercial/charts/options";
+import { dealsCreatedComboOption } from "@/features/commercial/charts/options";
 import CommercialFiltersPanel from "@/features/commercial/components/CommercialFiltersPanel";
 import FunnelFlipCardGrid from "@/features/commercial/components/FunnelFlipCardGrid";
 import PipelineByCommercialSection from "@/features/commercial/components/PipelineByCommercialSection";

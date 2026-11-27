@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { monthlyManagementOption } from "@/components/commercial/charts/options";
+import { monthlyManagementOption } from "@/features/commercial/charts/options";
 import { CommercialChartPanel } from "@/features/commercial/components/CommercialChart";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
@@ -58,7 +58,7 @@ export default function MonthlyManagementSection({ data }: Props) {
     return (
       <div className="mb-6">
         <SectionTitle title={t("commercial.monthlyManagement.title")} />
-        <p className="text-sm text-quick-gray-light">
+        <p className="text-sm text-cabina-t2">
           {t("commercial.monthlyManagement.empty")}
         </p>
       </div>

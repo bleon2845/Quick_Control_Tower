@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Boxes, PackageOpen, Users, Warehouse } from "lucide-react";
-import { StorageMapStage } from "@/features/storage-map/components/StorageMapStage";
 import {
+  StorageMapStage,
+  clientColorMap,
   fetchWarehouseLocationCatalog,
   fetchWarehouseOccupancy,
+  layoutFromCatalog,
+  rankClients,
+  slotColorMap,
   syncWarehouseLocationCatalog,
-} from "@/features/storage-map/catalog";
-import { clientColorMap, rankClients, slotColorMap } from "@/features/storage-map/clients";
-import { layoutFromCatalog } from "@/features/storage-map/layout";
-import type { OccupiedSlot, WarehouseLocationCatalog, WarehouseOccupancy } from "@/features/storage-map/types";
+} from "@/features/storage-map";
+import type { OccupiedSlot, WarehouseLocationCatalog, WarehouseOccupancy } from "@/features/storage-map";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { KpiCard, KpiCardSkeleton } from "@/shared/ui/kpi-card";
 import { PageHeader } from "@/shared/ui/page-header";

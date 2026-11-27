@@ -33,7 +33,7 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
   const showProbability = blockKey === "open";
 
   return (
-    <div className={embedded ? "mb-6" : "glass-card mb-4 p-4"}>
+    <div className={embedded ? "mb-6" : "rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card mb-4 p-4"}>
       <div
         className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${
           showProbability ? "lg:grid-cols-4" : ""
@@ -75,7 +75,7 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
         )}
       </div>
       <div className="mt-3">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-cabina-t2">
           {t("commercial.temporalView")}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -87,7 +87,7 @@ export default function CommercialBlockFilters({ meta, block, blockKey, onChange
               className={`rounded-md px-3 py-1 text-xs font-semibold uppercase transition ${
                 block.freq === opt.value
                   ? "bg-quick-yellow text-quick-black"
-                  : "border border-white/10 text-quick-gray-light hover:bg-white/5"
+                  : "border border-white/10 text-cabina-t2 hover:bg-white/5"
               }`}
             >
               {t(`commercial.${commercialFreqLabelKey(opt.value)}`)}
@@ -114,7 +114,7 @@ function FilterSelect({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-quick-gray-light">
+      <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-cabina-t2">
         {label}
       </label>
       <select

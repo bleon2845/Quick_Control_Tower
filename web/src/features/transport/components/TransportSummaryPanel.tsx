@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   transportRevenueGpOption,
   type TransportRevenueMetric,
-} from "@/components/brokerage/charts/options";
+} from "@/features/transport/charts/options";
 import TransportSummaryMethodologyNotice from "@/features/transport/components/TransportSummaryMethodologyNotice";
 import { TransportChartPanel } from "@/features/transport/components/TransportChart";
 import { apiGetBrokerageSummaryPanel } from "@/lib/api";
@@ -633,7 +633,7 @@ export default function TransportSummaryPanel({ filters }: { filters: BrokerageF
         <button
           type="button"
           onClick={() => setReload((n) => n + 1)}
-          className="mt-3 rounded-[6px] bg-ledger-ink px-4 py-2 text-sm font-semibold"
+          className="mt-3 rounded-[6px] bg-cabina-t1 px-4 py-2 text-sm font-semibold"
           style={{ color: "#F4F1E8" }}
         >
           {t("brokerage.retry")}

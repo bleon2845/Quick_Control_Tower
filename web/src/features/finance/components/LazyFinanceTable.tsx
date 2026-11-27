@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import TableCsvExportButton from "@/components/kpi/TableCsvExportButton";
+import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { fetchAllTablePages } from "@/lib/exportTableCsv";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { Button } from "@/shared/ui/button";
