@@ -9,7 +9,7 @@ import type {
   CommercialPipelineRow,
 } from "@/types/commercial";
 import {
-  LEDGER_COLORS,
+  SERIES_COLORS,
   ECHART_BASE,
   axisStyle,
   tooltipStyle,
@@ -19,8 +19,8 @@ import {
 import { chartMotion } from "@/shared/ui/charts/echartsCore";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
 
-const TOTAL_DOT = LEDGER_COLORS.neutral;
-const WON_DOT = LEDGER_COLORS.gold;
+const TOTAL_DOT = SERIES_COLORS.neutral;
+const WON_DOT = SERIES_COLORS.gold;
 
 function moneyCompact(n: number): string {
   if (!Number.isFinite(n)) return "$0";
@@ -92,17 +92,17 @@ export function pipelineDumbbellOption(
       max: xMax,
       ...axisStyle(),
       axisLabel: {
-        color: LEDGER_COLORS.ink2,
+        color: SERIES_COLORS.ink2,
         formatter: (v: number) => moneyCompact(v),
       },
-      splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
+      splitLine: { lineStyle: { color: SERIES_COLORS.ruleSoft, type: "dashed" } },
     },
     yAxis: {
       type: "category",
       data: categories,
       ...axisStyle(),
       axisLabel: {
-        color: LEDGER_COLORS.ink,
+        color: SERIES_COLORS.ink,
         fontSize: 11,
         fontWeight: 600,
         width: 150,
@@ -113,8 +113,8 @@ export function pipelineDumbbellOption(
           return `{name|${name}}\n{sub|${rowTotalDeals(r)} total · ${rowWonDeals(r)} won · ${formatPct(r.conversionPct)}}`;
         },
         rich: {
-          name: { color: LEDGER_COLORS.ink, fontWeight: 600, fontSize: 11, lineHeight: 16 },
-          sub: { color: LEDGER_COLORS.ink3, fontSize: 10, lineHeight: 14, fontWeight: 400 },
+          name: { color: SERIES_COLORS.ink, fontWeight: 600, fontSize: 11, lineHeight: 16 },
+          sub: { color: SERIES_COLORS.ink3, fontSize: 10, lineHeight: 14, fontWeight: 400 },
         },
       },
     },
@@ -145,7 +145,7 @@ export function pipelineDumbbellOption(
                   x2: wonPt[0],
                   y2: wonPt[1],
                 },
-                style: { stroke: LEDGER_COLORS.rule, lineWidth: 2 },
+                style: { stroke: SERIES_COLORS.rule, lineWidth: 2 },
                 silent: true,
               },
               {
@@ -164,7 +164,7 @@ export function pipelineDumbbellOption(
                   text: `$${formatNumber(Math.round(totalVal))}`,
                   x: totalPt[0],
                   y: totalPt[1] - 14,
-                  fill: LEDGER_COLORS.ink,
+                  fill: SERIES_COLORS.ink,
                   font: "10px Inter, sans-serif",
                   align: "center",
                   verticalAlign: "bottom",
@@ -219,8 +219,8 @@ export function dealsCreatedComboOption(
   const targetTotal = chart.target ?? 80;
   const targetPerOwner = chart.targetPerOwner ?? 20;
   const showBarLabels = chart.periods.length <= 24;
-  const targetColor = LEDGER_COLORS.neg;
-  const complianceColor = LEDGER_COLORS.compliance;
+  const targetColor = SERIES_COLORS.neg;
+  const complianceColor = SERIES_COLORS.compliance;
 
   const compliance =
     chart.compliancePct ??
@@ -270,7 +270,7 @@ export function dealsCreatedComboOption(
         data: chart.periods,
         ...axisStyle(),
         axisLabel: {
-          color: LEDGER_COLORS.ink2,
+          color: SERIES_COLORS.ink2,
           rotate: chart.periods.length > 12 ? 45 : 0,
         },
       },
@@ -289,7 +289,7 @@ export function dealsCreatedComboOption(
           min: 0,
           max: rightMax,
           ...axisStyle(),
-          axisLabel: { color: LEDGER_COLORS.ink2, formatter: "{value}%" },
+          axisLabel: { color: SERIES_COLORS.ink2, formatter: "{value}%" },
           splitLine: { show: false },
         },
       ],
@@ -328,7 +328,7 @@ export function dealsCreatedComboOption(
       data: chart.periods,
       ...axisStyle(),
       axisLabel: {
-        color: LEDGER_COLORS.ink2,
+        color: SERIES_COLORS.ink2,
         rotate: chart.periods.length > 12 ? 45 : 0,
       },
     },
@@ -347,7 +347,7 @@ export function dealsCreatedComboOption(
         min: 0,
         max: rightMax,
         ...axisStyle(),
-        axisLabel: { color: LEDGER_COLORS.ink2, formatter: "{value}%" },
+        axisLabel: { color: SERIES_COLORS.ink2, formatter: "{value}%" },
         splitLine: { show: false },
       },
     ],
@@ -356,7 +356,7 @@ export function dealsCreatedComboOption(
         name: "Deals Created",
         type: "bar",
         data: chart.totalDeals,
-        itemStyle: { color: LEDGER_COLORS.ink },
+        itemStyle: { color: SERIES_COLORS.ink },
         label: showBarLabels ? barCountLabel() : { show: false },
         yAxisIndex: 0,
         z: 1,
@@ -385,22 +385,22 @@ export function prospectingProbabilityBarOption(
     legend: {
       ...legendStyle(),
       bottom: 0,
-      textStyle: { color: LEDGER_COLORS.ink2 },
+      textStyle: { color: SERIES_COLORS.ink2 },
     },
     grid: { left: 48, right: 24, top: 32, bottom: 56, containLabel: true },
     xAxis: {
       type: "category",
       data: chart.periods,
       ...axis,
-      axisLabel: { color: LEDGER_COLORS.ink2, rotate: chart.periods.length > 12 ? 45 : 0 },
+      axisLabel: { color: SERIES_COLORS.ink2, rotate: chart.periods.length > 12 ? 45 : 0 },
     },
     yAxis: {
       type: "value",
       minInterval: 1,
       name: "Deals",
-      nameTextStyle: { color: LEDGER_COLORS.ink3 },
-      axisLabel: { color: LEDGER_COLORS.ink2 },
-      splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
+      nameTextStyle: { color: SERIES_COLORS.ink3 },
+      axisLabel: { color: SERIES_COLORS.ink2 },
+      splitLine: { lineStyle: { color: SERIES_COLORS.ruleSoft, type: "dashed" } },
     },
     series: chart.series.map((s, idx) => ({
       name: s.name,
@@ -411,7 +411,7 @@ export function prospectingProbabilityBarOption(
       label: {
         show: chart.periods.length <= 24,
         position: "top",
-        color: LEDGER_COLORS.labelOutside,
+        color: SERIES_COLORS.labelOutside,
         fontSize: 10,
         fontFamily: "Inter",
       },
@@ -447,7 +447,7 @@ function barCountLabel() {
       return Number.isFinite(n) ? formatNumber(n) : "";
     },
     fontSize: 10,
-    color: LEDGER_COLORS.labelOnDark,
+    color: SERIES_COLORS.labelOnDark,
   };
 }
 
@@ -504,11 +504,11 @@ function wonLineSeries(wonPct: number[]) {
     symbol: "circle",
     symbolSize: 8,
     itemStyle: {
-      color: LEDGER_COLORS.pos,
-      borderColor: LEDGER_COLORS.pos,
+      color: SERIES_COLORS.pos,
+      borderColor: SERIES_COLORS.pos,
       borderWidth: 2,
     },
-    lineStyle: { color: LEDGER_COLORS.pos, width: 2 },
+    lineStyle: { color: SERIES_COLORS.pos, width: 2 },
     label: {
       show: true,
       position: "top",
@@ -519,7 +519,7 @@ function wonLineSeries(wonPct: number[]) {
         return Number.isFinite(n) ? formatPct(n) : "";
       },
       fontSize: 11,
-      color: LEDGER_COLORS.ink,
+      color: SERIES_COLORS.ink,
     },
     yAxisIndex: 1,
     z: 3,
@@ -530,10 +530,10 @@ function ownerBarColor(_preferred: string | undefined, idx: number): string {
   return seriesColor(idx);
 }
 
-const CREATED_LINE = LEDGER_COLORS.neutral;
-const CLOSED_LINE = LEDGER_COLORS.gold;
-const TARGET_RED = LEDGER_COLORS.neg;
-const WON_PCT_GREEN = LEDGER_COLORS.pos;
+const CREATED_LINE = SERIES_COLORS.neutral;
+const CLOSED_LINE = SERIES_COLORS.gold;
+const TARGET_RED = SERIES_COLORS.neg;
+const WON_PCT_GREEN = SERIES_COLORS.pos;
 
 /** Single commercial: monthly created vs closed (won) + target 20 + % Won. */
 export function monthlyManagementOption(
@@ -585,7 +585,7 @@ export function monthlyManagementOption(
           const isPct = name === wonPctLabel;
           const text = isPct ? formatPct(val) : formatNumber(val);
           lines.push(
-            `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${String(p.color ?? LEDGER_COLORS.ink3)};margin-right:6px"></span>${name}: ${text}`,
+            `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${String(p.color ?? SERIES_COLORS.ink3)};margin-right:6px"></span>${name}: ${text}`,
           );
         }
         return lines.join("<br/>");
@@ -600,7 +600,7 @@ export function monthlyManagementOption(
       data: periodLabels,
       boundaryGap: false,
       ...axisStyle(),
-      axisLabel: { color: LEDGER_COLORS.ink, fontWeight: 600 },
+      axisLabel: { color: SERIES_COLORS.ink, fontWeight: 600 },
     },
     yAxis: [
       {
@@ -608,14 +608,14 @@ export function monthlyManagementOption(
         min: 0,
         max: leftMax,
         ...axisStyle(),
-        splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" } },
+        splitLine: { lineStyle: { color: SERIES_COLORS.ruleSoft, type: "dashed" } },
       },
       {
         type: "value",
         min: 0,
         max: rightMax,
         axisLabel: {
-          color: LEDGER_COLORS.ink2,
+          color: SERIES_COLORS.ink2,
           formatter: (v: number) => `${formatNumber(v)}%`,
         },
         splitLine: { show: false },
@@ -635,7 +635,7 @@ export function monthlyManagementOption(
         label: {
           show: true,
           position: "right",
-          color: LEDGER_COLORS.ink,
+          color: SERIES_COLORS.ink,
           fontSize: 11,
           fontWeight: 600,
           formatter: (p: { dataIndex?: number; value?: number }) =>
@@ -752,22 +752,22 @@ export function businessLineHeatmapOption(matrix: CommercialBusinessLineHeatmap)
       data: bls,
       splitArea: { show: true },
       axisTick: { alignWithLabel: true },
-      axisLabel: { color: LEDGER_COLORS.ink2, fontSize: 10, fontWeight: 700 },
+      axisLabel: { color: SERIES_COLORS.ink2, fontSize: 10, fontWeight: 700 },
     },
     yAxis: {
       type: "category",
       data: owners,
       splitArea: { show: true },
       inverse: true,
-      axisLabel: { color: LEDGER_COLORS.ink, fontSize: 11, fontWeight: 600 },
+      axisLabel: { color: SERIES_COLORS.ink, fontSize: 11, fontWeight: 600 },
     },
     visualMap: {
       type: "piecewise",
       pieces: [
-        { lt: 0, color: LEDGER_COLORS.neutralBg, label: "—" },
-        { gte: 0, lt: 33, color: LEDGER_COLORS.negBg, label: "< 33%" },
-        { gte: 33, lt: 66, color: LEDGER_COLORS.midBg, label: "33–66%" },
-        { gte: 66, color: LEDGER_COLORS.posBg, label: "≥ 66%" },
+        { lt: 0, color: SERIES_COLORS.neutralBg, label: "—" },
+        { gte: 0, lt: 33, color: SERIES_COLORS.negBg, label: "< 33%" },
+        { gte: 33, lt: 66, color: SERIES_COLORS.midBg, label: "33–66%" },
+        { gte: 66, color: SERIES_COLORS.posBg, label: "≥ 66%" },
       ],
       calculable: false,
       orient: "horizontal",
@@ -775,13 +775,13 @@ export function businessLineHeatmapOption(matrix: CommercialBusinessLineHeatmap)
       bottom: 4,
       itemWidth: 14,
       itemHeight: 10,
-      textStyle: { color: LEDGER_COLORS.ink2, fontSize: 10 },
+      textStyle: { color: SERIES_COLORS.ink2, fontSize: 10 },
     },
     series: [
       {
         type: "heatmap",
         data,
-        itemStyle: { borderColor: LEDGER_COLORS.surface, borderWidth: 2 },
+        itemStyle: { borderColor: SERIES_COLORS.surface, borderWidth: 2 },
         label: {
           show: true,
           formatter: (p: CallbackDataParams) => {
@@ -796,7 +796,7 @@ export function businessLineHeatmapOption(matrix: CommercialBusinessLineHeatmap)
           fontSize: 10,
           lineHeight: 13,
           fontWeight: "bold",
-          color: LEDGER_COLORS.ink,
+          color: SERIES_COLORS.ink,
         },
         emphasis: { itemStyle: { shadowBlur: 6 } },
       },

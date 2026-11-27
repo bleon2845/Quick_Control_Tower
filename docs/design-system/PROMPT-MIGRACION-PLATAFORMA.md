@@ -34,18 +34,11 @@ Antes de empezar, haz commit del trabajo en curso de Warehouse Receiving (`web/s
 
 `npm run lint` ejecuta `next lint` y `web/scripts/check-design.mjs`. ESLint prohíbe importar `@/components` y `@/components/*` desde `src/features`, `src/shared` y `src/app`. Si `web/src/components/` vuelve a existir, la revisión falla.
 
-La revisión de tokens mira `className` y `style` en `src/features`, `src/shared` y `src/app/platform`. Falla con `ledger-`, `data-theme="ledger"`, `glass-card`, `quick-gray` o un hex que no esté en la lista de abajo. Un módulo solo importa otro por `web/src/features/<modulo>/index.ts`.
+La revisión mira el archivo completo en `src/features`, `src/shared`, `src/app/platform` y `src/lib`. Falla con el nombre de tema retirado, `glass-card`, `quick-gray` o un hex que no esté declarado en `web/src/styles/cabina-tokens.css`. Un módulo solo importa otro por `web/src/features/<modulo>/index.ts`.
 
-No se revisan estos archivos, porque su color es el de Grafito, el acceso o la escena 3D:
+No se revisan `features/landing/` (lienzo de puntos) ni `features/storage-map/` (escena 3D). El acceso, el encabezado de cotización y el formulario sí se revisan.
 
-- `features/landing/`
-- `features/auth/`
-- `features/storage-map/`
-- `features/quotes/components/QuoteRequestForm.tsx` (clases `ledger-*` del formulario público; la piel de plataforma las reasigna)
-- `features/quotes/components/QuotePageHeader.tsx` (barra de `/quotes`)
-- `shared/ui/language-switcher.tsx` (píldora oscura compartida con la página pública)
-
-Hex ya aprobados, sin token del mismo valor: `#0E1013`, `#111111`, `#141414`, `#1C1B19`, `#8D887D`, `#A5A5A5`, `#A8332B`, `#B8860B`, `#BDB8AC`, `#E3DED3`, `#EDEEF0`, `#F0EDE6`, `#F4F1E8`, `#F4F1EA`, `#F6E3DF`, `#FBFAF7`, `#FDD402`. El lavado de error sigue en `#A8332B` / `#F6E3DF`; `--neg` es otro rojo.
+`approvedHex` está vacío. Un hex de ECharts vale solo si el mismo valor ya es un token, porque el canvas no acepta `var()`. El lavado de error sigue en `#A8332B` / `#F6E3DF`; `--neg` es otro rojo.
 
 Las imágenes `*.jpg` sin ruta están en `design-proposals/ct-cabina-2026-11/web/img/views/`. Las `A_Grafito_*` están en `design-proposals/ct-cabina-2026-11/`. Las láminas están en `docs/design-system/img/`.
 

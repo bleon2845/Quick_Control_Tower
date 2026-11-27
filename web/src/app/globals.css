@@ -175,20 +175,20 @@
   }
 }
 
-/* Ledger theme — Finances only. Dark defaults above stay unchanged. */
-/* Public site (landing and /quotes): Ledger tokens only, without the platform remaps. */
+/* Quote theme — Finances only. Dark defaults above stay unchanged. */
+/* Public site (landing and /quotes): Quote tokens only, without the platform remaps. */
 [data-quote-skin="cabina"] {
-  --ledger-paper: #0e1013;
-  --ledger-surface: #15181d;
-  --ledger-rule: #2c313a;
-  --ledger-rule-soft: #23272e;
-  --ledger-ink: #edeef0;
-  --ledger-ink-2: #a6aab2;
+  --quote-paper: #0e1013;
+  --quote-surface: #15181d;
+  --quote-rule: #2c313a;
+  --quote-rule-soft: #23272e;
+  --quote-ink: #edeef0;
+  --quote-ink-2: #a6aab2;
   --quote-label: #ffffff;
-  --ledger-ink-3: #6e737c;
-  --ledger-neg: #f0a8a2;
-  --ledger-neg-bg: rgba(168, 51, 43, 0.2);
-  --ledger-mid: #fdd402;
+  --quote-ink-3: #6e737c;
+  --quote-neg: #f0a8a2;
+  --quote-neg-bg: rgba(168, 51, 43, 0.2);
+  --quote-mid: #fdd402;
   --quote-action-bg: #fdd402;
   --quote-action-fg: #141414;
   color-scheme: dark;
@@ -215,106 +215,106 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
 }
 
 .qct-public:not([data-quote-skin="cabina"]) {
-  --ledger-paper: #faf8f4;
-  --ledger-surface: #ffffff;
-  --ledger-rule: #d9d4c8;
-  --ledger-rule-soft: #e8e4da;
-  --ledger-ink: #1c1b19;
-  --ledger-ink-2: #5c5850;
-  --ledger-ink-3: #8d887d;
-  --ledger-pos: #1f6f4a;
-  --ledger-pos-bg: #e6f0e8;
-  --ledger-mid: #8a6400;
-  --ledger-mid-bar: #fdd402;
-  --ledger-mid-bg: #fbf3d0;
-  --ledger-neg: #a8332b;
-  --ledger-neg-bg: #f6e3df;
-  --ledger-neutral: #a9a498;
-  --ledger-neutral-bg: #f0ede6;
+  --quote-paper: #faf8f4;
+  --quote-surface: #ffffff;
+  --quote-rule: #d9d4c8;
+  --quote-rule-soft: #e8e4da;
+  --quote-ink: #1c1b19;
+  --quote-ink-2: #5c5850;
+  --quote-ink-3: #8d887d;
+  --quote-pos: #1f6f4a;
+  --quote-pos-bg: #e6f0e8;
+  --quote-mid: #8a6400;
+  --quote-mid-bar: #fdd402;
+  --quote-mid-bg: #fbf3d0;
+  --quote-neg: #a8332b;
+  --quote-neg-bg: #f6e3df;
+  --quote-neutral: #a9a498;
+  --quote-neutral-bg: #f0ede6;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) {
-  --ledger-paper: #faf8f4;
-  --ledger-surface: #ffffff;
-  --ledger-rule: #d9d4c8;
-  --ledger-rule-soft: #e8e4da;
-  --ledger-ink: #1c1b19;
-  --ledger-ink-2: #5c5850;
-  --ledger-ink-3: #8d887d;
-  --ledger-pos: #1f6f4a;
-  --ledger-pos-bg: #e6f0e8;
-  --ledger-mid: #8a6400;
-  --ledger-mid-bar: #fdd402;
-  --ledger-mid-bg: #fbf3d0;
-  --ledger-neg: #a8332b;
-  --ledger-neg-bg: #f6e3df;
-  --ledger-neutral: #a9a498;
-  --ledger-neutral-bg: #f0ede6;
-  --section-title-color: var(--ledger-ink);
+[data-theme="cabina"] {
+  --quote-paper: #faf8f4;
+  --quote-surface: #ffffff;
+  --quote-rule: #d9d4c8;
+  --quote-rule-soft: #e8e4da;
+  --quote-ink: #1c1b19;
+  --quote-ink-2: #5c5850;
+  --quote-ink-3: #8d887d;
+  --quote-pos: #1f6f4a;
+  --quote-pos-bg: #e6f0e8;
+  --quote-mid: #8a6400;
+  --quote-mid-bar: #fdd402;
+  --quote-mid-bg: #fbf3d0;
+  --quote-neg: #a8332b;
+  --quote-neg-bg: #f6e3df;
+  --quote-neutral: #a9a498;
+  --quote-neutral-bg: #f0ede6;
+  --section-title-color: var(--chart-ink);
   --section-title-font: var(--font-serif), Georgia, serif;
   --section-title-size: 20px;
   --section-title-weight: 400;
   --section-title-tracking: 0;
   --section-title-transform: none;
-  --section-title-border-top: 2px solid var(--ledger-ink);
-  --section-title-border-bottom: 1px solid var(--ledger-rule);
+  --section-title-border-top: 2px solid var(--chart-ink);
+  --section-title-border-bottom: 1px solid var(--chart-rule);
   --section-title-padding-top: 0.75rem;
-  --section-updated-color: var(--ledger-ink-3);
-  --section-refresh-border: var(--ledger-rule);
-  --section-refresh-color: var(--ledger-ink-2);
-  --chart-card-title-color: var(--ledger-ink);
+  --section-updated-color: var(--chart-muted);
+  --section-refresh-border: var(--chart-rule);
+  --section-refresh-color: var(--chart-label);
+  --chart-card-title-color: var(--chart-ink);
   --chart-card-title-size: 13px;
-  --chart-card-subtitle-color: var(--ledger-ink-3);
-  --chart-card-border: var(--ledger-rule);
-  --refresh-indicator-border: var(--ledger-rule);
-  --refresh-indicator-bg: var(--ledger-surface);
-  --refresh-indicator-track: var(--ledger-rule-soft);
-  --refresh-indicator-accent: var(--ledger-ink);
-  --refresh-indicator-text: var(--ledger-ink-2);
-  --finance-spinner-border: var(--ledger-ink);
-  --finance-error-border: var(--ledger-neg);
-  --finance-error-bg: var(--ledger-neg-bg);
-  --finance-error-text: var(--ledger-neg);
+  --chart-card-subtitle-color: var(--chart-muted);
+  --chart-card-border: var(--chart-rule);
+  --refresh-indicator-border: var(--chart-rule);
+  --refresh-indicator-bg: var(--chart-surface);
+  --refresh-indicator-track: var(--chart-rule-soft);
+  --refresh-indicator-accent: var(--chart-ink);
+  --refresh-indicator-text: var(--chart-label);
+  --finance-spinner-border: var(--chart-ink);
+  --finance-error-border: var(--error-ink);
+  --finance-error-bg: var(--error-wash);
+  --finance-error-text: var(--error-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .text-white {
-  color: var(--ledger-ink);
+[data-theme="cabina"] .text-white {
+  color: var(--chart-ink);
 }
 
 /* Ink-filled buttons keep cream text; `.text-white` remap would hide the label. */
-:is([data-theme="ledger"], [data-theme="cabina"]) button.bg-ledger-ink,
-:is([data-theme="ledger"], [data-theme="cabina"]) button[class*="bg-ledger-ink"] {
-  color: #f4f1e8;
+[data-theme="cabina"] button.bg-quote-ink,
+[data-theme="cabina"] button[class*="bg-quote-ink"] {
+  color: var(--on-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [class*="text-quick-gray-light"] {
-  color: var(--ledger-ink-2);
+[data-theme="cabina"] [class*="text-bar-muted"] {
+  color: var(--chart-label);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [class*="text-quick-yellow"] {
-  color: var(--ledger-ink);
+[data-theme="cabina"] [class*="text-quick-yellow"] {
+  color: var(--chart-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .text-emerald-400 {
-  color: var(--ledger-pos);
+[data-theme="cabina"] .text-emerald-400 {
+  color: var(--quote-pos);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .text-amber-300 {
-  color: var(--ledger-mid);
+[data-theme="cabina"] .text-amber-300 {
+  color: var(--quote-mid);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .text-red-300,
-:is([data-theme="ledger"], [data-theme="cabina"]) .text-red-400 {
-  color: var(--ledger-neg);
+[data-theme="cabina"] .text-red-300,
+[data-theme="cabina"] .text-red-400 {
+  color: var(--quote-neg);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table-wrap {
-  background: var(--ledger-surface);
-  border-color: var(--ledger-rule);
+[data-theme="cabina"] .fin-table-wrap {
+  background: var(--quote-surface);
+  border-color: var(--quote-rule);
   box-shadow: none;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table thead th {
+[data-theme="cabina"] .fin-table thead th {
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
   font-weight: 600 !important;
@@ -323,118 +323,118 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   border-bottom: 2px solid #fdd402 !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td {
-  background-color: var(--ledger-surface) !important;
-  color: var(--ledger-ink) !important;
-  border: 1px solid var(--ledger-rule-soft) !important;
+[data-theme="cabina"] .fin-table tbody td {
+  background-color: var(--quote-surface) !important;
+  color: var(--quote-ink) !important;
+  border: 1px solid var(--quote-rule-soft) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-catalog thead th {
+[data-theme="cabina"] .fin-table.fin-table-catalog thead th {
   font-size: 10px !important;
   letter-spacing: 0.04em;
   padding: 8px 10px;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-catalog tbody td {
+[data-theme="cabina"] .fin-table.fin-table-catalog tbody td {
   font-weight: 400 !important;
   font-size: 0.75rem !important;
   line-height: 1.35;
   padding: 6px 10px;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody tr:hover td {
-  background-color: var(--ledger-neutral-bg) !important;
+[data-theme="cabina"] .fin-table tbody tr:hover td {
+  background-color: var(--quote-neutral-bg) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody tr.fin-total-row td {
+[data-theme="cabina"] .fin-table tbody tr.fin-total-row td {
   background-color: #f0ede6 !important;
-  color: var(--ledger-ink) !important;
+  color: var(--quote-ink) !important;
   font-weight: 700 !important;
-  border-color: var(--ledger-rule-soft) !important;
-  border-top: 1px solid var(--ledger-ink) !important;
+  border-color: var(--quote-rule-soft) !important;
+  border-top: 1px solid var(--quote-ink) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-pos {
-  color: var(--ledger-pos) !important;
-  background-color: var(--ledger-pos-bg) !important;
+[data-theme="cabina"] .fin-table tbody td.fin-pos {
+  color: var(--quote-pos) !important;
+  background-color: var(--quote-pos-bg) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-neutral {
-  color: var(--ledger-mid) !important;
-  background-color: var(--ledger-mid-bg) !important;
+[data-theme="cabina"] .fin-table tbody td.fin-neutral {
+  color: var(--quote-mid) !important;
+  background-color: var(--quote-mid-bg) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table tbody td.fin-neg {
-  color: var(--ledger-neg) !important;
-  background-color: var(--ledger-neg-bg) !important;
+[data-theme="cabina"] .fin-table tbody td.fin-neg {
+  color: var(--quote-neg) !important;
+  background-color: var(--quote-neg-bg) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport {
+[data-theme="cabina"] .fin-table.fin-table-transport {
   font-size: 0.75rem !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport thead th {
+[data-theme="cabina"] .fin-table.fin-table-transport thead th {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: 10.5px !important;
   padding: 6px 5px !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody td {
+[data-theme="cabina"] .fin-table.fin-table-transport tbody td {
   font-size: 0.75rem !important;
   font-weight: 400 !important;
   line-height: 1.3;
   padding: 5px 5px !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody td.fin-left {
+[data-theme="cabina"] .fin-table.fin-table-transport tbody td.fin-left {
   font-weight: 600 !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .fin-table.fin-table-transport tbody tr.fin-total-row td {
+[data-theme="cabina"] .fin-table.fin-table-transport tbody tr.fin-total-row td {
   font-size: 0.75rem !important;
   padding: 5px 5px !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .finance-error {
-  border-color: var(--ledger-neg);
-  background: var(--ledger-neg-bg);
-  color: var(--ledger-neg);
+[data-theme="cabina"] .finance-error {
+  border-color: var(--quote-neg);
+  background: var(--quote-neg-bg);
+  color: var(--quote-neg);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .finance-empty {
-  background: var(--ledger-surface);
-  border: 1px solid var(--ledger-rule);
-  color: var(--ledger-ink-2);
+[data-theme="cabina"] .finance-empty {
+  background: var(--quote-surface);
+  border: 1px solid var(--quote-rule);
+  color: var(--quote-ink-2);
 }
 
 /*
- * Dark islands inside the ledger theme (the 3D storage map). They keep white text and
+ * Dark islands inside the quote theme (the 3D storage map). They keep white text and
  * dark form fields; the remaps above would otherwise paint dark ink on black.
  */
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark {
+[data-theme="cabina"] .qct-dark {
   color-scheme: dark;
   scrollbar-color: #3a3a3a transparent;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark .text-white {
+[data-theme="cabina"] .qct-dark .text-white {
   color: #ffffff;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark [class*="border-white/"] {
+[data-theme="cabina"] .qct-dark [class*="border-white/"] {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark select,
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark input:not([type="checkbox"]):not([type="radio"]) {
+[data-theme="cabina"] .qct-dark select,
+[data-theme="cabina"] .qct-dark input:not([type="checkbox"]):not([type="radio"]) {
   color-scheme: dark;
   background-color: #1a1a1a;
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark select:focus,
-:is([data-theme="ledger"], [data-theme="cabina"]) .qct-dark input:not([type="checkbox"]):not([type="radio"]):focus {
+[data-theme="cabina"] .qct-dark select:focus,
+[data-theme="cabina"] .qct-dark input:not([type="checkbox"]):not([type="radio"]):focus {
   border-color: #fdd402;
 }
 
@@ -459,16 +459,16 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   box-shadow: inset 0 0 0 1px rgba(40, 40, 36, 0.11);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field select,
-:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field input:not([type="checkbox"]):not([type="radio"]) {
+[data-theme="cabina"] .storage-field select,
+[data-theme="cabina"] .storage-field input:not([type="checkbox"]):not([type="radio"]) {
   background-color: transparent;
   border: 0;
-  color: var(--ledger-ink);
+  color: var(--quote-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .storage-field select option {
+[data-theme="cabina"] .storage-field select option {
   background-color: #ffffff;
-  color: var(--ledger-ink);
+  color: var(--quote-ink);
 }
 
 .storage-stage:fullscreen {
@@ -477,65 +477,65 @@ body[data-overlay-open="quote"] .qct-dot-canvas {
   border: 0;
 }
 
-html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
+html:has([data-theme="cabina"]) {
   color-scheme: light;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) select,
-:is([data-theme="ledger"], [data-theme="cabina"]) input:not([type="checkbox"]):not([type="radio"]) {
+[data-theme="cabina"] select,
+[data-theme="cabina"] input:not([type="checkbox"]):not([type="radio"]) {
   color-scheme: light;
   background-color: #ffffff;
   color: #1c1b19;
-  border-color: var(--ledger-rule);
+  border-color: var(--quote-rule);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .btn-secondary {
-  border-color: var(--ledger-rule);
-  color: var(--ledger-ink);
+[data-theme="cabina"] .btn-secondary {
+  border-color: var(--quote-rule);
+  color: var(--quote-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .btn-secondary:hover {
-  background-color: var(--ledger-neutral-bg);
-  border-color: var(--ledger-ink);
-  color: var(--ledger-ink);
+[data-theme="cabina"] .btn-secondary:hover {
+  background-color: var(--quote-neutral-bg);
+  border-color: var(--quote-ink);
+  color: var(--quote-ink);
 }
 
 /* Settings keeps dark utility classes. Remap the surfaces that would hide ink text. */
-:is([data-theme="ledger"], [data-theme="cabina"]) [class*="bg-quick-black"] {
-  background-color: var(--ledger-surface);
-  color: var(--ledger-ink);
+[data-theme="cabina"] [class*="bg-quick-black"] {
+  background-color: var(--quote-surface);
+  color: var(--quote-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [class*="border-white/"] {
-  border-color: var(--ledger-rule);
+[data-theme="cabina"] [class*="border-white/"] {
+  border-color: var(--quote-rule);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [class*="bg-quick-gray-dark"] {
-  background-color: var(--ledger-surface);
-  color: var(--ledger-ink);
+[data-theme="cabina"] [class*="bg-bar-panel"] {
+  background-color: var(--quote-surface);
+  color: var(--quote-ink);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .btn-primary {
+[data-theme="cabina"] .btn-primary {
   background-color: #1c1b19;
   color: #f4f1e8;
   box-shadow: none;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .btn-primary:hover {
+[data-theme="cabina"] .btn-primary:hover {
   background-color: #34332e;
   color: #f4f1e8;
 }
 
 /* Carbon table headers with the brand yellow rule. Beats yellow utilities and text remaps. */
-:is([data-theme="ledger"], [data-theme="cabina"]) thead,
-:is([data-theme="ledger"], [data-theme="cabina"]) thead tr,
-:is([data-theme="ledger"], [data-theme="cabina"]) thead th,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table thead th,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-compliance thead th,
-:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-quick-yellow"],
-:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-white"],
-:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="text-quick-black"],
-:is([data-theme="ledger"], [data-theme="cabina"]) thead th[class*="bg-quick-yellow"] {
+[data-theme="cabina"] thead,
+[data-theme="cabina"] thead tr,
+[data-theme="cabina"] thead th,
+[data-theme="cabina"] table.fin-table thead th,
+[data-theme="cabina"] table.fin-table.fin-table-compliance thead th,
+[data-theme="cabina"] thead th[class*="text-quick-yellow"],
+[data-theme="cabina"] thead th[class*="text-white"],
+[data-theme="cabina"] thead th[class*="text-quick-black"],
+[data-theme="cabina"] thead th[class*="bg-quick-yellow"] {
   background: #2a2925 !important;
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
@@ -544,60 +544,60 @@ html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
   border-bottom: 2px solid #fdd402 !important;
 }
 
-/* Transport Summary tables keep the light ledger header from the approved design. */
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead tr,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th {
+/* Transport Summary tables keep the light quote header from the approved design. */
+[data-theme="cabina"] table.transport-summary-table thead,
+[data-theme="cabina"] table.transport-summary-table thead tr,
+[data-theme="cabina"] table.transport-summary-table thead th {
   background: transparent !important;
   background-color: transparent !important;
-  color: var(--ledger-ink-2) !important;
+  color: var(--quote-ink-2) !important;
   font-size: 11.5px !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead tr {
+[data-theme="cabina"] table.transport-summary-table thead,
+[data-theme="cabina"] table.transport-summary-table thead tr {
   border-bottom: none !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th {
-  border-bottom: 1px solid var(--ledger-ink) !important;
+[data-theme="cabina"] table.transport-summary-table thead th {
+  border-bottom: 1px solid var(--quote-ink) !important;
   text-align: right !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.transport-summary-table thead th:first-child {
+[data-theme="cabina"] table.transport-summary-table thead th:first-child {
   text-align: left !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-row,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-cell,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-cell-label,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-cell-text,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-header-icon,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid .ag-icon {
+[data-theme="cabina"] .ops-overview-grid.ag-theme-alpine .ag-header,
+[data-theme="cabina"] .ops-overview-grid.ag-theme-alpine .ag-header-row,
+[data-theme="cabina"] .ops-overview-grid.ag-theme-alpine .ag-header-cell,
+[data-theme="cabina"] .ops-overview-grid .ag-header-cell-label,
+[data-theme="cabina"] .ops-overview-grid .ag-header-cell-text,
+[data-theme="cabina"] .ops-overview-grid .ag-header-icon,
+[data-theme="cabina"] .ops-overview-grid .ag-icon {
   background-color: #2a2925 !important;
   color: #f4f1e8 !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header,
-:is([data-theme="ledger"], [data-theme="cabina"]) .ops-overview-grid.ag-theme-alpine .ag-header-cell {
+[data-theme="cabina"] .ops-overview-grid.ag-theme-alpine .ag-header,
+[data-theme="cabina"] .ops-overview-grid.ag-theme-alpine .ag-header-cell {
   border-bottom: 2px solid #fdd402 !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog thead th {
+[data-theme="cabina"] table.fin-table.fin-table-catalog thead th {
   font-size: 10px !important;
   letter-spacing: 0.04em;
   padding: 8px 10px;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog tbody td {
+[data-theme="cabina"] table.fin-table.fin-table-catalog tbody td {
   font-weight: 400 !important;
   font-size: 0.75rem !important;
   line-height: 1.35;
   padding: 6px 10px;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog.fin-table-summary thead th {
+[data-theme="cabina"] table.fin-table.fin-table-catalog.fin-table-summary thead th {
   font-size: 0.875rem !important;
   font-weight: 700 !important;
   letter-spacing: 0.01em;
@@ -605,28 +605,28 @@ html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
   text-transform: uppercase;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog.fin-table-inbound thead th {
+[data-theme="cabina"] table.fin-table.fin-table-catalog.fin-table-inbound thead th {
   text-transform: uppercase;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog th.fin-week-start,
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog td.fin-week-start {
+[data-theme="cabina"] table.fin-table.fin-table-catalog th.fin-week-start,
+[data-theme="cabina"] table.fin-table.fin-table-catalog td.fin-week-start {
   box-shadow: inset 1px 0 0 #fdd402;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) table.fin-table.fin-table-catalog tr.fin-service-start > td {
+[data-theme="cabina"] table.fin-table.fin-table-catalog tr.fin-service-start > td {
   border-top: 2px solid #1c1b19 !important;
 }
 
-/* Cabina pages sit inside the ledger main. Keep the design canvas and card surfaces. */
-:is([data-theme="ledger"], [data-theme="cabina"]):has([data-theme="cabina"]) {
+/* Cabina pages sit inside the quote main. Keep the design canvas and card surfaces. */
+[data-theme="cabina"]:has([data-theme="cabina"]) {
   background-color: var(--bg);
   color: var(--t1);
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead tr,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] thead th {
+[data-theme="cabina"] [data-theme="cabina"] thead,
+[data-theme="cabina"] [data-theme="cabina"] thead tr,
+[data-theme="cabina"] [data-theme="cabina"] thead th {
   background: var(--th-bg) !important;
   background-color: var(--th-bg) !important;
   color: var(--y) !important;
@@ -635,41 +635,41 @@ html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
   border-bottom: 2px solid var(--th-accent) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] table.finance-cabina-table thead th {
+[data-theme="cabina"] [data-theme="cabina"] table.finance-cabina-table thead th {
   color: var(--th-tx) !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid.ag-theme-alpine {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid.ag-theme-alpine {
   --ag-header-background-color: #1f232a;
   --ag-header-foreground-color: #e6e8eb;
   --ag-header-cell-hover-background-color: #2a3038;
   --ag-alpine-active-color: #8d9199;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-row,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-comp-wrapper {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-row,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-comp-wrapper {
   background: #1f232a !important;
   background-color: #1f232a !important;
   color: #e6e8eb !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header {
   border-bottom: none !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell {
   border-bottom: 2px solid #fdd402 !important;
   box-shadow: none !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-label,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-text,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-label,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-text {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-label,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell-text,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-label,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-header-cell-text {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -679,27 +679,27 @@ html:has(:is([data-theme="ledger"], [data-theme="cabina"])) {
   text-decoration: none !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-icon,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-icon,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-icon,
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-icon {
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-icon,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-icon,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-cell:hover .ag-icon,
+[data-theme="cabina"] [data-theme="cabina"] :is(.commercial-cabina-grid, .transport-cabina-grid).ops-overview-grid .ag-header-active .ag-icon {
   color: #8d9199 !important;
   background: transparent !important;
 }
 
-:is([data-theme="ledger"], [data-theme="cabina"]) [data-theme="cabina"] .transport-cabina-grid .ag-row.transport-row-selected {
+[data-theme="cabina"] [data-theme="cabina"] .transport-cabina-grid .ag-row.transport-row-selected {
   background-color: rgba(253, 212, 2, 0.12) !important;
   box-shadow: inset 3px 0 0 #fdd402;
 }
 
-[data-quote-skin="platform"] .text-ledger-ink { color: var(--t1) !important; }
-[data-quote-skin="platform"] .text-ledger-ink-2,
-[data-quote-skin="platform"] .text-ledger-ink-3 { color: var(--t2) !important; }
-[data-quote-skin="platform"] .bg-ledger-surface,
-[data-quote-skin="platform"] .bg-ledger-paper { background-color: var(--s1) !important; }
-[data-quote-skin="platform"] .border-ledger-rule,
-[data-quote-skin="platform"] .border-ledger-rule-soft { border-color: var(--b1) !important; }
-[data-quote-skin="platform"] .bg-ledger-neg-bg { background-color: #f6e3df !important; }
-[data-quote-skin="platform"] .text-ledger-neg,
-[data-quote-skin="platform"] .border-ledger-neg { color: #a8332b !important; border-color: #a8332b !important; }
+[data-quote-skin="platform"] .text-quote-ink { color: var(--t1) !important; }
+[data-quote-skin="platform"] .text-quote-ink-2,
+[data-quote-skin="platform"] .text-quote-ink-3 { color: var(--t2) !important; }
+[data-quote-skin="platform"] .bg-quote-surface,
+[data-quote-skin="platform"] .bg-quote-paper { background-color: var(--s1) !important; }
+[data-quote-skin="platform"] .border-quote-rule,
+[data-quote-skin="platform"] .border-quote-rule-soft { border-color: var(--b1) !important; }
+[data-quote-skin="platform"] .bg-quote-neg-bg { background-color: #f6e3df !important; }
+[data-quote-skin="platform"] .text-quote-neg,
+[data-quote-skin="platform"] .border-quote-neg { color: #a8332b !important; border-color: #a8332b !important; }
 

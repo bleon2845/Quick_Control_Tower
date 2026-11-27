@@ -38,7 +38,7 @@ export default function QuotePageHeader() {
   const linkClass = (href: string) =>
     pathname === href
       ? "text-sm font-medium text-quick-yellow"
-      : "text-sm font-medium text-[#C9C5BC] transition-colors hover:text-quick-yellow";
+      : "text-sm font-medium text-nav-muted transition-colors hover:text-quick-yellow";
 
   return (
     <>
@@ -97,7 +97,7 @@ export default function QuotePageHeader() {
         </div>
 
         {isMobileMenuOpen && (
-          <div className="border-t border-white/10 bg-[#1a1a1a] lg:hidden">
+          <div className="border-t border-white/10 bg-bar-panel lg:hidden">
             <nav className="flex flex-col gap-1 px-4 py-4">
               {navLinks.map((link) =>
                 link.href.startsWith("/#") ? (
@@ -105,7 +105,7 @@ export default function QuotePageHeader() {
                     key={link.href}
                     href={link.href}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="rounded-lg px-4 py-3 text-sm font-medium text-quick-gray-light transition-colors hover:bg-white/5 hover:text-quick-yellow"
+                    className="rounded-lg px-4 py-3 text-sm font-medium text-bar-muted transition-colors hover:bg-white/5 hover:text-quick-yellow"
                   >
                     {link.label}
                   </a>
@@ -115,7 +115,7 @@ export default function QuotePageHeader() {
                     href={link.href}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={`rounded-lg px-4 py-3 text-sm font-medium transition-colors hover:bg-white/5 hover:text-quick-yellow ${
-                      pathname === link.href ? "text-quick-yellow" : "text-quick-gray-light"
+                      pathname === link.href ? "text-quick-yellow" : "text-bar-muted"
                     }`}
                   >
                     {link.label}

@@ -44,7 +44,7 @@ const CLOSED_STATUSES = new Set(["Won", "Lost", "Cancelled"]);
 
 type LineMetric = "quotes" | "sale";
 
-/** Inline on purpose: the Ledger theme remaps the `text-cabina-t1` class to ink. */
+/** Inline on purpose: the Quote theme remaps the `text-cabina-t1` class to ink. */
 const ON_DARK = "#FFFFFF";
 
 type QuoteMonthSummaryProps = {

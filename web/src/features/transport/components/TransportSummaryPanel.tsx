@@ -129,7 +129,7 @@ function Toggle<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.id)}
             className={`px-3.5 py-1.5 text-[12px] font-semibold transition ${
-              active ? "bg-[#141414]" : "bg-cabina-s1 text-cabina-t2 hover:text-cabina-t1"
+              active ? "bg-scrim" : "bg-cabina-s1 text-cabina-t2 hover:text-cabina-t1"
             }`}
             style={active ? { color: YELLOW } : undefined}
           >
@@ -282,7 +282,7 @@ function StageCards({ cards }: { cards: TransportSummaryStageCard[] }) {
                     </span>
                     <b className="text-right tabular-nums text-cabina-t1">{formatNumber(stage.count)}</b>
                     <span className="text-right text-[11px] tabular-nums text-cabina-t3">{usdShort(stage.amount)}</span>
-                    <span className="col-span-3 mt-1 h-1 rounded-sm bg-[#F0EDE6]">
+                    <span className="col-span-3 mt-1 h-1 rounded-sm bg-series-neutral-bg">
                       <span
                         className="block h-full rounded-sm"
                         style={{ width: `${(stage.count / max) * 100}%`, background: stageBarColor(stage.stage) }}
@@ -628,7 +628,7 @@ export default function TransportSummaryPanel({ filters }: { filters: BrokerageF
   }
   if (error && !data) {
     return (
-      <div className="rounded-[6px] border border-[#A8332B] bg-[#F6E3DF] p-5 text-center text-sm text-[#A8332B]">
+      <div className="rounded-[6px] border border-error-ink bg-error-wash p-5 text-center text-sm text-error-ink">
         <p>{error}</p>
         <button
           type="button"

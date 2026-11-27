@@ -61,4 +61,4 @@ Las imágenes están en `design-proposals/ct-cabina-2026-11/`:
 
 - Los tokens viven en `tokens.css` y se exponen a Tailwind en `web/tailwind.config.js` (ver la sección 9 de [01-fundamentos.md](01-fundamentos.md)).
 - Los componentes sin lógica de negocio van en `web/src/shared/ui/`. Los de un módulo, en `web/src/features/<modulo>/components/`, como indica `docs/architecture/target-architecture.md`.
-- Migración a Cabina clara terminada el 2026-11-27. `/platform/*` usa `data-theme="cabina"`. `web/src/components/` ya no existe. Las clases `ledger-*` que quedan están en el formulario de cotización; la piel de plataforma las reasigna a tokens de Cabina. Grafito no cambia.
+- Migración a Cabina clara terminada el 2026-11-27. `/platform/*` usa `data-theme="cabina"`. `web/src/components/` ya no existe. El formulario de cotización usa tokens `--quote-*`: Grafito en la piel pública y Cabina en la de plataforma. Grafito no cambia.

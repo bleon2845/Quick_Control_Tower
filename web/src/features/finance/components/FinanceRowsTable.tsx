@@ -9,9 +9,9 @@ type FinanceRowsTableProps = {
 };
 
 const CELL: Record<BadgeTone, string> = {
-  pos: "bg-[#E6F0E8] text-[#1F6F4A]",
-  neg: "bg-[#F6E3DF] text-[#A8332B]",
-  y: "bg-[#FBF3D0] text-[#8A6400]",
+  pos: "bg-series-pos-bg text-series-pos",
+  neg: "bg-error-wash text-error-ink",
+  y: "bg-series-mid-bg text-series-mid",
   warn: "bg-cabina-warn/10 text-cabina-warn",
   info: "bg-cabina-info/10 text-cabina-info",
   n: "bg-cabina-s3 text-cabina-t2",

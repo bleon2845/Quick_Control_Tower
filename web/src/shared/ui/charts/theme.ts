@@ -1,5 +1,5 @@
-/** Ledger palette — single source for platform charts. */
-export const LEDGER_COLORS = {
+/** Quote palette — single source for platform charts. */
+export const SERIES_COLORS = {
   paper: "#FAF8F4",
   surface: "#FFFFFF",
   rule: "#D9D4C8",
@@ -43,34 +43,34 @@ export const LEDGER_COLORS = {
 
 export const ECHART_BASE = {
   backgroundColor: "transparent",
-  textStyle: { color: LEDGER_COLORS.ink2, fontFamily: "inherit" },
+  textStyle: { color: SERIES_COLORS.ink2, fontFamily: "inherit" },
   grid: { left: 48, right: 48, top: 40, bottom: 32, containLabel: true },
 };
 
 export function axisStyle() {
   return {
-    axisLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft } },
-    axisLabel: { color: LEDGER_COLORS.ink2 },
-    splitLine: { lineStyle: { color: LEDGER_COLORS.ruleSoft, type: "dashed" as const } },
+    axisLine: { lineStyle: { color: SERIES_COLORS.ruleSoft } },
+    axisLabel: { color: SERIES_COLORS.ink2 },
+    splitLine: { lineStyle: { color: SERIES_COLORS.ruleSoft, type: "dashed" as const } },
   };
 }
 
 export function legendStyle() {
   return {
-    textStyle: { color: LEDGER_COLORS.ink2 },
+    textStyle: { color: SERIES_COLORS.ink2 },
     top: 0,
   };
 }
 
 export function tooltipStyle() {
   return {
-    backgroundColor: LEDGER_COLORS.surface,
-    borderColor: LEDGER_COLORS.rule,
-    textStyle: { color: LEDGER_COLORS.ink },
+    backgroundColor: SERIES_COLORS.surface,
+    borderColor: SERIES_COLORS.rule,
+    textStyle: { color: SERIES_COLORS.ink },
   };
 }
 
 export function seriesColor(index: number): string {
-  const palette = LEDGER_COLORS.series;
+  const palette = SERIES_COLORS.series;
   return palette[index % palette.length];
 }

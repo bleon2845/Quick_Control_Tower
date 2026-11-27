@@ -137,15 +137,15 @@ const PACKAGING_TYPES: Array<{ value: string; label: string; icon: LucideIcon }>
 ];
 
 const FIELD_CLASS =
-  "w-full rounded-lg border border-ledger-rule bg-ledger-surface px-3 py-2.5 text-sm text-ledger-ink outline-none transition-colors placeholder:text-ledger-ink-3 focus:border-ledger-ink focus:ring-2 focus:ring-quick-yellow/40";
+  "w-full rounded-lg border border-quote-rule bg-quote-surface px-3 py-2.5 text-sm text-quote-ink outline-none transition-colors placeholder:text-quote-ink-3 focus:border-quote-ink focus:ring-2 focus:ring-quick-yellow/40";
 
 const PRIMARY_BUTTON_CLASS =
-  "quote-action inline-flex items-center justify-center gap-2 rounded-md bg-[var(--quote-action-bg,#141414)] px-6 py-3 text-sm font-semibold text-[var(--quote-action-fg,#f4f1e8)] transition hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#d9d4c8] disabled:text-[#1c1b19]";
+  "quote-action inline-flex items-center justify-center gap-2 rounded-md bg-[var(--quote-action-bg,#141414)] px-6 py-3 text-sm font-semibold text-[var(--quote-action-fg,#f4f1e8)] transition hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-series-rule disabled:text-series-ink";
 
 const SECONDARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-5 py-3 text-sm font-semibold text-ledger-ink transition hover:border-ledger-ink active:scale-[0.98]";
+  "inline-flex items-center justify-center gap-2 rounded-md border border-quote-rule bg-quote-surface px-5 py-3 text-sm font-semibold text-quote-ink transition hover:border-quote-ink active:scale-[0.98]";
 
-const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--quote-label,var(--ledger-ink-2))]";
+const LABEL_CLASS = "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--quote-label,var(--quote-ink-2))]";
 
 const STEPS = [
   { id: "contact", label: "General details" },
@@ -885,7 +885,7 @@ export default function PublicQuotePage({
       data-quote-skin={studio ? "platform" : cabina ? "cabina" : undefined}
       className={
         platform
-          ? "relative text-ledger-ink"
+          ? "relative text-quote-ink"
           : embedded
             ? "relative px-6 py-16 font-plex text-grafito-d1 min-[961px]:px-8"
             : "qct-public relative min-h-screen overflow-hidden bg-grafito-ink px-6 py-28 font-plex text-grafito-d1 min-[961px]:px-8"
@@ -894,7 +894,7 @@ export default function PublicQuotePage({
       <div className={platform ? "relative" : "relative mx-auto w-full max-w-[1280px]"}>
         {sheet || cabina || studio ? null : (
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ledger-mid">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-quote-mid">
               {platform ? (editing ? `Editing ${editing.quote_number}` : "New quote") : "QUICK QUOTES"}
             </p>
             <StepNav
@@ -920,10 +920,10 @@ export default function PublicQuotePage({
           <>
             {sheet || cabina || studio ? null : (
               <div className="mt-8 max-w-xl">
-                <h1 className="font-serif text-4xl font-normal tracking-tight text-ledger-ink sm:text-5xl">
+                <h1 className="font-serif text-4xl font-normal tracking-tight text-quote-ink sm:text-5xl">
                   {stepCopy.title}
                 </h1>
-                <p className="mt-3 text-base text-ledger-ink-2">{stepCopy.subtitle}</p>
+                <p className="mt-3 text-base text-quote-ink-2">{stepCopy.subtitle}</p>
               </div>
             )}
 
@@ -936,7 +936,7 @@ export default function PublicQuotePage({
                   {cabina ? (
                     <>
                       <h2 id="quote-title" className="text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.chrome.quoteTitle")}</h2>
-                      <p className="mt-3 text-[16.5px] text-[#a6aab2]">{t("landing.chrome.quoteLead")}</p>
+                      <p className="mt-3 text-[16.5px] text-grafito-d2">{t("landing.chrome.quoteLead")}</p>
                     </>
                   ) : (
                     <h2 id="quote-title" className="text-[22px] font-semibold tracking-[-0.02em] text-cabina-t1">
@@ -962,12 +962,12 @@ export default function PublicQuotePage({
                   </div>
                 </div>
               ) : null}
-              <div className={cabina ? "relative z-[1] min-w-0 space-y-5 rounded-[18px] border border-[#2a2e35] bg-[#15181d] p-5 min-[1101px]:order-1 sm:p-6" : studio ? "relative z-[1] min-w-0 space-y-5 rounded-xl border border-cabina-b1 bg-cabina-s1 p-5 shadow-card min-[1101px]:order-1 sm:p-6" : "space-y-5"}>
+              <div className={cabina ? "relative z-[1] min-w-0 space-y-5 rounded-[18px] border border-grafito-line bg-grafito-ink2 p-5 min-[1101px]:order-1 sm:p-6" : studio ? "relative z-[1] min-w-0 space-y-5 rounded-xl border border-cabina-b1 bg-cabina-s1 p-5 shadow-card min-[1101px]:order-1 sm:p-6" : "space-y-5"}>
                 <Reveal key={`${step}-${draftKey}`}>
                   {sheet || step === "contact" ? (
-                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
-                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">General details</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Customer contact for this quote.</p>
+                    <section className="rounded-xl border border-quote-rule bg-quote-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-quote-ink">General details</h2>
+                      <p className="mt-1 text-sm text-quote-ink-2">Customer contact for this quote.</p>
                       <fieldset className={cabina || studio ? "mt-6 grid gap-4 sm:grid-cols-2" : "mt-6 max-w-xl space-y-4"}>
                         <legend className={LABEL_CLASS}>Customer contact</legend>
                         <CompanyNameField
@@ -1024,7 +1024,7 @@ export default function PublicQuotePage({
                         <div>
                           <label className={LABEL_CLASS} htmlFor="preparer-email">
                             Your email
-                            <span className="text-ledger-neg"> *</span>
+                            <span className="text-quote-neg"> *</span>
                           </label>
                           <select
                             id="preparer-email"
@@ -1039,7 +1039,7 @@ export default function PublicQuotePage({
                               </option>
                             ))}
                           </select>
-                          <p className="mt-1.5 text-xs text-ledger-ink-3">Email of the person completing this quote.</p>
+                          <p className="mt-1.5 text-xs text-quote-ink-3">Email of the person completing this quote.</p>
                         </div>
                         <TextField
                           id="email-subject"
@@ -1050,7 +1050,7 @@ export default function PublicQuotePage({
                           placeholder="Subject of the notification email"
                           onChange={(value) => setForm((current) => ({ ...current, emailSubject: value }))}
                         />
-                        <p className="-mt-2 text-xs text-ledger-ink-3">
+                        <p className="-mt-2 text-xs text-quote-ink-3">
                           Optional. Used as the email subject and to find the quote in the list.
                         </p>
                         <PhoneField
@@ -1070,15 +1070,15 @@ export default function PublicQuotePage({
                           }
                         />
                       </fieldset>
-                      <div className="mt-5 grid gap-3 rounded-lg border border-ledger-rule-soft bg-ledger-paper px-4 py-3 text-sm text-ledger-ink sm:grid-cols-2">
+                      <div className="mt-5 grid gap-3 rounded-lg border border-quote-rule-soft bg-quote-paper px-4 py-3 text-sm text-quote-ink sm:grid-cols-2">
                         <p>
-                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">
+                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-quote-ink-3">
                             Issue date
                           </span>
                           {now ? formatDateTime(now) : "—"}
                         </p>
                         <p>
-                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">
+                          <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-quote-ink-3">
                             Valid for 72 hours
                           </span>
                           {validUntil ? formatDateTime(validUntil) : "—"}
@@ -1091,9 +1091,9 @@ export default function PublicQuotePage({
                   ) : null}
 
                   {sheet || step === "route" ? (
-                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
-                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">Route and service</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Service first, then pickup and delivery.</p>
+                    <section className="rounded-xl border border-quote-rule bg-quote-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-quote-ink">Route and service</h2>
+                      <p className="mt-1 text-sm text-quote-ink-2">Service first, then pickup and delivery.</p>
                       <div className="mt-6">
                         <p className={LABEL_CLASS}>Service</p>
                         <div className="flex flex-wrap gap-2">
@@ -1213,7 +1213,7 @@ export default function PublicQuotePage({
                                 onChange={(value) => updateLocation("origin", value)}
                               />
                             )}
-                            <ArrowRight className="mx-auto hidden h-5 w-5 text-ledger-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
+                            <ArrowRight className="mx-auto hidden h-5 w-5 text-quote-ink-3 lg:mt-10 lg:block" aria-hidden="true" />
                             {drayage || originComplete ? (
                               portDelivery ? (
                                 <PortLocationField
@@ -1247,7 +1247,7 @@ export default function PublicQuotePage({
                                 />
                               )
                             ) : (
-                              <div className="flex min-h-28 items-center rounded-xl border border-dashed border-ledger-rule px-4 text-sm text-ledger-ink-3">
+                              <div className="flex min-h-28 items-center rounded-xl border border-dashed border-quote-rule px-4 text-sm text-quote-ink-3">
                                 Delivery opens after pickup is set.
                               </div>
                             )}
@@ -1323,14 +1323,14 @@ export default function PublicQuotePage({
                   ) : null}
 
                   {sheet || step === "cargo" ? (
-                    <section className="rounded-xl border border-ledger-rule bg-ledger-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
-                      <h2 className="font-serif text-2xl font-normal text-ledger-ink">Cargo specifications</h2>
-                      <p className="mt-1 text-sm text-ledger-ink-2">Commodity, weight, packaging, cost, and sale value.</p>
+                    <section className="rounded-xl border border-quote-rule bg-quote-surface p-5 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-6">
+                      <h2 className="font-serif text-2xl font-normal text-quote-ink">Cargo specifications</h2>
+                      <p className="mt-1 text-sm text-quote-ink-2">Commodity, weight, packaging, cost, and sale value.</p>
                       <div className="mt-6">
                       <p className={LABEL_CLASS}>Commodity</p>
                       {drayage ? (
                         <>
-                          <p className="mb-3 text-sm text-ledger-ink-2">Select one, several, or leave them all blank.</p>
+                          <p className="mb-3 text-sm text-quote-ink-2">Select one, several, or leave them all blank.</p>
                           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                             {DRAYAGE_FLAGS.map((flag) => (
                               <OptionButton
@@ -1434,7 +1434,7 @@ export default function PublicQuotePage({
                         <div className="mt-5">
                           <p className={LABEL_CLASS}>
                             Price available?
-                            <span className="text-ledger-neg"> *</span>
+                            <span className="text-quote-neg"> *</span>
                           </p>
                           <div className="flex flex-wrap gap-2">
                             <ChipButton
@@ -1465,7 +1465,7 @@ export default function PublicQuotePage({
                             />
                           </div>
                           {form.priceAvailable === false ? (
-                            <p className="mt-1.5 text-xs text-ledger-ink-3">
+                            <p className="mt-1.5 text-xs text-quote-ink-3">
                               Sale value can stay empty. The status stays Working On The Price until a sale value is assigned.
                             </p>
                           ) : null}
@@ -1482,7 +1482,7 @@ export default function PublicQuotePage({
                             onChange={(value) => setForm((current) => ({ ...current, costAmount: moneyInput(value) }))}
                           />
                           {local || priceIsPending(form) ? (
-                            <p className="mt-1.5 text-xs text-ledger-ink-3">
+                            <p className="mt-1.5 text-xs text-quote-ink-3">
                               {local ? "Optional for Local." : "Optional until the price is available."}
                             </p>
                           ) : null}
@@ -1516,7 +1516,7 @@ export default function PublicQuotePage({
                         <div className="max-w-sm">
                           <label className={LABEL_CLASS} htmlFor="quote-status">
                             Quote status
-                            <span className="text-ledger-neg"> *</span>
+                            <span className="text-quote-neg"> *</span>
                           </label>
                           <select
                             id="quote-status"
@@ -1564,7 +1564,7 @@ export default function PublicQuotePage({
                 </Reveal>
 
                 {formError ? (
-                  <p className="rounded-lg border border-ledger-neg bg-ledger-neg-bg px-4 py-3 text-sm text-ledger-neg" role="alert">
+                  <p className="rounded-lg border border-quote-neg bg-quote-neg-bg px-4 py-3 text-sm text-quote-neg" role="alert">
                     {formError}
                   </p>
                 ) : null}
@@ -1664,15 +1664,15 @@ function StepNav({
             <span
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
                 active
-                  ? "bg-quick-yellow text-[#141414]"
+                  ? "bg-quick-yellow text-scrim"
                   : complete
-                    ? "bg-ledger-ink text-[#f4f1e8]"
-                    : "border border-ledger-rule bg-ledger-surface text-ledger-ink-3"
+                    ? "bg-quote-ink text-on-ink"
+                    : "border border-quote-rule bg-quote-surface text-quote-ink-3"
               }`}
             >
               {complete && !active ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
             </span>
-            <span className={`text-sm font-semibold ${active || complete ? "text-ledger-ink" : "text-ledger-ink-3"}`}>
+            <span className={`text-sm font-semibold ${active || complete ? "text-quote-ink" : "text-quote-ink-3"}`}>
               {step.label}
             </span>
           </li>
@@ -1719,7 +1719,7 @@ function RequestPanel({
   ].filter((item): item is string => Boolean(item));
 
   return (
-    <aside className="h-fit rounded-xl bg-quick-yellow p-5 text-[#141414] shadow-[0_18px_44px_rgba(28,27,25,0.14)] lg:sticky lg:top-24">
+    <aside className="h-fit rounded-xl bg-quick-yellow p-5 text-scrim shadow-[0_18px_44px_rgba(28,27,25,0.14)] lg:sticky lg:top-24">
       <p className="text-xs font-bold uppercase tracking-[0.18em]">Your request</p>
       <p className="mt-5 font-display text-3xl font-bold leading-none">{origin}</p>
       <ArrowDown className="my-3 h-4 w-4" aria-hidden="true" />
@@ -1780,19 +1780,19 @@ function SuccessCard({
   ].filter(([, value]) => Boolean(value));
 
   return (
-    <section className="mt-10 animate-slide-up rounded-xl border border-t-[3px] border-ledger-rule border-t-quick-yellow bg-ledger-surface p-6 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-8" aria-live="polite">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-quick-yellow text-[#141414]">
+    <section className="mt-10 animate-slide-up rounded-xl border border-t-[3px] border-quote-rule border-t-quick-yellow bg-quote-surface p-6 shadow-[0_12px_40px_rgba(28,27,25,0.08)] sm:p-8" aria-live="polite">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-quick-yellow text-scrim">
         <Check className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="mt-4 font-serif text-3xl font-normal text-ledger-ink">
+      <h2 className="mt-4 font-serif text-3xl font-normal text-quote-ink">
         {updated ? "Quote updated" : "Your quote is in"}
       </h2>
-      <p className="mt-2 text-sm text-ledger-ink-2">
+      <p className="mt-2 text-sm text-quote-ink-2">
         Valid for 72 hours, until {formatDateTime(new Date(created.valid_until))}.
       </p>
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <p className="text-3xl font-semibold tabular-nums tracking-tight text-ledger-ink">{created.quote_number}</p>
-        <button type="button" onClick={onCopy} className="inline-flex items-center gap-2 rounded-md border border-ledger-rule bg-ledger-surface px-3 py-2 text-xs font-semibold text-ledger-ink transition hover:border-ledger-ink">
+        <p className="text-3xl font-semibold tabular-nums tracking-tight text-quote-ink">{created.quote_number}</p>
+        <button type="button" onClick={onCopy} className="inline-flex items-center gap-2 rounded-md border border-quote-rule bg-quote-surface px-3 py-2 text-xs font-semibold text-quote-ink transition hover:border-quote-ink">
           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           {copied ? "Copied" : "Copy number"}
         </button>
@@ -1800,8 +1800,8 @@ function SuccessCard({
       <dl className="mt-8 grid gap-4 sm:grid-cols-2">
         {rows.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ledger-ink-3">{label}</dt>
-            <dd className="mt-1 text-sm text-ledger-ink">{value}</dd>
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-quote-ink-3">{label}</dt>
+            <dd className="mt-1 text-sm text-quote-ink">{value}</dd>
           </div>
         ))}
       </dl>
@@ -2091,7 +2091,7 @@ function InlandLocationField({
         <div className={`relative ${openField === "zip" ? "z-20" : ""}`}>
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
             ZIP code
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-zip`}
@@ -2107,12 +2107,12 @@ function InlandLocationField({
             }}
           />
           {openField === "zip" && zipOptions.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {zipOptions.map((option) => (
                 <li key={`${option.state}-${option.city}-${option.zip}`}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => commitPlace(option.state, option.city, option.zip)}
                   >
                     {option.zip} — {option.city}, {option.state}
@@ -2125,7 +2125,7 @@ function InlandLocationField({
         <div className={`relative ${openField === "country" ? "z-20" : ""}`}>
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-country`}>
             Country
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-country`}
@@ -2140,12 +2140,12 @@ function InlandLocationField({
             }}
           />
           {openField === "country" && countryOptions.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {countryOptions.map((country) => (
                 <li key={country}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => chooseCountry(country)}
                   >
                     {country}
@@ -2158,7 +2158,7 @@ function InlandLocationField({
         <div className={`relative ${openField === "city" ? "z-20" : ""}`}>
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-city`}>
             City
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-city`}
@@ -2175,12 +2175,12 @@ function InlandLocationField({
             }}
           />
           {openField === "city" && cities.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {cities.map((match) => (
                 <li key={`${match.state_code}-${match.city}`}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => chooseCity(match)}
                   >
                     {match.city}, {match.state_code}
@@ -2193,7 +2193,7 @@ function InlandLocationField({
         <div className={`relative ${openField === "state" ? "z-20" : ""}`}>
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-state`}>
             State
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-state`}
@@ -2210,12 +2210,12 @@ function InlandLocationField({
             }}
           />
           {openField === "state" && stateOptions.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {stateOptions.map((option) => (
                 <li key={option.code}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => chooseState(option)}
                   >
                     {option.code} — {option.name}
@@ -2228,7 +2228,7 @@ function InlandLocationField({
         <div>
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-address`}>
             Address
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-address`}
@@ -2248,7 +2248,7 @@ function InlandLocationField({
             }}
           />
         </div>
-        {loadError ? <p className="text-sm text-ledger-neg">{loadError}</p> : null}
+        {loadError ? <p className="text-sm text-quote-neg">{loadError}</p> : null}
       </div>
     </div>
   );
@@ -2465,16 +2465,16 @@ function PortLocationField({
                 }}
               />
               {showList ? (
-                <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+                <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-quote-rule bg-quote-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
                   {portOptions.map((port) => (
                     <li key={`${port.zip_code}-${port.port_name}-${port.address}`}>
                       <button
                         type="button"
-                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                         onClick={() => choosePort(port)}
                       >
                         <span className="font-semibold">{portFieldValue(port, field.key)}</span>
-                        <span className="mt-0.5 block truncate text-ledger-ink-2">
+                        <span className="mt-0.5 block truncate text-quote-ink-2">
                           {field.key === "name"
                             ? `${port.city}, ${port.state_code} ${port.zip_code}`
                             : `${port.port_name} · ${port.city}`}
@@ -2486,7 +2486,7 @@ function PortLocationField({
                     <li key={option}>
                       <button
                         type="button"
-                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                         onClick={() => chooseValue(field.key, option)}
                       >
                         {option}
@@ -2494,7 +2494,7 @@ function PortLocationField({
                     </li>
                   ))}
                   {portOptions.length === 0 && valueOptions.length === 0 ? (
-                    <li className="px-3 py-2 text-sm text-ledger-ink-3">No matches.</li>
+                    <li className="px-3 py-2 text-sm text-quote-ink-3">No matches.</li>
                   ) : null}
                 </ul>
               ) : null}
@@ -2503,7 +2503,7 @@ function PortLocationField({
         })}
       </div>
       {loadError ? (
-        <p className="mt-2 text-sm text-ledger-neg" role="alert">
+        <p className="mt-2 text-sm text-quote-neg" role="alert">
           {loadError}
         </p>
       ) : null}
@@ -2695,12 +2695,12 @@ function FtlLocationField({
 
   return (
     <div ref={rootRef}>
-      <p className="text-sm font-semibold text-ledger-ink">{title}</p>
+      <p className="text-sm font-semibold text-quote-ink">{title}</p>
       <div className="mt-3 grid gap-3">
         <div className="relative">
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-state`}>
             State
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-state`}
@@ -2722,12 +2722,12 @@ function FtlLocationField({
             }}
           />
           {open === "state" && stateOptions.length > 0 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {stateOptions.map((option) => (
                 <li key={option.code}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => chooseState(option)}
                   >
                     {option.code} — {option.name}
@@ -2740,7 +2740,7 @@ function FtlLocationField({
         <div className="relative">
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-city`}>
             City
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-city`}
@@ -2758,26 +2758,26 @@ function FtlLocationField({
             }}
           />
           {open === "city" && cityText.trim().length >= 2 ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {cities.map((option) => (
                 <li key={`${option.state_code}-${option.city}`}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => chooseCity(option)}
                   >
                     {option.city}, {option.state_code}
                   </button>
                 </li>
               ))}
-              {cities.length === 0 ? <li className="px-3 py-2 text-sm text-ledger-ink-3">No matches.</li> : null}
+              {cities.length === 0 ? <li className="px-3 py-2 text-sm text-quote-ink-3">No matches.</li> : null}
             </ul>
           ) : null}
         </div>
         <div className="relative">
           <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
             ZIP code
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id={`${idPrefix}-zip`}
@@ -2794,13 +2794,13 @@ function FtlLocationField({
             }}
           />
           {open === "zip" && (visibleZips.length > 0 || zipMatches.length > 0) ? (
-            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-ledger-rule bg-ledger-surface shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-quote-rule bg-quote-surface shadow-lg">
               {cityZips.length > 0
                 ? visibleZips.map((zip) => (
                     <li key={zip}>
                       <button
                         type="button"
-                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                         onClick={() => commit({ state: selectedState?.code || stateText, city: cityText, zip })}
                       >
                         {zip}
@@ -2811,7 +2811,7 @@ function FtlLocationField({
                     <li key={`${match.state_code}-${match.city}-${match.zip_code}`}>
                       <button
                         type="button"
-                        className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                        className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                         onClick={() => commit({ state: match.state_code, city: match.city, zip: match.zip_code })}
                       >
                         {match.zip_code} — {match.city}, {match.state_code}
@@ -2823,7 +2823,7 @@ function FtlLocationField({
         </div>
       </div>
       {loadError ? (
-        <p className="mt-2 text-sm text-ledger-neg" role="alert">
+        <p className="mt-2 text-sm text-quote-neg" role="alert">
           {loadError}
         </p>
       ) : null}
@@ -2890,14 +2890,14 @@ function ZipLocationField({
   return (
     <div ref={rootRef}>
       <p className={LABEL_CLASS}>{title}</p>
-      <div className="flex items-center gap-2 rounded-lg border border-ledger-rule bg-ledger-paper px-3 py-3">
-        <MapPin className="h-4 w-4 shrink-0 text-ledger-mid" aria-hidden="true" />
-        <span className="truncate text-sm font-medium text-ledger-ink">{summary ?? "Search a ZIP code"}</span>
+      <div className="flex items-center gap-2 rounded-lg border border-quote-rule bg-quote-paper px-3 py-3">
+        <MapPin className="h-4 w-4 shrink-0 text-quote-mid" aria-hidden="true" />
+        <span className="truncate text-sm font-medium text-quote-ink">{summary ?? "Search a ZIP code"}</span>
       </div>
       <div className="relative mt-3">
         <label className={LABEL_CLASS} htmlFor={`${idPrefix}-zip`}>
           ZIP code
-          <span className="text-ledger-neg"> *</span>
+          <span className="text-quote-neg"> *</span>
         </label>
         <input
           id={`${idPrefix}-zip`}
@@ -2914,10 +2914,10 @@ function ZipLocationField({
           }}
         />
         {open && query.trim().length >= 2 ? (
-          <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
-            {loading ? <li className="px-3 py-2 text-sm text-ledger-ink-3">Searching ZIP codes…</li> : null}
+          <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-quote-rule bg-quote-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+            {loading ? <li className="px-3 py-2 text-sm text-quote-ink-3">Searching ZIP codes…</li> : null}
             {!loading && matches.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-ledger-ink-3">
+              <li className="px-3 py-2 text-sm text-quote-ink-3">
                 {stateCode === "FL" ? "No Florida ZIP codes match." : "No ZIP codes match."}
               </li>
             ) : null}
@@ -2925,7 +2925,7 @@ function ZipLocationField({
               <li key={`${item.zip_code}-${item.city}-${item.state_code}`}>
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                   onClick={() => {
                     onChange({
                       state: item.state_code,
@@ -2940,7 +2940,7 @@ function ZipLocationField({
                   }}
                 >
                   <span className="font-semibold">{item.zip_code}</span>
-                  <span className="truncate text-ledger-ink-2">
+                  <span className="truncate text-quote-ink-2">
                     {item.city}, {item.state_code}
                   </span>
                 </button>
@@ -3051,7 +3051,7 @@ function CompanyNameField({
         <div className="relative">
           <label className={LABEL_CLASS} htmlFor="client-company">
             Company name
-            <span className="text-ledger-neg"> *</span>
+            <span className="text-quote-neg"> *</span>
           </label>
           <input
             id="client-company"
@@ -3066,13 +3066,13 @@ function CompanyNameField({
             }}
           />
           {open && query.trim().length >= 2 ? (
-            <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-ledger-rule bg-ledger-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
-              {loading ? <li className="px-3 py-2 text-sm text-ledger-ink-3">Searching customers…</li> : null}
+            <ul className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-lg border border-quote-rule bg-quote-surface py-1 shadow-[0_16px_40px_rgba(28,27,25,0.16)]">
+              {loading ? <li className="px-3 py-2 text-sm text-quote-ink-3">Searching customers…</li> : null}
               {matches.map((item) => (
                 <li key={item.name_customer}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-ledger-ink hover:bg-quick-yellow/40"
+                    className="block w-full px-3 py-2 text-left text-sm text-quote-ink hover:bg-quick-yellow/40"
                     onClick={() => {
                       onSelect(item);
                       setOpen(false);
@@ -3083,14 +3083,14 @@ function CompanyNameField({
                 </li>
               ))}
               {!loading && matches.length === 0 ? (
-                <li className="px-3 py-2 text-sm text-ledger-ink-3">No customers match.</li>
+                <li className="px-3 py-2 text-sm text-quote-ink-3">No customers match.</li>
               ) : null}
             </ul>
           ) : null}
         </div>
       )}
       {missing ? (
-        <label className="flex items-start gap-2 rounded-lg border border-ledger-rule bg-ledger-paper px-3 py-3 text-sm text-ledger-ink">
+        <label className="flex items-start gap-2 rounded-lg border border-quote-rule bg-quote-paper px-3 py-3 text-sm text-quote-ink">
           <input
             type="checkbox"
             className="mt-0.5"
@@ -3102,7 +3102,7 @@ function CompanyNameField({
       ) : null}
       {notListed ? (
         <div className="space-y-3">
-          <label className="flex items-start gap-2 text-sm text-ledger-ink">
+          <label className="flex items-start gap-2 text-sm text-quote-ink">
             <input
               type="checkbox"
               className="mt-0.5"
@@ -3114,7 +3114,7 @@ function CompanyNameField({
           <div>
             <label className={LABEL_CLASS} htmlFor="assigned-bdm">
               BDM
-              <span className="text-ledger-neg"> *</span>
+              <span className="text-quote-neg"> *</span>
             </label>
             <select
               id="assigned-bdm"
@@ -3154,8 +3154,8 @@ function OptionButton({
       aria-pressed={selected}
       className={`flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-xs font-semibold transition duration-200 ${
         selected
-          ? "border-[#141414] bg-quick-yellow text-[#141414]"
-          : "border-ledger-rule bg-ledger-surface text-ledger-ink hover:-translate-y-0.5 hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402,0_10px_22px_rgba(28,27,25,0.1)]"
+          ? "border-scrim bg-quick-yellow text-scrim"
+          : "border-quote-rule bg-quote-surface text-quote-ink hover:-translate-y-0.5 hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402,0_10px_22px_rgba(28,27,25,0.1)]"
       }`}
     >
       <Icon className="h-6 w-6" aria-hidden="true" />
@@ -3182,8 +3182,8 @@ function ChipButton({
       aria-pressed={selected}
       className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition ${
         selected
-          ? "border-[#141414] bg-quick-yellow text-[#141414]"
-          : "border-ledger-rule bg-ledger-surface text-ledger-ink hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402]"
+          ? "border-scrim bg-quick-yellow text-scrim"
+          : "border-quote-rule bg-quote-surface text-quote-ink hover:border-quick-yellow hover:shadow-[0_0_0_1px_#FDD402]"
       }`}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -3317,7 +3317,7 @@ function PhoneField({
     <div>
       <p className={LABEL_CLASS}>
         Phone
-        {required ? <span className="text-ledger-neg"> *</span> : null}
+        {required ? <span className="text-quote-neg"> *</span> : null}
       </p>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div ref={rootRef} className="relative">
@@ -3341,12 +3341,12 @@ function PhoneField({
             </span>
           </button>
           {open ? (
-            <div className="absolute z-30 mt-2 w-full min-w-[16rem] overflow-hidden rounded-lg border border-ledger-rule bg-ledger-surface shadow-[0_18px_44px_rgba(28,27,25,0.18)]">
+            <div className="absolute z-30 mt-2 w-full min-w-[16rem] overflow-hidden rounded-lg border border-quote-rule bg-quote-surface shadow-[0_18px_44px_rgba(28,27,25,0.18)]">
               <input
                 type="search"
                 value={query}
                 placeholder="Search country or code"
-                className="w-full border-b border-ledger-rule bg-transparent px-3 py-2 text-sm text-ledger-ink outline-none placeholder:text-ledger-ink-3"
+                className="w-full border-b border-quote-rule bg-transparent px-3 py-2 text-sm text-quote-ink outline-none placeholder:text-quote-ink-3"
                 onChange={(event) => setQuery(event.target.value)}
               />
               <ul role="listbox" aria-label="Country calling codes" className="max-h-64 overflow-y-auto py-1">
@@ -3356,7 +3356,7 @@ function PhoneField({
                       type="button"
                       role="option"
                       aria-selected={item.iso === prefix}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ledger-ink hover:bg-ledger-neutral-bg"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-quote-ink hover:bg-quote-neutral-bg"
                       onClick={() => {
                         onPrefixChange(item.iso);
                         setOpen(false);
@@ -3365,12 +3365,12 @@ function PhoneField({
                     >
                       <CountryFlag iso={item.iso} />
                       <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                      <span className="tabular-nums text-ledger-ink-2">+{item.dial}</span>
+                      <span className="tabular-nums text-quote-ink-2">+{item.dial}</span>
                     </button>
                   </li>
                 ))}
                 {matches.length === 0 ? (
-                  <li className="px-3 py-2 text-sm text-ledger-ink-3">No countries match.</li>
+                  <li className="px-3 py-2 text-sm text-quote-ink-3">No countries match.</li>
                 ) : null}
               </ul>
             </div>
@@ -3426,7 +3426,7 @@ function TextField({
     <div>
       <label className={LABEL_CLASS} htmlFor={id}>
         {label}
-        {required ? <span className="text-ledger-neg"> *</span> : null}
+        {required ? <span className="text-quote-neg"> *</span> : null}
       </label>
       <input
         id={id}
@@ -3437,7 +3437,7 @@ function TextField({
         readOnly={readOnly}
         maxLength={maxLength}
         placeholder={placeholder}
-        className={`${FIELD_CLASS} ${readOnly ? "bg-ledger-paper" : ""}`}
+        className={`${FIELD_CLASS} ${readOnly ? "bg-quote-paper" : ""}`}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>

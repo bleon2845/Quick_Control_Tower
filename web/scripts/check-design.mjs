@@ -9,14 +9,8 @@ if (existsSync(path.join(src, "components"))) {
   failures.push("src/components exists. The folder was removed; do not recreate it.");
 }
 
-const tokenSkip = [
-  "features/landing/",
-  "features/auth/",
-  "features/storage-map/",
-  "features/quotes/components/QuoteRequestForm.tsx",
-  "features/quotes/components/QuotePageHeader.tsx",
-  "shared/ui/language-switcher.tsx",
-];
+// The 3D scene and the public dot canvas keep their own paint.
+const tokenSkip = ["features/storage-map/", "features/landing/"];
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -44,86 +38,28 @@ function featureOf(file) {
 
 function inScope(file) {
   const name = rel(file);
-  return name.startsWith("features/") || name.startsWith("shared/") || name.startsWith("app/platform/");
+  return name.startsWith("features/") || name.startsWith("shared/") || name.startsWith("app/platform/") || name.startsWith("lib/");
 }
 
-function styleRegions(text) {
-  const regions = [];
-  const marks = ["className", "style"];
-  for (const mark of marks) {
-    let from = 0;
-    while (from < text.length) {
-      const at = text.indexOf(mark, from);
-      if (at < 0) break;
-      const after = text.slice(at + mark.length).match(/^\s*=\s*/);
-      if (!after) {
-        from = at + mark.length;
-        continue;
-      }
-      let cursor = at + mark.length + after[0].length;
-      const opener = text[cursor];
-      if (opener === '"' || opener === "'" || opener === "`") {
-        cursor += 1;
-        while (cursor < text.length && text[cursor] !== opener) {
-          if (text[cursor] === "\\") cursor += 2;
-          else cursor += 1;
-        }
-        regions.push(text.slice(at, cursor + 1));
-        from = cursor + 1;
-        continue;
-      }
-      if (opener === "{") {
-        let depth = 0;
-        const start = cursor;
-        while (cursor < text.length) {
-          const char = text[cursor];
-          if (char === '"' || char === "'" || char === "`") {
-            const quote = char;
-            cursor += 1;
-            while (cursor < text.length && text[cursor] !== quote) {
-              if (text[cursor] === "\\") cursor += 2;
-              else cursor += 1;
-            }
-          } else if (char === "{") depth += 1;
-          else if (char === "}") {
-            depth -= 1;
-            if (depth === 0) break;
-          }
-          cursor += 1;
-        }
-        regions.push(text.slice(at, cursor + 1));
-        from = cursor + 1;
-        continue;
-      }
-      from = at + mark.length;
-    }
+function normalizeHex(value) {
+  const hex = value.slice(1).toLowerCase();
+  if (hex.length === 3 || hex.length === 4) {
+    return `#${hex.slice(0, 3).split("").map((char) => char + char).join("")}`;
   }
-  return regions.join("\n");
+  return `#${hex.slice(0, 6)}`;
 }
+
+// approvedHex stays empty. A literal is allowed only when cabina-tokens.css
+// already declares that exact value, because ECharts cannot use var().
+const approvedHex = new Set();
+const tokenText = readFileSync(path.join(src, "styles", "cabina-tokens.css"), "utf8");
+const tokenHex = new Set(
+  [...tokenText.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g)].map((match) => normalizeHex(match[0])),
+);
 
 const importPattern = /from\s+["']@\/features\/([^"'/]+)([^"']*)["']/g;
+const banned = new RegExp(`${"led"}${"ger"}|glass-card|quick-gray`, "i");
 const hexPattern = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
-// Colors locked by earlier phases. They have no Cabina token with the same value
-// (the error wash is #A8332B, not --neg). A new hex still fails.
-const approvedHex = new Set([
-  "#0e1013",
-  "#111111",
-  "#141414",
-  "#1c1b19",
-  "#8d887d",
-  "#a5a5a5",
-  "#a8332b",
-  "#b8860b",
-  "#bdb8ac",
-  "#e3ded3",
-  "#edeef0",
-  "#f0ede6",
-  "#f4f1e8",
-  "#f4f1ea",
-  "#f6e3df",
-  "#fbfaf7",
-  "#fdd402",
-]);
 
 for (const file of walk(src)) {
   if (!inScope(file)) continue;
@@ -136,21 +72,19 @@ for (const file of walk(src)) {
     const sub = match[2] || "";
     const publicDoor = sub === "" || sub === "/index" || sub === "/index.ts";
     if (owner && target === owner) continue;
-    if (!publicDoor) {
-      failures.push(`${name} imports @/features/${target}${sub}. Use @/features/${target}.`);
-    }
-    if (!owner && name.startsWith("shared/")) {
-      failures.push(`${name} imports a feature. Shared code cannot depend on features.`);
-    }
+    if (!publicDoor) failures.push(`${name} imports @/features/${target}${sub}. Use @/features/${target}.`);
+    if (!owner && name.startsWith("shared/")) failures.push(`${name} imports a feature. Shared code cannot depend on features.`);
   }
 
   if (skipped(file)) continue;
-  const paint = styleRegions(text);
-  if (/ledger-/.test(paint) || /data-theme=["']ledger["']/.test(paint) || /glass-card/.test(paint) || /quick-gray/.test(paint)) {
-    failures.push(`${name} uses a removed Ledger or Grafito class in className or style.`);
+  const bannedMatch = text.match(banned);
+  if (bannedMatch) failures.push(`${name} still uses a removed name: ${bannedMatch[0]}.`);
+  const loose = [...text.matchAll(hexPattern)]
+    .map((match) => match[0])
+    .filter((color) => !approvedHex.has(normalizeHex(color)) && !tokenHex.has(normalizeHex(color)));
+  if (loose.length) {
+    failures.push(`${name} uses a hex that is not a token: ${[...new Set(loose)].slice(0, 8).join(", ")}.`);
   }
-  const hex = (paint.match(hexPattern) || []).filter((color) => !approvedHex.has(color.toLowerCase()));
-  if (hex.length) failures.push(`${name} uses a loose hex color in className or style: ${[...new Set(hex)].join(", ")}.`);
 }
 
 if (failures.length) {

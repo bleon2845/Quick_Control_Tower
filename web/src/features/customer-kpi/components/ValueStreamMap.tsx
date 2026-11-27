@@ -95,7 +95,7 @@ export default memo(function ValueStreamMap({ metrics }: ValueStreamMapProps) {
                   <div
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] ${
                       isOpen
-                        ? "bg-cabina-t1 text-[#FDD402]"
+                        ? "bg-cabina-t1 text-cabina-y"
                         : "bg-cabina-s2 text-cabina-t2"
                     }`}
                   >

@@ -1,5 +1,5 @@
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
-import { accentToStatus, type FinanceStatus } from "@/lib/financeStatus";
+import { accentToStatus, type FinanceStatus } from "@/features/finance/model/status";
 import type { BadgeTone } from "@/shared/ui/status-badge";
 
 export { formatPct };

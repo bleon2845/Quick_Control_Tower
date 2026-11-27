@@ -46,9 +46,9 @@ function PctBarCell(params: ICellRendererParams<CommercialPipelineRow>) {
   return (
     <div className="flex h-full items-center gap-2">
       <div className="h-1.5 min-w-[48px] flex-1 overflow-hidden rounded-full bg-black/10">
-        <div className="h-full rounded-full bg-[#A5A5A5]" style={{ width: `${width}%` }} />
+        <div className="h-full rounded-full bg-series-silver" style={{ width: `${width}%` }} />
       </div>
-      <span className="shrink-0 text-[0.75rem] font-semibold text-[#111111]">{formatPct(pct)}</span>
+      <span className="shrink-0 text-[0.75rem] font-semibold text-series-strong">{formatPct(pct)}</span>
     </div>
   );
 }

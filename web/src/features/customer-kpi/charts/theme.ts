@@ -1,5 +1,5 @@
 /** Cabina chart colors. Names stay so options.ts can keep its series. */
-export const LEDGER_COLORS = {
+export const SERIES_COLORS = {
   paper: "#E9EBEE",
   surface: "#FFFFFF",
   rule: "#DDE0E5",
@@ -44,37 +44,37 @@ export const LEDGER_COLORS = {
 export const ECHART_BASE = {
   backgroundColor: "transparent",
   color: ["#FDD402", "#3A3F47", "#5F6B85", "#13834A", "#B86200", "#45526B"],
-  textStyle: { color: LEDGER_COLORS.ink2, fontFamily: "inherit" },
+  textStyle: { color: SERIES_COLORS.ink2, fontFamily: "inherit" },
   grid: { left: 48, right: 48, top: 40, bottom: 32, containLabel: true },
 };
 
 export function axisStyle(axis: "x" | "y" = "x") {
   return {
     axisLine: { show: false },
-    axisLabel: { color: LEDGER_COLORS.ink3, fontSize: 10.5 },
+    axisLabel: { color: SERIES_COLORS.ink3, fontSize: 10.5 },
     splitLine:
       axis === "y"
-        ? { show: true, lineStyle: { color: LEDGER_COLORS.rule } }
+        ? { show: true, lineStyle: { color: SERIES_COLORS.rule } }
         : { show: false },
   };
 }
 
 export function legendStyle() {
   return {
-    textStyle: { color: LEDGER_COLORS.ink2 },
+    textStyle: { color: SERIES_COLORS.ink2 },
     top: 0,
   };
 }
 
 export function tooltipStyle() {
   return {
-    backgroundColor: LEDGER_COLORS.surface,
-    borderColor: LEDGER_COLORS.rule,
-    textStyle: { color: LEDGER_COLORS.ink },
+    backgroundColor: SERIES_COLORS.surface,
+    borderColor: SERIES_COLORS.rule,
+    textStyle: { color: SERIES_COLORS.ink },
   };
 }
 
 export function seriesColor(index: number): string {
-  const palette = LEDGER_COLORS.series;
+  const palette = SERIES_COLORS.series;
   return palette[index % palette.length];
 }

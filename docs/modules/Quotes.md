@@ -42,15 +42,15 @@ El rediseño **no cambió** validaciones, estados, llamadas a la API ni textos: 
 
 ## Diseño
 
-Mismo lenguaje visual que la [landing](Landing.md): encabezado oscuro compartido (`Header.tsx`) y contenido claro.
+Mismo lenguaje visual que la [landing](Landing.md): encabezado oscuro (`QuotePageHeader.tsx`) y contenido claro.
 
-- **Tokens:** el contenedor raíz de `PublicQuotePage` lleva la clase `.qct-public` (tokens `ledger-*`, definidos en `globals.css`). No usar `data-theme="ledger"` aquí.
-- **Superficies:** fondo papel con trama de puntos y un resplandor amarillo suave arriba; pasos en tarjetas blancas con borde `ledger-rule`.
-- **Tipografía:** título del paso y de cada tarjeta en `font-serif`; etiquetas en mayúsculas pequeñas `ledger-ink-2`.
-- **Campos:** `FIELD_CLASS` — fondo blanco, borde `ledger-rule`, foco con borde tinta y anillo amarillo.
-- **Botones:** `PRIMARY_BUTTON_CLASS` (tinta, texto blanco) y `SECONDARY_BUTTON_CLASS` (blanco con borde). Ya no se usan `btn-primary` / `btn-secondary`, que están pensados para fondo oscuro.
+- **Tokens:** el contenedor raíz lleva la clase `.qct-public` (tokens `--quote-*`, definidos en `globals.css`). La piel pública `[data-quote-skin="cabina"]` los pasa a Grafito. La piel de plataforma los reasigna a Cabina.
+- **Superficies:** fondo papel con trama de puntos y un resplandor amarillo suave arriba; pasos en tarjetas blancas con borde `quote-rule`.
+- **Tipografía:** título del paso y de cada tarjeta en `font-serif`; etiquetas en mayúsculas pequeñas `quote-ink-2`.
+- **Campos:** `FIELD_CLASS` — fondo blanco, borde `quote-rule`, foco con borde tinta y anillo amarillo.
+- **Botones:** `PRIMARY_BUTTON_CLASS` (tinta, texto crema) y `SECONDARY_BUTTON_CLASS` (blanco con borde). Ya no se usan `btn-primary` / `btn-secondary`, que están pensados para fondo oscuro.
 - **Indicador de pasos (`StepNav`):** activo en amarillo, completado en tinta con check, pendiente con borde.
-- **Asteriscos de obligatorio y errores:** `ledger-neg`.
+- **Asteriscos de obligatorio y errores:** `quote-neg`.
 - **Ruta decorativa (`RouteBackdrop`):** línea punteada dorada a la derecha del título, visible solo desde `lg`.
 
 ### Hover
@@ -61,7 +61,11 @@ Mismo lenguaje visual que la [landing](Landing.md): encabezado oscuro compartido
 | Chips de servicio (`ChipButton`) | Borde y anillo amarillo |
 | Opción seleccionada | Fondo amarillo con borde tinta (sin hover) |
 | Botones | Primario oscurece; secundario pasa el borde a tinta |
-| Países en el selector de teléfono | Fondo `ledger-neutral-bg` |
+| Países en el selector de teléfono | Fondo `quote-neutral-bg` |
+
+## Tarea futura
+
+Separar `QuoteRequestForm.tsx` en un hook de estado y dos presentaciones (pública y de plataforma) no entra en el cierre. El archivo sigue siendo una sola pieza a propósito.
 
 ## Pendientes conocidos
 

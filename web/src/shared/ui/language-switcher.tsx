@@ -17,7 +17,7 @@ export default function LanguageSwitcher() {
           className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
             locale === lang
               ? "bg-quick-yellow text-quick-black"
-              : "text-quick-gray-light hover:text-white"
+              : "text-bar-muted hover:text-white"
           }`}
           aria-label={lang === "es" ? "Español" : "English"}
           aria-pressed={locale === lang}

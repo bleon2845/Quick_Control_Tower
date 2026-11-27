@@ -12,7 +12,7 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import { apiGetFreightQuote, apiListFreightQuotes } from "@/lib/api";
 import type { FreightQuoteDetail, FreightQuoteList } from "@/types/public-quotes";
 
-const LEDGER_EXPORT_CLASS =
+const SERIES_EXPORT_CLASS =
   "inline-flex items-center gap-1.5 rounded-[3px] border border-cabina-b1 bg-cabina-s1 px-3 py-1.5 text-xs font-semibold text-cabina-t2 transition hover:border-cabina-t1 hover:text-cabina-t1 disabled:cursor-not-allowed disabled:opacity-50";
 
 const FIELD_CLASS =
@@ -242,12 +242,12 @@ export default function TransportFreightQuotes({ embedded = false }: { embedded?
             columns={columns}
             totalRows={rows.length}
             downloadFilename={`quote-list-${year}-${String(month).padStart(2, "0")}.csv`}
-            className={`${LEDGER_EXPORT_CLASS} mb-0.5`}
+            className={`${SERIES_EXPORT_CLASS} mb-0.5`}
           />
         </div>
 
         {error ? (
-          <p className="mt-4 rounded-lg border border-[#A8332B] bg-[#F6E3DF] px-4 py-3 text-sm text-[#A8332B]" role="alert">
+          <p className="mt-4 rounded-lg border border-error-ink bg-error-wash px-4 py-3 text-sm text-error-ink" role="alert">
             {error}
           </p>
         ) : null}

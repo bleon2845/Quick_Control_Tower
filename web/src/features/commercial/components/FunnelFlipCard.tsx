@@ -47,8 +47,8 @@ const accentStyles: Record<
   green: {
     card: `${CARD_SHELL} border-l-cabina-pos`,
     value: VALUE,
-    badge: "bg-[#E6F0E8] text-[#1F6F4A]",
-    pct: "text-[#1F6F4A]",
+    badge: "bg-series-pos-bg text-series-pos",
+    pct: "text-series-pos",
   },
   lime: {
     card: `${CARD_SHELL} border-l-cabina-y`,
@@ -59,8 +59,8 @@ const accentStyles: Record<
   red: {
     card: `${CARD_SHELL} border-l-cabina-neg`,
     value: VALUE,
-    badge: "bg-[#F6E3DF] text-[#A8332B]",
-    pct: "text-[#A8332B]",
+    badge: "bg-error-wash text-error-ink",
+    pct: "text-error-ink",
   },
   silver: {
     card: `${CARD_SHELL} border-l-cabina-t3`,

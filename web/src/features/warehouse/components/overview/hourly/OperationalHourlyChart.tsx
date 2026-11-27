@@ -315,7 +315,7 @@ export default function OperationalHourlyChart({ data }: Props) {
       ],
       series: series as EChartsOption["series"],
     };
-  }, [asOfTime, currentLabel, data.hours, locale, selectedSet, t]);
+  }, [asOfTime, currentLabel, data.hours, selectedSet, t]);
 
   const lastWeekDate = useMemo(() => {
     const [year, month, day] = data.date.split("-").map(Number);

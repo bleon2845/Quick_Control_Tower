@@ -174,7 +174,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
 
   return createPortal(
     <>
-    <div className="fixed inset-0 z-[70] bg-[#0e1013]" aria-hidden />
+    <div className="fixed inset-0 z-[70] bg-cabina-t1" aria-hidden />
     <div
       id="login-dialog"
       className="fixed inset-0 z-[100] grid min-h-dvh grid-cols-1 bg-transparent min-[861px]:grid-cols-[1.2fr_1fr]"
@@ -190,19 +190,19 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
         aria-hidden="true"
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(253,212,2,0.14),transparent)]" />
-        <div className="absolute inset-x-0 bottom-[18%] z-[1] px-8 text-center text-[#edeef0]">
+        <div className="absolute inset-x-0 bottom-[18%] z-[1] px-8 text-center text-grafito-d1">
           <h2 className="mx-auto max-w-[16ch] font-display text-[clamp(26px,2.6vw,38px)] font-semibold leading-[1.1] tracking-[-0.02em]">
             {t("landing.stage.hero.title")}
           </h2>
-          <p className="mx-auto mt-3 max-w-md text-sm text-[#a6aab2]">{t("login.tag")}</p>
+          <p className="mx-auto mt-3 max-w-md text-sm text-grafito-d2">{t("login.tag")}</p>
         </div>
       </div>
-      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[#f4f1ea] px-6 py-24 text-[#141414]">
-        <div className="absolute right-4 top-4 z-[2] flex h-[52px] items-center gap-1 rounded-[14px] bg-[#0e1013] px-1.5 text-[#edeef0] shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)]">
+      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-series-stripe-strong px-6 py-24 text-scrim">
+        <div className="absolute right-4 top-4 z-[2] flex h-[52px] items-center gap-1 rounded-[14px] bg-cabina-t1 px-1.5 text-grafito-d1 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)]">
           <button
             type="button"
             onClick={handleClose}
-            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium text-[#a6aab2] hover:bg-[#15181d] hover:text-[#edeef0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
+            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium text-grafito-d2 hover:bg-grafito-ink2 hover:text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
           >
             <X className="h-4 w-4" aria-hidden />
             {t("login.backHome")}
@@ -244,10 +244,10 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
               <span className="qct-login-ring" aria-hidden />
               <span className="qct-login-ring" aria-hidden />
             </div>
-            <h2 id="login-modal-title" className="mt-6 font-display text-2xl font-bold text-[#141414]">
+            <h2 id="login-modal-title" className="mt-6 font-display text-2xl font-bold text-scrim">
               {t("login.successTitle")}
             </h2>
-            <p className="mt-2 text-sm text-[#B9B5AC]">
+            <p className="mt-2 text-sm text-access-label">
               {t("login.successBody").replace("{email}", email)}
             </p>
             <div
@@ -256,7 +256,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
             >
               <span />
             </div>
-            <p className="mt-2 text-xs text-quick-gray-light">{t("login.redirecting")}</p>
+            <p className="mt-2 text-xs text-bar-muted">{t("login.redirecting")}</p>
           </div>
         ) : (
           <div key={step} className="qct-login-view">
@@ -272,14 +272,14 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                   </>
                 )}
               </div>
-              <h2 id="login-modal-title" className="font-display text-2xl font-bold text-[#141414]">
+              <h2 id="login-modal-title" className="font-display text-2xl font-bold text-scrim">
                 {step === "credentials" ? t("login.title") : t("login.otpTitle")}
               </h2>
-              <p className="mt-2 text-sm text-[#B9B5AC]">
+              <p className="mt-2 text-sm text-access-label">
                 {step === "credentials" ? t("login.subtitle") : t("login.otpSubtitle")}
               </p>
               {step === "otp" && email ? (
-                <p className="mt-0.5 text-sm font-semibold text-[#141414]">{email}</p>
+                <p className="mt-0.5 text-sm font-semibold text-scrim">{email}</p>
               ) : null}
             </div>
 
@@ -296,11 +296,11 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
             {step === "credentials" ? (
               <form onSubmit={handleCredentialsSubmit} className="space-y-5">
                 <div>
-                  <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-[#B9B5AC]">
+                  <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-access-label">
                     {t("login.email")}
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-quick-gray-light" />
+                    <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-bar-muted" />
                     <input
                       id="login-email"
                       type="email"
@@ -315,11 +315,11 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                 </div>
 
                 <div>
-                  <label htmlFor="login-password" className="mb-2 block text-sm font-medium text-[#B9B5AC]">
+                  <label htmlFor="login-password" className="mb-2 block text-sm font-medium text-access-label">
                     {t("login.password")}
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-quick-gray-light" />
+                    <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-bar-muted" />
                     <input
                       id="login-password"
                       type={showPassword ? "text" : "password"}
@@ -334,7 +334,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#141414]/45 hover:text-[#141414] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#141414]/45 hover:text-scrim focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
                     >
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </button>
@@ -347,7 +347,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
                           : "/auth/setup-password"
                       }
                       onClick={onClose}
-                      className="text-xs font-medium text-[#141414] underline decoration-[#fdd402] underline-offset-4"
+                      className="text-xs font-medium text-scrim underline decoration-cabina-y underline-offset-4"
                     >
                       {t("login.setupPassword")}
                     </Link>
@@ -368,7 +368,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
             ) : (
               <form onSubmit={handleOtpSubmit} className="space-y-5">
                 {devCode && (
-                  <div className="rounded-[10px] border border-quick-yellow/40 bg-[#0f0f0f] px-4 py-3 text-sm text-quick-yellow">
+                  <div className="rounded-[10px] border border-quick-yellow/40 bg-access-field px-4 py-3 text-sm text-quick-yellow">
                     Dev mode — code: <strong>{devCode}</strong>
                   </div>
                 )}

@@ -60,7 +60,7 @@ function SetupPasswordForm() {
 
   return (
     <>
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-quick-yellow/20 bg-quick-gray-dark p-8 shadow-2xl shadow-quick-yellow/10">
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-quick-yellow/20 bg-bar-panel p-8 shadow-2xl shadow-quick-yellow/10">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-quick-yellow">
             {success ? (
@@ -72,7 +72,7 @@ function SetupPasswordForm() {
           <h1 className="font-display text-2xl font-bold text-white">
             {success ? t("setupPassword.successTitle") : t("setupPassword.title")}
           </h1>
-          <p className="mt-2 text-sm text-quick-gray-light">
+          <p className="mt-2 text-sm text-bar-muted">
             {success ? t("setupPassword.successBody") : t("setupPassword.subtitle")}
           </p>
         </div>
@@ -90,11 +90,11 @@ function SetupPasswordForm() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="setup-email" className="mb-2 block text-sm font-medium text-quick-gray-light">
+              <label htmlFor="setup-email" className="mb-2 block text-sm font-medium text-bar-muted">
                 {t("setupPassword.email")}
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-quick-gray-light" />
+                <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-bar-muted" />
                 <input
                   id="setup-email"
                   type="email"
@@ -103,13 +103,13 @@ function SetupPasswordForm() {
                   placeholder={t("setupPassword.emailPlaceholder")}
                   required
                   autoComplete="username"
-                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-4 text-white placeholder:text-quick-gray-light/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
+                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-4 text-white placeholder:text-[#888888]/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="setup-code" className="mb-2 block text-sm font-medium text-quick-gray-light">
+              <label htmlFor="setup-code" className="mb-2 block text-sm font-medium text-bar-muted">
                 {t("setupPassword.code")}
               </label>
               <input
@@ -122,16 +122,16 @@ function SetupPasswordForm() {
                 placeholder={t("setupPassword.codePlaceholder")}
                 required
                 autoComplete="one-time-code"
-                className="w-full rounded-lg border border-white/10 bg-quick-black py-3 text-center font-mono text-2xl tracking-[0.5em] text-white placeholder:text-quick-gray-light/30 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
+                className="w-full rounded-lg border border-white/10 bg-quick-black py-3 text-center font-mono text-2xl tracking-[0.5em] text-white placeholder:text-[#888888]/30 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
               />
             </div>
 
             <div>
-              <label htmlFor="setup-password" className="mb-2 block text-sm font-medium text-quick-gray-light">
+              <label htmlFor="setup-password" className="mb-2 block text-sm font-medium text-bar-muted">
                 {t("setupPassword.newPassword")}
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-quick-gray-light" />
+                <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-bar-muted" />
                 <input
                   id="setup-password"
                   type={showPassword ? "text" : "password"}
@@ -141,12 +141,12 @@ function SetupPasswordForm() {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-12 text-white placeholder:text-quick-gray-light/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
+                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-12 text-white placeholder:text-[#888888]/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-quick-gray-light hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-bar-muted hover:text-white"
                 >
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
@@ -154,11 +154,11 @@ function SetupPasswordForm() {
             </div>
 
             <div>
-              <label htmlFor="setup-confirm" className="mb-2 block text-sm font-medium text-quick-gray-light">
+              <label htmlFor="setup-confirm" className="mb-2 block text-sm font-medium text-bar-muted">
                 {t("setupPassword.confirmPassword")}
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-quick-gray-light" />
+                <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-bar-muted" />
                 <input
                   id="setup-confirm"
                   type={showPassword ? "text" : "password"}
@@ -168,7 +168,7 @@ function SetupPasswordForm() {
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-4 text-white placeholder:text-quick-gray-light/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
+                  className="w-full rounded-lg border border-white/10 bg-quick-black py-3 pl-11 pr-4 text-white placeholder:text-[#888888]/50 focus:border-quick-yellow focus:outline-none focus:ring-1 focus:ring-quick-yellow"
                 />
               </div>
             </div>
@@ -183,7 +183,7 @@ function SetupPasswordForm() {
           </form>
         )}
 
-        <p className="mt-6 text-center text-xs text-quick-gray-light">{t("setupPassword.restricted")}</p>
+        <p className="mt-6 text-center text-xs text-bar-muted">{t("setupPassword.restricted")}</p>
       </div>
 
       <LoginModal
@@ -210,7 +210,7 @@ export default function SetupPasswordPage() {
       <div className="flex flex-1 items-center justify-center p-4">
         <Suspense
           fallback={
-            <div className="text-sm text-quick-gray-light">{t("setupPassword.submitting")}</div>
+            <div className="text-sm text-bar-muted">{t("setupPassword.submitting")}</div>
           }
         >
           <SetupPasswordForm />

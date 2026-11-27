@@ -183,7 +183,7 @@ export default function TransportServicesReport({ filters }: TransportServicesRe
         <span className="rounded-lg border border-cabina-b1 bg-cabina-s1 px-3 py-1.5 text-[12px] font-semibold text-cabina-t1">
           {fill(t("brokerage.services.openPriorChip"), { n: formatNumber(openPrior) })}
         </span>
-        <span className="rounded-lg border border-[#A8332B]/30 bg-[#F6E3DF] px-3 py-1.5 text-[12px] font-semibold text-[#A8332B]">
+        <span className="rounded-lg border border-[#A8332B]/30 bg-error-wash px-3 py-1.5 text-[12px] font-semibold text-error-ink">
           {fill(t("brokerage.services.openOlderChip"), { n: formatNumber(openOlder) })}
         </span>
       </div>
@@ -191,7 +191,7 @@ export default function TransportServicesReport({ filters }: TransportServicesRe
       {unmatchedCount > 0 ? (
         <article className="flex flex-col gap-3 rounded-xl border border-cabina-b1 bg-cabina-s1 p-5">
           <div className="flex items-start gap-3.5">
-            <span className="grid h-[52px] min-w-[52px] shrink-0 place-items-center rounded-[10px] bg-[#F6E3DF] px-2 font-display text-[28px] font-bold leading-none text-[#A8332B]">
+            <span className="grid h-[52px] min-w-[52px] shrink-0 place-items-center rounded-[10px] bg-error-wash px-2 font-display text-[28px] font-bold leading-none text-error-ink">
               {unmatchedCount}
             </span>
             <div>
@@ -253,7 +253,7 @@ export default function TransportServicesReport({ filters }: TransportServicesRe
                 <tbody>
                   {unmatchedClients.map((item) => (
                     <tr key={item.client} className="border-t border-cabina-b1">
-                      <td className="px-3 py-2 font-semibold text-[#A8332B]">{item.client}</td>
+                      <td className="px-3 py-2 font-semibold text-error-ink">{item.client}</td>
                       <td className="px-3 py-2 tabular-nums text-cabina-t1">
                         {formatNumber(item.serviceCount)}
                       </td>
@@ -267,7 +267,7 @@ export default function TransportServicesReport({ filters }: TransportServicesRe
         </article>
       ) : null}
 
-      {error ? <p className="rounded-lg border border-[#A8332B] bg-[#F6E3DF] px-4 py-3 text-sm text-[#A8332B]" role="alert">{error}</p> : null}
+      {error ? <p className="rounded-lg border border-error-ink bg-error-wash px-4 py-3 text-sm text-error-ink" role="alert">{error}</p> : null}
 
       <section className="overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cabina-b1 px-4 py-3">
@@ -323,9 +323,9 @@ export default function TransportServicesReport({ filters }: TransportServicesRe
                             key={column}
                             className={`whitespace-nowrap px-3 py-2 tabular-nums ${
                               danger
-                                ? "bg-[#F6E3DF] font-semibold text-[#A8332B]"
+                                ? "bg-error-wash font-semibold text-error-ink"
                                 : reviewOlder
-                                  ? "bg-[#F6E3DF] font-semibold text-[#A8332B]"
+                                  ? "bg-error-wash font-semibold text-error-ink"
                                   : reviewPrior
                                     ? "font-semibold text-cabina-t1"
                                     : "text-cabina-t1"

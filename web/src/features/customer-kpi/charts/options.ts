@@ -1,13 +1,13 @@
 import type { EChartsOption } from "echarts";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
-import { ECHART_BASE, LEDGER_COLORS, axisStyle, legendStyle, tooltipStyle } from "./theme";
+import { ECHART_BASE, SERIES_COLORS, axisStyle, legendStyle, tooltipStyle } from "./theme";
 
 function labelValue(params: { value?: unknown }): number {
   const raw = params.value;
   return typeof raw === "number" ? raw : 0;
 }
 
-function barBottomLabel(color: string = LEDGER_COLORS.labelOnDark) {
+function barBottomLabel(color: string = SERIES_COLORS.labelOnDark) {
   return {
     show: true,
     position: "insideBottom" as const,
@@ -19,7 +19,7 @@ function barBottomLabel(color: string = LEDGER_COLORS.labelOnDark) {
   };
 }
 
-function barInsideEndLabel(color: string = LEDGER_COLORS.labelOnDark) {
+function barInsideEndLabel(color: string = SERIES_COLORS.labelOnDark) {
   return {
     show: true,
     position: "insideRight" as const,
@@ -53,7 +53,7 @@ export function expectedReceivedOption(
         type: "bar",
         data: data.map((d) => d.received),
         itemStyle: { color: "#FDD402" },
-        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
+        label: barBottomLabel(SERIES_COLORS.labelOnDark),
       },
     ],
   };
@@ -85,7 +85,7 @@ export function ordersOnTimeOption(
         type: "bar",
         data: data.map((d) => d.totalOrders),
         itemStyle: { color: "#FDD402" },
-        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
+        label: barBottomLabel(SERIES_COLORS.labelOnDark),
         yAxisIndex: 0,
       },
       {
@@ -129,7 +129,7 @@ export function monthlyDespatchedOption(
         type: "bar",
         data: data.map((d) => d.totalOrders),
         itemStyle: { color: "#FDD402" },
-        label: barBottomLabel(LEDGER_COLORS.labelOnDark),
+        label: barBottomLabel(SERIES_COLORS.labelOnDark),
         yAxisIndex: 0,
       },
       {
@@ -194,7 +194,7 @@ export function monthlyInFullOption(
     type: "bar" as const,
     data: data.map((d) => d.issueOrders),
     itemStyle: { color: "#FDD402" },
-    label: barBottomLabel(LEDGER_COLORS.labelOnDark),
+    label: barBottomLabel(SERIES_COLORS.labelOnDark),
     yAxisIndex: 0,
   };
   const inFullSeries = {
@@ -214,7 +214,7 @@ export function monthlyInFullOption(
       distance: 6,
       formatter: (p: { value?: unknown }) => formatPct(labelValue(p)),
       fontSize: 11,
-      color: LEDGER_COLORS.labelOutside,
+      color: SERIES_COLORS.labelOutside,
     },
     yAxisIndex: 1,
   };
@@ -268,14 +268,14 @@ export function volumeTrendOption(
   return {
     ...ECHART_BASE,
     grid: { ...ECHART_BASE.grid, bottom: rotateLabels ? 64 : 48 },
-    title: { text: title, textStyle: { color: LEDGER_COLORS.ink, fontSize: 13 }, left: 0 },
+    title: { text: title, textStyle: { color: SERIES_COLORS.ink, fontSize: 13 }, left: 0 },
     tooltip: { trigger: "axis", ...tooltipStyle() },
     xAxis: {
       type: "category",
       data: data.map((d) => d.label),
       ...axisStyle(),
       axisLabel: {
-        color: LEDGER_COLORS.ink2,
+        color: SERIES_COLORS.ink2,
         rotate: rotateLabels ? 45 : 0,
         hideOverlap: true,
       },
@@ -308,7 +308,7 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
         label: {
           show: true,
           position: "inside",
-          color: LEDGER_COLORS.labelOnDark,
+          color: SERIES_COLORS.labelOnDark,
           fontSize: 10,
           fontWeight: 600,
           formatter: (p) => {
@@ -322,7 +322,7 @@ export function channelPieOption(data: Array<{ name: string; value: number; perc
         labelLine: { show: false },
         itemStyle: {
           borderRadius: 4,
-          borderColor: LEDGER_COLORS.surface,
+          borderColor: SERIES_COLORS.surface,
           borderWidth: 2,
         },
       },
@@ -384,7 +384,7 @@ export function top10BarOption(data: Array<{ name: string; orders: number; items
         type: "bar",
         data: itemsReversed,
         itemStyle: { color: "#3A3F47" },
-        label: barInsideEndLabel(LEDGER_COLORS.labelOnDark),
+        label: barInsideEndLabel(SERIES_COLORS.labelOnDark),
       },
     ],
   };

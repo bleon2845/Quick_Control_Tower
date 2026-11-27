@@ -4,7 +4,7 @@ import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef } fro
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
 import type EChartsReact from "echarts-for-react/lib/core";
-import { chartMotion, echarts, ensureQctTheme, QCT_LEDGER_CHART_THEME } from "./echartsCore";
+import { chartMotion, echarts, ensureQctTheme, QCT_SERIES_CHART_THEME } from "./echartsCore";
 
 export type ChartExportHandle = {
   exportPng: (filename?: string) => void;
@@ -80,7 +80,7 @@ const EChartInner = forwardRef<ChartExportHandle, EChartProps>(function EChartIn
       ref={chartRef}
       echarts={echarts}
       option={memoOption}
-      theme={QCT_LEDGER_CHART_THEME}
+      theme={QCT_SERIES_CHART_THEME}
       style={{ height, width: "100%" }}
       className={className}
       notMerge={false}

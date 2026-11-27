@@ -105,7 +105,7 @@ function shipmentRowsToTable(
 
 function MetricCard({ title, value, subtitle, accentColor }: { title: string; value: string; subtitle?: string; accentColor?: string }) {
   const edge =
-    accentColor === "#4ADE80" ? "border-l-[#1F6F4A]" : accentColor === "#FF5C5C" ? "border-l-[#A8332B]" : accentColor === "#FDD402" ? "border-l-cabina-y" : "border-l-cabina-t3";
+    accentColor === "#4ADE80" ? "border-l-series-pos" : accentColor === "#FF5C5C" ? "border-l-error-ink" : accentColor === "#FDD402" ? "border-l-cabina-y" : "border-l-cabina-t3";
   return (
     <article className={`rounded-xl border border-cabina-b1 border-l-4 bg-cabina-s1 p-4 shadow-card ${edge}`}>
       <p className="truncate text-[12.5px] font-medium text-cabina-t2">{title}</p>

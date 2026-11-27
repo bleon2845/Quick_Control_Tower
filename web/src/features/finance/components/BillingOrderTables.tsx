@@ -32,7 +32,7 @@ function cell(value: string | null): string {
 }
 
 function statusClass(status: string | null): string {
-  return status === "Invoiced" ? "font-semibold text-[#1F6F4A]" : "font-semibold text-[#A8332B]";
+  return status === "Invoiced" ? "font-semibold text-series-pos" : "font-semibold text-error-ink";
 }
 
 export function BillingOrderTables({ year, month, client }: { year: number; month: number; client?: string | null }) {
