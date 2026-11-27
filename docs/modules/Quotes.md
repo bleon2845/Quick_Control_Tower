@@ -7,8 +7,9 @@ Formulario público en `/quotes`: cualquier visitante solicita una cotización d
 | Capa | Archivo |
 |------|---------|
 | Ruta y metadatos | `web/src/app/quotes/page.tsx` |
-| Formulario completo | `web/src/components/quotes/PublicQuotePage.tsx` |
-| Países y prefijos telefónicos | `web/src/components/quotes/phoneCountries.ts` |
+| Formulario completo | `web/src/features/quotes/components/QuoteRequestForm.tsx` |
+| Encabezado de `/quotes` | `web/src/features/quotes/components/QuotePageHeader.tsx` |
+| Países y prefijos telefónicos | `web/src/features/quotes/model/phone-countries.ts` |
 | Cliente HTTP | `web/src/lib/api.ts` (`apiListPublicQuoteStates`, `apiListPublicQuoteCities`, `apiListPublicQuoteZips`, `apiSubmitPublicQuote`) |
 | Tipos | `web/src/types/public-quotes.ts` |
 | Router API | `api/app/routers/public_quotes.py` |

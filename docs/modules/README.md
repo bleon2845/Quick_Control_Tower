@@ -1,6 +1,6 @@
 # Módulos — documentación detallada
 
-Un archivo por módulo (UI, API y backend juntos).
+Un archivo por módulo (UI, API y backend juntos). La interfaz de cada módulo migrado está en `web/src/features/<modulo>/`. `web/src/components/` ya no existe.
 
 | Módulo | Documento | Ruta UI |
 |--------|-----------|---------|

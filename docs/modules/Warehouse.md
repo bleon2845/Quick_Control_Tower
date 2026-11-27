@@ -1,5 +1,7 @@
 # Warehouse
 
+La interfaz está en `web/src/features/warehouse/`. Las rutas `web/src/components/` citadas abajo son el código anterior y ya no existen.
+
 ## Índice
 
 1. [Introducción](#1-introducción)
@@ -288,7 +290,7 @@ Quick_Control_Tower/
 | Carpeta | Propósito |
 |---------|-----------|
 | `web/src/app/.../operational-overview/` | Punto de entrada de la ruta; delega al dashboard |
-| `web/src/components/operational-overview/` | UI completa del módulo (aislada del KPI compartido) |
+| `web/src/features/warehouse/` | UI del módulo. La hoja de la tabla operativa compartida está en `web/src/shared/ui/operational-overview-grid.css` |
 | `web/src/types/` | Contratos TypeScript alineados con respuesta API |
 | `api/app/routers/` | Definición HTTP; auth company-only |
 | `services/` | Lógica de negocio reutilizada por API y ETL |

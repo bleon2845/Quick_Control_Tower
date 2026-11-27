@@ -3,6 +3,7 @@
 Catálogo de **todos** los jobs registrados en APScheduler: activos, encadenados e inactivos. Fuente de verdad del cron: [`services/etl/scheduler/scheduler.py`](../../services/etl/scheduler/scheduler.py).
 
 **Proceso:** contenedor Docker `scheduler` (`python -m services.etl.scheduler.scheduler`).  
+**Página de estado:** `web/src/features/etl-status/` en `/platform/settings/etl-status`.  
 **Registro de ejecuciones:** tabla `etl_sync_run` (`pipeline`, `status`, `triggered_by`, `finished_at`).  
 **Logs:** `logs/scheduler.log` dentro del contenedor (volumen `./scheduler-logs` en producción).
 

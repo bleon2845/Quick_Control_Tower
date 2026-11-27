@@ -110,7 +110,7 @@ Filtros **Year / Month / Client** encima de las pestañas, persistentes al cambi
 | SQL | `scripts/077_kpi_in_full.sql`, `scripts/078_kpi_in_full_order.sql`, `scripts/109_kpi_on_time.sql` |
 | Servicio | `services/kpi_in_full.py`, `services/kpi_on_time.py` |
 | Router | `api/app/routers/kpi_in_full.py`, `api/app/routers/kpi_on_time.py` |
-| UI | `web/src/components/kpi/CustomerKpiSettingsPage.tsx` |
+| UI | `web/src/features/customer-kpi/components/CustomerKpiSettingsPage.tsx` |
 | UI secciones | `InFullSettingsSection.tsx`, `OnTimeSettingsSection.tsx`, `InFullClaimForm.tsx`, `OnTimeClaimForm.tsx` |
-| UI Outbound | `web/src/components/kpi/InFullDetailTablePanel.tsx` |
+| UI Outbound | `web/src/features/customer-kpi/components/InFullDetailTablePanel.tsx` |
 | Tests | `tests/test_kpi_in_full.py`, `tests/test_kpi_on_time.py` |

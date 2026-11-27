@@ -1,6 +1,6 @@
 # Finances
 
-Migración a Next.js + FastAPI en `/platform/finances`.
+Migración a Next.js + FastAPI en `/platform/finances`. La interfaz está en `web/src/features/finance/`.
 
 ## Índice
 

@@ -1,6 +1,6 @@
 # Commercial
 
-Migración a Next.js + FastAPI en `/platform/commercial`.
+Migración a Next.js + FastAPI en `/platform/commercial`. La interfaz está en `web/src/features/commercial/`.
 
 ## Alcance implementado
 

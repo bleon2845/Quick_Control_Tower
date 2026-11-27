@@ -2,6 +2,8 @@
 
 Prompts para llevar todas las páginas de `/platform/*` al sistema de diseño Cabina clara, una fase a la vez, para revisar los cambios página por página.
 
+Migración a Cabina clara terminada el 2026-11-27. Las fases 0 a 11 están hechas. Los prompts de abajo quedan como registro.
+
 ## Cómo se usa
 
 1. Ejecuta primero la **fase 0** (base). Sin ella, las demás fases no tienen componentes ni navegación nuevos.
@@ -13,20 +15,37 @@ Antes de empezar, haz commit del trabajo en curso de Warehouse Receiving (`web/s
 
 ## Fases
 
-| Fase | Módulo | Páginas (rutas) | Referencia visual |
-|---|---|---|---|
-| 0 | Base | Tokens, navegación, encabezado de página, componentes de `web/src/shared/ui/` y tema de gráficas | Láminas 01–08 |
-| 1 | Warehouse | `/platform/operational-overview` (Warehouse Overview, piloto) | Lámina 08 |
-| 2 | Warehouse | `/platform/warehouse/receiving`, `/receiving/dashboard`, `/receiving/receipts` | `wh_in.jpg`, láminas 02–04 |
-| 3 | Warehouse | `/platform/warehouse/storage` (recorrido 3D) | `wh3d_*.jpg`, `A_Grafito_original_4_Almacen_inventario.png` |
-| 4 | Customer KPIs | `/platform/customer-kpi/inbound`, `/outbound`, `/settings` | `kpi_*.jpg` |
-| 5 | Finance | `/platform/finances`, `/finances/dashboard` | `A_Grafito_original_5_Finanzas_tablero.png`, `fin_*.jpg` |
-| 6 | Finance | `/platform/finances/billing`, `/finances/settings`, `/settings/customers`, `/settings/status-automations` | `fin_billing.jpg`, láminas 02–04 |
-| 7 | Commercial | `/platform/commercial`, `/commercial/dashboard` | `com_*.jpg` |
-| 8 | Transportation (Brokerage) | `/platform/brokerage`, `/brokerage/dashboard`, `/brokerage/quotes`, `/brokerage/quote-list` | `A_Grafito_original_3_Transporte_cotizaciones.png` |
-| 9 | Transportation (Brokerage) | `/platform/brokerage/settings`, `/platform/rates` | Láminas 03, 04 y 07 |
-| 10 | Inicio y Settings | `/platform`, `/platform/settings/users`, `/settings/automations`, `/settings/etl-status` | `A_Grafito_original_1_Centro_de_control.png` |
-| 11 | Cierre | Retiro del tema Ledger, del menú lateral y de los componentes viejos | — |
+| Fase | Estado | Módulo | Páginas (rutas) | Referencia visual |
+|---|---|---|---|---|
+| 0 | Hecha | Base | Tokens, navegación, encabezado de página, componentes de `web/src/shared/ui/` y tema de gráficas | Láminas 01–08 |
+| 1 | Hecha | Warehouse | `/platform/operational-overview` (Warehouse Overview, piloto) | Lámina 08 |
+| 2 | Hecha | Warehouse | `/platform/warehouse/receiving`, `/receiving/dashboard`, `/receiving/receipts` | `wh_in.jpg`, láminas 02–04 |
+| 3 | Hecha | Warehouse | `/platform/warehouse/storage` (recorrido 3D) | `wh3d_*.jpg`, `A_Grafito_original_4_Almacen_inventario.png` |
+| 4 | Hecha | Customer KPIs | `/platform/customer-kpi/inbound`, `/outbound`, `/settings` | `kpi_*.jpg` |
+| 5 | Hecha | Finance | `/platform/finances`, `/finances/dashboard` | `A_Grafito_original_5_Finanzas_tablero.png`, `fin_*.jpg` |
+| 6 | Hecha | Finance | `/platform/finances/billing`, `/finances/settings`, `/settings/customers`, `/settings/status-automations` | `fin_billing.jpg`, láminas 02–04 |
+| 7 | Hecha | Commercial | `/platform/commercial`, `/commercial/dashboard` | `com_*.jpg` |
+| 8 | Hecha | Transportation (Brokerage) | `/platform/brokerage`, `/brokerage/dashboard`, `/brokerage/quotes`, `/brokerage/quote-list` | `A_Grafito_original_3_Transporte_cotizaciones.png` |
+| 9 | Hecha | Transportation (Brokerage) | `/platform/brokerage/settings`, `/platform/rates` | Láminas 03, 04 y 07 |
+| 10 | Hecha | Inicio y Settings | `/platform`, `/platform/settings/users`, `/settings/automations`, `/settings/etl-status` | `A_Grafito_original_1_Centro_de_control.png` |
+| 11 | Hecha | Cierre | Retiro del tema Ledger, del menú lateral y de los componentes viejos | — |
+
+## Excepciones de `check:design`
+
+`npm run lint` ejecuta `next lint` y `web/scripts/check-design.mjs`. ESLint prohíbe importar `@/components` y `@/components/*` desde `src/features`, `src/shared` y `src/app`. Si `web/src/components/` vuelve a existir, la revisión falla.
+
+La revisión de tokens mira `className` y `style` en `src/features`, `src/shared` y `src/app/platform`. Falla con `ledger-`, `data-theme="ledger"`, `glass-card`, `quick-gray` o un hex que no esté en la lista de abajo. Un módulo solo importa otro por `web/src/features/<modulo>/index.ts`.
+
+No se revisan estos archivos, porque su color es el de Grafito, el acceso o la escena 3D:
+
+- `features/landing/`
+- `features/auth/`
+- `features/storage-map/`
+- `features/quotes/components/QuoteRequestForm.tsx` (clases `ledger-*` del formulario público; la piel de plataforma las reasigna)
+- `features/quotes/components/QuotePageHeader.tsx` (barra de `/quotes`)
+- `shared/ui/language-switcher.tsx` (píldora oscura compartida con la página pública)
+
+Hex ya aprobados, sin token del mismo valor: `#0E1013`, `#111111`, `#141414`, `#1C1B19`, `#8D887D`, `#A5A5A5`, `#A8332B`, `#B8860B`, `#BDB8AC`, `#E3DED3`, `#EDEEF0`, `#F0EDE6`, `#F4F1E8`, `#F4F1EA`, `#F6E3DF`, `#FBFAF7`, `#FDD402`. El lavado de error sigue en `#A8332B` / `#F6E3DF`; `--neg` es otro rojo.
 
 Las imágenes `*.jpg` sin ruta están en `design-proposals/ct-cabina-2026-11/web/img/views/`. Las `A_Grafito_*` están en `design-proposals/ct-cabina-2026-11/`. Las láminas están en `docs/design-system/img/`.
 

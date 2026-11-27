@@ -1,6 +1,6 @@
 # Transport
 
-Panel operativo de **Transport** (nombre visible en UI; código/rutas internas aún usan el prefijo `brokerage`).
+Panel operativo de **Transport** (nombre visible en UI; código/rutas internas aún usan el prefijo `brokerage`). La interfaz está en `web/src/features/transport/`. Las rutas `web/src/components/brokerage/` citadas abajo son el código anterior y ya no existen.
 
 Alimentado por el ETL Primus: extract API → `primus_shipments` / open-closed → `primus_shipments_analytics` → dashboard SSE.
 
@@ -17,7 +17,7 @@ Control operativo de shipments Primus: facturación y margen, pendientes de book
 | Ruta UI | `/platform/brokerage` → `/platform/brokerage/dashboard` |
 | API | `/api/brokerage/*` |
 | i18n keys | `sidebar.brokerage`, `brokerage.*` |
-| Código frontend | `web/src/components/brokerage/*`, `web/src/hooks/useBrokerageProgressiveDashboard.ts` |
+| Código frontend | `web/src/features/transport/` |
 | Código backend | `api/app/routers` + `api/app/services/brokerage/`, `services/brokerage_analysis.py` |
 
 > Renombrar paths a `/platform/transport` o `/api/transport` es opcional y no está hecho; solo cambió el naming visible.

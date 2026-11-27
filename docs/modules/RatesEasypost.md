@@ -39,9 +39,9 @@ Job semanal: `services/etl/sync_easypost_weekly_rates.py` → cotiza toda la mae
 ## Frontend
 
 - Ruta: `web/src/app/platform/rates/page.tsx`
-- Componente: `web/src/components/rates/RatesPage.tsx`
+- Componente: `web/src/features/rates/`
 - Cliente API: `web/src/lib/api.ts`, SSE: `web/src/lib/ratesStream.ts`
 
 ## Diseño
 
-La página vive dentro de `AppShell` (`data-theme="ledger"`). Encabezado `ModulePageHeader`. El marco de `RatesModuleFrame` sigue el chrome de [page-ui.md](../platform/page-ui.md).
+La página vive en `web/src/features/rates/` dentro de `AppShell` (`data-theme="cabina"`).

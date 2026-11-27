@@ -20,7 +20,7 @@ Página principal en `/`. Presenta la plataforma, muestra vistas de ejemplo de c
 | `quote-session.tsx` | Estado del diálogo, `QuoteSessionProvider` y `QuoteOverlay` |
 | `QuoteView.tsx` | Diálogo de cotización sobre el formulario público existente |
 
-El formulario sigue en `web/src/components/quotes/PublicQuotePage.tsx`. `/quotes` lo monta con `Header.tsx`. La variante de plataforma no cambia.
+El formulario público está en `web/src/features/quotes/components/QuoteRequestForm.tsx` (`GrafitoQuoteRequest`). `/quotes` lo monta con `QuotePageHeader`. La variante de plataforma es `CabinaQuoteRequest`. El acceso está en `web/src/features/auth/`.
 
 ## Secciones, en orden
 
@@ -70,11 +70,11 @@ Líderes actuales: Plataforma y Agentes IA, Brayan León; Almacén y Customer KP
 
 ## Diseño e interacción
 
-- Tema `data-theme="grafito"`. No usar `data-theme="ledger"` en la página pública. `[data-theme="ledger"]` queda para `/platform`.
+- Tema `data-theme="grafito"`. La plataforma usa `data-theme="cabina"`.
 - Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Con `prefers-reduced-motion` el logo y los títulos quedan estáticos.
 - En escritorio de más de 1100 px y puntero fino, la rueda, las flechas, Av Pág, Re Pág, espacio, Inicio y Fin saltan a la sección completa. En táctil y en pantallas estrechas el scroll es el del navegador y las listas de vistas se desplazan a lo ancho.
 - El idioma del documento lo escribe `LanguageProvider`. En `/`, título, descripción y Open Graph salen de `meta.*` (inglés en el HTML inicial; español al cambiar el idioma).
 
 ## Acceso
 
-`PublicTopBar` monta el login y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), exportado por `Header.tsx`. `Header.tsx` sigue en `/quotes`. `LanguageSwitcher.tsx` sigue en la plataforma y en la creación de contraseña.
+`PublicTopBar` monta `LoginModal` desde `web/src/features/auth/` y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), definido en `features/landing/model/open-login.ts`. `/quotes` usa `QuotePageHeader` en `features/quotes/components/`. La creación de contraseña es `SetupPasswordPage` en `features/auth/`. El idioma de la barra oscura es `web/src/shared/ui/language-switcher.tsx`.

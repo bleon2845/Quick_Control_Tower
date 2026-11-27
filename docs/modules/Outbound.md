@@ -1,5 +1,7 @@
 # Outbound
 
+La interfaz está en `web/src/features/customer-kpi/`. Las rutas `web/src/components/` citadas abajo son el código anterior y ya no existen.
+
 ## Índice
 
 1. [Introducción](#1-introducción)
