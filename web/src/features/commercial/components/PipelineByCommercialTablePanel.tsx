@@ -41,7 +41,10 @@ function rankCellClass(rank: number | null | undefined): string | undefined {
 }
 
 function PctBarCell(params: ICellRendererParams<CommercialPipelineRow>) {
-  const pct = Number(params.value ?? 0);
+  if (params.value == null || params.value === "") {
+    return <span className="text-[0.75rem] text-cabina-t2">—</span>;
+  }
+  const pct = Number(params.value);
   const width = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
   return (
     <div className="flex h-full items-center gap-2">
@@ -135,12 +138,7 @@ function PipelineByCommercialTablePanelInner({ rows }: Props) {
         minWidth: 140,
         type: "numericColumn",
         filter: "agNumberColumnFilter",
-        valueGetter: (p) => {
-          if (p.data?.dealsConversionPct != null) return p.data.dealsConversionPct;
-          const total = Number(p.data?.totalDeals ?? 0);
-          const won = Number(p.data?.wonDeals ?? p.data?.closedDeals ?? 0);
-          return total > 0 ? Math.round((won / total) * 1000) / 10 : 0;
-        },
+        valueGetter: (p) => (p.data?.dealsConversionPct != null ? p.data.dealsConversionPct : null),
         cellRenderer: PctBarCell,
       },
       {
@@ -188,14 +186,7 @@ function PipelineByCommercialTablePanelInner({ rows }: Props) {
   const exportRows = useMemo(
     () =>
       rows.map((r) => {
-        const total = Number(r.totalDeals ?? 0);
         const won = Number(r.wonDeals ?? r.closedDeals ?? 0);
-        const pctDeals =
-          r.dealsConversionPct != null
-            ? r.dealsConversionPct
-            : total > 0
-              ? Math.round((won / total) * 1000) / 10
-              : 0;
         return {
           [exportColumns[0]]: r.rankCreated,
           [exportColumns[1]]: r.rankWon,
@@ -205,7 +196,7 @@ function PipelineByCommercialTablePanelInner({ rows }: Props) {
           [exportColumns[5]]: won,
           [exportColumns[6]]: r.wonAmount ?? r.closedAmount,
           [exportColumns[7]]: r.conversionPct,
-          [exportColumns[8]]: pctDeals,
+          [exportColumns[8]]: r.dealsConversionPct != null ? r.dealsConversionPct : "",
           [exportColumns[9]]: r.avgDaysWon ?? "",
         };
       }),

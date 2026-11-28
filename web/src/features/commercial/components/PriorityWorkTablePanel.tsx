@@ -33,6 +33,7 @@ type Props = {
     signal: AbortSignal,
   ) => Promise<{
     rows: Record<string, string>[];
+    probabilityStatus?: Array<string | null>;
     totalRows: number;
     page: number;
     pageSize: number;
@@ -50,16 +51,11 @@ function pctFormatter(params: ValueFormatterParams<CommercialPriorityWorkRow>): 
   return `${Number(params.value).toFixed(0)}%`;
 }
 
-function probabilityTone(prob: number | null): CommercialPriorityWorkRow["probabilityTone"] {
-  if (prob == null || Number.isNaN(prob)) return null;
-  const rounded = Math.round(prob);
-  if (rounded >= 90) return "green";
-  if (rounded >= 75) return "yellow";
-  if (rounded >= 50) return "red";
-  return null;
-}
-
-function mapRow(raw: Record<string, string>, idx: number): CommercialPriorityWorkRow {
+function mapRow(
+  raw: Record<string, string>,
+  idx: number,
+  status: string | null | undefined,
+): CommercialPriorityWorkRow {
   const amount = Number(raw.Amount ?? raw.amount ?? 0);
   const days = Number(raw["Días abiertos"] ?? raw.days_open ?? 0);
   const probRaw = raw["Probability %"] ?? raw.probability_pct ?? "";
@@ -78,7 +74,8 @@ function mapRow(raw: Record<string, string>, idx: number): CommercialPriorityWor
     probabilityPct,
     stage: String(raw.Stage ?? raw.stage ?? ""),
     created: String(raw.Created ?? raw.created_time ?? ""),
-    probabilityTone: probabilityTone(probabilityPct),
+    probabilityStatus:
+      status === "high" || status === "mid" || status === "low" ? status : null,
   };
 }
 
@@ -100,7 +97,9 @@ function PriorityWorkTablePanelInner({ filters, totalRows, fetchPage }: Props) {
         const collected: CommercialPriorityWorkRow[] = [];
         for (let page = 1; page <= pages; page += 1) {
           const res = await fetchPage(filters, "priority_work", page, PAGE_SIZE, signal);
-          collected.push(...res.rows.map((r, i) => mapRow(r, collected.length + i)));
+          collected.push(
+            ...res.rows.map((r, i) => mapRow(r, collected.length + i, res.probabilityStatus?.[i])),
+          );
           if (res.rows.length < PAGE_SIZE) break;
         }
         setRows(collected);
@@ -173,10 +172,10 @@ function PriorityWorkTablePanelInner({ filters, totalRows, fetchPage }: Props) {
         filter: "agNumberColumnFilter",
         valueFormatter: pctFormatter,
         cellClass: (params) => {
-          const tone = params.data?.probabilityTone;
-          if (tone === "green") return "ops-grid-cell-priority-green";
-          if (tone === "yellow") return "ops-grid-cell-priority-yellow";
-          if (tone === "red") return "ops-grid-cell-priority-red";
+          const status = params.data?.probabilityStatus;
+          if (status === "high") return "ops-grid-cell-priority-green";
+          if (status === "mid") return "ops-grid-cell-priority-yellow";
+          if (status === "low") return "ops-grid-cell-priority-red";
           return undefined;
         },
       },

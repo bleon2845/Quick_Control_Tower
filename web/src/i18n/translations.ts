@@ -2017,6 +2017,8 @@ export const translations = {
       dealsCreatedSubtitle: "Deals creados por mes · target 80 · % cumplimiento y % Won",
       dealsCreatedSummary: "Summary",
       dealsCreatedDetail: "Detail",
+      teamCompliance: "Cumplimiento del equipo",
+      avgRepCompliance: "Cumplimiento promedio del comercial",
       
       monthlyManagement: {
         title: "Gestión Comercial Mensual",
@@ -2027,6 +2029,7 @@ export const translations = {
         closed: "Deals cerrados",
         target: "Target 20",
         wonPct: "% Won",
+        annualWonPct: "% Won anual",
         createdShort: "creados",
         closedShort: "cerrados",
         conv: "conv.",
@@ -4323,6 +4326,8 @@ export const translations = {
       dealsCreatedSubtitle: "Monthly created deals · target 80 · % compliance and % Won",
       dealsCreatedSummary: "Summary",
       dealsCreatedDetail: "Detail",
+      teamCompliance: "Team Compliance",
+      avgRepCompliance: "Avg. Rep Compliance",
       
       monthlyManagement: {
         title: "Monthly Commercial Management",
@@ -4333,6 +4338,7 @@ export const translations = {
         closed: "Deals closed",
         target: "Target 20",
         wonPct: "% Won",
+        annualWonPct: "Annual % Won",
         createdShort: "created",
         closedShort: "closed",
         conv: "conv.",

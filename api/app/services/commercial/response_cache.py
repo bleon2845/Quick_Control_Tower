@@ -1,4 +1,7 @@
-"""JSON response cache for commercial endpoints — Redis or in-memory."""
+"""JSON response cache for commercial endpoints — Redis or in-memory.
+
+La clave sale de response_cache_key e incluye COMMERCIAL_PAYLOAD_VERSION.
+"""
 
 from __future__ import annotations
 

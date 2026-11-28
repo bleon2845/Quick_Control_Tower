@@ -11,6 +11,7 @@ from api.app.services.commercial.common import BlockFilterParams, CommercialFilt
 from api.app.services.commercial.data_service import get_commercial_refresh_token, load_commercial_analytics
 from api.app.services.commercial.response_cache import with_commercial_cache
 from api.app.services.finance.serialize import df_page_payload
+from qct.modules.commercial.api import probability_status_column
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
@@ -175,6 +176,17 @@ def _table_df(params: CommercialFilterParams, table: TableKey) -> pd.DataFrame:
     return pd.DataFrame()
 
 
+def _probability_status_page(df: pd.DataFrame, *, page: int, page_size: int) -> list[str | None]:
+    """La escala sale de la columna completa. La página solo recorta el resultado."""
+    column = "Probability %"
+    if df is None or df.empty or column not in df.columns:
+        return []
+    statuses = probability_status_column(df[column].tolist())
+    start = max(0, (page - 1) * page_size)
+    end = start + page_size
+    return statuses[start:end]
+
+
 def build_commercial_tables_meta(params: CommercialFilterParams) -> dict[str, Any]:
     refresh_token = get_commercial_refresh_token()
     params_hash = filters_hash(params.filters_hash())
@@ -216,7 +228,12 @@ def build_commercial_table(
             payload["heatmapMatrix"] = matrix
             return payload
         df = _table_df(params, table)
-        return df_page_payload(df, page=page, page_size=page_size)
+        payload = df_page_payload(df, page=page, page_size=page_size)
+        if table == "priority_work":
+            payload["probabilityStatus"] = _probability_status_page(
+                df, page=page, page_size=page_size
+            )
+        return payload
 
     return with_commercial_cache(
         section=f"table_{table}",

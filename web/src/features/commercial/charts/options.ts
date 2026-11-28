@@ -212,43 +212,30 @@ export function dealsCreatedComboOption(
   chart: CommercialDealsCreatedChart,
   _title: string,
   mode: "summary" | "detail" = "summary",
+  labels?: { teamCompliance: string; avgRepCompliance: string },
 ): Record<string, unknown> | null {
   if (!chart.periods.length) return null;
 
   const motion = chartMotion(chart.periods.length);
-  const targetTotal = chart.target ?? 80;
-  const targetPerOwner = chart.targetPerOwner ?? 20;
   const showBarLabels = chart.periods.length <= 24;
   const targetColor = SERIES_COLORS.neg;
   const complianceColor = SERIES_COLORS.compliance;
-
-  const compliance =
-    chart.compliancePct ??
-    chart.totalDeals.map((t) =>
-      targetTotal > 0 ? Math.round((t / targetTotal) * 1000) / 10 : 0,
-    );
-  const wonPct =
-    chart.wonPct ??
-    chart.periods.map((_, i) => {
-      const created = Number(chart.totalDeals[i] ?? 0);
-      const won = Number(chart.wonDeals?.[i] ?? 0);
-      return created > 0 ? Math.round((won / created) * 1000) / 10 : 0;
-    });
+  const complianceLabel =
+    mode === "detail" ? (labels?.avgRepCompliance ?? "") : (labels?.teamCompliance ?? "");
+  const compliancePoints =
+    (mode === "detail" ? chart.avgRepCompliancePct : chart.teamCompliancePct) ?? null;
+  const wonPoints = chart.wonPct ?? null;
+  const targetRaw = mode === "detail" ? chart.targetPerOwner : chart.target;
+  const targetValue = typeof targetRaw === "number" && Number.isFinite(targetRaw) ? targetRaw : null;
+  const pctForAxis = [...(wonPoints ?? []), ...(compliancePoints ?? [])].filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
+  );
 
   if (mode === "detail") {
-    const detailCompliance = chart.periods.map((_, i) => {
-      const vals = chart.series.map((s) => Number(s.data[i] ?? 0));
-      if (!vals.length || targetPerOwner <= 0) return 0;
-      const avg =
-        vals.reduce((sum, v) => sum + (v / targetPerOwner) * 100, 0) / vals.length;
-      return Math.round(avg * 10) / 10;
-    });
     const maxBar = Math.max(0, ...chart.series.flatMap((s) => s.data.map(Number)));
-    const { leftMax, rightMax } = alignedAxisMax(
-      targetPerOwner,
-      [...wonPct, ...detailCompliance],
-      maxBar,
-    );
+    const { leftMax, rightMax } = targetValue != null
+      ? alignedAxisMax(targetValue, pctForAxis, maxBar)
+      : axisWithoutTarget(pctForAxis, maxBar);
 
     return {
       ...ECHART_BASE,
@@ -260,9 +247,9 @@ export function dealsCreatedComboOption(
         type: "scroll",
         data: [
           ...chart.series.map((s) => s.name),
-          `Target (${targetPerOwner})`,
-          "% Compliance",
-          "% Won",
+          ...(targetValue != null ? [`Target (${targetValue})`] : []),
+          ...(compliancePoints ? [complianceLabel] : []),
+          ...(wonPoints ? ["% Won"] : []),
         ],
       },
       xAxis: {
@@ -304,15 +291,17 @@ export function dealsCreatedComboOption(
           yAxisIndex: 0,
           z: 2,
         })),
-        targetLineSeries(targetPerOwner, chart.periods.length, targetColor),
-        complianceLineSeries(detailCompliance, complianceColor),
-        wonLineSeries(wonPct),
+        ...(targetValue != null ? [targetLineSeries(targetValue, chart.periods.length, targetColor)] : []),
+        ...(compliancePoints ? [complianceLineSeries(compliancePoints, complianceColor, complianceLabel)] : []),
+        ...(wonPoints ? [wonLineSeries(wonPoints)] : []),
       ],
     };
   }
 
   const maxBar = Math.max(0, ...chart.totalDeals);
-  const { leftMax, rightMax } = alignedAxisMax(targetTotal, [...wonPct, ...compliance], maxBar);
+  const { leftMax, rightMax } = targetValue != null
+    ? alignedAxisMax(targetValue, pctForAxis, maxBar)
+    : axisWithoutTarget(pctForAxis, maxBar);
 
   return {
     ...ECHART_BASE,
@@ -321,7 +310,12 @@ export function dealsCreatedComboOption(
     tooltip: { trigger: "axis", ...tooltipStyle() },
     legend: {
       ...legendStyle(),
-      data: ["Deals Created", `Target (${targetTotal})`, "% Compliance", "% Won"],
+      data: [
+        "Deals Created",
+        ...(targetValue != null ? [`Target (${targetValue})`] : []),
+        ...(compliancePoints ? [complianceLabel] : []),
+        ...(wonPoints ? ["% Won"] : []),
+      ],
     },
     xAxis: {
       type: "category",
@@ -361,9 +355,9 @@ export function dealsCreatedComboOption(
         yAxisIndex: 0,
         z: 1,
       },
-      targetLineSeries(targetTotal, chart.periods.length, targetColor),
-      complianceLineSeries(compliance, complianceColor),
-      wonLineSeries(wonPct),
+      ...(targetValue != null ? [targetLineSeries(targetValue, chart.periods.length, targetColor)] : []),
+      ...(compliancePoints ? [complianceLineSeries(compliancePoints, complianceColor, complianceLabel)] : []),
+      ...(wonPoints ? [wonLineSeries(wonPoints)] : []),
     ],
   };
 }
@@ -421,6 +415,12 @@ export function prospectingProbabilityBarOption(
 }
 
 /** Target T maps to 100% on the right axis. */
+function axisWithoutTarget(pctSeries: number[], maxBar: number): { leftMax: number; rightMax: number } {
+  const peakPct = Math.max(100, ...pctSeries.map((value) => Number(value) || 0), 0);
+  const rightMax = Math.max(100, Math.ceil(peakPct / 10) * 10);
+  return { leftMax: Math.max(maxBar, 1), rightMax };
+}
+
 function alignedAxisMax(
   target: number,
   pctSeries: number[],
@@ -464,9 +464,9 @@ function targetLineSeries(target: number, periodCount: number, color: string) {
   };
 }
 
-function complianceLineSeries(compliance: number[], color: string) {
+function complianceLineSeries(compliance: Array<number | null>, color: string, name: string) {
   return {
-    name: "% Compliance",
+    name,
     type: "line",
     data: compliance,
     smooth: false,
@@ -539,7 +539,7 @@ const WON_PCT_GREEN = SERIES_COLORS.pos;
 export function monthlyManagementOption(
   owner: CommercialMonthlyManagementOwner,
   periodLabels: string[],
-  targetPerOwner = 20,
+  targetPerOwner?: number | null,
   labels?: { created: string; closed: string; target: string; wonPct: string },
 ): Record<string, unknown> | null {
   if (!periodLabels.length || !owner.created.length) return null;
@@ -549,19 +549,19 @@ export function monthlyManagementOption(
   const targetLabel = labels?.target ?? "Target";
   const wonPctLabel = labels?.wonPct ?? "% Won";
   const motion = chartMotion(periodLabels.length * 3);
-
-  const wonPct = periodLabels.map((_, i) => {
-    const created = Number(owner.created[i] ?? 0);
-    const closed = Number(owner.closed[i] ?? 0);
-    return created > 0 ? Math.round((closed / created) * 1000) / 10 : 0;
-  });
+  const wonPoints = owner.wonPct ?? null;
+  const targetValue =
+    typeof targetPerOwner === "number" && Number.isFinite(targetPerOwner) ? targetPerOwner : null;
 
   const maxBar = Math.max(
-    targetPerOwner,
+    targetValue ?? 0,
     ...owner.created.map(Number),
     ...owner.closed.map(Number),
   );
-  const { leftMax, rightMax } = alignedAxisMax(targetPerOwner, wonPct, maxBar);
+  const pctForAxis = wonPoints ?? [];
+  const { leftMax, rightMax } = targetValue != null
+    ? alignedAxisMax(targetValue, pctForAxis, maxBar)
+    : axisWithoutTarget(pctForAxis, maxBar);
   const lastIdx = periodLabels.length - 1;
 
   return {
@@ -593,7 +593,12 @@ export function monthlyManagementOption(
     },
     legend: {
       ...legendStyle(),
-      data: [createdLabel, closedLabel, targetLabel, wonPctLabel],
+      data: [
+        createdLabel,
+        closedLabel,
+        ...(targetValue != null ? [targetLabel] : []),
+        ...(wonPoints ? [wonPctLabel] : []),
+      ],
     },
     xAxis: {
       type: "category",
@@ -664,10 +669,12 @@ export function monthlyManagementOption(
         },
         z: 4,
       },
-      {
+      ...(targetValue != null
+        ? [
+            {
         name: targetLabel,
         type: "line",
-        data: periodLabels.map(() => targetPerOwner),
+        data: periodLabels.map(() => targetValue),
         symbol: "none",
         lineStyle: { width: 2, type: "dashed", color: TARGET_RED },
         itemStyle: { color: TARGET_RED },
@@ -675,10 +682,14 @@ export function monthlyManagementOption(
         emphasis: { disabled: true },
         z: 2,
       },
+          ]
+        : []),
+      ...(wonPoints
+        ? [
       {
         name: wonPctLabel,
         type: "line",
-        data: wonPct,
+        data: wonPoints,
         smooth: false,
         symbol: "circle",
         symbolSize: 8,
@@ -703,6 +714,8 @@ export function monthlyManagementOption(
         },
         z: 5,
       },
+          ]
+        : []),
     ],
   };
 }

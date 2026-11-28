@@ -42,7 +42,7 @@ export default function MonthlyManagementSection({ data }: Props) {
         ? monthlyManagementOption(
             owner,
             periodLabels,
-            data?.targetPerOwner ?? 20,
+            data?.targetPerOwner,
             {
               created: t("commercial.monthlyManagement.created"),
               closed: t("commercial.monthlyManagement.closed"),
@@ -102,9 +102,11 @@ export default function MonthlyManagementSection({ data }: Props) {
                   · {formatNumber(owner.closedTotal)} {t("commercial.monthlyManagement.closedShort")}
                 </p>
               </div>
-              <p className="text-[13px] font-semibold text-cabina-y-ink">
-                {formatPct(owner.conversionPct)} {t("commercial.monthlyManagement.conv")}
-              </p>
+              {owner.annualWonPct != null ? (
+                <p className="text-[13px] font-semibold text-cabina-y-ink">
+                  {formatPct(owner.annualWonPct)} {t("commercial.monthlyManagement.annualWonPct")}
+                </p>
+              ) : null}
             </div>
           ) : null
         }

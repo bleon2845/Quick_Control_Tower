@@ -11,6 +11,12 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from qct.modules.commercial.api import (
+    REP_TARGET,
+    deals_won_pct,
+    monthly_owner_rates,
+    normalize_probability_column,
+)
 from services.bigin_business_line import BUSINESS_LINE_COLUMNS
 
 
@@ -457,9 +463,7 @@ def build_pipeline_by_owner(
     )
     # % Deals = won deals / total deals
     merged["deals_conversion_pct"] = merged.apply(
-        lambda r: round(float(r["won_deals"]) / float(r["total_deals"]) * 100.0, 1)
-        if float(r["total_deals"]) > 0
-        else 0.0,
+        lambda r: deals_won_pct(float(r["won_deals"]), float(r["total_deals"])),
         axis=1,
     )
 
@@ -529,7 +533,7 @@ def build_pipeline_by_owner(
             "totalDeals": total_deals,
             "totalAmount": total_amount,
             "conversionPct": round((won_amount / total_amount) * 100.0, 1) if total_amount > 0 else 0.0,
-            "dealsConversionPct": round((won_deals / total_deals) * 100.0, 1) if total_deals > 0 else 0.0,
+            "dealsConversionPct": deals_won_pct(won_deals, total_deals),
             "avgDaysWon": team_avg_days,
             "closedDeals": won_deals,
             "closedAmount": won_amount,
@@ -1005,7 +1009,7 @@ def build_monthly_gestion_by_owner(
     year: str,
     month: str,
     day: str,
-    target_per_owner: int = 20,
+    target_per_owner: int = REP_TARGET,
 ) -> dict[str, object]:
     """
     Gestión comercial mensual: deals creados vs cerrados (won) por mes y comercial.
@@ -1107,9 +1111,7 @@ def build_monthly_gestion_by_owner(
                 closed_vals.append(0)
         created_total = int(sum(created_vals))
         closed_total = int(sum(closed_vals))
-        conv = (
-            round(closed_total / created_total * 100.0, 1) if created_total > 0 else 0.0
-        )
+        rates = monthly_owner_rates(created_vals, closed_vals)
         owner_rows.append(
             {
                 "name": owner,
@@ -1117,7 +1119,9 @@ def build_monthly_gestion_by_owner(
                 "closed": closed_vals,
                 "createdTotal": created_total,
                 "closedTotal": closed_total,
-                "conversionPct": conv,
+                "conversionPct": rates["conversionPct"],
+                "wonPct": rates["wonPct"],
+                "annualWonPct": rates["annualWonPct"],
             }
         )
 
@@ -1135,20 +1139,16 @@ def build_monthly_gestion_by_owner(
 
 
 def probability_as_percent_series(s: pd.Series | None) -> pd.Series:
-    """Normaliza ``Probability`` a porcentaje 0â100 para visualizaciÃ³n."""
+    """Normaliza ``Probability`` a 0–100 con la escala de la columna completa."""
     if s is None:
         return pd.Series(dtype=float)
-    v = pd.to_numeric(s, errors="coerce")
-    out = pd.Series(np.nan, index=v.index, dtype=float)
-    m = v.notna()
-    if not m.any():
-        return out
-    mx = float(v.loc[m].max())
-    if 0 <= mx <= 1.0001:
-        out.loc[m] = v.loc[m] * 100.0
-    else:
-        out.loc[m] = v.loc[m]
-    return out
+    values = pd.to_numeric(s, errors="coerce")
+    normalized = normalize_probability_column(values.tolist())
+    return pd.Series(
+        [float("nan") if value is None else float(value) for value in normalized],
+        index=values.index,
+        dtype=float,
+    )
 
 
 def apply_probability_filter(df: pd.DataFrame, probability: str) -> pd.DataFrame:

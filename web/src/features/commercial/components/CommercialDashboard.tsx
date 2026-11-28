@@ -71,7 +71,15 @@ export default function CommercialDashboard() {
   const openChartOption = useMemo(
     () =>
       data?.openDealsCreated?.periods.length
-        ? dealsCreatedComboOption(data.openDealsCreated, t("commercial.dealsCreatedOpen"), dealsCreatedMode)
+        ? dealsCreatedComboOption(
+            data.openDealsCreated,
+            t("commercial.dealsCreatedOpen"),
+            dealsCreatedMode,
+            {
+              teamCompliance: t("commercial.teamCompliance"),
+              avgRepCompliance: t("commercial.avgRepCompliance"),
+            },
+          )
         : null,
     [data?.openDealsCreated, dealsCreatedMode, t],
   );

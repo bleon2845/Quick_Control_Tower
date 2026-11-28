@@ -69,8 +69,12 @@ export type CommercialDealsCreatedChart = {
   target?: number;
   /** Per-commercial monthly target (default 20). */
   targetPerOwner?: number;
-  /** % compliance vs team target for each period. */
+  /** % compliance vs team target for each period. Sigue siendo el del equipo. */
   compliancePct?: number[];
+  /** Team Compliance: deals del equipo contra la meta del equipo. */
+  teamCompliancePct?: Array<number | null>;
+  /** Avg. Rep Compliance: promedio de los comerciales contra su meta. */
+  avgRepCompliancePct?: Array<number | null>;
   /** Won / created % for each period. */
   wonPct?: number[];
   series: { name: string; data: number[]; color: string }[];
@@ -82,7 +86,10 @@ export type CommercialMonthlyManagementOwner = {
   closed: number[];
   createdTotal: number;
   closedTotal: number;
+  /** % Won del año. El de cada mes viaja en wonPct. */
   conversionPct: number;
+  wonPct?: number[];
+  annualWonPct?: number | null;
 };
 
 export type CommercialMonthlyManagementChart = {
@@ -102,8 +109,8 @@ export type CommercialPriorityWorkRow = {
   probabilityPct: number | null;
   stage: string;
   created: string;
-  /** 90 → green, 75 → yellow, 50 → red (ops-grid priority tones). */
-  probabilityTone: "green" | "yellow" | "red" | null;
+  /** high ≥ 90, mid ≥ 75, low ≥ 50. La pantalla solo traduce el nombre a un token. */
+  probabilityStatus: "high" | "mid" | "low" | null;
 };
 
 export type CommercialMeta = {
@@ -272,6 +279,7 @@ export type CommercialBusinessLineHeatmap = {
 export type CommercialTablePage = {
   columns: string[];
   rows: Record<string, string>[];
+  probabilityStatus?: Array<"high" | "mid" | "low" | null>;
   totalRows: number;
   page: number;
   pageSize: number;
