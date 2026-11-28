@@ -6,10 +6,10 @@ from typing import Any
 
 import pandas as pd
 
+from qct.modules.warehouse.api import family_order_count, share_of_orders
 from services.kpi_in_full import (
     BLANK_FILTER,
     canonical_status_label,
-    classify_issue_family,
     in_full_order_key,
     is_approved_status,
 )
@@ -134,11 +134,16 @@ def _matched_records(
     return matched
 
 
+def _despatched_keys(despatched: pd.DataFrame) -> set[tuple[str, str]]:
+    if despatched.empty or "ORDERNUMBER" not in despatched.columns:
+        return set()
+    return {key for key in despatched_order_pair_series(despatched).tolist() if key[1]}
+
+
 def _family_card(despatched_df: pd.DataFrame, records: list[dict[str, Any]], family: str) -> dict[str, Any]:
     despatched = _despatched_frame(despatched_df)
     total_orders = int(despatched["ORDERNUMBER"].nunique()) if not despatched.empty else 0
-    family_records = [row for row in records if classify_issue_family(row.get("issue_type")) == family]
-    orders = count_in_full_orders(despatched, in_full_keys=_keys_from_records(family_records))
+    orders = family_order_count(records, family=family, allowed_keys=_despatched_keys(despatched))
     pct = round((orders / total_orders) * 100, 1) if total_orders > 0 else 0.0
     return {"orders": orders, "pct": pct, "totalOrders": total_orders}
 
@@ -165,7 +170,7 @@ def _card_delta(current: dict[str, Any], prior: dict[str, Any], comparison_label
 
 
 def _share_rows(records: list[dict[str, Any]], dimension: str) -> list[dict[str, Any]]:
-    buckets: dict[str, set[tuple[str, str]]] = {}
+    groups: list[tuple[str, str]] = []
     for row in records:
         key = _record_key(row)
         if not key[1]:
@@ -176,15 +181,8 @@ def _share_rows(records: list[dict[str, Any]], dimension: str) -> list[dict[str,
             name = _responsible_value(row) or "(Blank)"
         else:
             name = canonical_status_label(row.get("status"))
-        buckets.setdefault(name, set()).add(key)
-    total_orders = len({_record_key(row) for row in records if _record_key(row)[1]})
-    rows = []
-    for name, keys in buckets.items():
-        orders = len(keys)
-        pct = round((orders / total_orders) * 100, 1) if total_orders else 0.0
-        rows.append({"name": name, "orders": orders, "pct": pct})
-    rows.sort(key=lambda item: (-item["orders"], item["name"]))
-    return rows
+        groups.append((name, f"{key[0]}\n{key[1]}"))
+    return share_of_orders(groups)
 
 
 CANONICAL_FILTER_STATUSES = ("Approved", "Denied", "Pending")

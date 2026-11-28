@@ -29,6 +29,7 @@ from services.inbound_asn_pipeline import HISTORICAL_DATE_COLUMN
 from services.inbound_summary_deltas import build_inbound_summary_deltas
 from services.kpi_chart_data import inbound_historical_chart_data
 from services.kpi_help_text import inbound_ontime_help, on_time_gross_net_help
+from qct.modules.warehouse.api import with_compliance_statuses
 from services.kpi_json import dataframe_to_records, summary_dict
 from services.kpi_on_time import (
     apply_on_time_net,
@@ -178,7 +179,7 @@ def _tab_charts_payload(
         customer_orders = set()
 
     summary = _inbound_summary_for_df(df_tab, customer_orders=customer_orders)
-    summary_payload = summary_dict(summary)
+    summary_payload = with_compliance_statuses(summary_dict(summary))
     summary_deltas = build_inbound_summary_deltas(
         df_raw_tab,
         year=params.year,
@@ -265,10 +266,10 @@ def build_inbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, A
                 "client": params.client,
                 "dataSource": params.data_source,
             },
-            "summary": summary_dict(summary_all),
+            "summary": with_compliance_statuses(summary_dict(summary_all)),
             "summaryByType": {
-                "NORMAL": summary_dict(by_type.get("NORMAL", EMPTY_SUMMARY)),
-                "RETURN": summary_dict(by_type.get("RETURN", EMPTY_SUMMARY)),
+                "NORMAL": with_compliance_statuses(summary_dict(by_type.get("NORMAL", EMPTY_SUMMARY))),
+                "RETURN": with_compliance_statuses(summary_dict(by_type.get("RETURN", EMPTY_SUMMARY))),
             },
             "detailTableMeta": {"totalRows": int(len(df_detail_view))},
             "measurementHelp": help_panels,

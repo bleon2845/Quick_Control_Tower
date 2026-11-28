@@ -14,6 +14,12 @@ export type KpiSummary = {
   late_orders?: number;
   on_time_pct?: number;
   late_pct?: number;
+  onTimeStatus?: "positive" | "warning" | "negative" | null;
+  onTimeNetStatus?: "positive" | "warning" | "negative" | null;
+  inFullStatus?: "positive" | "warning" | "negative" | null;
+  inFullNetStatus?: "positive" | "warning" | "negative" | null;
+  lateStatus?: "positive" | "warning" | "negative" | null;
+  lateNetStatus?: "positive" | "warning" | "negative" | null;
   quantity_expected?: number;
   quantity_received?: number;
   quantity_received_pct?: number;

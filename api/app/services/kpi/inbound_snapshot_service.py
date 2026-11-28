@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from sqlalchemy.engine import Engine
 
+from api.app.services.kpi.cache_keys import versioned_snapshot_key
 from api.app.services.kpi.common import KpiFilterParams
 from api.app.services.kpi.inbound_service import (
     build_inbound_charts,
@@ -44,7 +45,7 @@ def build_inbound_snapshots_for_filters(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     build_user = user or get_snapshot_build_user()
-    key = kpi_snapshot_key_for_dataset("inbound", params, tab=tab)
+    key = versioned_snapshot_key(kpi_snapshot_key_for_dataset("inbound", params, tab=tab))
     token = module_source_token("inbound")
     filters = kpi_filter_json(params, tab=tab)
 
@@ -103,7 +104,7 @@ def read_inbound_snapshot_stream(
     *,
     tab: str = "total",
 ) -> dict[str, dict[str, Any] | None]:
-    key = kpi_snapshot_key_for_dataset("inbound", params, tab=tab)
+    key = versioned_snapshot_key(kpi_snapshot_key_for_dataset("inbound", params, tab=tab))
     token = module_source_token("inbound")
     return read_snapshot_stream_sections(
         module="inbound",

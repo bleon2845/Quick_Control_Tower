@@ -201,7 +201,6 @@ _LOAD_RECORDS_SQL = text(
     """
 )
 
-ORDER_SUFFIX_RE = re.compile(r"-(?:SO|ST)-\d+$", re.IGNORECASE)
 APPROVED_STATUS_KEYS = frozenset({"APPROVED", "APROVED"})
 SHORTAGE_TYPE_KEYS = frozenset(
     {"MISSING PART", "MISSING", "SHORTAGE", "SHORT", "FALTANTE", "FALTANTES"}
@@ -738,16 +737,9 @@ def in_full_refresh_token(*, eng: Engine | None = None) -> str:
 
 def normalize_in_full_order_number(value: object) -> str:
     """Strip Mintsoft suffixes such as ``-SO-00011`` / ``-ST-00011`` so ORDER matches analytics."""
-    if value is None:
-        return ""
-    if isinstance(value, float) and (math.isnan(value) or pd.isna(value)):
-        return ""
-    text = str(value).strip()
-    if not text or text.lower() in {"nan", "none", "<na>", "nat"}:
-        return ""
-    if re.fullmatch(r"-?\d+\.0", text):
-        text = text[:-2]
-    return ORDER_SUFFIX_RE.sub("", text).strip()
+    from qct.modules.warehouse.api import normalize_order_number
+
+    return normalize_order_number(value)
 
 
 def compact_status_key(value: object) -> str:
@@ -772,23 +764,15 @@ def canonical_status_label(value: object) -> str:
 
 
 def classify_issue_family(value: object) -> str:
-    text = " ".join(str(value or "").strip().upper().split())
-    if not text:
-        return "other"
-    if text in SHORTAGE_TYPE_KEYS or "MISSING" in text or "SHORT" in text or "FALTANTE" in text:
-        return "shortage"
-    if text in OVERAGE_TYPE_KEYS or "EXCESS" in text or "SOBRANTE" in text:
-        return "overage"
-    if text == "OVER" or text.startswith("OVER "):
-        return "overage"
-    return "other"
+    from qct.modules.warehouse.api import classify_issue_family as domain_family
+
+    return domain_family(value)
 
 
 def in_full_order_key(customer: object, order_number: object) -> tuple[str, str]:
-    return (
-        str(customer or "").strip().upper(),
-        normalize_in_full_order_number(order_number),
-    )
+    from qct.modules.warehouse.api import order_key
+
+    return order_key(customer, order_number)
 
 
 def load_in_full_order_keys(

@@ -9,6 +9,7 @@ export {
   apiGetInboundTable,
   apiGetInboundTablesMeta,
   apiGetOutboundCharts,
+  apiGetOutboundInFullAnalysis,
   apiGetOutboundDetail,
   apiGetOutboundMeta,
   apiGetOutboundSummary,

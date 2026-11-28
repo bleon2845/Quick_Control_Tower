@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiGetOutboundInFullAnalysis } from "@/features/customer-kpi/api";
 import { formatNumber, formatPct, MONTHS } from "@/lib/kpiFormat";
 import KpiCard from "@/features/customer-kpi/components/KpiCard";
 import { ChartCard } from "@/features/customer-kpi/charts/ChartCard";
@@ -9,7 +10,13 @@ import { channelPieOption, monthlyInFullOption } from "@/features/customer-kpi/c
 import InFullDetailTablePanel from "@/features/customer-kpi/components/InFullDetailTablePanel";
 import KpiSectionTitle from "@/features/customer-kpi/components/KpiSectionTitle";
 import { useTranslation } from "@/i18n/LanguageProvider";
-import type { InFullMonthlyPoint, InFullSectionFilters, InFullShareRow, OutboundInFullAnalysis } from "@/types/kpi";
+import type {
+  InFullFamilyCard,
+  InFullMonthlyPoint,
+  InFullSectionFilters,
+  KpiFilterState,
+  OutboundInFullAnalysis,
+} from "@/types/kpi";
 
 const BLANK_FILTER = "__blank__";
 const DEFAULT_SECTION: InFullSectionFilters = { type: "All", responsible: "All", status: "All" };
@@ -22,6 +29,7 @@ type Props = {
   data?: OutboundInFullAnalysis;
   monthlyDespatched?: Array<{ label: string; totalOrders: number }>;
   month: string;
+  filters: KpiFilterState;
   onMonthChange: (month: string) => void;
 };
 
@@ -56,16 +64,6 @@ function FilterSelect({
       </select>
     </div>
   );
-}
-
-function issueFamily(type: unknown): "shortage" | "overage" | "other" {
-  const text = String(type ?? "").trim().toUpperCase();
-  if (!text) return "other";
-  if (text.includes("MISSING") || text.includes("SHORT") || text.includes("FALTANTE")) return "shortage";
-  if (text.includes("EXCESS") || text.includes("OVERAGE") || text.includes("SOBRANTE") || text === "OVER") {
-    return "overage";
-  }
-  return "other";
 }
 
 function canonicalStatus(value: unknown): string {
@@ -212,31 +210,6 @@ function monthlyPointsForSection(
   });
 }
 
-function shareFromRows(rows: Record<string, unknown>[], dimension: "responsible" | "status"): InFullShareRow[] {
-  const buckets = new Map<string, Set<string>>();
-  const totalKeys = new Set<string>();
-  for (const row of rows) {
-    const key = `${String(row.customer ?? "").toUpperCase()}::${String(row.orderNumber ?? "")}`;
-    if (!String(row.orderNumber ?? "").trim()) continue;
-    totalKeys.add(key);
-    const name =
-      dimension === "responsible"
-        ? String(row.responsible ?? "").trim() || "(Blank)"
-        : canonicalStatus(row.status);
-    const set = buckets.get(name) ?? new Set<string>();
-    set.add(key);
-    buckets.set(name, set);
-  }
-  const total = totalKeys.size;
-  return Array.from(buckets.entries())
-    .map(([name, keys]) => ({
-      name,
-      orders: keys.size,
-      pct: total ? Math.round((keys.size / total) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name));
-}
-
 function uniqueLabeledOptions(values: string[], extra: string[] = []): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -273,7 +246,21 @@ function ChartViewButton({
   );
 }
 
-export default function InFullAnalysisSection({ data, monthlyDespatched, month, onMonthChange }: Props) {
+function familyCardText(card: InFullFamilyCard | undefined): { value: string; sublabel: string } {
+  if (!card) return { value: "—", sublabel: "—" };
+  return {
+    value: formatPct(card.pct),
+    sublabel: `${formatNumber(card.orders)} / ${formatNumber(card.totalOrders)}`,
+  };
+}
+
+export default function InFullAnalysisSection({
+  data,
+  monthlyDespatched,
+  month,
+  filters,
+  onMonthChange,
+}: Props) {
   const { t } = useTranslation();
   const [section, setSection] = useState<InFullSectionFilters>(DEFAULT_SECTION);
   const [chartView, setChartView] = useState<ChartView>("monthly");
@@ -299,38 +286,53 @@ export default function InFullAnalysisSection({ data, monthlyDespatched, month, 
     ];
   }, [data?.filterOptions.statuses, data?.rows, data?.yearRows]);
 
-  const filteredRows = useMemo(() => {
-    const rows = data?.rows ?? [];
-    return rows.filter((row) => matchesSection(row, section));
-  }, [data?.rows, section]);
-
   const filtersAreDefault =
     section.type === "All" && section.responsible === "All" && section.status === "All";
+  const [sectionData, setSectionData] = useState<OutboundInFullAnalysis | null>(null);
 
-  const shortage = useMemo(() => {
-    const totalOrders = data?.shortage.totalOrders ?? 0;
-    const orders = uniqueOrderCount(filteredRows.filter((row) => issueFamily(row.type) === "shortage"));
-    return {
-      orders,
-      totalOrders,
-      pct: totalOrders ? Math.round((orders / totalOrders) * 1000) / 10 : 0,
-    };
-  }, [data?.shortage.totalOrders, filteredRows]);
+  useEffect(() => {
+    if (filtersAreDefault) {
+      setSectionData(null);
+      return;
+    }
+    const controller = new AbortController();
+    setSectionData(null);
+    apiGetOutboundInFullAnalysis(
+      null,
+      {
+        year: filters.year,
+        month: filters.month,
+        period: filters.period,
+        client: filters.client,
+      },
+      section,
+      controller.signal,
+    )
+      .then((payload) => setSectionData(payload))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setSectionData(null);
+      });
+    return () => controller.abort();
+  }, [
+    filters.client,
+    filters.month,
+    filters.period,
+    filters.year,
+    filtersAreDefault,
+    section,
+  ]);
 
-  const overage = useMemo(() => {
-    const totalOrders = data?.overage.totalOrders ?? 0;
-    const orders = uniqueOrderCount(filteredRows.filter((row) => issueFamily(row.type) === "overage"));
-    return {
-      orders,
-      totalOrders,
-      pct: totalOrders ? Math.round((orders / totalOrders) * 1000) / 10 : 0,
-    };
-  }, [data?.overage.totalOrders, filteredRows]);
+  const analysis = filtersAreDefault ? data : sectionData ?? undefined;
+  const filteredRows = analysis?.rows ?? [];
+  const shortageCard = familyCardText(analysis?.shortage);
+  const overageCard = familyCardText(analysis?.overage);
 
-  const shareRows = useMemo(
-    () => (chartView === "monthly" ? [] : shareFromRows(filteredRows, chartView)),
-    [chartView, filteredRows],
-  );
+  const shareRows = useMemo(() => {
+    if (chartView === "monthly") return [];
+    const rows = chartView === "responsible" ? analysis?.shareByResponsible : analysis?.shareByStatus;
+    return rows ?? [];
+  }, [analysis?.shareByResponsible, analysis?.shareByStatus, chartView]);
   const detailsChart = useMemo(
     () =>
       shareRows.length
@@ -422,10 +424,10 @@ export default function InFullAnalysisSection({ data, monthlyDespatched, month, 
           <div className="flex min-h-0 flex-1 flex-col">
             <KpiCard
               label={t("kpi.outbound.inFullShortage")}
-              value={formatPct(shortage.pct)}
-              sublabel={`${formatNumber(shortage.orders)} / ${formatNumber(shortage.totalOrders)}`}
+              value={shortageCard.value}
+              sublabel={shortageCard.sublabel}
               accent="red"
-              delta={filtersAreDefault ? data?.deltas.shortage_pct : undefined}
+              delta={analysis?.deltas.shortage_pct}
               deltaDrivesAccent={filtersAreDefault}
               reserveSublabelSpace
               reserveDeltaSpace
@@ -434,10 +436,10 @@ export default function InFullAnalysisSection({ data, monthlyDespatched, month, 
           <div className="flex min-h-0 flex-1 flex-col">
             <KpiCard
               label={t("kpi.outbound.inFullOverage")}
-              value={formatPct(overage.pct)}
-              sublabel={`${formatNumber(overage.orders)} / ${formatNumber(overage.totalOrders)}`}
+              value={overageCard.value}
+              sublabel={overageCard.sublabel}
               accent="red"
-              delta={filtersAreDefault ? data?.deltas.overage_pct : undefined}
+              delta={analysis?.deltas.overage_pct}
               deltaDrivesAccent={filtersAreDefault}
               reserveSublabelSpace
               reserveDeltaSpace

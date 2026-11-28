@@ -6,7 +6,7 @@ import {
   apiGetInboundTable,
   apiInvalidateKpiCache,
 } from "@/features/customer-kpi/api";
-import { formatNumber, formatPct, inFullComplianceAccent, lateComplianceAccent } from "@/lib/kpiFormat";
+import { formatNumber, formatPct, kpiStatusAccent } from "@/lib/kpiFormat";
 import {
   defaultKpiFilters,
   useKpiProgressiveDashboard,
@@ -49,9 +49,6 @@ const CHART_SECTIONS: { key: ChartSection; label: string }[] = [
   { key: "volumeTrends", label: "Volume Trends" },
 ];
 
-function complianceAccent(tone: "green" | "yellow" | "red"): "green" | "warn" | "red" {
-  return tone === "yellow" ? "warn" : tone;
-}
 
 function summaryDelta(
   deltas: InboundTabData["summaryDeltas"] | undefined,
@@ -330,7 +327,7 @@ const InboundTabContent = memo(function InboundTabContent({
           badge="Net"
           value={formatPct(s.on_time_net_pct ?? s.on_time_pct)}
           sublabel={`${formatNumber(s.on_time_net_orders ?? s.on_time_orders)} / ${formatNumber(s.total_orders)}`}
-          accent={complianceAccent(inFullComplianceAccent(s.on_time_net_pct ?? s.on_time_pct))}
+          accent={kpiStatusAccent(s.on_time_net_pct != null ? s.onTimeNetStatus : s.onTimeStatus)}
           delta={summaryDelta(deltas, "on_time_net_pct")}
         />
         <KpiCard
@@ -338,7 +335,7 @@ const InboundTabContent = memo(function InboundTabContent({
           badge="Net"
           value={formatPct(s.late_net_pct ?? s.late_pct)}
           sublabel={`${formatNumber(s.late_net_orders ?? s.late_orders)} / ${formatNumber(s.total_orders)}`}
-          accent={complianceAccent(lateComplianceAccent(s.late_net_pct ?? s.late_pct))}
+          accent={kpiStatusAccent(s.late_net_pct != null ? s.lateNetStatus : s.lateStatus)}
           delta={summaryDelta(deltas, "late_net_pct")}
         />
         <KpiCard

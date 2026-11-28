@@ -7,13 +7,7 @@ import {
   apiGetOutboundMeta,
   apiGetOutboundTable,
 } from "@/features/customer-kpi/api";
-import {
-  formatDecimal,
-  formatNumber,
-  formatPct,
-  inFullComplianceAccent,
-  lateComplianceAccent,
-} from "@/lib/kpiFormat";
+import { formatDecimal, formatNumber, formatPct, kpiStatusAccent } from "@/lib/kpiFormat";
 import {
   defaultOutboundKpiFilters,
   useKpiProgressiveDashboard,
@@ -55,10 +49,6 @@ const CHART_SECTIONS: { key: ChartSection; label: string }[] = [
   { key: "volumePallets", label: "Volume Pallets" },
   { key: "rankings", label: "Top 10" },
 ];
-
-function complianceAccent(tone: "green" | "yellow" | "red"): "green" | "warn" | "red" {
-  return tone === "yellow" ? "warn" : tone;
-}
 
 function summaryDelta(
   deltas: OutboundDashboard["summaryDeltas"] | undefined,
@@ -284,7 +274,9 @@ export default function OutboundDashboardView() {
               badge="Net"
               value={formatPct(summary.on_time_net_pct ?? summary.on_time_pct)}
               sublabel={`${formatNumber(summary.on_time_net_orders ?? summary.on_time_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent={complianceAccent(inFullComplianceAccent(summary.on_time_net_pct ?? summary.on_time_pct))}
+              accent={kpiStatusAccent(
+                summary.on_time_net_pct != null ? summary.onTimeNetStatus : summary.onTimeStatus,
+              )}
               delta={summaryDelta(summaryDeltas, "on_time_net_pct")}
             />
             <KpiCard
@@ -292,7 +284,9 @@ export default function OutboundDashboardView() {
               badge="Net"
               value={formatPct(summary.in_full_net_pct ?? summary.in_full_pct)}
               sublabel={`${formatNumber(summary.in_full_net_orders ?? summary.in_full_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent={complianceAccent(inFullComplianceAccent(summary.in_full_net_pct ?? summary.in_full_pct))}
+              accent={kpiStatusAccent(
+                summary.in_full_net_pct != null ? summary.inFullNetStatus : summary.inFullStatus,
+              )}
               delta={summaryDelta(summaryDeltas, "in_full_net_pct")}
             />
             <KpiCard
@@ -300,7 +294,9 @@ export default function OutboundDashboardView() {
               badge="Net"
               value={formatPct(summary.late_net_pct ?? summary.late_pct)}
               sublabel={`${formatNumber(summary.late_net_orders ?? summary.late_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent={complianceAccent(lateComplianceAccent(summary.late_net_pct ?? summary.late_pct))}
+              accent={kpiStatusAccent(
+                summary.late_net_pct != null ? summary.lateNetStatus : summary.lateStatus,
+              )}
               delta={summaryDelta(summaryDeltas, "late_net_pct")}
             />
             <KpiCard
@@ -332,7 +328,7 @@ export default function OutboundDashboardView() {
               badge="Gross"
               value={formatPct(summary.in_full_pct)}
               sublabel={`${formatNumber(summary.in_full_orders)} / ${formatNumber(summary.total_orders)}`}
-              accent={complianceAccent(inFullComplianceAccent(summary.in_full_pct))}
+              accent={kpiStatusAccent(summary.inFullStatus)}
               delta={summaryDelta(summaryDeltas, "in_full_pct")}
             />
             {isLanders ? (
@@ -589,6 +585,7 @@ export default function OutboundDashboardView() {
               data={data.inFull}
               monthlyDespatched={data.monthlyDespatched}
               month={filters.month}
+              filters={appliedFilters}
               onMonthChange={(value) => handleFilterChange({ month: value })}
             />
           ) : null}

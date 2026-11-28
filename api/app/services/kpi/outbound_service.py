@@ -48,6 +48,7 @@ from services.kpi_on_time import (
     on_time_refresh_token,
 )
 from services.kpi_in_full_analysis import build_in_full_dashboard, paginate_in_full_detail
+from qct.modules.warehouse.api import with_compliance_statuses
 from services.kpi_json import dataframe_to_records, summary_dict
 from services.outbound_summary_deltas import build_outbound_summary_deltas
 
@@ -316,7 +317,7 @@ def build_outbound_summary(user: AppUser, params: KpiFilterParams) -> dict[str, 
                 "client": params.client,
                 "dataSource": params.data_source,
             },
-            "summary": summary_dict(summary),
+            "summary": with_compliance_statuses(summary_dict(summary)),
             "summaryDeltas": summary_deltas,
             "processMetrics": {
                 k: summary_dict(v) if isinstance(v, dict) else v for k, v in process_metrics.items()

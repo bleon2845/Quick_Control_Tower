@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.engine import Engine
 
+from api.app.services.kpi.cache_keys import versioned_snapshot_key
 from api.app.services.kpi.common import KpiFilterParams
 from api.app.services.kpi.outbound_service import (
     build_outbound_charts,
@@ -152,7 +153,7 @@ def build_outbound_snapshots_for_filters(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     build_user = user or get_snapshot_build_user()
-    key = kpi_snapshot_key_for_dataset("outbound", params, tab="total")
+    key = versioned_snapshot_key(kpi_snapshot_key_for_dataset("outbound", params, tab="total"))
     token = module_source_token("outbound")
     filters = kpi_filter_json(params, tab="total")
     period_year, period_month = _period_parts(params)
@@ -226,7 +227,7 @@ def build_all_outbound_snapshots(*, eng: Engine | None = None) -> list[dict[str,
 def read_outbound_snapshot_stream(
     params: KpiFilterParams,
 ) -> dict[str, dict[str, Any] | None]:
-    key = kpi_snapshot_key_for_dataset("outbound", params, tab="total")
+    key = versioned_snapshot_key(kpi_snapshot_key_for_dataset("outbound", params, tab="total"))
     token = module_source_token("outbound")
     # Daily views stay valid after later hourly orders ETLs change the analytics token.
     return read_snapshot_stream_sections(
