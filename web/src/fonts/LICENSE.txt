@@ -1,0 +1,10 @@
+Self-hosted Latin WOFF2 subsets for the Next.js Docker build.
+
+next/font/google crashes when Google Fonts returns extensionless
+/l/font?kit= URLs (Next.js #99114, next@15.1.11). These files are
+bundled so `next build` never fetches fonts.googleapis.com.
+
+- Inter — SIL Open Font License 1.1 — https://github.com/rsms/inter
+- Outfit — SIL Open Font License 1.1 — https://github.com/OutfitFont/Outfit
+- Source Serif 4 — SIL Open Font License 1.1 — https://github.com/adobe-fonts/source-serif
+- IBM Plex Sans / IBM Plex Mono — SIL Open Font License 1.1 — https://github.com/IBM/plex
