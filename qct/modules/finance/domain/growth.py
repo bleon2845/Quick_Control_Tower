@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal, Mapping, Sequence
 
+from qct.shared.growth import is_growth_column
+
 GrowthStatus = Literal["positive", "negative", "neutral"]
 VariationStatus = Literal["positive", "negative"]
 
@@ -94,14 +96,6 @@ def _growth_number(value: object, *, from_display: bool) -> float | None:
     if not from_display:
         return None
     return parse_display_pct(value)
-
-
-def is_growth_column(column: str) -> bool:
-    if column == "Avg Growth %":
-        return True
-    if "Δ%" in column:
-        return True
-    return "GROWTH" in column.upper()
 
 
 def growth_status_rows(
