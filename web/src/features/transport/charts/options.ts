@@ -38,13 +38,6 @@ function lineCounts(charts: BrokerageCharts["monthlyServices"], line: string): n
   return charts.labels.map(() => 0);
 }
 
-function lineUsd(charts: BrokerageCharts["monthlyServices"], line: string): number[] {
-  if (charts.usdByLine?.[line]) return charts.usdByLine[line];
-  if (line === "LTL") return charts.ltlUsd;
-  if (line === "FTL") return charts.ftlUsd;
-  return charts.labels.map(() => 0);
-}
-
 /**
  * Monthly Services QTY — graphs-ui §6.2 combo + §6.3 grouped bars.
  * All Transport lines: Primus LTL/FTL + QuickApp Dedicated/Transfer/Drayage.
@@ -56,9 +49,7 @@ export function monthlyServicesOption(
   const showBarLabels = charts.labels.length <= 18;
   const lines = monthlyLines(charts);
   const visibleLines = mode === "ALL" ? lines : lines.filter((line) => line === mode);
-  const revenue = charts.labels.map((_, i) =>
-    visibleLines.reduce((sum, line) => sum + (lineUsd(charts, line)[i] ?? 0), 0),
-  );
+  const revenue = charts.modeRevenue ?? charts.labels.map(() => null);
 
   const barSeries: EChartsOption["series"] = visibleLines.map((line, index) => ({
     name: line,
@@ -339,18 +330,6 @@ function compactUsd(value: number | null | undefined): string {
   return `$${Math.round(value).toLocaleString()}`;
 }
 
-/** Least-squares trend over the closed months (a partial last month is left out). */
-function linearTrend(values: number[], closedCount: number): Array<number | null> {
-  const n = Math.max(0, Math.min(closedCount, values.length));
-  if (n < 2) return values.map(() => null);
-  const xs = Array.from({ length: n }, (_, i) => i);
-  const meanX = xs.reduce((a, b) => a + b, 0) / n;
-  const meanY = values.slice(0, n).reduce((a, b) => a + b, 0) / n;
-  const den = xs.reduce((a, x) => a + (x - meanX) ** 2, 0);
-  const slope = den ? xs.reduce((a, x, i) => a + (x - meanX) * (values[i] - meanY), 0) / den : 0;
-  return values.map((_, i) => Math.round(meanY + slope * (i - meanX)));
-}
-
 /**
  * Transport "Total Invoiced By Month" in the Finances look: black bars with the amount
  * inside, the current (partial) month in neutral, dashed trend, and GP % on the right
@@ -363,12 +342,15 @@ export function transportRevenueGpOption(
     services: number[];
     gpPct: Array<number | null>;
     partialLast: boolean;
+    trendRevenue?: Array<number | null> | null;
+    trendServices?: Array<number | null> | null;
   },
   metric: TransportRevenueMetric = "revenue",
 ): EChartsOption {
   const values = metric === "revenue" ? monthly.revenue : monthly.services;
   const lastIndex = values.length - 1;
-  const closed = monthly.partialLast ? lastIndex : values.length;
+  const trend =
+    (metric === "revenue" ? monthly.trendRevenue : monthly.trendServices) ?? values.map(() => null);
   const barName = metric === "revenue" ? "Invoiced" : "Services";
   const gpName = "GP %";
   const fmt = (v: number | null | undefined) =>
@@ -427,7 +409,7 @@ export function transportRevenueGpOption(
       {
         name: "Trend",
         type: "line",
-        data: linearTrend(values, closed),
+        data: trend,
         lineStyle: { color: SERIES_COLORS.ink3, type: "dashed" },
         itemStyle: { color: SERIES_COLORS.ink3 },
         showSymbol: true,

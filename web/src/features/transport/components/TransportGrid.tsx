@@ -5,12 +5,12 @@ import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, type ColDef, type RowClassParams } from "ag-grid-community";
 import {
   complianceCellTone,
-  growthCellTone,
   isComplianceForecastColumn,
   isGrowthColumn,
   isLabelColumn,
   type FinanceCellTone,
 } from "@/lib/financeTableFormat";
+import type { TransportVariationStatus } from "@/types/brokerage";
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
@@ -21,6 +21,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 type TransportGridProps = {
   rows: Record<string, unknown>[];
   columns: string[];
+  growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
   emptyLabel?: string;
   onRowClicked?: (row: Record<string, unknown>) => void;
   selectedKey?: string;
@@ -40,7 +41,18 @@ function isTotalRow(row: Record<string, unknown>, columns: string[]): boolean {
   return columns.some((column) => String(row[column] ?? "").trim().toUpperCase() === "TOTAL");
 }
 
-function buildColumnDefs(columns: string[]): ColDef<Record<string, unknown>>[] {
+function growthToneClass(status: string | null | undefined): string | undefined {
+  if (status === "positive") return "ops-grid-cell-priority-green";
+  if (status === "negative") return "ops-grid-cell-danger";
+  if (status === "neutral") return "ops-grid-cell-growth-neutral";
+  return undefined;
+}
+
+function buildColumnDefs(
+  columns: string[],
+  rows: Record<string, unknown>[],
+  growthStatus: Array<Record<string, TransportVariationStatus | null>> | undefined,
+): ColDef<Record<string, unknown>>[] {
   return columns.map((column) => {
     const label = isLabelColumn(column, columns);
     const colDef: ColDef<Record<string, unknown>> = {
@@ -52,12 +64,14 @@ function buildColumnDefs(columns: string[]): ColDef<Record<string, unknown>>[] {
         const classes: string[] = [];
         if (!label) classes.push("ag-right-aligned-cell");
         if (!isTotalRow(params.data ?? {}, columns)) {
+          const rowIndex = params.data ? rows.indexOf(params.data) : -1;
+          const status = rowIndex >= 0 ? growthStatus?.[rowIndex]?.[column] : undefined;
           const tone = isGrowthColumn(column)
-            ? growthCellTone(params.value)
+            ? null
             : isComplianceForecastColumn(column)
               ? complianceCellTone(String(params.value ?? ""), column)
               : null;
-          const highlight = toneClass(tone);
+          const highlight = isGrowthColumn(column) ? growthToneClass(status) : toneClass(tone);
           if (highlight) classes.push(highlight);
         }
         return classes.length ? classes : undefined;
@@ -68,8 +82,15 @@ function buildColumnDefs(columns: string[]): ColDef<Record<string, unknown>>[] {
   });
 }
 
-function TransportGridInner({ rows, columns, emptyLabel = "No data available.", onRowClicked, selectedKey }: TransportGridProps) {
-  const columnDefs = useMemo(() => buildColumnDefs(columns), [columns]);
+function TransportGridInner({
+  rows,
+  columns,
+  growthStatus,
+  emptyLabel = "No data available.",
+  onRowClicked,
+  selectedKey,
+}: TransportGridProps) {
+  const columnDefs = useMemo(() => buildColumnDefs(columns, rows, growthStatus), [columns, rows, growthStatus]);
   const rowClassRules = useMemo(
     () => ({
       "finance-total-row": (params: RowClassParams<Record<string, unknown>>) =>

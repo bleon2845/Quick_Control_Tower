@@ -193,6 +193,13 @@
   font-weight: 600;
 }
 
+.ops-overview-grid .ag-cell.ops-grid-cell-growth-neutral,
+.ops-grid-cell-growth-neutral {
+  background-color: var(--s3) !important;
+  color: var(--t2) !important;
+  font-weight: 600;
+}
+
 .ops-overview-grid .ag-cell.ops-grid-cell-priority-orange,
 .ops-grid-cell-priority-orange {
   background-color: #f6e9dc !important;

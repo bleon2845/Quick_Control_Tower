@@ -133,6 +133,8 @@ Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platfor
 |-------|-----------|
 | Agregaciones | `services/brokerage_analysis.py` |
 | Load + TTL cache | `api/app/services/brokerage/data_service.py` (`DATASET_KEY = "brokerage"`) |
+
+El caché guarda el marco de Primus, no el JSON del panel. `TRANSPORT_PAYLOAD_VERSION` es `trend-funnel-1` (`qct/modules/transport/api.py` y `qct/modules/quotes/api.py`). Una caché de respuesta futura debe incluir esa versión. La clave del marco no cambia.
 | Dashboard service | `api/app/services/brokerage/dashboard_service.py` |
 
 ## ETL

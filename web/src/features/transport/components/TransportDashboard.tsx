@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useBrokerageProgressiveDashboard } from "@/features/transport/hooks/useBrokerageProgressiveDashboard";
 import { formatNumber, formatPct } from "@/lib/kpiFormat";
+import { isGrowthColumn } from "@/lib/financeTableFormat";
 import { PageHeader } from "@/shared/ui/page-header";
 import { Button } from "@/shared/ui/button";
 import { RefreshIndicator } from "@/shared/ui/refresh-indicator";
@@ -65,6 +66,21 @@ function count(n: number | null | undefined): string {
   return formatNumber(n);
 }
 
+function growthFields(source: object): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (isGrowthColumn(key)) fields[key] = value;
+  }
+  return fields;
+}
+
+function keepGrowthColumns(
+  display: Record<string, unknown>,
+  source: object,
+): Record<string, unknown> {
+  return { ...display, ...growthFields(source) };
+}
+
 function shipmentRowsToTable(
   rows: BrokerageShipmentRow[],
   variant: "booking" | "transit",
@@ -99,7 +115,7 @@ function shipmentRowsToTable(
     if (variant === "transit") {
       base["Carrier"] = r.carrier || "—";
     }
-    return base;
+    return keepGrowthColumns(base, r);
   });
 }
 
@@ -186,6 +202,7 @@ export default function BrokerageDashboard() {
       USD: money(row.usd),
       "%": ratioPct(row.pct),
       "% Cum.": ratioPct(row.cumPct),
+      ...growthFields(row),
     }));
   }, [data?.tables?.clients.ranking]);
 
@@ -195,6 +212,7 @@ export default function BrokerageDashboard() {
       "#": count(row.count),
       USD: money(row.usd),
       "Margin %": ratioPct(row.margenPct),
+      ...growthFields(row),
     }));
   }, [data?.tables?.clients.detail?.byLinea]);
 
@@ -207,6 +225,7 @@ export default function BrokerageDashboard() {
       "Margin $": money(row.margenUsd),
       "Margin %": ratioPct(row.margenPct),
       Ticket: money(row.ticketProm),
+      ...growthFields(row),
     }));
   }, [data?.tables?.ranking.reps]);
 
@@ -217,6 +236,7 @@ export default function BrokerageDashboard() {
       "Sales Rep": row.comercial || "—",
       "First service": row.firstDate || "—",
       USD: money2(row.usd),
+      ...growthFields(row),
     }));
   }, [data?.tables?.ranking.newClients]);
 
@@ -337,6 +357,7 @@ export default function BrokerageDashboard() {
               <TransportStaticTable
                 title={t("brokerage.tables.booking")}
                 rows={bookingTableRows}
+                growthStatus={tables?.booking.growthStatus}
                 downloadFilename="transport-pending-booking.csv"
                 emptyLabel={t("brokerage.booking.empty")}
               />
@@ -355,6 +376,7 @@ export default function BrokerageDashboard() {
               <TransportStaticTable
                 title={t("brokerage.tables.transit")}
                 rows={transitTableRows}
+                growthStatus={tables?.transit.growthStatus}
                 downloadFilename="transport-in-transit.csv"
                 emptyLabel={t("brokerage.transit.empty")}
               />
@@ -391,6 +413,7 @@ export default function BrokerageDashboard() {
                 <TransportStaticTable
                   title={t("brokerage.tables.clients")}
                   rows={clientRankingRows}
+                  growthStatus={tables?.clients.growthStatus}
                   downloadFilename="transport-clients-ranking.csv"
                 />
               </>
@@ -432,6 +455,7 @@ export default function BrokerageDashboard() {
                   <TransportStaticTable
                     title={t("brokerage.tables.clientByLine")}
                     rows={clientByLineaRows}
+                    growthStatus={tables?.clients.detail?.growthStatus}
                     downloadFilename="transport-client-by-linea.csv"
                   />
                 </div>
@@ -447,6 +471,7 @@ export default function BrokerageDashboard() {
             <TransportStaticTable
               title={t("brokerage.tables.ranking")}
               rows={rankingRepRows}
+              growthStatus={tables?.ranking.growthStatus}
               downloadFilename="transport-sales-ranking.csv"
             />
             <TransportChartPanel
@@ -469,6 +494,7 @@ export default function BrokerageDashboard() {
               <TransportStaticTable
                 title={`${t("brokerage.ranking.newClientsList")} (${tables.ranking.lastMonthWithData || "—"})`}
                 rows={newClientRows}
+                growthStatus={tables.ranking.newClientsGrowthStatus}
                 downloadFilename="transport-new-clients.csv"
               />
             ) : (

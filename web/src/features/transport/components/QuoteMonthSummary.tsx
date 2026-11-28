@@ -40,8 +40,6 @@ const STATUS_COLORS: Record<string, string> = {
   "Working On The Price": "#4C6A8A",
 };
 
-const CLOSED_STATUSES = new Set(["Won", "Lost", "Cancelled"]);
-
 type LineMetric = "quotes" | "sale";
 
 /** Inline on purpose: the Quote theme remaps the `text-cabina-t1` class to ink. */
@@ -57,22 +55,9 @@ type QuoteMonthSummaryProps = {
   t: (key: string) => string;
 };
 
-function pct(count: number, total: number): string {
-  if (total <= 0) return "0.0%";
-  return `${((count / total) * 100).toFixed(1)}%`;
-}
-
-function countOf(items: FreightQuoteCount[], key: string): number {
-  return items.find((item) => item.key === key)?.count ?? 0;
-}
-
-function openQuoteCount(items: FreightQuoteCount[], fallbackTotal: number, reported?: number): number {
-  if (reported != null) return reported;
-  const closed = items.reduce(
-    (sum, item) => (CLOSED_STATUSES.has(item.key) ? sum + item.count : sum),
-    0,
-  );
-  return Math.max(0, fallbackTotal - closed);
+function formatShare(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return "—";
+  return `${value.toFixed(1)}%`;
 }
 
 function lineMetricValue(item: FreightQuoteCount, metric: LineMetric): number {
@@ -214,11 +199,9 @@ export default function QuoteMonthSummary({
   const lineItems = lines.map((item) => ({
     key: item.key,
     count: lineMetricValue(item, lineMetric),
+    share: lineMetric === "sale" ? item.salePct : item.pct,
   }));
-  const lineTotal =
-    lineMetric === "sale"
-      ? (summary.total_sale ?? lineItems.reduce((sum, item) => sum + item.count, 0))
-      : total;
+  const lineTotal = lineMetric === "sale" ? (summary.total_sale ?? 0) : total;
   const lineMax = Math.max(0, ...lineItems.map((item) => item.count));
   const topLine = lineItems.find((item) => item.count === lineMax && lineMax > 0);
   const linesWithQuotes = lineItems.filter((item) => item.count > 0).length;
@@ -231,14 +214,15 @@ export default function QuoteMonthSummary({
 
   const statuses = summary.by_status;
   const statusMax = Math.max(0, ...statuses.map((item) => item.count));
-  const won = countOf(statuses, "Won");
-  const answered = won + countOf(statuses, "Lost");
-  const open = openQuoteCount(statuses, total, summary.open);
-  const funnel = [
-    { key: "created", label: t("brokerage.freightQuotes.created"), count: total, color: INK },
-    { key: "answered", label: t("brokerage.freightQuotes.answered"), count: answered, color: INK2 },
-    { key: "won", label: t("brokerage.freightQuotes.won"), count: won, color: POS },
-  ];
+  const wonShare = statuses.find((item) => item.key === "Won")?.pct;
+  const funnel = summary.funnel
+    ? [
+        { key: "created", label: t("brokerage.freightQuotes.created"), count: summary.funnel.created, pct: summary.funnel.createdPct, color: INK },
+        { key: "responded", label: t("brokerage.freightQuotes.answered"), count: summary.funnel.responded, pct: summary.funnel.respondedPct, color: INK2 },
+        { key: "open", label: t("brokerage.freightQuotes.openStage"), count: summary.funnel.open, pct: summary.funnel.openPct, color: INK3 },
+        { key: "cancelled", label: t("brokerage.freightQuotes.cancelled"), count: summary.funnel.cancelled, pct: summary.funnel.cancelledPct, color: NEUTRAL },
+      ]
+    : [];
 
   const toggleService = (key: string) => onSelectService(selectedService === key ? "" : key);
   const togglePreparer = (key: string) => onSelectPreparer(selectedPreparer === key ? "" : key);
@@ -300,7 +284,7 @@ export default function QuoteMonthSummary({
                   label={t("brokerage.freightQuotes.topLine")}
                   value={topLine?.key ?? "—"}
                   detail={
-                    topLine ? `${formatLineValue(topLine.count)} · ${pct(topLine.count, lineTotal)}` : ""
+                    topLine ? `${formatLineValue(topLine.count)} · ${formatShare(topLine.share)}` : ""
                   }
                 />
                 <MiniStat
@@ -336,7 +320,7 @@ export default function QuoteMonthSummary({
                     <span className="text-right font-semibold tabular-nums text-cabina-t1">
                       {formatLineValue(item.count)}
                     </span>
-                    <span className="text-right tabular-nums text-cabina-t3">{pct(item.count, lineTotal)}</span>
+                    <span className="text-right tabular-nums text-cabina-t3">{formatShare(item.share)}</span>
                   </button>
                 );
               })}
@@ -374,7 +358,7 @@ export default function QuoteMonthSummary({
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-[13px] font-semibold text-cabina-t1">{preparerLabel(item.key)}</span>
                       <span className="shrink-0 text-[11.5px] tabular-nums text-cabina-t3">
-                        {formatNumber(item.count)} · {pct(item.count, total)}
+                        {formatNumber(item.count)} · {formatShare(item.pct)}
                       </span>
                     </span>
                     <span className="mt-1.5 block">
@@ -393,7 +377,7 @@ export default function QuoteMonthSummary({
           <div className="flex flex-1 flex-col px-4 py-3">
             <div className="space-y-1.5">
               {funnel.map((stage) => {
-                const share = total > 0 ? (stage.count / total) * 100 : 0;
+                const share = stage.pct ?? 0;
                 return (
                   <div key={stage.key} className="flex items-center gap-2.5">
                     <div
@@ -403,7 +387,7 @@ export default function QuoteMonthSummary({
                       {stage.label}
                     </div>
                     <span className="whitespace-nowrap text-[11.5px] text-cabina-t2">
-                      <b className="text-cabina-t1">{formatNumber(stage.count)}</b> · {pct(stage.count, total)}
+                      <b className="text-cabina-t1">{formatNumber(stage.count)}</b> · {formatShare(stage.pct)}
                     </span>
                   </div>
                 );
@@ -419,7 +403,7 @@ export default function QuoteMonthSummary({
                     <span className="truncate font-semibold text-cabina-t1">{item.key}</span>
                     <Track value={item.count} max={statusMax} color={color} />
                     <span className="text-right font-semibold tabular-nums text-cabina-t1">{formatNumber(item.count)}</span>
-                    <span className="text-right tabular-nums text-cabina-t3">{pct(item.count, total)}</span>
+                    <span className="text-right tabular-nums text-cabina-t3">{formatShare(item.pct)}</span>
                   </div>
                 );
               })}
@@ -428,14 +412,14 @@ export default function QuoteMonthSummary({
             <div className="mt-3 grid grid-cols-2 gap-2">
               <MiniStat
                 label={t("brokerage.freightQuotes.winRate")}
-                value={total > 0 ? pct(won, total) : "—"}
+                value={formatShare(wonShare)}
                 detail={t("brokerage.freightQuotes.winRateHint")}
                 tone="pos"
               />
               <MiniStat
                 label={t("brokerage.freightQuotes.open")}
-                value={formatNumber(open)}
-                detail={t("brokerage.freightQuotes.openHint").replace("{pct}", pct(open, total))}
+                value={summary.funnel ? formatNumber(summary.funnel.open) : "—"}
+                detail={t("brokerage.freightQuotes.openHint").replace("{pct}", formatShare(summary.funnel?.openPct))}
               />
             </div>
           </div>

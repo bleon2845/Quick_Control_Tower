@@ -61,14 +61,32 @@ function pct(value: number | null | undefined, digits = 1): string {
   return `${(value * 100).toFixed(digits)}%`;
 }
 
-function Growth({ value, label, points = false }: { value: number | null; label?: string; points?: boolean }) {
+function variationClass(status: "positive" | "negative" | "neutral" | null | undefined): string {
+  if (status === "positive") return "fin-pos";
+  if (status === "negative") return "fin-neg";
+  if (status === "neutral") return "fin-neutral";
+  return "";
+}
+
+function Growth({
+  value,
+  status,
+  label,
+  points = false,
+}: {
+  value: number | null;
+  status?: "positive" | "negative" | "neutral" | null;
+  label?: string;
+  points?: boolean;
+}) {
   if (value == null) return <span className="text-cabina-t3">—{label ? ` ${label}` : ""}</span>;
-  const up = value >= 0;
   const amount = points ? `${Math.abs(value * 100).toFixed(1)} pp` : `${Math.abs(value * 100).toFixed(1)}%`;
+  const mark = status === "positive" ? "▲" : status === "negative" ? "▼" : "";
   return (
     <span className="whitespace-nowrap">
-      <span className="font-semibold" style={{ color: up ? POS : NEG }}>
-        {up ? "▲" : "▼"} {amount}
+      <span className={`font-semibold ${variationClass(status)}`}>
+        {mark ? `${mark} ` : ""}
+        {amount}
       </span>
       {label ? <span className="text-cabina-t3"> {label}</span> : null}
     </span>
@@ -183,25 +201,25 @@ function OverallCards({ data }: { data: SummaryData }) {
       title: t("brokerage.summaryPanel.invoiced"),
       value: usdShort(overall.month.invoiced),
       sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: usdShort(yearAvg.invoiced) }),
-      growth: <Growth value={overall.growth.invoiced} label={vsPrior} />,
+      growth: <Growth value={overall.growth.invoiced} status={overall.growthStatus?.invoiced} label={vsPrior} />,
     },
     {
       title: t("brokerage.summaryPanel.services"),
       value: formatNumber(overall.month.services),
       sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: formatNumber(Math.round(yearAvg.services)) }),
-      growth: <Growth value={overall.growth.services} label={vsPrior} />,
+      growth: <Growth value={overall.growth.services} status={overall.growthStatus?.services} label={vsPrior} />,
     },
     {
       title: t("brokerage.summaryPanel.avgAmount"),
       value: usd(overall.month.avgAmount),
       sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: usd(yearAvg.avgAmount) }),
-      growth: <Growth value={overall.growth.avgAmount} label={vsPrior} />,
+      growth: <Growth value={overall.growth.avgAmount} status={overall.growthStatus?.avgAmount} label={vsPrior} />,
     },
     {
       title: t("brokerage.summaryPanel.gpPct"),
       value: pct(overall.month.gpPct),
       sub: fill(t("brokerage.summaryPanel.monthlyAvg"), { value: pct(yearAvg.gpPct) }),
-      growth: <Growth value={overall.growth.gpPp} label={vsPrior} points />,
+      growth: <Growth value={overall.growth.gpPp} status={overall.growthStatus?.gpPp} label={vsPrior} points />,
     },
     {
       title: t("brokerage.summaryPanel.openPipeline"),
@@ -327,13 +345,6 @@ function shareTone(share: number): "fin-pos" | "fin-neutral" | "fin-neg" {
   return "fin-neg";
 }
 
-function growthTone(value: number | null): string {
-  if (value == null) return "";
-  if (value > 0) return "fin-pos";
-  if (value < 0) return "fin-neg";
-  return "fin-neutral";
-}
-
 function LinesTable({ data }: { data: SummaryData }) {
   const { t } = useTranslation();
   const { rows, total } = data.lines;
@@ -388,16 +399,16 @@ function LinesTable({ data }: { data: SummaryData }) {
               <td className={`text-center tabular-nums ${row.hasCost ? (row.gpPct != null && row.gpPct >= 0.15 ? "fin-pos" : "fin-neg") : "fin-neutral"}`}>
                 {row.hasCost ? pct(row.gpPct) : t("brokerage.summaryPanel.noCostYet")}
               </td>
-              <td className={`text-center tabular-nums ${growthTone(row.monthGrowth)}`}>
-                <Growth value={row.monthGrowth} />
+              <td className={`text-center tabular-nums ${variationClass(row.monthGrowthStatus)}`}>
+                <Growth value={row.monthGrowth} status={row.monthGrowthStatus} />
               </td>
               <td className="fin-daily text-center tabular-nums">
                 <span className="fin-daily-inner">
                   <DailySpark row={row} color={LINE_COLOR[row.line]} />
                   <span className="min-w-0 shrink truncate text-left">
                     <span className="block font-semibold leading-tight">{usdShort(row.daily.total)}</span>
-                    <span className={`block text-[10px] leading-tight ${growthTone(row.daily.pace)}`}>
-                      <Growth value={row.daily.pace} />
+                    <span className={`block text-[10px] leading-tight ${variationClass(row.daily.paceStatus)}`}>
+                      <Growth value={row.daily.pace} status={row.daily.paceStatus} />
                     </span>
                   </span>
                 </span>
@@ -413,13 +424,15 @@ function LinesTable({ data }: { data: SummaryData }) {
             <td className="text-center tabular-nums">{usd(total.avgAmount)}</td>
             <td className="text-center tabular-nums">{usd(total.gpUsd)}</td>
             <td className="text-center tabular-nums">{pct(total.gpPct)}*</td>
-            <td className={`text-center tabular-nums ${growthTone(total.monthGrowth)}`}>
-              <Growth value={total.monthGrowth} />
+            <td className={`text-center tabular-nums ${variationClass(total.monthGrowthStatus)}`}>
+              <Growth value={total.monthGrowth} status={total.monthGrowthStatus} />
             </td>
             <td className="fin-daily text-center tabular-nums">
               <span className="fin-daily-inner">
                 <span className="font-semibold">{usdShort(total.dailyTotal)}</span>
-                <Growth value={total.dailyPace} />
+                <span className={variationClass(total.dailyPaceStatus)}>
+                  <Growth value={total.dailyPace} status={total.dailyPaceStatus} />
+                </span>
               </span>
             </td>
           </tr>
@@ -502,11 +515,9 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
     return series.gp[i];
   };
   const fmt = (v: number | null) => (v == null ? "—" : metric === "services" ? formatNumber(v) : usdShort(v));
-  const totals = labels.map((_, i) =>
-    lineKeys.reduce((sum, line) => sum + (valueOf(line, i) ?? 0), 0),
-  );
-  const change = (cur: number | null, prev: number | null) =>
-    cur == null || prev == null || prev === 0 ? null : (cur - prev) / Math.abs(prev);
+  const totals = data.monthOverMonth.totals?.[metric] ?? labels.map(() => null);
+  const totalVariations = data.monthOverMonth.variations?.[metric];
+  const totalStatuses = data.monthOverMonth.variationStatus?.[metric];
   const headers = [t("brokerage.summaryPanel.line"), ...labels.map((label) => label.split(" ")[0])];
   return (
     <div className="fin-table-wrap mb-2 rounded-lg border border-cabina-b1">
@@ -546,13 +557,15 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
                 ) : (
                   labels.map((label, i) => {
                     const v = valueOf(line, i);
-                    const g = i ? change(v, valueOf(line, i - 1)) : null;
+                    const variations = data.monthOverMonth.lineVariations?.[line]?.[metric];
+                    const statuses = data.monthOverMonth.lineVariationStatus?.[line]?.[metric];
+                    const g = variations?.[i] ?? null;
                     return (
-                      <td key={label} className={`text-center tabular-nums leading-tight ${growthTone(g)}`}>
+                      <td key={label} className={`text-center tabular-nums leading-tight ${variationClass(statuses?.[i])}`}>
                         <span className="block">{fmt(v)}</span>
-                        {i > 0 ? (
+                        {variations ? (
                           <span className="block text-[9px] font-normal leading-tight">
-                            <Growth value={g} />
+                            <Growth value={g} status={statuses?.[i]} />
                           </span>
                         ) : null}
                       </td>
@@ -567,12 +580,12 @@ function MonthOverMonth({ data, metric }: { data: SummaryData; metric: MomMetric
             {totals.map((v, i) => (
               <td
                 key={labels[i]}
-                className={`text-center tabular-nums leading-tight ${growthTone(i ? change(v, totals[i - 1]) : null)}`}
+                className={`text-center tabular-nums leading-tight ${variationClass(totalStatuses?.[i])}`}
               >
                 <span className="block">{fmt(v)}</span>
-                {i > 0 ? (
+                {totalVariations ? (
                   <span className="block text-[9px] font-normal leading-tight">
-                    <Growth value={change(v, totals[i - 1])} />
+                    <Growth value={totalVariations[i] ?? null} status={totalStatuses?.[i]} />
                   </span>
                 ) : null}
               </td>

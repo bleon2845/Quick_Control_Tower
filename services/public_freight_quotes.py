@@ -794,14 +794,18 @@ def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, obje
             }
         )
 
-    return {
-        "total": len(rows),
-        "total_sale": round(total_sale, 2),
-        "open": open_count,
-        "by_service": by_service,
-        "by_preparer": packed(preparers, _LIST_PREPARERS),
-        "by_status": packed(statuses, _STATUS_SUMMARY),
-    }
+    from qct.modules.quotes.api import annotate_month_summary
+
+    return annotate_month_summary(
+        {
+            "total": len(rows),
+            "total_sale": round(total_sale, 2),
+            "open": open_count,
+            "by_service": by_service,
+            "by_preparer": packed(preparers, _LIST_PREPARERS),
+            "by_status": packed(statuses, _STATUS_SUMMARY),
+        }
+    )
 
 
 def list_freight_quotes(

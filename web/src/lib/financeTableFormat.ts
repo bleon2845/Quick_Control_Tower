@@ -27,17 +27,6 @@ export function complianceCellTone(value: string, column: string): FinanceCellTo
   return "pos";
 }
 
-/** Transporte todavía pinta con esta función. Finanzas lee el estado de la API. */
-export function growthCellTone(value: unknown): FinanceCellTone | null {
-  const text = String(value ?? "").trim();
-  if (!text || text === "—") return null;
-  const num = parseDisplayPct(text);
-  if (num == null) return null;
-  if (num < 0) return "neg";
-  if (num > 0) return "pos";
-  return "neutral";
-}
-
 export function isGrowthColumn(column: string): boolean {
   if (column === "Avg Growth %") return true;
   if (column.includes("Δ%") || column.endsWith("Δ%")) return true;

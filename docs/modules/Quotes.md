@@ -63,6 +63,10 @@ Mismo lenguaje visual que la [landing](Landing.md): encabezado oscuro (`QuotePag
 | Botones | Primario oscurece; secundario pasa el borde a tinta |
 | Países en el selector de teléfono | Fondo `quote-neutral-bg` |
 
+## Resumen del mes en Transport
+
+El panel de cotizaciones de flete calcula participación y embudo en `qct/modules/quotes/`. `TRANSPORT_PAYLOAD_VERSION` es `trend-funnel-1`. El resumen no tiene caché de JSON. Los campos nuevos (`pct`, `salePct`, `funnel`) se suman a `total`, `open` y los conteos.
+
 ## Tarea futura
 
 Separar `QuoteRequestForm.tsx` en un hook de estado y dos presentaciones (pública y de plataforma) no entra en el cierre. El archivo sigue siendo una sola pieza a propósito.

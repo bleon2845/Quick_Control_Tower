@@ -2080,10 +2080,12 @@ export const translations = {
         shareSale: "Sale",
         
         
-        funnelHint: "Creadas → Ganadas",
+        funnelHint: "Creadas, respondidas, abiertas y canceladas",
         created: "Creadas",
         answered: "Respondidas",
         won: "Ganadas",
+        openStage: "Abiertas",
+        cancelled: "Canceladas",
         topLine: "Línea Principal",
         linesWithQuotes: "Líneas Con Cotizaciones",
         thisMonth: "Este Mes",
@@ -4388,10 +4390,12 @@ export const translations = {
         shareSale: "Sale",
         
         
-        funnelHint: "Created → Won",
+        funnelHint: "Created, answered, open, and cancelled",
         created: "Created",
         answered: "Answered",
         won: "Won",
+        openStage: "Open",
+        cancelled: "Cancelled",
         topLine: "Top Line",
         linesWithQuotes: "Lines With Quotes",
         thisMonth: "This Month",

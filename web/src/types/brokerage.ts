@@ -130,6 +130,8 @@ export type BrokerageCharts = {
     lines?: string[];
     countsByLine?: Record<string, number[]>;
     usdByLine?: Record<string, number[]>;
+    /** USD del modo pedido. ALL suma todas las líneas. */
+    modeRevenue?: Array<number | null> | null;
     ltlCounts: number[];
     ftlCounts: number[];
     ltlUsd: number[];
@@ -208,12 +210,14 @@ export type BrokerageTables = {
     usdRisk: number;
     utilidadPotencial: number;
     rows: BrokerageShipmentRow[];
+    growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
   };
   transit: {
     statusFilters: Array<{ status: string; count: number; usd: number }>;
     totalCount: number;
     totalUsd: number;
     rows: BrokerageShipmentRow[];
+    growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
   };
   clients: {
     count: number;
@@ -228,6 +232,7 @@ export type BrokerageTables = {
       pct: number;
       cumPct: number;
     }>;
+    growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
     detail: {
       client: string;
       usd: number;
@@ -237,6 +242,7 @@ export type BrokerageTables = {
       antiguedad: string | null;
       cumulative: Array<{ month: string; usd: number }>;
       byLinea: Array<{ linea: string; count: number; usd: number; margenPct: number }>;
+      growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
     } | null;
   };
   ranking: {
@@ -256,6 +262,8 @@ export type BrokerageTables = {
       firstDate: string | null;
       usd: number;
     }>;
+    growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
+    newClientsGrowthStatus?: Array<Record<string, TransportVariationStatus | null>>;
     lastMonthWithData: string | null;
   };
   quotes?: {
@@ -294,6 +302,8 @@ export type BrokerageZone = "summary" | "charts" | "tables";
 
 /** Transport Summary panel (`GET /api/brokerage/summary-panel`): Primus + QuickApp by line. */
 export type TransportSummaryLine = "LTL" | "FTL" | "DEDICATED" | "TRANSFER" | "DRAYAGE";
+
+export type TransportVariationStatus = "positive" | "negative" | "neutral";
 export type TransportSummaryStageKey = "pending" | "transit" | "delivered" | "invoiced" | "canceled";
 
 export type TransportSummaryTotals = {
@@ -337,12 +347,14 @@ export type TransportSummaryLineRow = {
   gpPct: number | null;
   hasCost: boolean;
   monthGrowth: number | null;
+  monthGrowthStatus?: TransportVariationStatus | null;
   daily: {
     current: number[];
     previous: number[];
     total: number;
     previousSameDay: number;
     pace: number | null;
+    paceStatus?: TransportVariationStatus | null;
   };
 };
 
@@ -385,6 +397,7 @@ export type TransportSummaryPanel = {
       /** GP % change in points (0.016 = 1.6 pp). */
       gpPp: number | null;
     };
+    growthStatus?: Partial<Record<"invoiced" | "services" | "avgMonthly" | "avgAmount" | "gpPp", TransportVariationStatus | null>>;
     /** YTD averages shown under the selected-month hero values. */
     yearAvg: {
       invoiced: number;
@@ -404,8 +417,10 @@ export type TransportSummaryPanel = {
       gpUsd: number | null;
       gpPct: number | null;
       monthGrowth: number | null;
+      monthGrowthStatus?: TransportVariationStatus | null;
       dailyTotal: number;
       dailyPace: number | null;
+      dailyPaceStatus?: TransportVariationStatus | null;
     };
   };
   monthly: {
@@ -414,6 +429,8 @@ export type TransportSummaryPanel = {
     services: number[];
     gpPct: Array<number | null>;
     partialLast: boolean;
+    trendRevenue?: Array<number | null> | null;
+    trendServices?: Array<number | null> | null;
   };
   tops: {
     clients: TransportSummaryTopRow[];
@@ -436,6 +453,15 @@ export type TransportSummaryPanel = {
     lines: Record<
       TransportSummaryLine,
       { revenue: number[]; gp: Array<number | null>; services: number[] }
+    >;
+    totals?: Partial<Record<"revenue" | "services" | "gp", Array<number | null>>>;
+    variations?: Partial<Record<"revenue" | "services" | "gp", Array<number | null>>>;
+    variationStatus?: Partial<Record<"revenue" | "services" | "gp", Array<TransportVariationStatus | null>>>;
+    lineVariations?: Partial<
+      Record<TransportSummaryLine, Partial<Record<"revenue" | "services" | "gp", Array<number | null>>>>
+    >;
+    lineVariationStatus?: Partial<
+      Record<TransportSummaryLine, Partial<Record<"revenue" | "services" | "gp", Array<TransportVariationStatus | null>>>>
     >;
   };
   generatedAt: string;

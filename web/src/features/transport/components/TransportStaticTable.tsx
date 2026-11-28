@@ -3,15 +3,17 @@
 import { memo, useMemo, useState } from "react";
 import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import TransportGrid from "@/features/transport/components/TransportGrid";
+import type { TransportVariationStatus } from "@/types/brokerage";
 
 type TransportStaticTableProps = {
   title: string;
   rows: Record<string, unknown>[];
+  growthStatus?: Array<Record<string, TransportVariationStatus | null>>;
   downloadFilename: string;
   emptyLabel?: string;
 };
 
-function TransportStaticTableInner({ title, rows, downloadFilename, emptyLabel = "No data available." }: TransportStaticTableProps) {
+function TransportStaticTableInner({ title, rows, growthStatus, downloadFilename, emptyLabel = "No data available." }: TransportStaticTableProps) {
   const [open, setOpen] = useState(true);
   const columns = useMemo(() => (rows[0] ? Object.keys(rows[0]) : []), [rows]);
   if (!rows.length) return null;
@@ -33,7 +35,7 @@ function TransportStaticTableInner({ title, rows, downloadFilename, emptyLabel =
           </button>
         </div>
       </div>
-      {open ? <TransportGrid rows={rows} columns={columns} emptyLabel={emptyLabel} /> : null}
+      {open ? <TransportGrid rows={rows} columns={columns} growthStatus={growthStatus} emptyLabel={emptyLabel} /> : null}
     </section>
   );
 }
