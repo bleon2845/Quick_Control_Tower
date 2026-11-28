@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import calendar
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
+
+from qct.modules.finance.api import (
+    closed_month_trend,
+    growth_status_matrix,
+    growth_status_rows,
+    quotes_won_history_payload,
+    warehouse_series_fields,
+)
 
 from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.common import FinanceFilterParams
@@ -98,20 +108,21 @@ def _ytd_forecast_overlay(
     return ytd, ytd_pct, forecast_closing, forecast_pct
 
 
-def _linear_trend(values: list[float]) -> list[float]:
-    if not values:
-        return []
-    if len(values) == 1:
-        return [float(values[0])]
-    xs = list(range(len(values)))
-    mean_x = sum(xs) / len(xs)
-    mean_y = sum(values) / len(values)
-    denom = sum((x - mean_x) ** 2 for x in xs)
-    if denom == 0:
-        return [mean_y] * len(values)
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, values, strict=True)) / denom
-    intercept = mean_y - slope * mean_x
-    return [slope * x + intercept for x in xs]
+_BOGOTA = ZoneInfo("America/Bogota")
+
+
+def _finance_today() -> date:
+    return datetime.now(_BOGOTA).date()
+
+
+def _period_from_label(year: int, label: str, fallback_month: int) -> tuple[int, int]:
+    parts = str(label).split()
+    token = parts[0] if parts else ""
+    period_year = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else year
+    for month_idx in range(1, 13):
+        if calendar.month_abbr[month_idx] == token:
+            return period_year, month_idx
+    return year, fallback_month
 
 
 def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
@@ -126,7 +137,11 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
         float(v) if v is not None and not (isinstance(v, float) and pd.isna(v)) else None
         for v in totals["Compliance %"].tolist()
     ]
-    trend = _linear_trend(invoiced)
+    periods = [
+        _period_from_label(year, str(label), index + 1)
+        for index, label in enumerate(months)
+    ]
+    trend = closed_month_trend(invoiced, periods, today=_finance_today())
 
     forecast_vals: list[float | None] = [None] * len(months)
     if forecast_closing is not None and months:
@@ -146,12 +161,12 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
 def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
     ytd = build_ytd_executed_by_bl(year, month)
     if ytd.empty:
-        return {"columns": [], "rows": []}
+        return {"columns": [], "rows": [], "growthStatus": []}
 
     analysis_table = build_ytd_executed_analysis_table(ytd)
     display = ytd_executed_growth_table_for_display(analysis_table)
     if display.empty:
-        return {"columns": [], "rows": []}
+        return {"columns": [], "rows": [], "growthStatus": []}
 
     columns = [str(col) for col in display.columns]
     rows: list[dict[str, str]] = []
@@ -162,10 +177,15 @@ def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
                 for col in columns
             }
         )
+    numeric_rows = [
+        {str(col): row[col] for col in analysis_table.columns}
+        for _, row in analysis_table.iterrows()
+    ]
 
     return {
         "columns": columns,
         "rows": rows,
+        "growthStatus": growth_status_rows(columns, rows, numeric_rows=numeric_rows),
     }
 
 
@@ -241,6 +261,7 @@ def _customer_bl_heatmap_chart(
             "months": [],
             "values": [],
             "growthPctValues": [],
+            "growthStatusValues": [],
         }
     labels, months, counts, growth = build_customer_bl_count_heatmap(
         frame, year=year, through_month=month
@@ -251,12 +272,14 @@ def _customer_bl_heatmap_chart(
             "months": months,
             "values": [],
             "growthPctValues": [],
+            "growthStatusValues": [],
         }
     return {
         "blLabels": labels,
         "months": months,
         "values": counts,
         "growthPctValues": growth,
+        "growthStatusValues": growth_status_matrix(growth),
     }
 
 
@@ -324,17 +347,24 @@ def _quotes_won_chart() -> dict[str, Any]:
     try:
         df = load_quickapp_quotes_analytics_dataframe()
     except Exception:
-        return {"periods": [], "quoteCount": [], "invoiceValue": []}
+        return {"periods": [], "quoteCount": [], "invoiceValue": [], "trend": []}
 
     history = build_quotes_won_monthly_history(df)
     if history.empty:
-        return {"periods": [], "quoteCount": [], "invoiceValue": []}
+        return {"periods": [], "quoteCount": [], "invoiceValue": [], "trend": []}
 
-    return {
-        "periods": history["period_label"].astype(str).tolist(),
-        "quoteCount": [int(v) for v in history["quote_count"].tolist()],
-        "invoiceValue": [float(v) for v in history["quotation_total_invoice_value"].tolist()],
-    }
+    quote_count = [int(v) for v in history["quote_count"].tolist()]
+    periods = [
+        (int(year), int(month))
+        for year, month in zip(history["year"].tolist(), history["month"].tolist(), strict=True)
+    ]
+    return quotes_won_history_payload(
+        history["period_label"].astype(str).tolist(),
+        quote_count,
+        [float(v) for v in history["quotation_total_invoice_value"].tolist()],
+        periods,
+        today=_finance_today(),
+    )
 
 
 def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
@@ -390,6 +420,14 @@ def build_finance_charts(params: FinanceFilterParams) -> dict[str, Any]:
                     "receivingTrend": [],
                     "storageTrend": [],
                     "outboundTrend": [],
+                    **warehouse_series_fields(
+                        receiving_change_pct=None,
+                        storage_change_pct=None,
+                        outbound_change_pct=None,
+                        receiving_trend=[],
+                        storage_trend=[],
+                        outbound_trend=[],
+                    ),
                 },
                 "ytdMonthly": {
                     "months": [],

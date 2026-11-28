@@ -8,7 +8,8 @@ import type { FinanceDashboard, FinanceFilterState, FinanceTableKey, FinanceTabl
 import { cabinaWarehouseBillingOption } from "@/features/finance/charts/cabina-options";
 import { ChartPanel } from "@/features/finance/components/ChartPanel";
 import { LazyFinanceTable } from "@/features/finance/components/LazyFinanceTable";
-import { formatUsd } from "@/features/finance/model/format";
+import { formatUsd, variationTone } from "@/features/finance/model/format";
+import type { FinanceVariationStatus } from "@/types/finance";
 
 type WarehouseBillingBlockProps = {
   data: Pick<
@@ -28,13 +29,6 @@ type WarehouseBillingBlockProps = {
 
 function formatPallets(value: number): string {
   return value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-}
-
-function lastSixTrend(trend: number[] | undefined, ytd: number[] | undefined): number[] {
-  const source = trend?.length ? trend : (ytd ?? []);
-  const slice = source.slice(-6);
-  while (slice.length < 6) slice.unshift(0);
-  return slice;
 }
 
 export function WarehouseBillingBlock({ data, filters, chartsReady, fetchPage }: WarehouseBillingBlockProps) {
@@ -94,27 +88,30 @@ export function WarehouseBillingBlock({ data, filters, chartsReady, fetchPage }:
             value={formatUsd(receivingBilled)}
             subtitle={`${formatPallets(receivingPallets)} ${t("finance.warehouseUnits")}`}
             deltaPct={month.receivingChangePct ?? null}
+            deltaStatus={month.receivingChangeStatus}
             deltaHint={t("finance.warehouseVsPriorMonth")}
             icon={ArrowDownToLine}
-            trend={lastSixTrend(month.receivingTrend, billing.ytdMonthly.receivingBilled)}
+            trend={month.receivingSparkline ?? []}
           />
           <BillingKpi
             title={t("finance.warehouseStorage")}
             value={formatUsd(storageBilled)}
             subtitle={`${formatPallets(storagePallets)} ${t("finance.warehouseUnits")}`}
             deltaPct={month.storageChangePct ?? null}
+            deltaStatus={month.storageChangeStatus}
             deltaHint={t("finance.warehouseVsPriorMonth")}
             icon={Warehouse}
-            trend={lastSixTrend(month.storageTrend, billing.ytdMonthly.storageBilled)}
+            trend={month.storageSparkline ?? []}
           />
           <BillingKpi
             title={t("finance.warehouseOutbound")}
             value={formatUsd(outboundBilled)}
             subtitle={`${formatPallets(outboundPallets)} ${t("finance.warehouseUnits")}`}
             deltaPct={month.outboundChangePct ?? null}
+            deltaStatus={month.outboundChangeStatus}
             deltaHint={t("finance.warehouseVsPriorMonth")}
             icon={ArrowUpFromLine}
-            trend={lastSixTrend(month.outboundTrend, billing.ytdMonthly.outboundBilled)}
+            trend={month.outboundSparkline ?? []}
           />
         </div>
       </div>
@@ -181,6 +178,7 @@ function BillingKpi({
   value,
   subtitle,
   deltaPct,
+  deltaStatus,
   deltaHint,
   icon: Icon,
   trend,
@@ -189,11 +187,12 @@ function BillingKpi({
   value: string;
   subtitle: string;
   deltaPct: number | null;
+  deltaStatus?: FinanceVariationStatus | null;
   deltaHint: string;
   icon: LucideIcon;
   trend: number[];
 }) {
-  const tone = deltaPct == null ? "n" : deltaPct >= 0 ? "pos" : "neg";
+  const tone = variationTone(deltaStatus);
   const edge = tone === "pos" ? "border-l-cabina-pos" : tone === "neg" ? "border-l-cabina-neg" : "border-l-cabina-t3";
   const deltaClass = tone === "pos" ? "text-cabina-pos" : tone === "neg" ? "text-cabina-neg" : "text-cabina-t3";
   return (
@@ -218,10 +217,11 @@ function BillingKpi({
 }
 
 function Sparkline({ values, tone }: { values: number[]; tone: "pos" | "neg" | "neutral" }) {
+  if (values.length === 0) return null;
   const color = tone === "pos" ? "#1F6F4A" : tone === "neg" ? "#A8332B" : "#A9A498";
   const width = 168;
   const height = 48;
-  const series = values.length ? values : [0, 0];
+  const series = values;
   const min = Math.min(...series);
   const max = Math.max(...series);
   const span = max - min || 1;

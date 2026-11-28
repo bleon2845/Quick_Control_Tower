@@ -125,10 +125,7 @@ export default function FinancesDashboard() {
     (data?.customersMeta?.totalRows ?? 0) > 0 ||
     (data?.momCustomersMeta?.totalRows ?? 0) > 0 ||
     (data?.inactiveCustomersMeta?.totalRows ?? 0) > 0;
-  const alertCount =
-    (data?.pendingReviewMeta?.totalRows ?? 0) +
-    (data?.missingBdmMeta?.totalRows ?? 0) +
-    (data?.negativeIncomeMeta?.totalRows ?? 0);
+  const alertCount = typeof data?.alertCount === "number" ? data.alertCount : null;
 
   return (
     <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex text-cabina-t1 sm:-m-5 sm:p-5 lg:-m-6 lg:p-6">
@@ -207,14 +204,15 @@ export default function FinancesDashboard() {
                   title={t("finance.board.complianceByLine")}
                   columns={data.complianceBlTable.columns}
                   rows={data.complianceBlTable.rows}
+                  growthStatus={data.complianceBlTable.growthStatus}
                 />
               ) : (
                 <EmptyState title={t("finance.board.tableEmptyTitle")} detail={t("finance.board.tableEmptyDetail")} />
               )}
               <div className="mt-6">
-              <SectionTitle title={t("finance.alerts.title")} count={alertCount > 0 ? String(alertCount) : undefined} />
+              <SectionTitle title={t("finance.alerts.title")} count={alertCount != null && alertCount > 0 ? String(alertCount) : undefined} />
               <p className="mb-3 text-[13px] text-cabina-t2">{t("finance.alerts.subtitle")}</p>
-              {alertCount > 0 ? (
+              {alertCount != null && alertCount > 0 ? (
                 <FinanceAlertsPanel
                   pendingReviewRows={data.pendingReviewMeta?.totalRows ?? 0}
                   missingBdmRows={data.missingBdmMeta?.totalRows ?? 0}
@@ -314,6 +312,7 @@ export default function FinancesDashboard() {
                   showTitle
                   columns={data.ytdExecutedTable.columns}
                   rows={data.ytdExecutedTable.rows}
+                  growthStatus={data.ytdExecutedTable.growthStatus}
                   downloadFilename="finance-ytd-executed.csv"
                 />
               ) : null}
@@ -336,6 +335,7 @@ export default function FinancesDashboard() {
                       card.avgMonthly != null ? `Avg. monthly: ${formatUsd(card.avgMonthly)}` : "",
                       avgGrowthLabel(card.avgGrowthPct ?? null),
                     ].filter(Boolean)}
+                    growthStatus={card.avgGrowthStatus}
                   />
                 ))}
               </CardRow>

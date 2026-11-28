@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import csv
 import io
 import re
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from qct.modules.finance.api import month_tariff_card
 from sqlalchemy import text
 
 _CELL_REF = re.compile(r"^[A-Z]+[0-9]+$")
@@ -230,16 +232,21 @@ def build_summary(
     for item in items:
         item.pop("sort", None)
     cards = [_cards_for_week(items, index) for index in range(len(ranges))]
+    week_cards = [
+        {"label": week["label"], "lines": cards[index]}
+        for index, week in enumerate(weeks)
+    ]
     return {
         "year": year,
         "month": month,
         "client": None if chosen is _UNKNOWN_CLIENT else chosen,
         "weeks": weeks,
         "items": items,
-        "cards": [
-            {"label": week["label"], "lines": cards[index]}
-            for index, week in enumerate(weeks)
-        ],
+        "cards": week_cards,
+        "monthCard": month_tariff_card(
+            [card["lines"] for card in week_cards],
+            label=f"{calendar.month_name[month]} {year}",
+        ),
     }
 
 

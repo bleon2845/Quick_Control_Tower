@@ -9,6 +9,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from qct.modules.finance.api import warehouse_series_fields
 from services.database import engine
 from services.finance_bl_lines import BL_WH_QUICK, canonical_bl_name
 from services.etl.mintsoft_asn_pallets import compute_qty_pallets, parse_pallet_sizes
@@ -482,6 +483,9 @@ def build_warehouse_billing_payload(
     else:
         alert_snapshot = month_snapshot
     sku_location_alerts = benecasa_non_quarantine_sku_alerts(alert_snapshot)
+    receiving_change = _change_pct(receiving_month["billed"], prev_rec)
+    storage_change = _change_pct(storage_month["billed"], prev_sto)
+    outbound_change = _change_pct(outbound_month["billed"], prev_out)
     return {
         "visible": visible,
         "phase": "I",
@@ -506,12 +510,20 @@ def build_warehouse_billing_payload(
             "orderLines": outbound_month["orderLines"],
             "outboundMissingParcelCount": outbound_month["missingParcelCount"],
             "outboundFee": outbound_fee,
-            "receivingChangePct": _change_pct(receiving_month["billed"], prev_rec),
-            "storageChangePct": _change_pct(storage_month["billed"], prev_sto),
-            "outboundChangePct": _change_pct(outbound_month["billed"], prev_out),
+            "receivingChangePct": receiving_change,
+            "storageChangePct": storage_change,
+            "outboundChangePct": outbound_change,
             "receivingTrend": receiving_trend,
             "storageTrend": storage_trend,
             "outboundTrend": outbound_trend,
+            **warehouse_series_fields(
+                receiving_change_pct=receiving_change,
+                storage_change_pct=storage_change,
+                outbound_change_pct=outbound_change,
+                receiving_trend=receiving_trend,
+                storage_trend=storage_trend,
+                outbound_trend=outbound_trend,
+            ),
             "asnRows": receiving_month["asnLines"],
             "storageRows": storage_month["locationLines"],
             "outboundRows": outbound_month["orderLines"],

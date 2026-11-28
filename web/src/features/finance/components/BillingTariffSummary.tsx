@@ -43,7 +43,11 @@ export function BillingTariffSummary({ year, month, client }: { year: number; mo
   });
   const data = query.data;
   const showFee = tariffClient !== null;
-  const cards = useMemo(() => (data ? [monthlyCard(data, year, month, locale), ...data.cards] : []), [data, year, month, locale]);
+  const cards = useMemo(() => {
+    if (!data) return [];
+    if (!data.monthCard) return data.cards;
+    return [{ label: monthCardLabel(year, month, locale), lines: data.monthCard.lines }, ...data.cards];
+  }, [data, year, month, locale]);
   const exportRows = useMemo(() => (data ? tariffExportRows(data, locale, showFee, t) : []), [data, locale, showFee, t]);
   const exportColumns = exportRows[0] ? Object.keys(exportRows[0]) : [];
 
@@ -142,19 +146,9 @@ export function BillingTariffSummary({ year, month, client }: { year: number; mo
   );
 }
 
-function monthlyCard(data: GeneralTariffSummary, year: number, month: number, locale: string) {
+function monthCardLabel(year: number, month: number, locale: string) {
   const label = new Intl.DateTimeFormat(locale === "es" ? "es-CO" : "en-US", { month: "long", year: "numeric" }).format(new Date(year, month - 1, 1));
-  const names = data.cards[0]?.lines.map((line) => line.item) ?? [];
-  return {
-    label: label.charAt(0).toUpperCase() + label.slice(1),
-    lines: names.map((item) => {
-      const amounts = data.cards.flatMap((card) => {
-        const cost = card.lines.find((line) => line.item === item)?.cost;
-        return cost == null ? [] : [cost];
-      });
-      return { item, cost: amounts.length > 0 ? amounts.reduce((sum, cost) => sum + cost, 0) : null };
-    }),
-  };
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function tariffExportRows(data: GeneralTariffSummary, locale: string, showFee: boolean, t: (key: string) => string): Record<string, unknown>[] {

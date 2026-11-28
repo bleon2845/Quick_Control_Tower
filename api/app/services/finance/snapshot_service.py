@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from api.app.services.finance.cache_keys import FINANCE_PAYLOAD_VERSION
 from api.app.services.finance.charts_service import build_finance_charts
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.summary_service import build_finance_summary
@@ -80,6 +81,11 @@ def filter_recent_periods(
     return [period for period in periods if period in allowed]
 
 
+def finance_response_snapshot_key(params: FinanceFilterParams) -> str:
+    """La versión del JSON entra en la clave. Un despliegue no lee filas del formato anterior."""
+    return f"{FINANCE_PAYLOAD_VERSION}:{finance_snapshot_key(params)}"
+
+
 def finance_params_for_period(year: int, month: int) -> FinanceFilterParams:
     return FinanceFilterParams(
         year=year,
@@ -99,7 +105,7 @@ def build_finance_snapshots_for_period(
     """Build and persist summary, charts, tables_meta for one period."""
     started = time.perf_counter()
     params = finance_params_for_period(year, month)
-    key = finance_snapshot_key(params)
+    key = finance_response_snapshot_key(params)
     token = module_source_token("finance")
     filters = finance_filter_json(params)
 
@@ -161,7 +167,7 @@ def read_finance_snapshot_or_build(
     builder: Any,
 ) -> dict[str, Any]:
     """Read snapshot section; fallback to v1 builder on miss."""
-    key = finance_snapshot_key(params)
+    key = finance_response_snapshot_key(params)
     token = module_source_token("finance")
     cached = read_snapshot_section(
         module="finance",
@@ -181,7 +187,7 @@ def read_finance_snapshot_or_build(
 def read_finance_snapshot_stream(
     params: FinanceFilterParams,
 ) -> dict[str, dict[str, Any] | None]:
-    key = finance_snapshot_key(params)
+    key = finance_response_snapshot_key(params)
     token = module_source_token("finance")
     return read_snapshot_stream_sections(
         module="finance",

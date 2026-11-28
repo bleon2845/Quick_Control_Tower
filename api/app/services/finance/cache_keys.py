@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 
+# Sube cuando el JSON de finanzas gana campos. Las claves viejas dejan de leerse.
+FINANCE_PAYLOAD_VERSION = "growth-status-1"
+
 
 def filters_hash(**parts: str) -> str:
     raw = "|".join(f"{k}={v}" for k, v in sorted(parts.items()))
@@ -11,4 +14,4 @@ def filters_hash(**parts: str) -> str:
 
 
 def response_cache_key(section: str, params_hash: str, refresh_token: str) -> str:
-    return f"finance:{section}:{params_hash}:{refresh_token}"
+    return f"finance:{FINANCE_PAYLOAD_VERSION}:{section}:{params_hash}:{refresh_token}"

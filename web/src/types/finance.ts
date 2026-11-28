@@ -30,11 +30,16 @@ export type FinanceTableKey =
 
 export type FinanceTableMeta = { totalRows: number };
 
+export type FinanceGrowthStatus = "positive" | "negative" | "neutral";
+
+export type FinanceVariationStatus = "positive" | "negative";
+
 export type FinanceYtdBlCard = {
   bl: string;
   amount: number;
   sharePct: number;
   avgGrowthPct: number | null;
+  avgGrowthStatus?: FinanceGrowthStatus | null;
   budgetCompliancePct?: number | null;
   accentColor: string;
 };
@@ -44,6 +49,7 @@ export type FinanceBdmCard = {
   amount: number;
   avgMonthly?: number;
   avgGrowthPct?: number | null;
+  avgGrowthStatus?: FinanceGrowthStatus | null;
   newCustomersCount?: number;
   avgMonthlyAmount?: number;
   accentColor: string;
@@ -108,11 +114,16 @@ export type FinanceDashboard = {
   ytdTotal?: {
     amount: number;
     avgGrowthPct: number | null;
+    avgGrowthStatus?: FinanceGrowthStatus | null;
     budgetCompliancePct?: number | null;
   } | null;
   compliance?: FinanceCompliance | null;
   complianceGauges?: FinanceComplianceGauges | null;
-  complianceBlTable?: { columns: string[]; rows: Record<string, string>[] };
+  complianceBlTable?: {
+    columns: string[];
+    rows: Record<string, string>[];
+    growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+  };
   quotesCards?: FinanceMetricCard[];
   customerCards?: FinanceMetricCard[];
   commercialBdmCards?: FinanceBdmCard[];
@@ -121,7 +132,7 @@ export type FinanceDashboard = {
     months: string[];
     invoiced: number[];
     compliancePct: (number | null)[];
-    trend: number[];
+    trend: (number | null)[];
     forecast: (number | null)[];
   };
   ytdBlHeatmap?: {
@@ -140,12 +151,18 @@ export type FinanceDashboard = {
     months: string[];
     values: number[][];
     growthPctValues?: (number | null)[][];
+    growthStatusValues?: (FinanceGrowthStatus | null)[][];
   };
-  ytdExecutedTable?: { columns: string[]; rows: Record<string, string>[] };
+  ytdExecutedTable?: {
+    columns: string[];
+    rows: Record<string, string>[];
+    growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+  };
   quotesWonHistory?: {
     periods: string[];
     quoteCount: number[];
     invoiceValue: number[];
+    trend?: (number | null)[];
   };
   commercialYtdGrouped?: FinanceGroupedBarChart;
   newCustomerYtdGrouped?: FinanceGroupedBarChart;
@@ -183,9 +200,15 @@ export type FinanceDashboard = {
       receivingChangePct?: number | null;
       storageChangePct?: number | null;
       outboundChangePct?: number | null;
+      receivingChangeStatus?: FinanceVariationStatus | null;
+      storageChangeStatus?: FinanceVariationStatus | null;
+      outboundChangeStatus?: FinanceVariationStatus | null;
       receivingTrend?: number[];
       storageTrend?: number[];
       outboundTrend?: number[];
+      receivingSparkline?: number[];
+      storageSparkline?: number[];
+      outboundSparkline?: number[];
     };
     ytdMonthly: {
       months: string[];
@@ -209,6 +232,7 @@ export type FinanceDashboard = {
   inactiveCustomersMeta?: FinanceTableMeta;
   missingBdmMeta?: FinanceTableMeta;
   negativeIncomeMeta?: FinanceTableMeta;
+  alertCount?: number;
   warehouseAsnPalletsMeta?: FinanceTableMeta;
   warehouseStorageLocationsMeta?: FinanceTableMeta;
   warehouseOutboundOrdersMeta?: FinanceTableMeta;
@@ -222,6 +246,7 @@ export type FinanceDashboard = {
 export type FinanceTablePage = {
   columns: string[];
   rows: Record<string, string>[];
+  growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
   totalRows: number;
   page: number;
   pageSize: number;

@@ -79,10 +79,20 @@ export function cardProgressPct(title: string, value: string, lines: string[]): 
   return null;
 }
 
-export function growthTone(text: string): BadgeTone | null {
-  const match = /Avg\. growth:\s*([+-]?\d+(?:\.\d+)?)%/.exec(text);
-  if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value) || value === 0) return "y";
-  return value > 0 ? "pos" : "neg";
+/** El cero es neutro en tarjeta y tabla. */
+export function cardGrowthTone(status: string | null | undefined): BadgeTone | null {
+  if (status === "positive") return "pos";
+  if (status === "negative") return "neg";
+  if (status === "neutral") return "n";
+  return null;
+}
+
+export function tableGrowthTone(status: string | null | undefined): BadgeTone | null {
+  return cardGrowthTone(status);
+}
+
+export function variationTone(status: string | null | undefined): "pos" | "neg" | "n" {
+  if (status === "positive") return "pos";
+  if (status === "negative") return "neg";
+  return "n";
 }

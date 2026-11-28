@@ -1,7 +1,7 @@
 import { Children, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { StatusBadge, type BadgeTone } from "@/shared/ui/status-badge";
-import { cardProgressPct, growthTone } from "@/features/finance/model/format";
+import { cardGrowthTone, cardProgressPct } from "@/features/finance/model/format";
 
 const EDGE: Record<BadgeTone, string> = {
   pos: "border-l-cabina-pos",
@@ -39,7 +39,17 @@ const GROWTH_TEXT: Record<BadgeTone, string> = {
   n: "text-cabina-t2",
 };
 
-function DetailLines({ lines, statusLabel, tone }: { lines: string[]; statusLabel?: string; tone?: BadgeTone }) {
+function DetailLines({
+  lines,
+  statusLabel,
+  tone,
+  growthStatus,
+}: {
+  lines: string[];
+  statusLabel?: string;
+  tone?: BadgeTone;
+  growthStatus?: string | null;
+}) {
   const growthParts = lines.filter((line) => /Avg\. growth:/.test(line));
   const inlineParts = lines.filter((line) => !/Avg\. growth:/.test(line));
   const showBadge = Boolean(statusLabel && tone && tone !== "n");
@@ -54,7 +64,7 @@ function DetailLines({ lines, statusLabel, tone }: { lines: string[]; statusLabe
         </p>
       ) : null}
       {growthParts.map((part) => {
-        const lineTone = growthTone(part);
+        const lineTone = cardGrowthTone(growthStatus);
         return (
           <p key={part} className={`mt-1 text-[12px] ${lineTone ? GROWTH_TEXT[lineTone] : "text-cabina-t2"}`}>
             {part}
@@ -87,6 +97,7 @@ type MetricCardProps = {
   tone?: BadgeTone;
   statusLabel?: string;
   lines?: string[];
+  growthStatus?: string | null;
 };
 
 export function MetricCard({
@@ -97,6 +108,7 @@ export function MetricCard({
   tone,
   statusLabel,
   lines = [],
+  growthStatus,
 }: MetricCardProps) {
   const progress = cardProgressPct(title, value, lines);
   const edge = tone ? EDGE[tone] : "border-l-cabina-b1";
@@ -115,7 +127,7 @@ export function MetricCard({
         {value}
       </p>
       {lines.length > 0 ? (
-        <DetailLines lines={lines} statusLabel={statusLabel} tone={tone} />
+        <DetailLines lines={lines} statusLabel={statusLabel} tone={tone} growthStatus={growthStatus} />
       ) : (
         <p className="mt-2 text-[11.5px] text-cabina-t2">{fullValue && fullValue !== value ? fullValue : " "}</p>
       )}

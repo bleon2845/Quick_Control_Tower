@@ -144,8 +144,6 @@ export function ytdMonthlyTotalOption(
 
 export type YtdBlHeatmapView = "summary" | "clients";
 
-const HEATMAP_MISSING = -10_000;
-
 function heatmapAmountLabel(amount: number): string {
   return Math.round(amount).toLocaleString("en-US");
 }
@@ -249,12 +247,19 @@ const COMPLIANCE_PIECES = [
   { gte: 98, color: SERIES_COLORS.posBg, label: "≥ 98%" },
 ];
 
-const GROWTH_PIECES = [
-  { lt: -1000, color: SERIES_COLORS.neutralBg, label: "—" },
-  { gte: -1000, lt: 0, color: SERIES_COLORS.negBg, label: "< 0%" },
-  { gte: 0, lt: 10, color: SERIES_COLORS.midBg, label: "0–10%" },
-  { gte: 10, color: SERIES_COLORS.posBg, label: "≥ 10%" },
+const GROWTH_STATUS_PIECES = [
+  { gte: -2.5, lt: -1.5, color: SERIES_COLORS.surface, label: "—" },
+  { gte: -1.5, lt: -0.5, color: SERIES_COLORS.negBg, label: "< 0%" },
+  { gte: -0.5, lt: 0.5, color: SERIES_COLORS.neutralBg, label: "0%" },
+  { gte: 0.5, color: SERIES_COLORS.posBg, label: "> 0%" },
 ];
+
+function growthVisual(status: string | null | undefined): number {
+  if (status === "positive") return 1;
+  if (status === "negative") return -1;
+  if (status === "neutral") return 0;
+  return -2;
+}
 
 export function ytdBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["ytdBlHeatmap"]>,
@@ -340,65 +345,35 @@ export function ytdBlHeatmapOption(
   });
 }
 
-function withCustomerBlColumnTotals(
-  chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
-): NonNullable<FinanceDashboard["customerBlHeatmap"]> {
-  const labels = [...chart.blLabels];
-  if (labels.length === 0) return chart;
-  if (labels.some((label) => label.toLowerCase() === "total")) return chart;
-  const values = chart.values.map((row) => [...row]);
-  const growthMatrix =
-    chart.growthPctValues?.map((row) => [...row]) ??
-    values.map((row) => row.map(() => null as number | null));
-  const colCount = values[0]?.length ?? 0;
-  const totals = Array.from({ length: colCount }, (_, monthIdx) =>
-    values.reduce((sum, row) => sum + (Number(row[monthIdx]) || 0), 0),
-  );
-  const totalGrowth: Array<number | null> = totals.map((current, monthIdx) => {
-    if (monthIdx === 0) return null;
-    const previous = totals[monthIdx - 1] ?? 0;
-    if (previous === 0) return current === 0 ? 0 : null;
-    return ((current - previous) / previous) * 100;
-  });
-  labels.push("Total");
-  values.push(totals);
-  growthMatrix.push(totalGrowth);
-  return { ...chart, blLabels: labels, values, growthPctValues: growthMatrix };
-}
-
 export function customerBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
   _palette?: FinanceChartPalette,
 ): EChartsOption {
-  const withTotals = withCustomerBlColumnTotals(chart);
-  const growthMatrix =
-    withTotals.growthPctValues ?? withTotals.values.map((row) => row.map(() => null));
+  const growthMatrix = chart.growthPctValues ?? chart.values.map((row) => row.map(() => null));
+  const statusMatrix = chart.growthStatusValues;
   const data: [number, number, number][] = [];
-  withTotals.values.forEach((row, yi) => {
+  chart.values.forEach((row, yi) => {
     row.forEach((_count, xi) => {
-      const growth = growthMatrix[yi]?.[xi];
-      const visual =
-        growth == null || Number.isNaN(growth) ? HEATMAP_MISSING : growth;
-      data.push([xi, yi, visual]);
+      data.push([xi, yi, growthVisual(statusMatrix?.[yi]?.[xi])]);
     });
   });
 
   return heatmapChartOption({
-    months: withTotals.months,
-    blLabels: withTotals.blLabels,
+    months: chart.months,
+    blLabels: chart.blLabels,
     data,
     gridLeft: 128,
     yAxisInverse: true,
-    visualMap: heatmapPiecewiseVisualMap(GROWTH_PIECES),
+    visualMap: heatmapPiecewiseVisualMap(GROWTH_STATUS_PIECES),
     tooltip: (xi, yi) => {
-      const count = withTotals.values[yi]?.[xi];
+      const count = chart.values[yi]?.[xi];
       if (count == null) return "";
       const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
       const growthLine = growthText ? `<br/>MoM growth: ${growthText}` : "";
-      return `${withTotals.blLabels[yi]}<br/>${withTotals.months[xi]}: ${count} customers${growthLine}`;
+      return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: ${count} customers${growthLine}`;
     },
     label: (xi, yi) => {
-      const count = withTotals.values[yi]?.[xi];
+      const count = chart.values[yi]?.[xi];
       if (count == null) return "";
       const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
       return heatmapTwoLineLabel(String(count), growthText);
@@ -473,20 +448,7 @@ export function quotesWonHistoryOption(
   chart: NonNullable<FinanceDashboard["quotesWonHistory"]>,
 ): EChartsOption {
   const counts = chart.quoteCount.map((v) => Number(v));
-  const trend =
-    counts.length <= 1
-      ? [...counts]
-      : counts.map((_, i) => {
-          const xs = counts.map((_, idx) => idx);
-          const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
-          const meanY = counts.reduce((a, b) => a + b, 0) / counts.length;
-          const denom = xs.reduce((acc, x) => acc + (x - meanX) ** 2, 0);
-          if (denom === 0) return meanY;
-          const slope =
-            xs.reduce((acc, x, idx) => acc + (x - meanX) * (counts[idx] - meanY), 0) / denom;
-          const intercept = meanY - slope * meanX;
-          return slope * i + intercept;
-        });
+  const trend = chart.trend ?? [];
 
   return {
     tooltip: { trigger: "axis" },

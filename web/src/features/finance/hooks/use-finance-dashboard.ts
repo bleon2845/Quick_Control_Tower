@@ -53,6 +53,7 @@ function mergeFinancePayload(
       negativeIncomeMeta: p.negativeIncomeMeta as FinanceDashboard["negativeIncomeMeta"],
       warehouseAsnPalletsMeta: p.warehouseAsnPalletsMeta as FinanceDashboard["warehouseAsnPalletsMeta"],
       warehouseStorageLocationsMeta: p.warehouseStorageLocationsMeta as FinanceDashboard["warehouseStorageLocationsMeta"],
+      alertCount: typeof p.alertCount === "number" ? p.alertCount : undefined,
     };
   }
   return acc;

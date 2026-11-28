@@ -638,12 +638,14 @@ def finance_close_month(
         closed_by=auth.user.email,
     )
     try:
-        from api.app.services.snapshot.keys import finance_snapshot_key
+        from api.app.services.finance.snapshot_service import finance_response_snapshot_key
         from api.app.services.snapshot.store import delete_module_snapshots
 
         delete_module_snapshots(
             "finance",
-            snapshot_key=finance_snapshot_key(finance_params_for_period(body.year, body.month)),
+            snapshot_key=finance_response_snapshot_key(
+                finance_params_for_period(body.year, body.month)
+            ),
         )
     except Exception:
         logger.exception("Failed deleting finance snapshot after close-month")

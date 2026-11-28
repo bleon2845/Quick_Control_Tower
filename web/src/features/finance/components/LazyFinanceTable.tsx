@@ -8,7 +8,7 @@ import { useTranslation } from "@/i18n/LanguageProvider";
 import { Button } from "@/shared/ui/button";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
 import { BlockSkeleton, ErrorState, EmptyState } from "@/shared/ui/state-message";
-import type { FinanceFilterState, FinanceTableKey, FinanceTablePage } from "@/types/finance";
+import type { FinanceFilterState, FinanceGrowthStatus, FinanceTableKey, FinanceTablePage } from "@/types/finance";
 import { FinanceRowsTable } from "@/features/finance/components/FinanceRowsTable";
 
 type LazyFinanceTableProps = {
@@ -45,6 +45,7 @@ export function LazyFinanceTable({
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [columns, setColumns] = useState<string[]>([]);
+  const [growthStatus, setGrowthStatus] = useState<Array<Record<string, FinanceGrowthStatus | null>>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -57,6 +58,7 @@ export function LazyFinanceTable({
         const res = await fetchPage(filters, table, targetPage, PAGE_SIZE, signal);
         setRows(res.rows as Record<string, unknown>[]);
         setColumns(res.columns ?? (res.rows[0] ? Object.keys(res.rows[0]) : []));
+        setGrowthStatus(res.growthStatus ?? []);
         setTotalPages(Math.max(1, Math.ceil(res.totalRows / PAGE_SIZE)));
         setPage(res.page);
       } catch (e) {
@@ -136,7 +138,7 @@ export function LazyFinanceTable({
           ) : null}
           {rows.length > 0 && columns.length > 0 ? (
             <>
-              <FinanceRowsTable columns={columns} rows={rows} />
+              <FinanceRowsTable columns={columns} rows={rows} growthStatus={growthStatus} />
               {totalPages > 1 ? (
                 <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-cabina-t2">
                   <span>{t("finance.board.page").replace("{page}", String(page)).replace("{pages}", String(totalPages))}</span>

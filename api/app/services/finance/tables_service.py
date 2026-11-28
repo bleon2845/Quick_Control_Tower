@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from qct.modules.finance.api import alert_count
 from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.response_cache import with_finance_cache
@@ -120,18 +121,23 @@ def _filtered_customer_source(params: FinanceFilterParams) -> pd.DataFrame:
     )
 
 
-def _quotes_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+def _quotes_table_frames(params: FinanceFilterParams) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     df = load_quickapp_quotes_analytics_dataframe()
     if df.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), None
     growth = build_quotes_bl_ytd_growth_table(
         df,
         year=params.year,
         through_month=params.month,
     )
     if growth.empty:
-        return pd.DataFrame()
-    return quotes_bl_ytd_growth_table_for_display(growth)
+        return pd.DataFrame(), None
+    return quotes_bl_ytd_growth_table_for_display(growth), growth.reset_index(drop=True)
+
+
+def _quotes_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    display, _numeric = _quotes_table_frames(params)
+    return display
 
 
 def _customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
@@ -178,13 +184,15 @@ def _mom_customers_table_df(params: FinanceFilterParams) -> pd.DataFrame:
     return _assigned_bdm_after_bdm(customer_summary_pivot_for_display(overlay))
 
 
-def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+def _commercial_ytd_table_frames(
+    params: FinanceFilterParams,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     ytd = build_commercial_ytd_by_bdm(params.year, params.month, positive_only=True)
     if ytd.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), None
     growth_table = build_commercial_ytd_table_with_growth(ytd)
     if growth_table.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), None
     growth_with_totals = append_row_and_column_totals(
         growth_table,
         label_column="BDM",
@@ -192,8 +200,13 @@ def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
             list(growth_table.columns),
             label_column="BDM",
         ),
-    )
-    return commercial_ytd_table_for_display(growth_with_totals)
+    ).reset_index(drop=True)
+    return commercial_ytd_table_for_display(growth_with_totals), growth_with_totals
+
+
+def _commercial_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
+    display, _numeric = _commercial_ytd_table_frames(params)
+    return display
 
 
 def _newcustomer_ytd_table_df(params: FinanceFilterParams) -> pd.DataFrame:
@@ -323,6 +336,17 @@ def _warehouse_outbound_orders_table_df(params: FinanceFilterParams) -> pd.DataF
     return outbound_report_for_display(report)
 
 
+def _table_frames(
+    params: FinanceFilterParams,
+    table: TableKey,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    if table == "quotes":
+        return _quotes_table_frames(params)
+    if table == "commercial_ytd":
+        return _commercial_ytd_table_frames(params)
+    return _table_df(params, table), None
+
+
 def _table_df(params: FinanceFilterParams, table: TableKey) -> pd.DataFrame:
     builders = {
         "quotes": _quotes_table_df,
@@ -358,6 +382,11 @@ def build_finance_tables_meta(params: FinanceFilterParams) -> dict[str, Any]:
             except Exception:
                 logger.exception("Failed to build finance table metadata for %s", table_key)
                 meta[meta_key] = {"totalRows": 0}
+        meta["alertCount"] = alert_count(
+            int(meta["pendingReviewMeta"]["totalRows"]),
+            int(meta["missingBdmMeta"]["totalRows"]),
+            int(meta["negativeIncomeMeta"]["totalRows"]),
+        )
         return meta
 
     return with_finance_cache(
@@ -385,8 +414,8 @@ def build_finance_table(
     )
 
     def builder() -> dict[str, Any]:
-        df = _table_df(params, table)
-        payload = df_page_payload(df, page=page, page_size=page_size)
+        df, numeric_df = _table_frames(params, table)
+        payload = df_page_payload(df, page=page, page_size=page_size, numeric_df=numeric_df)
         payload["table"] = table
         return payload
 

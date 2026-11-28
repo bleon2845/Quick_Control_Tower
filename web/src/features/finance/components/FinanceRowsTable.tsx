@@ -1,11 +1,14 @@
 "use client";
 
-import { complianceCellTone, growthCellTone, isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
+import { tableGrowthTone } from "@/features/finance/model/format";
+import { complianceCellTone, isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
+import type { FinanceGrowthStatus } from "@/types/finance";
 import type { BadgeTone } from "@/shared/ui/status-badge";
 
 type FinanceRowsTableProps = {
   columns: string[];
   rows: Array<Record<string, unknown>>;
+  growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
 };
 
 const CELL: Record<BadgeTone, string> = {
@@ -17,14 +20,18 @@ const CELL: Record<BadgeTone, string> = {
   n: "bg-cabina-s3 text-cabina-t2",
 };
 
-function cellTone(column: string, value: unknown, isTotal: boolean): BadgeTone | null {
+function cellTone(
+  column: string,
+  value: unknown,
+  isTotal: boolean,
+  growthStatus: string | null | undefined,
+): BadgeTone | null {
   if (isTotal) return null;
+  if (isGrowthColumn(column)) return tableGrowthTone(growthStatus);
   const compliance = complianceCellTone(String(value ?? ""), column);
-  const growth = !compliance && isGrowthColumn(column) ? growthCellTone(value) : null;
-  const tone = compliance ?? growth;
-  if (tone === "pos") return "pos";
-  if (tone === "neg") return "neg";
-  if (tone === "neutral") return "y";
+  if (compliance === "pos") return "pos";
+  if (compliance === "neg") return "neg";
+  if (compliance === "neutral") return "y";
   return null;
 }
 
@@ -35,7 +42,7 @@ function isTotal(row: Record<string, unknown>, columns: string[]): boolean {
   return columns.some((column) => String(row[column] ?? "").trim().toUpperCase() === "TOTAL");
 }
 
-export function FinanceRowsTable({ columns, rows }: FinanceRowsTableProps) {
+export function FinanceRowsTable({ columns, rows, growthStatus }: FinanceRowsTableProps) {
   return (
     <div className="max-h-[360px] overflow-auto">
       <table className="finance-cabina-table w-max min-w-full border-collapse text-[13px]">
@@ -59,7 +66,7 @@ export function FinanceRowsTable({ columns, rows }: FinanceRowsTableProps) {
                 {columns.map((column) => {
                   const raw = row[column];
                   const display = raw == null || raw === "" ? "—" : String(raw);
-                  const tone = cellTone(column, raw, total);
+                  const tone = cellTone(column, raw, total, growthStatus?.[index]?.[column]);
                   const numeric = !isLabelColumn(column, columns);
                   return (
                     <td
