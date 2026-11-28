@@ -139,7 +139,27 @@ Diferencias visibles frente a hoy:
 
 ### Customer KPIs
 
-Rutas: `/platform/customer-kpi/inbound`, `/platform/customer-kpi/outbound`. Settings no calcula; guarda reglas de on-time e in-full.
+Rutas: `/platform/customer-kpi/inbound`, `/platform/customer-kpi/outbound`. Settings no calcula; guarda novedades de on-time e in-full. No tiene bandas: el estado usa 95 y 99.
+
+Paso 2, 2026-11-27. Las reglas viven en `qct/modules/warehouse/` y la pantalla lee el campo nuevo. KPI-03 no se tocó. `quantityReceivedPctAccent` sigue sin conectar.
+
+| ID | Estado |
+|---|---|
+| KPI-01 | Migrado |
+| KPI-02 | Migrado |
+| KPI-03 | Pendiente de Operaciones |
+| KPI-04 | Migrado |
+| KPI-05 | Migrado |
+
+Diferencias visibles frente a hoy:
+
+- Un on-time, in-full o atraso vacío deja de pintarse rojo.
+- 94.9 sigue rojo, 95 amarillo y 99 verde. No hay bandas por cliente hasta la tabla propuesta.
+- Un atraso de 6 se pinta igual que un on-time de 94.
+- «OVER PICK» entra en sobrante. La tarjeta ya no usa su propia lista de textos.
+- La torta sale de la API. Con los filtros en All, 1 y 3 pedidos siguen en 25.0 y 75.0.
+- El gráfico mensual de In Full no cambia.
+- Una respuesta vieja no trae los estados. La tarjeta queda sin color y no recalcula.
 
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -152,6 +172,28 @@ Rutas: `/platform/customer-kpi/inbound`, `/platform/customer-kpi/outbound`. Sett
 ### Transportation
 
 Rutas: `/platform/brokerage/dashboard`, `/platform/brokerage/quotes`.
+
+Paso 2, 2026-11-27. Las reglas viven en `qct/modules/transport/` y `qct/modules/quotes/`. La recta es la de `qct/shared/trend.py`, la misma que Finanzas. TRA-02 y TRA-03 no se tocaron.
+
+| ID | Estado |
+|---|---|
+| TRA-01 | Migrado |
+| TRA-02 | Pendiente de Finanzas o Transporte |
+| TRA-03 | Pendiente de Finanzas o Transporte |
+| TRA-04 | Migrado |
+| TRA-05 | Migrado |
+| TRA-06 | Migrado |
+| TRA-07 | Migrado |
+| TRA-08 | Migrado |
+
+Diferencias visibles frente a hoy:
+
+- La recta mensual ya no se redondea en el navegador.
+- Una variación de 0 se pinta neutra. Antes la flecha salía verde.
+- El embudo muestra creadas, respondidas, abiertas y canceladas. La tercera barra deja de ser solo ganadas.
+- Si falta el total, la variación, el estado o el porcentaje, la celda queda vacía y no recalcula.
+- El color de crecimiento sale de la API; el cero pasa a neutro.
+- `bi_smart_services_report_all` no tiene columna de moneda. La decisión 16 sigue abierta.
 
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -206,7 +248,7 @@ La columna «Oficial» sigue la sección 6. Si dice «pendiente», la recomendac
 | % Compliance de deals | COM-01 detalle contra el resumen del API | Resumen: deals del equipo / 80. Detalle: promedio de (deals del comercial / 20). | Decidido y migrado en Commercial. «Team Compliance» es el equipo contra 80. «Avg. Rep Compliance» es el promedio de los comerciales contra 20. |
 | Monto total del pipeline | COM-05 contra `commercial_kpi_matrix` | API: abierto + ganado + perdido. Respaldo del gráfico: abierto + ganado. | Pendiente de Comercial. Recomendación: el del backend, abierto + ganado + perdido. |
 | In Full % mensual | KPI-03 contra `kpi_in_full_analysis._monthly_series` | Hoy los dos hacen `max(despachados - aprobados, 0) / despachados`. El gráfico puede cambiar el denominador por la serie de despachos de otra tarjeta. Con esa resta, un pendiente o un denegado sigue dentro del In Full. | Pendiente de Operaciones. Recomendación: el denominador es el total del propio análisis. Un pedido pendiente o denegado no cuenta como In Full hasta que se resuelve. Eso cambia la resta actual, que solo quita los aprobados. |
-| Faltante y sobrante | KPI-04 contra `classify_issue_family` | El servidor trata como sobrante todo texto que empieza por "OVER ". El cliente solo el texto exacto "OVER", además de OVERAGE, EXCESS y SOBRANTE. | Decidido: la del servidor. «OVER PICK» es sobrante. |
+| Faltante y sobrante | KPI-04 contra `classify_issue_family` | El servidor trata como sobrante todo texto que empieza por "OVER ". El cliente solo el texto exacto "OVER", además de OVERAGE, EXCESS y SOBRANTE. | Decidido y migrado en Customer KPIs. «OVER PICK» es sobrante. |
 | % Won de gestión | COM-03 contra `conversionPct` del mismo owner | Gráfico: cada mes, cerrados / creados. API: un solo % con la suma del año. | Decidido y migrado en Commercial. El del mes va en la serie. El anual queda en `annualWonPct`, con otro nombre. |
 | Ocupación de bodega | WH-01 contra el % por pasillo | Tarjeta: racks ocupados / ubicaciones del catálogo. Pasillo: ocupadas / racks de ese pasillo. | Decidido: solo racks. Piso, muelle y el resto del catálogo no entran en el denominador. |
 | Tendencia lineal | FIN-02 y el YTD de finanzas, contra TRA-04 | Finanzas: todos los meses, incluido el abierto. Transporte: el mes parcial no entra en la pendiente. | Decidido: el mes en curso queda fuera, como hoy en Transporte. La recta de Finanzas usa la misma regla. |
@@ -262,8 +304,8 @@ Inbound, outbound e in-full son operación de almacén. El read model vive en `w
 
 | Read model | Responsabilidad |
 |---|---|
-| `kpi_summary_status` | On-time, in-full y atraso. Las bandas salen de Customer KPI Settings de ese cliente; si no hay valor, 95 y 99. La tarjeta de cantidad recibida usa 95/90, o se borra `quantityReceivedPctAccent` si esa tarjeta no lleva estado (KPI-01, KPI-02). |
-| `in_full_analysis` | Serie mensual con el total del propio análisis como denominador. Faltante y sobrante con la familia del servidor, incluido «OVER PICK» como sobrante. Pendiente de Operaciones: un pedido pendiente o denegado no entra en In Full hasta que se resuelve (KPI-03, KPI-04, KPI-05). |
+| `kpi_summary_status` | On-time, in-full y atraso. Hoy las bandas son 95 y 99 en el dominio, porque Settings no guarda umbrales. `quantityReceivedPctAccent` sigue sin conectar (KPI-01, KPI-02). |
+| `in_full_analysis` | Faltante y sobrante con la familia del servidor, incluido «OVER PICK» como sobrante. La participación sale de la API. Pendiente de Operaciones: el denominador mensual y la resta de pendientes y denegados (KPI-03, KPI-04, KPI-05). |
 
 | Vista o mart | Responsabilidad |
 |---|---|
@@ -344,21 +386,20 @@ Paso 2, 2026-11-27. COM-01, COM-02, COM-03, COM-04, COM-06 y COM-07 quedaron mig
 
 ### Customer KPIs
 
-1. KPI-01 y KPI-02. Las bandas salen de Customer KPI Settings; 95 y 99 solo si el cliente no tiene valor. En el mismo paso, la tarjeta de cantidad recibida usa 95/90 o se borra la función que nadie llama.
-2. KPI-04. «OVER PICK» es sobrante, como el servidor.
-3. KPI-03. Denominador: el total del análisis. No se implementa la resta de pendientes y denegados hasta que Operaciones lo confirme.
-4. KPI-05. Misma fuente de filas que KPI-03.
+Paso 2, 2026-11-27. KPI-01, KPI-02, KPI-04 y KPI-05 quedaron migrados. Sigue pendiente:
 
-Los pedidos y `kpi_in_full_novedad` ya están. El trabajo es mover el agregado, no ingestar otra fuente.
+1. KPI-03. El gráfico mensual conserva su denominador hasta que Operaciones confirme el total del análisis.
+2. `quantityReceivedPctAccent`. Sigue sin usar. No se conecta ni se borra.
+
+Settings no guarda bandas. El estado usa 95 y 99. La tabla `kpi_customer_band` queda propuesta y no creada. Los pedidos y `kpi_in_full_novedad` siguen siendo la fuente.
 
 ### Transportation
 
-1. TRA-03. El punto de partida del GP es 15 %, guardado como configuración. Finanzas o Transporte confirman ese valor y las bandas de participación.
-2. TRA-01 y TRA-05. Totales que cambian con el filtro. Misma precaución de moneda que en Finanzas.
-3. TRA-04. El mes en curso queda fuera de la recta, y Finanzas copia esa regla.
-4. TRA-02, TRA-06, TRA-07 y TRA-08. En el embudo, cancelada es un cuarto estado.
+Paso 2, 2026-11-27. TRA-01, TRA-04, TRA-05, TRA-06, TRA-07 y TRA-08 quedaron migrados. Sigue pendiente:
 
-`bi_smart_services_report_all` y el resumen de cotizaciones ya existen.
+1. TRA-02 y TRA-03. Las bandas de participación y el GP desde 15 % esperan el número de Finanzas o Transporte. El marcador `PENDING_THRESHOLDS` no pinta la pantalla.
+
+`bi_smart_services_report_all` no tiene columna de moneda. La suma sigue como hoy. El marco de Primus conserva la clave `brokerage`. El contrato nuevo se versiona con `TRANSPORT_PAYLOAD_VERSION` (`trend-funnel-1`) para un caché de respuesta que todavía no existe.
 
 ### Rates
 
@@ -384,20 +425,20 @@ Registradas el 2026-11-27 a partir de las recomendaciones de negocio. «Decidida
 | # | Tema | Estado | Regla |
 |---|---|---|---|
 | 1 | Estado del cumplimiento de presupuesto | Pendiente de Finanzas | Una sola regla en tarjeta, tabla y heatmap. Recomendación: verde desde 100, amarillo desde 90, rojo por debajo. El ranking mejor/peor queda como dato aparte, no como color. |
-| 2 | Color del crecimiento | Decidida y migrada en Finanzas | Verde si es mayor que 0, rojo si es menor, neutro si es 0. La banda de 10 % no se usa. El estado viaja como `positive`, `negative` o `neutral`. |
+| 2 | Color del crecimiento | Decidida y migrada en Finanzas y Transporte | Verde si es mayor que 0, rojo si es menor, neutro si es 0. La banda de 10 % no se usa. El estado viaja como `positive`, `negative` o `neutral`. |
 | 3 | Total del pipeline | Pendiente de Comercial | Usar abierto + ganado + perdido, que es el total del backend. El gráfico deja de sumar solo abierto + ganado. |
 | 4 | % Compliance en modo detalle | Decidida y migrada en Commercial | Dos indicadores: «Team Compliance» (el equipo contra 80) y «Avg. Rep Compliance» (el promedio de los comerciales contra 20). |
 | 5 | % Won en gestión mensual | Decidida y migrada en Commercial | La serie mensual muestra el % del mes. El anual va en otra columna, con su propio nombre. |
 | 6 | Fecha que define el mes de un deal | Decidida y se mantiene en Commercial | Se mantiene la regla actual: creación para los abiertos y cierre para los ganados. |
 | 7 | Denominador y composición del In Full | Pendiente de Operaciones | El denominador es el total del propio análisis, no la serie de despachos. Un pedido pendiente o denegado no cuenta como In Full hasta que se resuelve. Hoy el código solo resta los aprobados, así que esta frase cambia el numerador. |
-| 8 | «OVER PICK» | Decidida | Es sobrante, como ya hace el servidor. La pantalla usa esa clasificación. |
-| 9 | Bandas 95/99 de on-time e in-full | Decidida | Salen de Customer KPI Settings por cliente. Si el cliente no tiene valor, el defecto es 95 y 99. |
+| 8 | «OVER PICK» | Decidida y migrada en Customer KPIs | Es sobrante, como ya hace el servidor. La pantalla usa esa clasificación. |
+| 9 | Bandas 95/99 de on-time e in-full | Decidida y migrada en Customer KPIs | Salen de Customer KPI Settings por cliente. Si el cliente no tiene valor, el defecto es 95 y 99. Hoy Settings no tiene el campo, así que el defecto vive en el dominio. |
 | 10 | `quantityReceivedPctAccent` (95/90) | Decidida como cierre, con dos salidas válidas | Se usa en la tarjeta de cantidad recibida, o se borra. No queda código sin uso. |
-| 11 | Mes en curso en la recta de tendencia | Decidida y migrada en Finanzas | El mes calendario en curso queda fuera de la pendiente. El punto se dibuja. Un mes cerrado permanece en la recta. |
+| 11 | Mes en curso en la recta de tendencia | Decidida y migrada en Finanzas y Transporte | El mes calendario en curso queda fuera de la pendiente. El punto se dibuja. Un mes cerrado permanece en la recta. |
 | 12 | Umbrales de GP % y participación | Pendiente de Finanzas o Transporte | El 15 % de GP es el valor inicial, guardado como configuración, no como constante del frontend. Las bandas de participación (hoy 10 % y 25 %) siguen el mismo criterio; falta el número. |
 | 13 | Denominador de la ocupación | Decidida | Solo racks. Piso, muelle y otras ubicaciones no entran, porque no se ocupan igual. |
 | 14 | Multi-SKU con un solo cliente | Decidida | Cuenta igual. Lo que se mide es el SKU, no cuántos clientes hay en la ubicación. |
-| 15 | Canceladas en el embudo | Decidida | Cuarto estado. No entran en abiertas ni en respondidas. |
+| 15 | Canceladas en el embudo | Decidida y migrada en Transporte | Cuarto estado. No entran en abiertas ni en respondidas. |
 | 16 | Moneda | Pendiente de confirmar | Hay que confirmar que finanzas, pipeline y transporte están en USD. Si no, el read model conserva la moneda y no suma importes de monedas distintas. |
 | 17 | Escala de la probabilidad | Decidida y migrada en Commercial | Siempre 0–100, normalizada en el backend. Las bandas 50 / 75 / 90 se leen sobre esa escala. |
 
