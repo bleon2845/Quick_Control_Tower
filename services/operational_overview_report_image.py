@@ -15,6 +15,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from qct.modules.warehouse.api import board_totals
 from services.operational_overview_recommendations import (
     STATUS_LABELS,
     format_hours,
@@ -579,29 +580,28 @@ def _priority_board(canvas: _Canvas, y: float, view: dict[str, Any]) -> float:
             str(client.get("client") or ""),
             int(client.get("openOrders") or 0),
             int(client.get("mustShipToday") or 0),
-            int(client.get("mustShipNotStarted") or 0) > 0,
+            bool(client.get("mustShipNotStartedFlag")),
             cells,
             WHITE,
         )
 
+    totals_by_cell = {
+        (cell["tier"], cell["stage"]): cell for cell in board_totals(clients)["cells"]
+    }
     totals = []
     for tier_index, (key, _label, _hint, _edge, surface) in enumerate(_BOARD_TIERS):
         for stage_index, (stage, _stage_label) in enumerate(_BOARD_STAGES):
-            count = 0
-            deltas: list[int | None] = []
+            found = totals_by_cell.get((key, stage), {})
+            count = int(found.get("count") or 0)
             age = 0
             for client in clients:
-                found = _board_cell(client, key, stage) or {}
-                cell_count = int(found.get("count") or 0)
-                count += cell_count
-                if cell_count:
-                    deltas.append(found.get("syncDelta"))
-                age = max(age, int(found.get("oldestPackedMinutes") or 0))
+                cell = _board_cell(client, key, stage) or {}
+                age = max(age, int(cell.get("oldestPackedMinutes") or 0))
             sub = ""
             if stage == "ready_to_ship" and key in _BOARD_MUST and age:
                 sub = format_packed_wait(age)
-            elif deltas and all(item is not None for item in deltas):
-                sub = _delta_label(sum(int(item or 0) for item in deltas))
+            elif found.get("syncDelta") is not None:
+                sub = _delta_label(found.get("syncDelta"))
             totals.append({"x": column_x(tier_index, stage_index), "count": count, "sub": sub, "fill": surface})
     must_total = int(priority.get("mustShipToday") or 0)
     paint_row("All clients", None, must_total, int(priority.get("mustShipUnprocessed") or 0) > 0, totals, "#F3E6D8")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 
 # Sube cuando el JSON de KPI gana campos. Las claves viejas dejan de leerse.
-KPI_PAYLOAD_VERSION = "compliance-status-1"
+KPI_PAYLOAD_VERSION = "in-full-received-1"
 
 
 def filters_hash(**parts: str) -> str:

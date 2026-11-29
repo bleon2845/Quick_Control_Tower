@@ -6,7 +6,13 @@ from typing import Any
 
 import pandas as pd
 
-from qct.modules.warehouse.api import family_order_count, share_of_orders
+from qct.modules.warehouse.api import (
+    family_order_count,
+    filtered_issue_orders,
+    in_full_counts,
+    order_key,
+    share_of_orders,
+)
 from services.kpi_in_full import (
     BLANK_FILTER,
     canonical_status_label,
@@ -237,6 +243,10 @@ def _monthly_series(
     approved_keys: set[tuple[str, str]],
     denied_keys: set[tuple[str, str]],
     pending_keys: set[tuple[str, str]],
+    novedades: list[dict[str, Any]] | None = None,
+    issue_type: str = "All",
+    responsible: str = "All",
+    status: str = "All",
 ) -> list[dict[str, Any]]:
     despatched = _despatched_frame(df_monthly)
     if despatched.empty or "DESPATCHDATE" not in despatched.columns:
@@ -250,23 +260,49 @@ def _monthly_series(
     rows: list[dict[str, Any]] = []
     for period in sorted(work["period"].dropna().unique()):
         sub = work[work["period"] == period]
-        total_orders = int(sub["ORDERNUMBER"].nunique())
         issue_orders = count_in_full_orders(sub, in_full_keys=issue_keys)
         approved_orders = count_in_full_orders(sub, in_full_keys=approved_keys)
         denied_orders = count_in_full_orders(sub, in_full_keys=denied_keys)
         pending_orders = count_in_full_orders(sub, in_full_keys=pending_keys)
-        in_full_orders = max(total_orders - approved_orders, 0)
-        in_full_pct = round((in_full_orders / total_orders) * 100, 1) if total_orders else 0.0
+        label = period.to_timestamp().strftime("%b %Y")
+        despatched_rows = [
+            {
+                "customer": row.get("CLIENTSHORTNAME"),
+                "order_number": row.get("ORDERNUMBER"),
+                "month": label,
+                "despatched": True,
+                "status": "",
+            }
+            for _, row in sub.iterrows()
+        ]
+        month_keys = {
+            order_key(row["customer"], row["order_number"]) for row in despatched_rows
+        }
+        issue_rows = [
+            {**record, "month": label, "despatched": True}
+            for record in (novedades or [])
+            if order_key(record.get("customer"), record.get("order_number")) in month_keys
+        ]
+        month_records = [*despatched_rows, *issue_rows]
+        counts = in_full_counts(month_records)
+        if counts["totalOrders"] == 0:
+            continue
         rows.append(
             {
-                "label": period.to_timestamp().strftime("%b %Y"),
+                "label": label,
                 "issueOrders": issue_orders,
                 "approvedOrders": approved_orders,
                 "deniedOrders": denied_orders,
                 "pendingOrders": pending_orders,
-                "inFullOrders": in_full_orders,
-                "inFullPct": in_full_pct,
-                "totalOrders": total_orders,
+                "filteredIssueOrders": filtered_issue_orders(
+                    month_records,
+                    issue_type=issue_type,
+                    responsible=responsible,
+                    status=status,
+                ),
+                "inFullOrders": int(counts["inFullOrders"]),
+                "inFullPct": float(counts["inFullPct"]),
+                "totalOrders": int(counts["totalOrders"]),
             }
         )
     return rows
@@ -379,6 +415,10 @@ def build_in_full_dashboard(
             approved_keys=approved_keys,
             denied_keys=denied_keys,
             pending_keys=pending_keys,
+            novedades=matched_year,
+            issue_type=issue_type,
+            responsible=responsible,
+            status=status,
         ),
         "shareByType": _share_rows(filtered, "type"),
         "shareByResponsible": _share_rows(filtered, "responsible"),

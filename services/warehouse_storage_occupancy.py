@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import date, datetime
 from typing import Any
@@ -10,10 +9,17 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from qct.modules.warehouse.api import (
+    dominant_client,
+    is_multi_sku,
+    multi_sku_count,
+    occupancy_pct,
+    rack_match,
+    rank_clients,
+    warehouse_occupancy,
+)
 from services.database import engine
 from services.warehouse_location_store import WAREHOUSE_ID
-
-_RACK_LOCATION = re.compile(r"^([A-Z]+)-(\d{2})-([A-Z])(\d+)$")
 
 _BILLING = text(
     """
@@ -49,15 +55,14 @@ def build_occupancy_report(
     """Match rack codes to billing lines and summarize each aisle."""
     slots_by_aisle: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for raw in names:
-        code = raw.strip().upper()
-        match = _RACK_LOCATION.match(code)
-        if match is None:
+        parsed = rack_match(code := raw.strip().upper())
+        if parsed is None:
             continue
-        aisle_id, rack, letter, digit = match.groups()
+        aisle_id, column, letter, digit = parsed
         slots_by_aisle[aisle_id].append(
             {
                 "code": code,
-                "column": int(rack),
+                "column": column,
                 "level": f"{letter}{digit}",
                 "beam": letter,
             }
@@ -66,7 +71,7 @@ def build_occupancy_report(
     lines_by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in billing_rows:
         code = str(row.get("code") or "").strip().upper()
-        if _RACK_LOCATION.match(code) is None:
+        if rack_match(code) is None:
             continue
         quantity = row.get("quantity")
         lines_by_code[code].append(
@@ -102,6 +107,8 @@ def build_occupancy_report(
                     "column": slot["column"],
                     "level": slot["level"],
                     "lines": lines,
+                    "dominantClient": dominant_client(lines),
+                    "multiSku": is_multi_sku(lines),
                 }
             )
         location_count = len(slots)
@@ -110,13 +117,13 @@ def build_occupancy_report(
                 "id": aisle_id,
                 "locations": location_count,
                 "occupied": occupied_count,
-                "occupancyPct": _pct(occupied_count, location_count),
+                "occupancyPct": occupancy_pct(occupied_count, location_count),
                 "levels": [
                     {
                         "level": beam,
                         "locations": level_total[beam],
                         "occupied": level_occupied[beam],
-                        "pct": _pct(level_occupied[beam], level_total[beam]),
+                        "pct": occupancy_pct(level_occupied[beam], level_total[beam]),
                     }
                     for beam in sorted(level_total)
                 ],
@@ -124,7 +131,7 @@ def build_occupancy_report(
                     {
                         "client": client,
                         "locations": len(codes),
-                        "pct": _pct(len(codes), occupied_count),
+                        "pct": occupancy_pct(len(codes), occupied_count),
                     }
                     for client, codes in sorted(
                         client_codes.items(),
@@ -134,9 +141,16 @@ def build_occupancy_report(
             }
         )
 
+    rack_count = sum(len(slots) for slots in slots_by_aisle.values())
+    summary = warehouse_occupancy(rack_count, len(occupied_slots))
     return {
         "etlDate": etl_date,
         "occupiedCount": len(occupied_slots),
+        "occupancyPct": summary["occupancyPct"],
+        "freeCount": summary["freeCount"],
+        "rackCount": summary["rackCount"],
+        "multiSkuCount": multi_sku_count(occupied_slots),
+        "clients": rank_clients(occupied_slots),
         "aisles": aisles,
         "slots": occupied_slots,
     }
@@ -164,12 +178,6 @@ def load_storage_occupancy(
         for row in billing
     ]
     return build_occupancy_report(names, rows, _date_text(latest))
-
-
-def _pct(part: int, whole: int) -> float:
-    if whole <= 0:
-        return 0.0
-    return round(100.0 * part / whole, 1)
 
 
 def _date_text(value: Any) -> str | None:

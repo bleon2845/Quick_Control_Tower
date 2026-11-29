@@ -66,7 +66,7 @@ export type SlotSelection = {
 /** What the scene needs to know about an occupied location. */
 export type SlotInfo = {
   color: string;
-  skus: number;
+  multi: boolean;
   quantity: number;
   /** Every client with stock in the location, trimmed. */
   clients: string[];
@@ -1967,7 +1967,7 @@ function addSlots(
 function matchesFilter(info: SlotInfo | undefined, filter: HighlightFilter): boolean {
   if (filter === "empty") return !info;
   if (filter === "occupied") return Boolean(info);
-  if (filter === "multi") return Boolean(info && info.skus > 1);
+  if (filter === "multi") return Boolean(info?.multi);
   return false;
 }
 

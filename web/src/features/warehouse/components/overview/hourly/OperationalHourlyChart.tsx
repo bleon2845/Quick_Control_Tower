@@ -55,34 +55,20 @@ function seriesValue(row: OperationalHourlyRow, id: CompareId): number | null {
   return row.despatched;
 }
 
-function peakField(
-  rows: OperationalHourlyRow[],
-  read: (row: OperationalHourlyRow) => number | null,
+function readPeak(
+  peaks: OperationalHourlyView["peaks"],
+  id: string,
 ): { label: string; value: number } | null {
-  let best: { label: string; value: number } | null = null;
-  for (const row of rows) {
-    if (row.isFuture) continue;
-    const value = read(row) ?? 0;
-    if (value > 0 && (best == null || value > best.value)) best = { label: row.label.slice(0, 2), value };
-  }
-  return best;
+  const peak = peaks?.[id as keyof NonNullable<OperationalHourlyView["peaks"]>];
+  if (!peak || peak.value == null) return null;
+  return peak;
 }
 
 const SHADE_BANDS = [
-  { key: "arrived" as const, color: "color-mix(in srgb, var(--t1) 10%, transparent)", labelKey: "shadeArrived" },
-  { key: "picked" as const, color: "color-mix(in srgb, var(--warn) 28%, transparent)", labelKey: "shadePicked" },
-  { key: "despatched" as const, color: "color-mix(in srgb, var(--y) 38%, transparent)", labelKey: "shadeDespatched" },
+  { key: "arrived" as const, peak: "arrived" as const, color: "color-mix(in srgb, var(--t1) 10%, transparent)", labelKey: "shadeArrived" },
+  { key: "picked" as const, peak: "inPicked" as const, color: "color-mix(in srgb, var(--warn) 28%, transparent)", labelKey: "shadePicked" },
+  { key: "despatched" as const, peak: "despatched" as const, color: "color-mix(in srgb, var(--y) 38%, transparent)", labelKey: "shadeDespatched" },
 ];
-
-function peakOf(rows: OperationalHourlyRow[], id: CompareId): { label: string; value: number } | null {
-  let best: { label: string; value: number } | null = null;
-  for (const row of rows) {
-    if (row.isFuture || id === "lastWeek") continue;
-    const value = seriesValue(row, id) ?? 0;
-    if (value > 0 && (best == null || value > best.value)) best = { label: row.label.slice(0, 2), value };
-  }
-  return best;
-}
 
 export default function OperationalHourlyChart({ data }: Props) {
   const { t, locale } = useTranslation();
@@ -144,9 +130,9 @@ export default function OperationalHourlyChart({ data }: Props) {
     const showLastWeek = selectedSet.has("lastWeek") && data.hours.some((row) => row.arrivedLastWeek != null);
     const openNow = data.hours.find((row) => row.isCurrent)?.openOrders;
     const shades = [
-      { ...SHADE_BANDS[0], color: shadePaint[0], peak: peakField(data.hours, (row) => row.arrived) },
-      { ...SHADE_BANDS[1], color: shadePaint[1], peak: peakField(data.hours, (row) => row.inPicked) },
-      { ...SHADE_BANDS[2], color: shadePaint[2], peak: peakField(data.hours, (row) => row.despatched) },
+      { ...SHADE_BANDS[0], color: shadePaint[0], peak: readPeak(data.peaks, SHADE_BANDS[0].peak) },
+      { ...SHADE_BANDS[1], color: shadePaint[1], peak: readPeak(data.peaks, SHADE_BANDS[1].peak) },
+      { ...SHADE_BANDS[2], color: shadePaint[2], peak: readPeak(data.peaks, SHADE_BANDS[2].peak) },
     ].filter((band): band is (typeof band & { peak: { label: string; value: number } }) => band.peak != null);
 
     const maxUp = Math.max(
@@ -315,7 +301,7 @@ export default function OperationalHourlyChart({ data }: Props) {
       ],
       series: series as EChartsOption["series"],
     };
-  }, [asOfTime, currentLabel, data.hours, selectedSet, t]);
+  }, [asOfTime, currentLabel, data.hours, data.peaks, selectedSet, t]);
 
   const lastWeekDate = useMemo(() => {
     const [year, month, day] = data.date.split("-").map(Number);
@@ -330,14 +316,14 @@ export default function OperationalHourlyChart({ data }: Props) {
 
   const legend = OPTIONS.filter((item) => selectedSet.has(item.id));
   const shadeLegend = [
-    { ...SHADE_BANDS[0], peak: peakField(data.hours, (row) => row.arrived) },
-    { ...SHADE_BANDS[1], peak: peakField(data.hours, (row) => row.inPicked) },
-    { ...SHADE_BANDS[2], peak: peakField(data.hours, (row) => row.despatched) },
+    { ...SHADE_BANDS[0], peak: readPeak(data.peaks, SHADE_BANDS[0].peak) },
+    { ...SHADE_BANDS[1], peak: readPeak(data.peaks, SHADE_BANDS[1].peak) },
+    { ...SHADE_BANDS[2], peak: readPeak(data.peaks, SHADE_BANDS[2].peak) },
   ].filter((band): band is (typeof band & { peak: { label: string; value: number } }) => band.peak != null);
   const legendLabel = (id: CompareId, labelKey: string) => {
     if (id === "lastWeek") return fmt(t("operationalOverview.hourly.lastWeekOn"), { date: lastWeekDate });
     if (id === "open") return t(`operationalOverview.hourly.${labelKey}`);
-    const peak = peakOf(data.hours, id);
+    const peak = readPeak(data.peaks, id);
     const label = t(`operationalOverview.hourly.${labelKey}`);
     return peak ? fmt(t("operationalOverview.hourly.peakAt"), { label, hour: `${peak.label}:00`, n: peak.value }) : label;
   };

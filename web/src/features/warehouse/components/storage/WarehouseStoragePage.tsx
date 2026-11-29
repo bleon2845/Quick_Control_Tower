@@ -8,11 +8,10 @@ import {
   fetchWarehouseLocationCatalog,
   fetchWarehouseOccupancy,
   layoutFromCatalog,
-  rankClients,
   slotColorMap,
   syncWarehouseLocationCatalog,
 } from "@/features/storage-map";
-import type { OccupiedSlot, WarehouseLocationCatalog, WarehouseOccupancy } from "@/features/storage-map";
+import type { WarehouseLocationCatalog, WarehouseOccupancy } from "@/features/storage-map";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { KpiCard, KpiCardSkeleton } from "@/shared/ui/kpi-card";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -30,7 +29,7 @@ export function WarehouseStoragePage() {
     () => (catalog && catalog.aisles.length > 0 ? layoutFromCatalog(catalog.aisles) : null),
     [catalog],
   );
-  const clientTotals = useMemo(() => rankClients(occupancy?.slots ?? []), [occupancy]);
+  const clientTotals = useMemo(() => occupancy?.clients ?? [], [occupancy]);
   const clientColors = useMemo(() => clientColorMap(clientTotals.map((item) => item.client)), [clientTotals]);
   const slotColors = useMemo(() => slotColorMap(occupancy?.slots ?? [], clientColors), [occupancy, clientColors]);
 
@@ -74,10 +73,13 @@ export function WarehouseStoragePage() {
   }, [t]);
 
   const number = (value: number) => value.toLocaleString(locale === "es" ? "es-ES" : "en-US");
-  const locations = catalog?.locationCount ?? 0;
-  const occupied = occupancy?.occupiedCount ?? 0;
-  const free = Math.max(locations - occupied, 0);
-  const occupancyPct = locations ? (occupied / locations) * 100 : 0;
+  const show = (value: number | null | undefined) => (value == null ? "—" : number(value));
+  const occupied = occupancy?.occupiedCount;
+  const free = occupancy?.freeCount;
+  const racks = occupancy?.rackCount;
+  const occupancyPct = occupancy?.occupancyPct;
+  const multi = occupancy?.multiSkuCount;
+  const clientCount = occupancy?.clients == null ? null : occupancy.clients.length;
   const captured = catalog?.capturedAt ? formatCaptured(catalog.capturedAt, locale) : null;
 
   return (
@@ -102,12 +104,12 @@ export function WarehouseStoragePage() {
             highlighted
             icon={Warehouse}
             label={t("storage.occupancyPct")}
-            value={`${occupancyPct.toFixed(1)}%`}
-            footnote={`${number(occupied)} / ${number(locations)}`}
+            value={occupancyPct == null ? "—" : `${occupancyPct.toFixed(1)}%`}
+            footnote={occupied == null || racks == null ? "—" : `${number(occupied)} / ${number(racks)}`}
           />
-          <KpiCard icon={PackageOpen} label={t("storage.kpiFree")} value={number(free)} footnote={t("storage.ofWarehouse")} />
-          <KpiCard icon={Boxes} label={t("storage.highlightMulti")} value={number(countMulti(occupancy?.slots ?? []))} footnote={t("storage.locations")} />
-          <KpiCard icon={Users} label={t("storage.clients")} value={number(clientTotals.length)} footnote={t("storage.clientLocations")} />
+          <KpiCard icon={PackageOpen} label={t("storage.kpiFree")} value={show(free)} footnote={t("storage.ofWarehouse")} />
+          <KpiCard icon={Boxes} label={t("storage.highlightMulti")} value={show(multi)} footnote={t("storage.locations")} />
+          <KpiCard icon={Users} label={t("storage.clients")} value={show(clientCount)} footnote={t("storage.clientLocations")} />
         </div>
       ) : null}
       {error && layout ? (
@@ -120,7 +122,7 @@ export function WarehouseStoragePage() {
           slotColors={slotColors}
           clientColors={clientColors}
           clientRanking={clientTotals}
-          totals={{ locations, occupied }}
+          totals={{ occupied: occupied ?? null, free: free ?? null }}
           warehouseLabel={`${t("storage.warehouse")} ${catalog.warehouseId}`}
           captured={captured}
           onRefresh={() => void refresh()}
@@ -138,15 +140,6 @@ export function WarehouseStoragePage() {
       )}
     </div>
   );
-}
-
-function countMulti(slots: readonly OccupiedSlot[]): number {
-  let multi = 0;
-  for (const slot of slots) {
-    const skus = new Set(slot.lines.map((line) => line.sku));
-    if (skus.size > 1) multi += 1;
-  }
-  return multi;
 }
 
 function formatCaptured(value: string, locale: string): string {

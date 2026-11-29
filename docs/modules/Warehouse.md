@@ -1443,6 +1443,18 @@ Correo automático tras cada sync de órdenes con la imagen del estado actual y 
 
 ---
 
+## Cálculos del paso 2
+
+La ocupación, el ranking, el cliente dominante, la hora pico, los totales del tablero y el flag de salida pendiente viven en `qct/modules/warehouse/domain/`. El servicio legado llama esas funciones por `qct.modules.warehouse.api`.
+
+La tarjeta de storage usa `occupancyPct`, `freeCount` y `rackCount`. El denominador son los racks del catálogo, con el mismo patrón que el conteo de ocupados. El porcentaje de cada pasillo sigue siendo ocupados / racks de ese pasillo.
+
+El horario agrega `peaks` por serie y `priorityBoard.boardTotals`. El correo llama `board_totals`, la misma función. El borde del cliente lee `mustShipNotStartedFlag`.
+
+No hay caché Redis de estas respuestas. `WAREHOUSE_PAYLOAD_VERSION` es `rack-board-1` (`qct/modules/warehouse/api.py`). Una caché futura debe incluir esa versión.
+
+---
+
 *Documento generado a partir del código fuente del repositorio Quick Control Tower. Capítulo independiente — módulo Operational Overview.*
 
 *Referencias relacionadas:*

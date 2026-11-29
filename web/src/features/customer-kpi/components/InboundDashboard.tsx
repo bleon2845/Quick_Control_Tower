@@ -349,8 +349,8 @@ const InboundTabContent = memo(function InboundTabContent({
         <KpiCard
           label="% Quantity Received"
           value={formatPct(s.quantity_received_pct)}
+          accent={kpiStatusAccent(s.quantityReceivedStatus)}
           delta={summaryDelta(deltas, "quantity_received_pct")}
-          deltaDrivesAccent
         />
         <KpiCard
           label="On Time"

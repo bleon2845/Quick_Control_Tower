@@ -69,9 +69,13 @@ function stageOf(
   return client.tiers.find((item) => item.key === tier)?.stages.find((item) => item.stage === stage);
 }
 
-function combinedDelta(parts: Array<number | null | undefined>): number | null {
-  if (parts.length === 0 || parts.some((item) => item == null)) return null;
-  return parts.reduce<number>((sum, item) => sum + (item ?? 0), 0);
+function boardCell(board: OperationalHourlyPriorityBoard, tier: string, stage: string) {
+  return board.boardTotals?.cells.find((cell) => cell.tier === tier && cell.stage === stage);
+}
+
+function tierTotal(board: OperationalHourlyPriorityBoard, tier: string): number | null {
+  if (!board.boardTotals) return null;
+  return board.boardTotals.tiers.find((item) => item.key === tier)?.count ?? null;
 }
 
 type CellTone = { background: string; dark: boolean };
@@ -213,36 +217,6 @@ export default function OperationalHourlyPriority({ priority, board }: Props) {
     });
   };
 
-  const totalStage = (tier: string, stage: StageKey) => {
-    let count = 0;
-    const deltas: Array<number | null> = [];
-    const statuses = new Map<string, { count: number; deltas: Array<number | null> }>();
-    for (const client of board.clients) {
-      const cell = stageOf(client, tier, stage);
-      const cellCount = cell?.count ?? 0;
-      count += cellCount;
-      if (cellCount > 0) deltas.push(cell?.syncDelta ?? null);
-      for (const row of cell?.statuses ?? []) {
-        const current = statuses.get(row.status) ?? { count: 0, deltas: [] };
-        current.count += row.count;
-        current.deltas.push(row.syncDelta);
-        statuses.set(row.status, current);
-      }
-    }
-    return {
-      count,
-      syncDelta: combinedDelta(deltas),
-      statuses: [...statuses.entries()].map(([status, value]) => ({
-        status,
-        count: value.count,
-        syncDelta: combinedDelta(value.deltas),
-      })),
-    };
-  };
-
-  const tierCount = (tier: string) =>
-    board.clients.reduce((sum, client) => sum + (client.tiers.find((item) => item.key === tier)?.count ?? 0), 0);
-
   return (
     <div className={`${panelClass} px-4 pb-4 pt-3.5`}>
       <div className="mb-3 flex justify-end">
@@ -295,18 +269,18 @@ export default function OperationalHourlyPriority({ priority, board }: Props) {
                 className="mt-1 text-[32px] font-semibold leading-none tabular-nums"
                 style={{ color: must ? edge : HOURLY_COLORS.ink }}
               >
-                {tierCount(tier).toLocaleString()}
+                {tierTotal(board, tier) == null ? "—" : tierTotal(board, tier)!.toLocaleString()}
               </div>
               <ul className="mt-2 space-y-0.5">
                 {STAGES.map((stage) => {
-                  const row = totalStage(tier, stage);
+                  const row = boardCell(board, tier, stage);
                   return (
                     <li key={stage} className="flex items-baseline justify-between gap-2 text-[11.5px]">
                       <span className="text-cabina-t2">{t(`operationalOverview.hourly.${STAGE_SHORT[stage]}`)}</span>
                       <span className="text-right">
-                        <span className="font-semibold tabular-nums text-cabina-t1">{row.count.toLocaleString()}</span>
+                        <span className="font-semibold tabular-nums text-cabina-t1">{row ? row.count.toLocaleString() : "—"}</span>
                         <span className="ml-1.5 text-[10px] font-semibold">
-                          <SyncTrend delta={row.syncDelta} previousCut={board.previousCut} />
+                          <SyncTrend delta={row?.syncDelta ?? null} previousCut={board.previousCut} />
                         </span>
                       </span>
                     </li>
@@ -393,7 +367,7 @@ export default function OperationalHourlyPriority({ priority, board }: Props) {
           {withTierGap(
             (tier) =>
               STAGES.map((stage) => {
-                const row = totalStage(tier, stage);
+                const row = boardCell(board, tier, stage);
                 const key = `all:${tier}:${stage}`;
                 const packedMinutes =
                   stage === "ready_to_ship" && MUST_SHIP.has(tier)
@@ -407,9 +381,9 @@ export default function OperationalHourlyPriority({ priority, board }: Props) {
                   <div key={key} className="mt-1">
                     <FlipCell
                       cellKey={key}
-                      count={row.count}
-                      syncDelta={row.syncDelta}
-                      statuses={row.statuses}
+                      count={row?.count ?? 0}
+                      syncDelta={row?.syncDelta ?? null}
+                      statuses={row?.statuses ?? []}
                       tone={
                         wait
                           ? readyAgeTone(packedMinutes, readyAgeMax)
@@ -453,7 +427,7 @@ function ClientRow({
 }) {
   const { t } = useTranslation();
   const mustKey = `${client.client}:must`;
-  const late = client.mustShipNotStarted > 0;
+  const late = client.mustShipNotStartedFlag === true;
   return (
     <>
       <div
@@ -527,9 +501,9 @@ function MustShipCell({
       </div>
     );
   }
-  const statuses = MUST_SHIP_STATUSES(client);
-  const delta = combinedDelta(statuses.map((row) => row.syncDelta));
-  const late = client.mustShipNotStarted > 0;
+  const statuses = client.mustShipStatuses ?? [];
+  const delta = client.mustShipSyncDelta ?? null;
+  const late = client.mustShipNotStartedFlag === true;
   return (
     <FlipCell
       cellKey={cellKey}
@@ -547,26 +521,6 @@ function MustShipCell({
       label={`${client.client} ${t("operationalOverview.hourly.mustShipToday")}`}
     />
   );
-}
-
-function MUST_SHIP_STATUSES(client: OperationalHourlyBoardClient): OperationalHourlyBoardStatus[] {
-  const merged = new Map<string, { count: number; deltas: Array<number | null> }>();
-  for (const tier of client.tiers) {
-    if (!MUST_SHIP.has(tier.key)) continue;
-    for (const stage of tier.stages) {
-      for (const row of stage.statuses) {
-        const current = merged.get(row.status) ?? { count: 0, deltas: [] };
-        current.count += row.count;
-        current.deltas.push(row.syncDelta);
-        merged.set(row.status, current);
-      }
-    }
-  }
-  return [...merged.entries()].map(([status, value]) => ({
-    status,
-    count: value.count,
-    syncDelta: combinedDelta(value.deltas),
-  }));
 }
 
 function FlipCell({

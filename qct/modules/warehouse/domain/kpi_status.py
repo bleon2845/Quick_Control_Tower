@@ -39,6 +39,21 @@ def compliance_status(
     return "negative"
 
 
+def quantity_received_status(value: object) -> ComplianceStatus | None:
+    """Cantidad recibida. Bandas fijas: >= 95 positivo, >= 90 aviso, por debajo negativo.
+
+    No usa las bandas de on-time e in-full. Vacío no tiene estado.
+    """
+    number = _finite(value)
+    if number is None:
+        return None
+    if number >= 95:
+        return "positive"
+    if number >= 90:
+        return "warning"
+    return "negative"
+
+
 def late_status(
     late_pct: object,
     *,

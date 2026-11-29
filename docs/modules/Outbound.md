@@ -1281,7 +1281,7 @@ data: {"ok":true}
 
 ## GET /api/kpi/outbound/snapshot/stream
 
-El dashboard Outbound lee JSON precalculado en `dashboard_snapshot` (mismo patrón que Finances). El job `outbound_dashboard_snapshots` arma **una vez al día** a las **06:05 Colombia** (tras el primer `mintsoft_orders` OK) las vistas del año+mes Colombia para **All, BENECASA, LANDERS y SALONIN**. `/outbound/stream` usa el mismo camino: **All nunca se recalcula en el request** (evita OOM). Warehouse / Overview no usa este snapshot. La clave Redis y la de `dashboard_snapshot` llevan `KPI_PAYLOAD_VERSION` (`compliance-status-1`). Un despliegue con los estados de on-time, in-full y atraso deja de leer respuestas del formato anterior hasta el job de las 06:05.
+El dashboard Outbound lee JSON precalculado en `dashboard_snapshot` (mismo patrón que Finances). El job `outbound_dashboard_snapshots` arma **una vez al día** a las **06:05 Colombia** (tras el primer `mintsoft_orders` OK) las vistas del año+mes Colombia para **All, BENECASA, LANDERS y SALONIN**. `/outbound/stream` usa el mismo camino: **All nunca se recalcula en el request** (evita OOM). Warehouse / Overview no usa este snapshot. La clave Redis y la de `dashboard_snapshot` llevan `KPI_PAYLOAD_VERSION` (`in-full-received-1`). Un despliegue con los estados de on-time, in-full y atraso deja de leer respuestas del formato anterior hasta el job de las 06:05.
 
 Refresh relee el JSON; no invalida ni reconstruye pandas. Si aún no hay vista del día, el stream devuelve vacío con mensaje (no live All).
 

@@ -12,7 +12,6 @@ import KpiSectionTitle from "@/features/customer-kpi/components/KpiSectionTitle"
 import { useTranslation } from "@/i18n/LanguageProvider";
 import type {
   InFullFamilyCard,
-  InFullMonthlyPoint,
   InFullSectionFilters,
   KpiFilterState,
   OutboundInFullAnalysis,
@@ -27,7 +26,6 @@ type ChartView = "monthly" | "responsible" | "status";
 
 type Props = {
   data?: OutboundInFullAnalysis;
-  monthlyDespatched?: Array<{ label: string; totalOrders: number }>;
   month: string;
   filters: KpiFilterState;
   onMonthChange: (month: string) => void;
@@ -77,139 +75,6 @@ function canonicalStatus(value: unknown): string {
   return text || "(Blank)";
 }
 
-function matchesSection(row: Record<string, unknown>, section: InFullSectionFilters): boolean {
-  if (section.type !== "All" && String(row.type ?? "").trim().toUpperCase() !== section.type.trim().toUpperCase()) {
-    return false;
-  }
-  if (section.responsible !== "All") {
-    const actual = String(row.responsible ?? "").trim();
-    if (section.responsible === BLANK_FILTER) {
-      if (actual) return false;
-    } else if (actual.toUpperCase() !== section.responsible.trim().toUpperCase()) {
-      return false;
-    }
-  }
-  if (section.status !== "All" && canonicalStatus(row.status) !== canonicalStatus(section.status)) {
-    return false;
-  }
-  return true;
-}
-
-function uniqueOrderCount(rows: Record<string, unknown>[]): number {
-  return new Set(rows.map((row) => `${String(row.customer ?? "").toUpperCase()}::${String(row.orderNumber ?? "")}`)).size;
-}
-
-function orderKey(row: Record<string, unknown>): string {
-  return `${String(row.customer ?? "").toUpperCase()}::${String(row.orderNumber ?? "")}`;
-}
-
-function monthLabelFromDate(value: unknown): string | null {
-  const text = String(value ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  const date = new Date(`${text}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("en-US", { month: "short", year: "numeric" });
-}
-
-type MonthIssueBuckets = {
-  all: Set<string>;
-  approved: Set<string>;
-  denied: Set<string>;
-  pending: Set<string>;
-};
-
-function emptyBuckets(): MonthIssueBuckets {
-  return { all: new Set(), approved: new Set(), denied: new Set(), pending: new Set() };
-}
-
-function issueBucketsByMonth(
-  rows: Record<string, unknown>[],
-  section: Pick<InFullSectionFilters, "type" | "responsible">,
-): Map<string, MonthIssueBuckets> {
-  const typeResp: InFullSectionFilters = { type: section.type, responsible: section.responsible, status: "All" };
-  const map = new Map<string, MonthIssueBuckets>();
-  for (const row of rows) {
-    if (!matchesSection(row, typeResp)) continue;
-    const label = monthLabelFromDate(row.despatchDate);
-    const key = orderKey(row);
-    if (!label || !String(row.orderNumber ?? "").trim()) continue;
-    const bucket = map.get(label) ?? emptyBuckets();
-    bucket.all.add(key);
-    const status = canonicalStatus(row.status);
-    if (status === "Approved") bucket.approved.add(key);
-    else if (status === "Denied") bucket.denied.add(key);
-    else if (status === "Pending") bucket.pending.add(key);
-    map.set(label, bucket);
-  }
-  return map;
-}
-
-function issueOrdersForStatus(point: InFullMonthlyPoint, status: string): number {
-  if (status === "All") return point.issueOrders;
-  const key = canonicalStatus(status);
-  if (key === "Approved") return point.approvedOrders ?? 0;
-  if (key === "Denied") return point.deniedOrders ?? 0;
-  if (key === "Pending") return point.pendingOrders ?? 0;
-  return point.issueOrders;
-}
-
-function monthlyPointsForSection(
-  monthly: InFullMonthlyPoint[],
-  yearRows: Record<string, unknown>[],
-  section: InFullSectionFilters,
-  despatchedTotals: Map<string, number>,
-): InFullMonthlyPoint[] {
-  const typeRespAll = section.type === "All" && section.responsible === "All";
-  const buckets = typeRespAll ? null : issueBucketsByMonth(yearRows, section);
-  const status = section.status === "All" ? "All" : canonicalStatus(section.status);
-
-  return monthly.map((point) => {
-    const totalOrders = despatchedTotals.get(point.label) ?? point.totalOrders;
-    let approvedOrders = point.approvedOrders ?? 0;
-    let deniedOrders = point.deniedOrders ?? 0;
-    let pendingOrders = point.pendingOrders ?? 0;
-    let allIssues = point.issueOrders;
-
-    if (buckets) {
-      const bucket = buckets.get(point.label);
-      approvedOrders = bucket?.approved.size ?? 0;
-      deniedOrders = bucket?.denied.size ?? 0;
-      pendingOrders = bucket?.pending.size ?? 0;
-      allIssues = bucket?.all.size ?? 0;
-    }
-
-    const overlay = {
-      ...point,
-      issueOrders: allIssues,
-      approvedOrders,
-      deniedOrders,
-      pendingOrders,
-      totalOrders,
-    };
-    const knownStatus = status === "All" || status === "Approved" || status === "Denied" || status === "Pending";
-    const issueOrders = knownStatus
-      ? issueOrdersForStatus(overlay, status)
-      : uniqueOrderCount(
-          yearRows.filter(
-            (row) => monthLabelFromDate(row.despatchDate) === point.label && matchesSection(row, section),
-          ),
-        );
-
-    const inFullOrders = Math.max(totalOrders - approvedOrders, 0);
-    const inFullPct = totalOrders ? Math.round((inFullOrders / totalOrders) * 1000) / 10 : 0;
-    return {
-      ...point,
-      issueOrders,
-      approvedOrders,
-      deniedOrders,
-      pendingOrders,
-      totalOrders,
-      inFullOrders,
-      inFullPct,
-    };
-  });
-}
-
 function uniqueLabeledOptions(values: string[], extra: string[] = []): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -256,7 +121,6 @@ function familyCardText(card: InFullFamilyCard | undefined): { value: string; su
 
 export default function InFullAnalysisSection({
   data,
-  monthlyDespatched,
   month,
   filters,
   onMonthChange,
@@ -342,17 +206,7 @@ export default function InFullAnalysisSection({
   );
   const showInFullPct =
     section.status === "All" || canonicalStatus(section.status) === "Approved";
-  const monthlySeries = useMemo(() => {
-    const despatchedTotals = new Map(
-      (monthlyDespatched ?? []).map((point) => [point.label, point.totalOrders]),
-    );
-    return monthlyPointsForSection(
-      data?.monthly ?? [],
-      data?.yearRows ?? data?.rows ?? [],
-      section,
-      despatchedTotals,
-    );
-  }, [data?.monthly, data?.yearRows, data?.rows, monthlyDespatched, section]);
+  const monthlySeries = useMemo(() => analysis?.monthly ?? [], [analysis?.monthly]);
   const monthlyChart = useMemo(
     () =>
       monthlySeries.length

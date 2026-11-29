@@ -43,7 +43,7 @@ type Props = {
   slotColors: ReadonlyMap<string, string>;
   clientColors: ReadonlyMap<string, ClientColor>;
   clientRanking: ReadonlyArray<{ client: string; locations: number }>;
-  totals: { locations: number; occupied: number };
+  totals: { occupied: number | null; free: number | null };
   captured?: string | null;
   warehouseLabel: string;
   onRefresh: () => void;
@@ -115,7 +115,7 @@ export function StorageMapStage(props: Props) {
     for (const slot of occupancy?.slots ?? []) {
       info.set(slot.code, {
         color: slotColors.get(slot.code) ?? FALLBACK_COLOR,
-        skus: new Set(slot.lines.map((line) => line.sku)).size,
+        multi: slot.multiSku === true,
         quantity: slot.lines.reduce((sum, line) => sum + line.quantity, 0),
         clients: [...new Set(slot.lines.map((line) => line.client.trim()).filter(Boolean))],
       });
@@ -146,7 +146,7 @@ export function StorageMapStage(props: Props) {
       const info = slotInfo.get(code);
       if (!info) continue;
       occupied += 1;
-      if (info.skus > 1) multi += 1;
+      if (info.multi) multi += 1;
     }
     return { total: scopeCodes.length, occupied, empty: scopeCodes.length - occupied, multi };
   }, [scopeCodes, slotInfo]);
@@ -467,7 +467,6 @@ export function StorageMapStage(props: Props) {
   const selectedSlot = selectedCode ? slotsByCode.get(selectedCode) : undefined;
   const selectedIndex = selectedCode ? filteredCodes.indexOf(selectedCode) : -1;
   const summaryAisle = filterAisle || (stop === 3 ? aisleId : "");
-  const locationsTotal = totals.locations;
   const nextStop = stop === null ? 0 : (stop + 1) % 4;
   const nextLabel = stop === null ? "storage.stepNeighborhood" : NEXT_LABELS[stop]!;
   const addressParts = NEIGHBORHOOD.address.split(",").map((part) => part.trim());
@@ -512,14 +511,15 @@ export function StorageMapStage(props: Props) {
       };
     }
     if (stop === 3 && aisleId) {
-      const pct = counts.total ? (counts.occupied / counts.total) * 100 : 0;
+      const aisle = occupancy?.aisles.find((item) => item.id === aisleId);
+      const pct = aisle?.occupancyPct;
       return {
         title: `${t("storage.captionAisle")} ${aisleId}`,
         mono: true,
         rows: [
-          [t("storage.locations"), number(counts.total)],
-          [t("storage.highlightOccupied"), number(counts.occupied)],
-          [t("storage.occupancy"), `${pct.toFixed(1)}%`],
+          [t("storage.locations"), aisle ? number(aisle.locations) : "—"],
+          [t("storage.highlightOccupied"), aisle ? number(aisle.occupied) : "—"],
+          [t("storage.occupancy"), pct == null ? "—" : `${pct.toFixed(1)}%`],
         ],
       };
     }
@@ -528,8 +528,8 @@ export function StorageMapStage(props: Props) {
       mono: false,
       rows: [
         [t("storage.aisles"), number(layout.aisles.length)],
-        [t("storage.highlightOccupied"), number(totals.occupied)],
-        [t("storage.highlightEmpty"), number(Math.max(locationsTotal - totals.occupied, 0))],
+        [t("storage.highlightOccupied"), totals.occupied == null ? "—" : number(totals.occupied)],
+        [t("storage.highlightEmpty"), totals.free == null ? "—" : number(totals.free)],
       ],
     };
   })();

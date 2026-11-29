@@ -9,10 +9,11 @@ from qct.modules.warehouse.api import (
     compliance_status,
     family_order_count,
     late_status,
+    monthly_in_full,
+    quantity_received_status,
     share_of_orders,
     with_compliance_statuses,
 )
-from qct.modules.warehouse.domain.in_full_monthly import PENDING_OPERATIONS
 from services.kpi_in_full import classify_issue_family as legacy_family
 from services.kpi_in_full_analysis import build_in_full_dashboard, filter_in_full_records
 
@@ -109,8 +110,71 @@ def test_kpi_05_share_of_two_responsibles() -> None:
     ]
 
 
-def test_kpi_03_stays_pending_and_current_summary_fields_remain() -> None:
-    assert PENDING_OPERATIONS is True
+def _analysis_orders() -> list[dict[str, object]]:
+    clean = [
+        {
+            "customer": "ACME",
+            "order_number": str(index),
+            "month": "Nov 2026",
+            "despatched": True,
+            "status": "",
+        }
+        for index in range(7)
+    ]
+    issues = [
+        {
+            "customer": "ACME",
+            "order_number": "8",
+            "month": "Nov 2026",
+            "despatched": True,
+            "status": "Approved",
+            "responsible": "Ana",
+            "issue_type": "Missing",
+        },
+        {
+            "customer": "ACME",
+            "order_number": "9",
+            "month": "Nov 2026",
+            "despatched": True,
+            "status": "Pending",
+            "responsible": "Ana",
+            "issue_type": "Missing",
+        },
+        {
+            "customer": "ACME",
+            "order_number": "10",
+            "month": "Nov 2026",
+            "despatched": True,
+            "status": "Denied",
+            "responsible": "Luis",
+            "issue_type": "Excess",
+        },
+    ]
+    return [*clean, *issues]
+
+
+def test_kpi_03_in_full_is_seven_of_ten_and_the_filter_is_the_server() -> None:
+    orders = _analysis_orders()
+    point = monthly_in_full(orders)[0]
+    assert point["inFullOrders"] == 7
+    assert point["totalOrders"] == 10
+    assert point["inFullPct"] == 70.0
+    assert point["filteredIssueOrders"] == 3
+    filtered = monthly_in_full(orders, responsible="Ana")[0]
+    assert filtered["inFullOrders"] == 7
+    assert filtered["totalOrders"] == 10
+    assert filtered["inFullPct"] == 70.0
+    assert filtered["filteredIssueOrders"] == 2
+
+
+def test_quantity_received_uses_fixed_95_and_90_bands() -> None:
+    assert quantity_received_status(89.9) == "negative"
+    assert quantity_received_status(90) == "warning"
+    assert quantity_received_status(95) == "positive"
+    assert quantity_received_status(None) is None
+
+
+def test_kpi_03_current_summary_fields_remain() -> None:
     summary = {"on_time_pct": 95.0, "late_pct": 6.0, "total_orders": 10}
     payload = with_compliance_statuses(summary)
     assert payload["on_time_pct"] == 95.0

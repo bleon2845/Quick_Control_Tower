@@ -61,46 +61,15 @@ export function clientColorMap(rankedNames: Iterable<string>): Map<string, Clien
   return colors;
 }
 
-/** Clients ordered by how many locations they occupy, then by name. */
-export function rankClients(slots: readonly OccupiedSlot[]): Array<{ client: string; locations: number }> {
-  const counts = new Map<string, Set<string>>();
-  for (const slot of slots) {
-    for (const line of slot.lines) {
-      const name = line.client.trim();
-      if (!name) continue;
-      const codes = counts.get(name) ?? new Set<string>();
-      codes.add(slot.code);
-      counts.set(name, codes);
-    }
-  }
-  return [...counts.entries()]
-    .map(([client, codes]) => ({ client, locations: codes.size }))
-    .sort((a, b) => b.locations - a.locations || a.client.localeCompare(b.client, "es"));
-}
-
-/** Box color follows the client with the most units in that location. */
-export function dominantClient(slot: OccupiedSlot): string {
-  let best = slot.lines[0]?.client ?? "";
-  let bestQty = -1;
-  const totals = new Map<string, number>();
-  for (const line of slot.lines) {
-    const qty = (totals.get(line.client) ?? 0) + line.quantity;
-    totals.set(line.client, qty);
-    if (qty > bestQty) {
-      best = line.client;
-      bestQty = qty;
-    }
-  }
-  return best;
-}
-
 export function slotColorMap(
   slots: readonly OccupiedSlot[],
   colors: ReadonlyMap<string, ClientColor>,
 ): Map<string, string> {
   const painted = new Map<string, string>();
   for (const slot of slots) {
-    const color = colors.get(dominantClient(slot).trim());
+    const name = slot.dominantClient?.trim() ?? "";
+    if (!name) continue;
+    const color = colors.get(name);
     if (color) painted.set(slot.code, color.hex);
   }
   return painted;

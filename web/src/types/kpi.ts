@@ -23,6 +23,7 @@ export type KpiSummary = {
   quantity_expected?: number;
   quantity_received?: number;
   quantity_received_pct?: number;
+  quantityReceivedStatus?: "positive" | "warning" | "negative" | null;
   quantity_pending?: number;
   total_lines?: number;
   cutoff_on_time_orders?: number;
@@ -160,6 +161,7 @@ export type InFullFamilyCard = {
 export type InFullMonthlyPoint = {
   label: string;
   issueOrders: number;
+  filteredIssueOrders?: number;
   approvedOrders?: number;
   deniedOrders?: number;
   pendingOrders?: number;

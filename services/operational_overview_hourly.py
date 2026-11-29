@@ -18,6 +18,13 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from qct.modules.warehouse.api import (
+    board_totals,
+    combined_delta,
+    merge_status_deltas,
+    must_ship_not_started_flag,
+    series_peaks,
+)
 from services.database import engine
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_ORDERS_NEW
 from services.operational_overview_metrics import (
@@ -405,12 +412,23 @@ def _priority_board(
                     "stages": stages,
                 }
             )
+        must_rows = [
+            row
+            for tier in tiers_out
+            if tier["key"] in _MUST_SHIP_TODAY
+            for stage in tier["stages"]
+            for row in stage["statuses"]
+        ]
+        must_statuses = merge_status_deltas(must_rows)
         clients.append(
             {
                 "client": client,
                 "openOrders": len(client_orders),
                 "mustShipToday": must_ship,
                 "mustShipNotStarted": not_started,
+                "mustShipNotStartedFlag": must_ship_not_started_flag(not_started),
+                "mustShipSyncDelta": combined_delta([row["syncDelta"] for row in must_statuses]),
+                "mustShipStatuses": must_statuses,
                 "tiers": tiers_out,
             }
         )
@@ -422,6 +440,7 @@ def _priority_board(
         "previousCut": previous_cut.astimezone(OPERATIONAL_TZ).strftime("%H:%M") if previous_cut else None,
         "mustShipShippedToday": must_ship_shipped,
         "clients": clients,
+        "boardTotals": board_totals(clients),
     }
 
 
@@ -749,6 +768,7 @@ def compute_hourly_view(
             snapshots_by_client=status_snapshots_by_client,
         ),
         "hours": hour_rows,
+        "peaks": series_peaks(hour_rows),
         "mostProductive": most_productive,
         "bottleneck": bottleneck,
         "pickers": picker_rows,

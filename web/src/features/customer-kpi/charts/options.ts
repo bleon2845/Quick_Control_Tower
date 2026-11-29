@@ -161,6 +161,7 @@ export function monthlyInFullOption(
   data: Array<{
     label: string;
     issueOrders: number;
+    filteredIssueOrders?: number;
     inFullPct: number;
     totalOrders?: number;
     approvedOrders?: number;
@@ -192,7 +193,7 @@ export function monthlyInFullOption(
   const issueSeries = {
     name: labels.issues,
     type: "bar" as const,
-    data: data.map((d) => d.issueOrders),
+    data: data.map((d) => d.filteredIssueOrders ?? d.issueOrders),
     itemStyle: { color: "#FDD402" },
     label: barBottomLabel(SERIES_COLORS.labelOnDark),
     yAxisIndex: 0,
@@ -232,7 +233,7 @@ export function monthlyInFullOption(
         const rows = [
           `<div>${String(first.axisValue ?? point.label)}</div>`,
           `${labels.totalOrders}: ${formatNumber(point.totalOrders ?? 0)}`,
-          `${first.marker ?? ""} ${labels.issues}: ${formatNumber(point.issueOrders)}`,
+          `${first.marker ?? ""} ${labels.issues}: ${formatNumber(point.filteredIssueOrders ?? point.issueOrders)}`,
           `${labels.approved}: ${formatNumber(point.approvedOrders ?? 0)}`,
           `${labels.denied}: ${formatNumber(point.deniedOrders ?? 0)}`,
           `${labels.pending}: ${formatNumber(point.pendingOrders ?? 0)}`,
