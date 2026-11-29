@@ -8,15 +8,18 @@ from qct.modules.finance.api import closed_month_trend, is_growth_column
 from qct.modules.quotes.api import annotate_month_summary, share_pct
 from qct.shared.growth import is_growth_column as shared_growth_column
 from qct.modules.transport.api import (
+    gp_status,
     growth_status_rows,
     mode_revenue,
     month_over_month_extras,
     month_total,
     monthly_trend,
     ratio,
+    share_status,
     variation_status,
 )
-from qct.modules.transport.domain.thresholds import PENDING_THRESHOLDS
+from qct.modules.transport.domain.thresholds import gp_status as domain_gp_status
+from qct.modules.transport.domain.thresholds import share_status as domain_share_status
 
 
 def test_tra_01_month_total_and_variation() -> None:
@@ -120,4 +123,21 @@ def test_contract_keeps_existing_fields() -> None:
     assert annotated["by_service"][0]["count"] == 2
     assert annotated["by_service"][0]["sale"] == 20
     assert "pct" not in original["by_service"][0]
-    assert PENDING_THRESHOLDS is True
+
+
+def test_tra_02_share_bands_on_the_panel_scale() -> None:
+    assert domain_share_status(0.09) == "negative"
+    assert domain_share_status(0.10) == "neutral"
+    assert domain_share_status(0.25) == "positive"
+    assert domain_share_status(None) is None
+
+
+def test_tra_03_gp_needs_cost_and_the_env_moves_the_threshold(monkeypatch) -> None:
+    assert domain_gp_status(0.149, has_cost=True) == "negative"
+    assert domain_gp_status(0.15, has_cost=True) == "positive"
+    assert domain_gp_status(0.15, has_cost=False) is None
+    assert domain_gp_status(None, has_cost=True) is None
+    monkeypatch.setenv("QCT_TRANSPORT_GP_HEALTHY_PCT", "0.20")
+    assert gp_status(0.15, has_cost=True) == "negative"
+    assert gp_status(0.20, has_cost=True) == "positive"
+    assert share_status(0.25) == "positive"

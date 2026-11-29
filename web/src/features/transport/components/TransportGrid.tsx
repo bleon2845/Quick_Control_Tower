@@ -3,13 +3,7 @@
 import { memo, useMemo } from "react";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, type ColDef, type RowClassParams } from "ag-grid-community";
-import {
-  complianceCellTone,
-  isComplianceForecastColumn,
-  isGrowthColumn,
-  isLabelColumn,
-  type FinanceCellTone,
-} from "@/lib/financeTableFormat";
+import { isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
 import type { TransportVariationStatus } from "@/types/brokerage";
 
 import "ag-grid-community/styles/ag-grid.css";
@@ -26,13 +20,6 @@ type TransportGridProps = {
   onRowClicked?: (row: Record<string, unknown>) => void;
   selectedKey?: string;
 };
-
-function toneClass(tone: FinanceCellTone | null): string | undefined {
-  if (!tone) return undefined;
-  if (tone === "pos") return "ops-grid-cell-priority-green";
-  if (tone === "neg") return "ops-grid-cell-danger";
-  return "ops-grid-cell-priority-yellow";
-}
 
 function isTotalRow(row: Record<string, unknown>, columns: string[]): boolean {
   if (!columns.length) return false;
@@ -66,12 +53,7 @@ function buildColumnDefs(
         if (!isTotalRow(params.data ?? {}, columns)) {
           const rowIndex = params.data ? rows.indexOf(params.data) : -1;
           const status = rowIndex >= 0 ? growthStatus?.[rowIndex]?.[column] : undefined;
-          const tone = isGrowthColumn(column)
-            ? null
-            : isComplianceForecastColumn(column)
-              ? complianceCellTone(String(params.value ?? ""), column)
-              : null;
-          const highlight = isGrowthColumn(column) ? growthToneClass(status) : toneClass(tone);
+          const highlight = isGrowthColumn(column) ? growthToneClass(status) : undefined;
           if (highlight) classes.push(highlight);
         }
         return classes.length ? classes : undefined;

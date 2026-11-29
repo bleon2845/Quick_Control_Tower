@@ -375,6 +375,18 @@ def filter_records(
 # ---------------------------------------------------------------- aggregation
 
 
+def _summary_gp_status(gp_pct: float | None, *, has_cost: bool) -> str | None:
+    from qct.modules.transport.api import gp_status
+
+    return gp_status(gp_pct, has_cost=has_cost)
+
+
+def _summary_share_status(share: float | None) -> str | None:
+    from qct.modules.transport.api import share_status
+
+    return share_status(share)
+
+
 def _gp_pct(records: list[ServiceRecord]) -> tuple[float | None, float | None]:
     """(GP $, GP %) over records that have a known GP; None when there are none."""
     known = [r for r in records if r.gp is not None and r.stage != "canceled"]
@@ -418,7 +430,15 @@ def _rank(
     rows = []
     for name, items in groups.items():
         totals = _totals(items)
-        rows.append({"name": name, "invoiced": totals["invoiced"], "services": totals["services"], "gpPct": totals["gpPct"]})
+        rows.append(
+            {
+                "name": name,
+                "invoiced": totals["invoiced"],
+                "services": totals["services"],
+                "gpPct": totals["gpPct"],
+                "gpStatus": _summary_gp_status(totals["gpPct"], has_cost=totals["gpUsd"] is not None),
+            }
+        )
     rows.sort(key=lambda x: (x["services"], x["invoiced"]) if by_count else (x["invoiced"], x["services"]), reverse=True)
     return rows[:limit]
 
@@ -578,6 +598,7 @@ def build_summary_from_records(
                 "avgAmount": totals["avgAmount"],
                 "gpUsd": totals["gpUsd"],
                 "gpPct": totals["gpPct"],
+                "gpStatus": _summary_gp_status(totals["gpPct"], has_cost=totals["gpUsd"] is not None),
                 "hasCost": totals["gpUsd"] is not None,
                 "monthGrowth": _ratio(_totals(cur_line)["invoiced"], _totals(prev_line)["invoiced"]),
                 "daily": {
@@ -589,6 +610,7 @@ def build_summary_from_records(
                 },
             }
         )
+        line_rows[-1]["shareStatus"] = _summary_share_status(line_rows[-1]["share"])
         line_rows[-1]["monthGrowthStatus"] = variation_status(line_rows[-1]["monthGrowth"])
         line_rows[-1]["daily"]["paceStatus"] = variation_status(line_rows[-1]["daily"]["pace"])
     total_cur = sum(x["daily"]["total"] for x in line_rows)

@@ -340,11 +340,13 @@ export type TransportSummaryLineRow = {
   source: "Primus" | "QuickApp";
   invoiced: number;
   share: number;
+  shareStatus?: "positive" | "neutral" | "negative" | null;
   services: number;
   avgMonthly: number;
   avgAmount: number | null;
   gpUsd: number | null;
   gpPct: number | null;
+  gpStatus?: "positive" | "negative" | null;
   hasCost: boolean;
   monthGrowth: number | null;
   monthGrowthStatus?: TransportVariationStatus | null;
@@ -363,6 +365,7 @@ export type TransportSummaryTopRow = {
   invoiced: number;
   services: number;
   gpPct: number | null;
+  gpStatus?: "positive" | "negative" | null;
 };
 
 export type TransportSummaryPanel = {

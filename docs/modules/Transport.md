@@ -133,9 +133,11 @@ Estándares UI: [page-ui.md](../platform/page-ui.md) · [cards-ui.md](../platfor
 |-------|-----------|
 | Agregaciones | `services/brokerage_analysis.py` |
 | Load + TTL cache | `api/app/services/brokerage/data_service.py` (`DATASET_KEY = "brokerage"`) |
-
-El caché guarda el marco de Primus, no el JSON del panel. `TRANSPORT_PAYLOAD_VERSION` es `trend-funnel-1` (`qct/modules/transport/api.py` y `qct/modules/quotes/api.py`). Una caché de respuesta futura debe incluir esa versión. La clave del marco no cambia.
 | Dashboard service | `api/app/services/brokerage/dashboard_service.py` |
+
+El caché guarda el marco de Primus, no el JSON del panel. `TRANSPORT_PAYLOAD_VERSION` es `share-gp-1` (`qct/modules/transport/api.py`). El panel de cotizaciones sigue en `trend-funnel-1` (`qct/modules/quotes/api.py`): ese JSON no ganó estos campos. Una caché de respuesta futura del resumen debe incluir `share-gp-1`. La clave del marco no cambia.
+
+Los importes de BI Smart y de QuickApp están en USD. Las sumas actuales son correctas. Si una fuente llega después en otra moneda, hay que conservar la moneda antes de sumar.
 
 ## ETL
 

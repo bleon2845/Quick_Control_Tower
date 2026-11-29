@@ -7,13 +7,17 @@ from typing import Mapping, Sequence
 
 from qct.modules.transport.domain.mode_total import mode_revenue
 from qct.modules.transport.domain.ratio import month_total, month_totals, period_variations, ratio
+from qct.modules.transport.domain.thresholds import gp_status as _gp_status
+from qct.modules.transport.domain.thresholds import share_status as _share_status
 from qct.modules.transport.domain.variation import growth_status_rows, variation_status
+from qct.modules.transport.wiring import gp_healthy_pct, share_neutral_pct, share_positive_pct
 from qct.shared.trend import closed_month_trend
 
-TRANSPORT_PAYLOAD_VERSION = "trend-funnel-1"
+TRANSPORT_PAYLOAD_VERSION = "share-gp-1"
 
 __all__ = [
     "TRANSPORT_PAYLOAD_VERSION",
+    "gp_status",
     "growth_status_rows",
     "mode_revenue",
     "month_over_month_extras",
@@ -22,6 +26,7 @@ __all__ = [
     "monthly_trend",
     "period_variations",
     "ratio",
+    "share_status",
     "status_map",
     "variation_status",
 ]
@@ -68,3 +73,17 @@ def month_over_month_extras(
         "lineVariations": line_variations,
         "lineVariationStatus": line_statuses,
     }
+
+
+def share_status(value: object) -> str | None:
+    """Participación con los umbrales configurados. Escala 0 a 1."""
+    return _share_status(
+        value,
+        positive_from=share_positive_pct(),
+        neutral_from=share_neutral_pct(),
+    )
+
+
+def gp_status(value: object, *, has_cost: bool) -> str | None:
+    """GP con el umbral configurado. Sin costo no hay estado. Escala 0 a 1."""
+    return _gp_status(value, has_cost=has_cost, healthy_from=gp_healthy_pct())

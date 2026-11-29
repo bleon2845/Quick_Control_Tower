@@ -339,10 +339,11 @@ function DailySpark({ row, color }: { row: TransportSummaryLineRow; color: strin
   );
 }
 
-function shareTone(share: number): "fin-pos" | "fin-neutral" | "fin-neg" {
-  if (share >= 0.25) return "fin-pos";
-  if (share >= 0.1) return "fin-neutral";
-  return "fin-neg";
+function panelStatusClass(status: "positive" | "neutral" | "negative" | null | undefined): string {
+  if (status === "positive") return "fin-pos";
+  if (status === "neutral") return "fin-neutral";
+  if (status === "negative") return "fin-neg";
+  return "";
 }
 
 function LinesTable({ data }: { data: SummaryData }) {
@@ -391,12 +392,12 @@ function LinesTable({ data }: { data: SummaryData }) {
                 {LINE_LABEL[row.line]}
               </td>
               <td className="text-center tabular-nums">{usd(row.invoiced)}</td>
-              <td className={`text-center tabular-nums ${shareTone(row.share)}`}>{pct(row.share, 0)}</td>
+              <td className={`text-center tabular-nums ${panelStatusClass(row.shareStatus)}`}>{pct(row.share, 0)}</td>
               <td className="text-center tabular-nums">{formatNumber(row.services)}</td>
               <td className="text-center tabular-nums">{usd(row.avgMonthly)}</td>
               <td className="text-center tabular-nums">{usd(row.avgAmount)}</td>
               <td className="text-center tabular-nums">{row.hasCost ? usd(row.gpUsd) : "—"}</td>
-              <td className={`text-center tabular-nums ${row.hasCost ? (row.gpPct != null && row.gpPct >= 0.15 ? "fin-pos" : "fin-neg") : "fin-neutral"}`}>
+              <td className={`text-center tabular-nums ${panelStatusClass(row.gpStatus) || "fin-neutral"}`}>
                 {row.hasCost ? pct(row.gpPct) : t("brokerage.summaryPanel.noCostYet")}
               </td>
               <td className={`text-center tabular-nums ${variationClass(row.monthGrowthStatus)}`}>
@@ -489,10 +490,7 @@ function TopCard({
               <span className="text-right font-semibold tabular-nums text-cabina-t1">
                 {byCount ? formatNumber(row.services) : usdShort(row.invoiced)}
               </span>
-              <span
-                className="text-right text-[11.5px] tabular-nums"
-                style={{ color: row.gpPct == null ? "#8D887D" : row.gpPct >= 0.15 ? POS : NEG }}
-              >
+              <span className={`text-right text-[11.5px] tabular-nums ${panelStatusClass(row.gpStatus) || "text-cabina-t3"}`}>
                 {pct(row.gpPct)}
               </span>
             </div>
