@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 
 # Sube cuando el JSON de commercial gana campos. Las claves viejas dejan de leerse.
-COMMERCIAL_PAYLOAD_VERSION = "compliance-won-1"
+COMMERCIAL_PAYLOAD_VERSION = "pipeline-total-1"
 
 
 def filters_hash(raw: str) -> str:

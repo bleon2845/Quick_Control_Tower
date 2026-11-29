@@ -24,9 +24,9 @@ POST /cache/invalidate
 
 **Auth:** solo usuarios `company` (`require_company_user`).
 
-**Caché:** la clave Redis incluye `COMMERCIAL_PAYLOAD_VERSION` (`compliance-won-1`). Un despliegue con Team Compliance, Avg. Rep Compliance, el % Won de cada mes y el estado de probabilidad deja de leer respuestas del formato anterior. La primera lectura recalcula. No hay snapshot de Commercial. `POST /cache/invalidate` sigue borrando `commercial:*`.
+**Caché:** la clave Redis incluye `COMMERCIAL_PAYLOAD_VERSION` (`pipeline-total-1`). Un despliegue con Team Compliance, Avg. Rep Compliance, el % Won de cada mes y el estado de probabilidad deja de leer respuestas del formato anterior. La primera lectura recalcula. No hay snapshot de Commercial. `POST /cache/invalidate` sigue borrando `commercial:*`.
 
-**Fuente de datos:** PostgreSQL `bigin_deal_analytics` (ETL `sync_bigin_deals`).
+**Fuente de datos:** PostgreSQL `bigin_deal_analytics` (ETL `sync_bigin_deals`). Los importes de Bigin están en USD. Las sumas actuales son correctas. Si una fuente llega después en otra moneda, hay que conservar la moneda antes de sumar.
 
 **Stages del embudo (open):** `CONTACT` · `PROSPECTING` · `LOGISTICS COMPANIES QUOTES` · `SHIPPERS QUOTES`.  
 **Closed:** `CLOSED WON` · `CLOSED LOST` (alias ES: Cerrado ganado / Cerrado perdido).  

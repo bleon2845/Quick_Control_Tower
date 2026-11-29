@@ -29,8 +29,8 @@ function moneyCompact(n: number): string {
   return `$${formatNumber(Math.round(n))}`;
 }
 
-function rowTotalAmount(r: CommercialPipelineRow): number {
-  return r.totalAmount ?? r.pipelineTotal ?? r.openAmount + (r.wonAmount ?? r.closedAmount ?? 0);
+function rowTotalAmount(r: CommercialPipelineRow): number | null {
+  return typeof r.totalAmount === "number" && Number.isFinite(r.totalAmount) ? r.totalAmount : null;
 }
 
 function rowWonAmount(r: CommercialPipelineRow): number {
@@ -55,7 +55,13 @@ export function pipelineDumbbellOption(
   const ordered = [...rows].reverse();
   const categories = ordered.map((r) => r.ownerName);
   const motion = chartMotion(ordered.length * 2);
-  const maxAmt = Math.max(0, ...ordered.flatMap((r) => [rowTotalAmount(r), rowWonAmount(r)]));
+  const maxAmt = Math.max(
+    0,
+    ...ordered.flatMap((r) => {
+      const total = rowTotalAmount(r);
+      return total == null ? [rowWonAmount(r)] : [total, rowWonAmount(r)];
+    }),
+  );
   const xMax = maxAmt > 0 ? maxAmt * 1.12 : 1;
 
   const customData = ordered.map((r, i) => [i, rowTotalAmount(r), rowWonAmount(r)]);
@@ -71,9 +77,10 @@ export function pipelineDumbbellOption(
         const idx = typeof p.dataIndex === "number" ? p.dataIndex : 0;
         const r = ordered[idx];
         if (!r) return "";
+        const totalAmount = rowTotalAmount(r);
         return [
           `<strong>${r.ownerName}</strong>`,
-          `Total: $${formatNumber(Math.round(rowTotalAmount(r)))} (${rowTotalDeals(r)})`,
+          `Total: ${totalAmount == null ? "—" : `$${formatNumber(Math.round(totalAmount))}`} (${rowTotalDeals(r)})`,
           `Won: $${formatNumber(Math.round(rowWonAmount(r)))} (${rowWonDeals(r)})`,
           `Conv.: ${formatPct(r.conversionPct)}`,
         ].join("<br/>");
@@ -132,60 +139,64 @@ export function pipelineDumbbellOption(
           const cat = api.value(0);
           const totalVal = api.value(1);
           const wonVal = api.value(2);
-          const totalPt = api.coord([totalVal, cat]);
-          const wonPt = api.coord([wonVal, cat]);
-          return {
-            type: "group",
-            children: [
-              {
-                type: "line",
-                shape: {
-                  x1: totalPt[0],
-                  y1: totalPt[1],
-                  x2: wonPt[0],
-                  y2: wonPt[1],
-                },
-                style: { stroke: SERIES_COLORS.rule, lineWidth: 2 },
-                silent: true,
+          const hasTotal = Number.isFinite(totalVal);
+          const hasWon = Number.isFinite(wonVal);
+          const totalPt = hasTotal ? api.coord([totalVal, cat]) : null;
+          const wonPt = hasWon ? api.coord([wonVal, cat]) : null;
+          const children: Array<Record<string, unknown>> = [];
+          if (totalPt && wonPt) {
+            children.push({
+              type: "line",
+              shape: { x1: totalPt[0], y1: totalPt[1], x2: wonPt[0], y2: wonPt[1] },
+              style: { stroke: SERIES_COLORS.rule, lineWidth: 2 },
+              silent: true,
+            });
+          }
+          if (totalPt) {
+            children.push({
+              type: "circle",
+              shape: { cx: totalPt[0], cy: totalPt[1], r: 7 },
+              style: { fill: TOTAL_DOT },
+            });
+          }
+          if (wonPt) {
+            children.push({
+              type: "circle",
+              shape: { cx: wonPt[0], cy: wonPt[1], r: 7 },
+              style: { fill: WON_DOT },
+            });
+          }
+          if (totalPt) {
+            children.push({
+              type: "text",
+              style: {
+                text: `$${formatNumber(Math.round(totalVal))}`,
+                x: totalPt[0],
+                y: totalPt[1] - 14,
+                fill: SERIES_COLORS.ink,
+                font: "10px Inter, sans-serif",
+                align: "center",
+                verticalAlign: "bottom",
               },
-              {
-                type: "circle",
-                shape: { cx: totalPt[0], cy: totalPt[1], r: 7 },
-                style: { fill: TOTAL_DOT },
+              silent: true,
+            });
+          }
+          if (wonPt) {
+            children.push({
+              type: "text",
+              style: {
+                text: `$${formatNumber(Math.round(wonVal))}`,
+                x: wonPt[0],
+                y: wonPt[1] - 14,
+                fill: WON_DOT,
+                font: "10px Inter, sans-serif",
+                align: "center",
+                verticalAlign: "bottom",
               },
-              {
-                type: "circle",
-                shape: { cx: wonPt[0], cy: wonPt[1], r: 7 },
-                style: { fill: WON_DOT },
-              },
-              {
-                type: "text",
-                style: {
-                  text: `$${formatNumber(Math.round(totalVal))}`,
-                  x: totalPt[0],
-                  y: totalPt[1] - 14,
-                  fill: SERIES_COLORS.ink,
-                  font: "10px Inter, sans-serif",
-                  align: "center",
-                  verticalAlign: "bottom",
-                },
-                silent: true,
-              },
-              {
-                type: "text",
-                style: {
-                  text: `$${formatNumber(Math.round(wonVal))}`,
-                  x: wonPt[0],
-                  y: wonPt[1] - 14,
-                  fill: WON_DOT,
-                  font: "10px Inter, sans-serif",
-                  align: "center",
-                  verticalAlign: "bottom",
-                },
-                silent: true,
-              },
-            ],
-          };
+              silent: true,
+            });
+          }
+          return { type: "group", children };
         },
         encode: { x: [1, 2], y: 0 },
         data: customData,

@@ -15,12 +15,12 @@ from qct.modules.commercial.api import (
     deals_won_pct,
     monthly_owner_rates,
     normalize_probability_column,
+    pipeline_chart_total,
     probability_status,
     probability_status_column,
     team_compliance_pct,
     won_pct,
 )
-from qct.modules.commercial.domain.pipeline_total import PENDING_COMMERCIAL
 from services.commercial_kpi_matrix import build_monthly_gestion_by_owner, probability_as_percent_series
 
 
@@ -52,8 +52,11 @@ def test_com_04_deals_won_pct() -> None:
     assert deals_won_pct(3, 0) == 0.0
 
 
-def test_com_05_pipeline_total_stays_pending() -> None:
-    assert PENDING_COMMERCIAL is True
+def test_com_05_chart_total_includes_lost_and_is_empty_without_the_field() -> None:
+    official_total = 0 + 0 + 100
+    assert pipeline_chart_total(official_total) == 100
+    assert pipeline_chart_total(None) is None
+    assert pipeline_chart_total(float("nan")) is None
 
 
 def test_com_06_probability_scale_is_decided_per_column() -> None:

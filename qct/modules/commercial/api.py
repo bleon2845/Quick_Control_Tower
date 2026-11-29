@@ -13,6 +13,7 @@ from qct.modules.commercial.domain.compliance import (
     team_compliance_pct,
     team_compliance_series,
 )
+from qct.modules.commercial.domain.pipeline_total import pipeline_chart_total
 from qct.modules.commercial.domain.probability import (
     normalize_probability_column,
     probability_status,
@@ -31,6 +32,7 @@ __all__ = [
     "deals_won_pct",
     "monthly_owner_rates",
     "normalize_probability_column",
+    "pipeline_chart_total",
     "probability_status",
     "probability_status_column",
     "team_compliance_pct",

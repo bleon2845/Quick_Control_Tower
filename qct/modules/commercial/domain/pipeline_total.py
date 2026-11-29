@@ -1,7 +1,16 @@
-"""Marcador de COM-05.
+"""Total del gráfico de pipeline. Solo el total oficial, que ya incluye lo perdido."""
 
-El total del pipeline queda pendiente de Comercial.
-Este módulo no cambia el gráfico ni el respaldo abierto + ganado.
-"""
+from __future__ import annotations
 
-PENDING_COMMERCIAL = True
+
+def pipeline_chart_total(total_amount: object) -> float | None:
+    """El gráfico usa `totalAmount` (abierto + ganado + perdido). Si falta, queda vacío."""
+    if isinstance(total_amount, bool) or total_amount is None:
+        return None
+    try:
+        number = float(total_amount)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if number != number:
+        return None
+    return number
