@@ -6,6 +6,10 @@ Fecha de revisión: 2026-11-27. Alcance: `web/src/features/`, `web/src/shared/` 
 
 Las respuestas a las preguntas de este inventario están en la sección 6. Una fila «decidida» es la regla a implementar. Una fila «pendiente» es la recomendación, y no se implementa hasta que el área nombrada la confirme.
 
+## Paso 2
+
+Cierre del paso 2, 2026-11-28. Los 41 cálculos quedaron en Migrado. Las decisiones 1, 3, 7, 10, 12 y 16 se cerraron el 2026-11-28. No queda ninguna pendiente.
+
 Criterio de destino, según `docs/architecture/target-architecture.md` §8.2 y §10:
 
 - El dashboard no calcula negocio y no lee `raw`.
@@ -39,7 +43,7 @@ Los ejemplos numéricos de este documento son inventados.
 | Analytics | 6 |
 | Frontend | 0 |
 
-**Duplicados con fórmula distinta aún sin oficial: 3.** Son las filas de la sección 3 cuyo oficial sigue en «Pendiente»: cumplimiento de presupuesto, total del pipeline e In Full. Las demás filas de esa sección ya tienen fórmula oficial.
+**Duplicados con fórmula distinta aún sin oficial: 0.** Las tres fórmulas que faltaban (cumplimiento de presupuesto, total del pipeline e In Full) quedaron decididas el 2026-11-28.
 
 **Datos que hoy no existen: 0.** Cada cálculo usa filas que la API ya lee (`quickbooks_customer_bl_analytics`, presupuesto y P&L del análisis de finanzas, `finance_general_tariff_item`, `bigin_deal_analytics`, `bi_smart_services_report_all`, `kpi_in_full_novedad` más despachos, `warehouse_location`, `warehouse_storage_location`, cortes horarios de operational overview, corridas de EasyPost, ejecuciones de ETL). Ningún módulo necesita un pipeline nuevo para empezar por el backend. Sí hacen falta vistas o read models: el dato está, el agregado oficial no.
 
@@ -50,7 +54,7 @@ Revisado y dejado fuera del inventario, porque es formato, escala de eje o un co
 - Escalas de eje, anchos de barra y highlights de Operational Overview que llegan como flags (`highlightWaitingTime` y el resto).
 - Orden y paginación.
 - El formulario público de cotización valida importes; no muestra un margen ni un total calculado.
-- `quantityReceivedPctAccent` (95 / 90) no está conectado a ninguna pantalla. Queda en preguntas abiertas.
+- La tarjeta de cantidad recibida pinta `quantityReceivedStatus` (95 / 90). `quantityReceivedPctAccent` se borró.
 
 ## 2. Tablas por módulo
 
@@ -60,14 +64,14 @@ Columnas: ID, pantalla, archivo:línea, indicador, fórmula, entrada, depende de
 
 Rutas: `/platform/finances/dashboard`, `/platform/finances/billing`.
 
-Paso 2, 2026-11-27. Las reglas viven en `qct/modules/finance/` y la pantalla lee el campo nuevo. FIN-03 y FIN-04 no se tocaron.
+Paso 2, 2026-11-28. Las reglas viven en `qct/modules/finance/`. FIN-03 y FIN-04 usan `budgetComplianceStatus` y `complianceStatus`. `complianceRank` viaja aparte y no pinta. `FINANCE_PAYLOAD_VERSION` es `budget-compliance-1`.
 
 | ID | Estado |
 |---|---|
 | FIN-01 | Migrado |
 | FIN-02 | Migrado |
-| FIN-03 | Pendiente de Finanzas |
-| FIN-04 | Pendiente de Finanzas |
+| FIN-03 | Migrado |
+| FIN-04 | Migrado |
 | FIN-05 | Migrado |
 | FIN-06 | Migrado |
 | FIN-07 | Migrado |
@@ -105,7 +109,7 @@ Diferencias visibles frente a hoy:
 
 Ruta: `/platform/commercial/dashboard`.
 
-Paso 2, 2026-11-27. Las reglas viven en `qct/modules/commercial/` y la pantalla lee el campo nuevo. COM-05 no se tocó.
+Paso 2, 2026-11-28. Las reglas viven en `qct/modules/commercial/`. COM-05 usa solo `totalAmount`. `COMMERCIAL_PAYLOAD_VERSION` es `pipeline-total-1`.
 
 | ID | Estado |
 |---|---|
@@ -113,7 +117,7 @@ Paso 2, 2026-11-27. Las reglas viven en `qct/modules/commercial/` y la pantalla 
 | COM-02 | Migrado |
 | COM-03 | Migrado |
 | COM-04 | Migrado |
-| COM-05 | Pendiente de Comercial |
+| COM-05 | Migrado |
 | COM-06 | Migrado |
 | COM-07 | Migrado |
 
@@ -141,13 +145,13 @@ Diferencias visibles frente a hoy:
 
 Rutas: `/platform/customer-kpi/inbound`, `/platform/customer-kpi/outbound`. Settings no calcula; guarda novedades de on-time e in-full. No tiene bandas: el estado usa 95 y 99.
 
-Paso 2, 2026-11-27. Las reglas viven en `qct/modules/warehouse/` y la pantalla lee el campo nuevo. KPI-03 no se tocó. `quantityReceivedPctAccent` sigue sin conectar.
+Paso 2, 2026-11-28. KPI-03 lo calcula `in_full_monthly.py`. La tarjeta de cantidad recibida usa `quantityReceivedStatus`. `KPI_PAYLOAD_VERSION` es `in-full-received-1`.
 
 | ID | Estado |
 |---|---|
 | KPI-01 | Migrado |
 | KPI-02 | Migrado |
-| KPI-03 | Pendiente de Operaciones |
+| KPI-03 | Migrado |
 | KPI-04 | Migrado |
 | KPI-05 | Migrado |
 
@@ -158,14 +162,14 @@ Diferencias visibles frente a hoy:
 - Un atraso de 6 se pinta igual que un on-time de 94.
 - «OVER PICK» entra en sobrante. La tarjeta ya no usa su propia lista de textos.
 - La torta sale de la API. Con los filtros en All, 1 y 3 pedidos siguen en 25.0 y 75.0.
-- El gráfico mensual de In Full no cambia.
+- El In Full % mensual no cambia al filtrar tipo, responsable o estado. Agosto, con 2 pedidos y 1 novedad aprobada, sigue en 50 %. Julio, con 1 pedido denegado, queda en 0 %. Las novedades filtradas van en `filteredIssueOrders`.
 - Una respuesta vieja no trae los estados. La tarjeta queda sin color y no recalcula.
 
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | KPI-01 | Tarjetas on time e in full, inbound y outbound | `web/src/lib/kpiFormat.ts:19` | Estado del cumplimiento | `< 95` rojo, `>= 99` verde, entre ambos amarillo. Vacío o no numérico: rojo. | Porcentajes del summary: `on_time_pct`, `on_time_net_pct`, `in_full_pct`, `in_full_net_pct`. `GET /kpi/inbound/summary` y `GET /kpi/outbound/summary` (también el stream). | Cliente, año, mes y la variante neta si existe. | El porcentaje está en los servicios de KPI. Estas bandas no. No leen la configuración de `/platform/customer-kpi/settings`. | Alto | API. El estado sale de la regla vigente del cliente, no de una constante de UI. | Existen | 94.9 rojo, 95 amarillo, 99 verde, para el mismo cliente. | S |
 | KPI-02 | Tarjetas de atraso | `web/src/lib/kpiFormat.ts:26` | Estado del atraso | Aplica KPI-01 a `100 - late%`. Un atraso de 6 queda rojo; uno de 0.5 queda verde. | `late_pct`, `late_net_pct`. | Los mismos filtros. | El porcentaje está. La inversión no. | Alto | API. Misma regla que KPI-01. | Existen | Atraso 6 y on-time 94 deben contar la misma historia, si así se acuerda. | S |
-| KPI-03 | Outbound, análisis In Full, serie mensual | `web/src/features/customer-kpi/components/InFullAnalysisSection.tsx:158` | Pedidos con novedad, por estado, e In Full % | Cuenta pedidos distintos `cliente::pedido`. In Full = `max(despachados - aprobados, 0) / despachados * 100`, un decimal. El denominador puede salir de la serie de despachos (`monthlyDespatched`) y no de `totalOrders` del análisis. | `GET /kpi/outbound/in-full/analysis` (`monthly`, `yearRows`) y la serie de despachos del dashboard. Tablas `kpi_in_full_novedad` y despachos. | Filtros de página y, en el cliente, tipo, responsable y estado. | `services/kpi_in_full_analysis.py:260` usa la misma resta. El denominador del API es el del propio análisis, no el del gráfico de despachos. Con filtros de sección el cliente reagrupa `yearRows`. | Alto | Mixto. Mensual sin filtro de sección en `analytics`; el porcentaje filtrado en el read model. | Existen | Mismo mes y cliente, filtros en "Todos": el % del gráfico igual al `inFullPct` del API. Con un responsable, igual a un recálculo de servidor. | L |
+| KPI-03 | Outbound, análisis In Full, serie mensual | `qct/modules/warehouse/domain/in_full_monthly.py` | In Full % del mes | Denominador: pedidos despachados del análisis en ese mes, con los filtros de página. Numerador: esos pedidos menos los que tienen novedad Approved, Pending o Denied. Un decimal. Tipo, responsable y estado no cambian `inFullPct`. | `GET /kpi/outbound/in-full/analysis`, campo `monthly`. | Cliente, año y mes. | El servidor calcula la serie. `filteredIssueOrders` cuenta las novedades del filtro de sección sin tocar el porcentaje. | Alto | API. | Existen | Agosto con 2 pedidos y 1 aprobado: 50.0 con y sin filtro. Julio con 1 denegado: 0.0. Diez pedidos con 3 novedades: 70.0, también al filtrar responsable. | L |
 | KPI-04 | Tarjetas de faltante y sobrante | `web/src/features/customer-kpi/components/InFullAnalysisSection.tsx:61` y `:310` | Pedidos con faltante o sobrante, y su % | Clasifica el tipo por texto (`MISSING`, `SHORT`, `FALTANTE`, `EXCESS`, `OVERAGE`, `SOBRANTE`, o el texto exacto `OVER`). Cuenta pedidos distintos del subconjunto filtrado. `% = pedidos / totalOrders del API * 100`. | `yearRows` o `rows` del análisis. El total del denominador es el de la tarjeta que mandó el API. | Filtros de sección, además de los de la página. | `classify_issue_family` (`kpi_in_full.py:774`) también marca como sobrante todo texto que empieza por `OVER `. El cliente no. `_family_card` ya calcula órdenes y %. | Alto | API. El filtro de sección es parámetro, no un segundo pase en el navegador. | Existen | El tipo "OVER PICK" debe caer en la misma familia en tarjeta y en servidor. | M |
 | KPI-05 | In Full, torta por responsable o por estado | `web/src/features/customer-kpi/components/InFullAnalysisSection.tsx:215` | Participación de pedidos | Pedidos distintos por nombre. `% = tamaño / pedidos del conjunto filtrado * 100`, un decimal. Ordena por pedidos. | Las mismas filas del análisis. | Tipo, responsable, estado y la vista elegida. | `_share_rows` en `kpi_in_full_analysis.py:167` hace el mismo conteo, pero la pantalla no lo usa: reagrupa en el cliente. | Medio | API. | Existen | Dos responsables con 1 y 3 pedidos: 25.0 y 75.0. | M |
 
@@ -173,13 +177,13 @@ Diferencias visibles frente a hoy:
 
 Rutas: `/platform/brokerage/dashboard`, `/platform/brokerage/quotes`.
 
-Paso 2, 2026-11-27. Las reglas viven en `qct/modules/transport/` y `qct/modules/quotes/`. La recta es la de `qct/shared/trend.py`, la misma que Finanzas. TRA-02 y TRA-03 no se tocaron.
+Paso 2, 2026-11-28. TRA-02 y TRA-03 salen de `gpStatus` y `shareStatus`, escala 0 a 1. `TRANSPORT_PAYLOAD_VERSION` es `share-gp-1`. Las columnas de TransportGrid no son cumplimiento de presupuesto: no hay columnas COMPL % en esos payloads, así que no reciben la regla de Finanzas.
 
 | ID | Estado |
 |---|---|
 | TRA-01 | Migrado |
-| TRA-02 | Pendiente de Finanzas o Transporte |
-| TRA-03 | Pendiente de Finanzas o Transporte |
+| TRA-02 | Migrado |
+| TRA-03 | Migrado |
 | TRA-04 | Migrado |
 | TRA-05 | Migrado |
 | TRA-06 | Migrado |
@@ -193,7 +197,7 @@ Diferencias visibles frente a hoy:
 - El embudo muestra creadas, respondidas, abiertas y canceladas. La tercera barra deja de ser solo ganadas.
 - Si falta el total, la variación, el estado o el porcentaje, la celda queda vacía y no recalcula.
 - El color de crecimiento sale de la API; el cero pasa a neutro.
-- `bi_smart_services_report_all` no tiene columna de moneda. La decisión 16 sigue abierta.
+- Los importes de BI Smart y QuickApp están en USD (decisión 16, 2026-11-28). `bi_smart_services_report_all` no tiene columna de moneda.
 
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -212,6 +216,27 @@ Rutas: `/platform/warehouse/storage`, `/platform/operational-overview`. Receivin
 
 Operational Overview pinta peligro y prioridad con flags del API. Eso queda fuera.
 
+Paso 2, 2026-11-28. Las reglas viven en `qct/modules/warehouse/domain/` y la pantalla lee el campo nuevo. El correo llama `board_totals`.
+
+| ID | Estado |
+|---|---|
+| WH-01 | Migrado |
+| WH-02 | Migrado |
+| WH-03 | Migrado |
+| WH-04 | Migrado |
+| WH-05 | Migrado |
+| WH-06 | Migrado |
+| WH-07 | Migrado |
+| WH-08 | Migrado |
+
+Diferencias visibles frente a hoy:
+
+- La tarjeta de ocupación usa los racks del catálogo. Con 100 ubicaciones, 80 racks y 40 ocupados, pasa de 40 % y 60 libres a 50 % y 40 libres.
+- El porcentaje de cada pasillo se queda: ese denominador ya eran los racks del pasillo.
+- Un cliente en dos pasillos cuenta una sola vez en la tarjeta.
+- Si falta el campo, la tarjeta, el pico, el borde o el delta quedan vacíos.
+- No hay caché de respuesta. `WAREHOUSE_PAYLOAD_VERSION` es `rack-board-1` para una caché futura.
+
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | WH-01 | Storage, tarjeta de ocupación | `web/src/features/warehouse/components/storage/WarehouseStoragePage.tsx:80` | % de ocupación | `ocupadas / ubicaciones del catálogo * 100`. | `GET /warehouse/locations` (`locationCount`) y `GET /warehouse/locations/occupancy` (`occupiedCount`). Tablas `warehouse_location` y `warehouse_storage_location`. | Ningún filtro de usuario. El ocupado solo cuenta códigos de rack. | `warehouse_storage_occupancy._pct` calcula el % por pasillo: ocupadas del pasillo / racks del pasillo. El denominador de la tarjeta es el catálogo entero. No es la misma cifra. | Medio | Analytics. Snapshot del día de `etl_date`, con un solo denominador. | Existen | Catálogo 100 y racks ocupados 40: acordar si la tarjeta es 40 % o el % solo de racks. | M |
@@ -227,11 +252,25 @@ Operational Overview pinta peligro y prioridad con flags del API. Eso queda fuer
 
 Ruta: `/platform/rates`. Las tarifas de EasyPost llegan calculadas del backend. En el cliente solo está el avance del job.
 
+Paso 2, 2026-11-28. El porcentaje vive en `qct/modules/rates/` y viaja en el evento `progress`.
+
+| ID | Estado |
+|---|---|
+| RAT-01 | Migrado |
+
+El stream no guarda el JSON. `RATES_PAYLOAD_VERSION` es `progress-1` para una caché futura. Si falta `pct`, la barra queda vacía.
+
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | RAT-01 | Avance de la corrida | `web/src/features/rates/model/format.ts:22` | % de avance | `min(100, round(hechos / total * 100))`. Si el total es 0, 0. | Progreso del job en el stream de rates. | La corrida activa. | El job ya trae hechos y total. El porcentaje no. | Bajo | API. | Existen | 1 de 4 = 25. Total 0 = 0. | S |
 
 ### Otros
+
+Paso 2, 2026-11-28. `GET /etl/runs` agrega `durationSeconds`. Minutos y horas siguen siendo formato de la pantalla.
+
+| ID | Estado |
+|---|---|
+| OTH-01 | Migrado |
 
 | ID | Pantalla | Archivo:línea | Indicador | Fórmula | Entrada | Depende de | Backend | Riesgo | Destino | Datos | Prueba | Esfuerzo |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -243,20 +282,20 @@ La columna «Oficial» sigue la sección 6. Si dice «pendiente», la recomendac
 
 | Indicador | Dónde | Fórmulas | Oficial |
 |---|---|---|---|
-| Estado del cumplimiento de presupuesto | FIN-03 tarjeta TOTAL; FIN-04 tabla y heatmap; tarjetas por línea | Tarjeta TOTAL: 100 / 80. Tabla y heatmap: 90 / 98. Tarjetas por línea: verde solo el mayor, rojo solo el menor (`card_ranking_colors`). El porcentaje de fondo sí es el mismo (`budget_compliance_pct`). | Pendiente de Finanzas. Recomendación: una sola regla, 100 / 90 (verde desde 100, amarillo desde 90, rojo por debajo). El ranking mejor/peor queda como dato aparte, no como color. |
+| Estado del cumplimiento de presupuesto | FIN-03 tarjeta TOTAL; FIN-04 tabla y heatmap; tarjetas por línea | Tarjeta TOTAL: 100 / 80. Tabla y heatmap: 90 / 98. Tarjetas por línea: verde solo el mayor, rojo solo el menor (`card_ranking_colors`). El porcentaje de fondo sí es el mismo (`budget_compliance_pct`). | Decidido y migrado, 2026-11-28. >= 100 positive, >= 90 warning, por debajo negative. `complianceRank` no pinta. |
 | Estado del crecimiento | FIN-05 tabla; FIN-06 tarjeta; FIN-07 heatmap | Tabla: cualquier positivo es verde y el cero es neutro. Tarjeta: el cero es amarillo. Heatmap: verde solo desde 10 %. | Decidido: verde si es mayor que 0, rojo si es menor, neutro si es 0, en tarjeta, tabla y heatmap. La banda de 10 % no se usa salvo que se pida aparte. |
 | % Compliance de deals | COM-01 detalle contra el resumen del API | Resumen: deals del equipo / 80. Detalle: promedio de (deals del comercial / 20). | Decidido y migrado en Commercial. «Team Compliance» es el equipo contra 80. «Avg. Rep Compliance» es el promedio de los comerciales contra 20. |
-| Monto total del pipeline | COM-05 contra `commercial_kpi_matrix` | API: abierto + ganado + perdido. Respaldo del gráfico: abierto + ganado. | Pendiente de Comercial. Recomendación: el del backend, abierto + ganado + perdido. |
-| In Full % mensual | KPI-03 contra `kpi_in_full_analysis._monthly_series` | Hoy los dos hacen `max(despachados - aprobados, 0) / despachados`. El gráfico puede cambiar el denominador por la serie de despachos de otra tarjeta. Con esa resta, un pendiente o un denegado sigue dentro del In Full. | Pendiente de Operaciones. Recomendación: el denominador es el total del propio análisis. Un pedido pendiente o denegado no cuenta como In Full hasta que se resuelve. Eso cambia la resta actual, que solo quita los aprobados. |
+| Monto total del pipeline | COM-05 contra `commercial_kpi_matrix` | API: abierto + ganado + perdido. Respaldo del gráfico: abierto + ganado. | Decidido y migrado, 2026-11-28. El gráfico usa solo `totalAmount`. |
+| In Full % mensual | KPI-03 contra `kpi_in_full_analysis._monthly_series` | Hoy los dos hacen `max(despachados - aprobados, 0) / despachados`. El gráfico puede cambiar el denominador por la serie de despachos de otra tarjeta. Con esa resta, un pendiente o un denegado sigue dentro del In Full. | Decidido y migrado, 2026-11-28. El porcentaje usa los despachos del análisis y no cambia con los filtros de sección. Approved, Pending y Denied quedan fuera del In Full. |
 | Faltante y sobrante | KPI-04 contra `classify_issue_family` | El servidor trata como sobrante todo texto que empieza por "OVER ". El cliente solo el texto exacto "OVER", además de OVERAGE, EXCESS y SOBRANTE. | Decidido y migrado en Customer KPIs. «OVER PICK» es sobrante. |
 | % Won de gestión | COM-03 contra `conversionPct` del mismo owner | Gráfico: cada mes, cerrados / creados. API: un solo % con la suma del año. | Decidido y migrado en Commercial. El del mes va en la serie. El anual queda en `annualWonPct`, con otro nombre. |
-| Ocupación de bodega | WH-01 contra el % por pasillo | Tarjeta: racks ocupados / ubicaciones del catálogo. Pasillo: ocupadas / racks de ese pasillo. | Decidido: solo racks. Piso, muelle y el resto del catálogo no entran en el denominador. |
+| Ocupación de bodega | WH-01 contra el % por pasillo | Tarjeta: racks ocupados / ubicaciones del catálogo. Pasillo: ocupadas / racks de ese pasillo. | Decidido y migrado en Warehouse. Solo racks. Piso, muelle y el resto del catálogo no entran en el denominador. |
 | Tendencia lineal | FIN-02 y el YTD de finanzas, contra TRA-04 | Finanzas: todos los meses, incluido el abierto. Transporte: el mes parcial no entra en la pendiente. | Decidido: el mes en curso queda fuera, como hoy en Transporte. La recta de Finanzas usa la misma regla. |
 | Total y MoM de clientes por cantidad de líneas | FIN-01 contra `build_customer_bl_count_heatmap` | Coinciden, incluido el caso de mes anterior en cero. | Puede quedar la del backend. El cliente solo repite el cálculo si falta la fila. |
 | % Won de deals creados y % de deals del pipeline | COM-02 y COM-04 | Coinciden con el API, a un decimal. El cliente ya no los recalcula. | La del API, migrada en Commercial. |
 | Variación de transporte | TRA-01 contra `_ratio` | Coinciden: dividen por el valor absoluto del anterior. | La del backend, aplicada también al total de líneas. |
-| Delta del tablero horario | WH-07 contra el correo | Coinciden: suma, o vacío si falta algún delta. | Una sola función en el read model, usada por pantalla y correo. |
-| In Full cuando los filtros de sección están en Todos y el denominador no se sustituye | KPI-03 | La resta coincide con el API. | La del API, sin un segundo pase en el navegador. |
+| Delta del tablero horario | WH-07 contra el correo | Coinciden: suma, o vacío si falta algún delta. | Decidido y migrado en Warehouse. `board_totals` la usan la pantalla y el correo. |
+| In Full % mensual y los filtros de sección | KPI-03 | El porcentaje usa los despachos del análisis. Tipo, responsable y estado no lo cambian. | La del API. Las novedades filtradas van en `filteredIssueOrders`. |
 
 ## 4. Read models y vistas
 
@@ -266,7 +305,7 @@ Solo nombres y responsabilidad. Sin código.
 
 | Read model | Responsabilidad |
 |---|---|
-| `budget_compliance_status` | Porcentaje y un solo estado para tarjeta, tabla y heatmap. La recomendación, pendiente de Finanzas, es verde desde 100, amarillo desde 90 y rojo por debajo. El ranking mejor/peor viaja como dato aparte, no como ese color (FIN-03, FIN-04). |
+| `budget_compliance_status` | >= 100 positive, >= 90 warning, por debajo negative. `complianceRank` no pinta (FIN-03, FIN-04). |
 | `growth_status` | Estado único: verde si es mayor que 0, rojo si es menor, neutro si es 0. Sin banda de 10 % (FIN-05, FIN-06, FIN-07). |
 | `customer_bl_heatmap` | Matriz ya hecha, con fila Total y MoM. El cliente no suma (FIN-01). |
 | `alert_counts` | Los tres conteos y su suma (FIN-08). |
@@ -288,7 +327,7 @@ Endpoints que pasarían a devolver la cifra lista: `GET /finance/summary`, `GET 
 |---|---|
 | `deals_created` | Creados, ganados y dos cumplimientos con nombre propio: «Team Compliance» (equipo contra 80) y «Avg. Rep Compliance» (promedio de comerciales contra 20). El mes de lo abierto es la creación; el de lo ganado es el cierre (COM-01, COM-02, COM-07). |
 | `monthly_management` | % Won de cada mes en la serie. El % del año va en otra columna, con otro nombre (COM-03). |
-| `pipeline_by_owner` | Total recomendado: abierto + ganado + perdido, pendiente de que Comercial lo confirme. % de monto, % de deals y rankings (COM-04, COM-05). |
+| `pipeline_by_owner` | El gráfico usa `totalAmount` (abierto + ganado + perdido). % de monto, % de deals y rankings (COM-04, COM-05). |
 | `priority_work` | Probabilidad normalizada a 0–100 en el backend, y el estado sobre esa escala (COM-06). |
 
 | Vista o mart | Responsabilidad |
@@ -304,8 +343,8 @@ Inbound, outbound e in-full son operación de almacén. El read model vive en `w
 
 | Read model | Responsabilidad |
 |---|---|
-| `kpi_summary_status` | On-time, in-full y atraso. Hoy las bandas son 95 y 99 en el dominio, porque Settings no guarda umbrales. `quantityReceivedPctAccent` sigue sin conectar (KPI-01, KPI-02). |
-| `in_full_analysis` | Faltante y sobrante con la familia del servidor, incluido «OVER PICK» como sobrante. La participación sale de la API. Pendiente de Operaciones: el denominador mensual y la resta de pendientes y denegados (KPI-03, KPI-04, KPI-05). |
+| `kpi_summary_status` | On-time, in-full y atraso con 95 y 99. Cantidad recibida con 95 y 90 en `quantityReceivedStatus` (KPI-01, KPI-02, decisión 10). |
+| `in_full_analysis` | Faltante, sobrante y la serie mensual. El In Full excluye Approved, Pending y Denied y no cambia con el filtro de sección (KPI-03, KPI-04, KPI-05). |
 
 | Vista o mart | Responsabilidad |
 |---|---|
@@ -318,7 +357,7 @@ Endpoints: `GET /kpi/inbound/summary`, `GET /kpi/outbound/summary`, `GET /kpi/ou
 
 | Read model | Responsabilidad |
 |---|---|
-| `service_summary` | Totales, participación, GP y variación (TRA-01, TRA-02, TRA-03, TRA-08). El 15 % de GP es configuración, no una constante. Las bandas de participación tampoco quedan fijas en el código; el número lo confirman Finanzas o Transporte. |
+| `service_summary` | Totales, `shareStatus`, `gpStatus` y variación (TRA-01, TRA-02, TRA-03, TRA-08). Escala 0 a 1. Defecto 0.15, 0.25 y 0.10, sustituible por entorno. |
 | `service_trend` | Recta solo con meses cerrados, y suma de líneas según el modo (TRA-04, TRA-05). |
 
 | Vista o mart | Responsabilidad |
@@ -370,76 +409,62 @@ Se mantiene Finance → Commercial → Customer KPIs → Transportation → Rate
 
 ### Finance
 
-FIN-01, FIN-02, FIN-05, FIN-06, FIN-07, FIN-08, FIN-09, FIN-10 y FIN-11 quedaron migrados en el paso 2. Sigue pendiente:
-
-1. FIN-03 y FIN-04. Una sola banda de cumplimiento en cuanto Finanzas confirme 100/90. El ranking mejor/peor no pinta la tarjeta.
-
-El tarifario no tiene columna de moneda. FIN-09 suma los costos semanales. La decisión 16 sigue abierta para el resto de los importes.
+FIN-01 a FIN-11 quedaron migrados. El cumplimiento es una sola regla (100 / 90) y el ranking no pinta. Los importes de QuickBooks están en USD. El tarifario no tiene columna de moneda; si aparece otra moneda, se conserva antes de sumar.
 
 ### Commercial
 
-Paso 2, 2026-11-27. COM-01, COM-02, COM-03, COM-04, COM-06 y COM-07 quedaron migrados. Sigue pendiente:
-
-1. COM-05. El total del gráfico sigue con el respaldo abierto + ganado hasta que Comercial confirme abierto + ganado + perdido.
+COM-01 a COM-07 quedaron migrados. El gráfico usa `totalAmount`. Los importes de Bigin están en USD.
 
 `bigin_deal_analytics` sigue siendo la fuente. No hay pipeline nuevo.
 
 ### Customer KPIs
 
-Paso 2, 2026-11-27. KPI-01, KPI-02, KPI-04 y KPI-05 quedaron migrados. Sigue pendiente:
+KPI-01 a KPI-05 quedaron migrados. La serie mensual sale del servidor. La cantidad recibida usa bandas 95 y 90.
 
-1. KPI-03. El gráfico mensual conserva su denominador hasta que Operaciones confirme el total del análisis.
-2. `quantityReceivedPctAccent`. Sigue sin usar. No se conecta ni se borra.
-
-Settings no guarda bandas. El estado usa 95 y 99. La tabla `kpi_customer_band` queda propuesta y no creada. Los pedidos y `kpi_in_full_novedad` siguen siendo la fuente.
+Settings no guarda bandas de on-time e in-full. Esas siguen en 95 y 99. La tabla `kpi_customer_band` queda propuesta y no creada. Los pedidos y `kpi_in_full_novedad` siguen siendo la fuente.
 
 ### Transportation
 
-Paso 2, 2026-11-27. TRA-01, TRA-04, TRA-05, TRA-06, TRA-07 y TRA-08 quedaron migrados. Sigue pendiente:
+TRA-01 a TRA-08 quedaron migrados. GP y participación usan la escala 0 a 1 y se pueden sustituir por entorno. Los importes de BI Smart y QuickApp están en USD.
 
-1. TRA-02 y TRA-03. Las bandas de participación y el GP desde 15 % esperan el número de Finanzas o Transporte. El marcador `PENDING_THRESHOLDS` no pinta la pantalla.
-
-`bi_smart_services_report_all` no tiene columna de moneda. La suma sigue como hoy. El marco de Primus conserva la clave `brokerage`. El contrato nuevo se versiona con `TRANSPORT_PAYLOAD_VERSION` (`trend-funnel-1`) para un caché de respuesta que todavía no existe.
+`bi_smart_services_report_all` no tiene columna de moneda. El marco de Primus conserva la clave `brokerage`. `TRANSPORT_PAYLOAD_VERSION` es `share-gp-1`. TransportGrid no pinta cumplimiento de presupuesto: esas tablas no traen columnas COMPL %.
 
 ### Rates
 
-RAT-01 al final. No hay una cifra de tarifa calculada en el navegador.
+Paso 2, 2026-11-28. RAT-01 quedó migrado. El evento `progress` trae `pct` junto a hechos y total. `RATES_PAYLOAD_VERSION` es `progress-1`. El stream no cachea el JSON.
 
 ### Warehouse, para cerrar
 
-1. WH-01 y WH-02. El denominador es solo racks.
-2. WH-07, para que pantalla y correo no se copien la suma.
-3. WH-03, WH-04 y WH-05, en el mismo snapshot. Multi-SKU cuenta por SKU aunque haya un solo cliente.
-4. WH-06 y WH-08.
+Paso 2, 2026-11-28. WH-01 a WH-08 quedaron migrados. La ocupación de la tarjeta es racks ocupados / racks del catálogo. El correo y la pantalla usan `board_totals`. `WAREHOUSE_PAYLOAD_VERSION` es `rack-board-1`. No hay caché de respuesta.
 
 Receiving no entra en esta cola: el ejemplo de ASN abierto ya está en `qct/modules/warehouse/`.
 
 ### Otros
 
-OTH-01, en `ops`, cuando se toque la pantalla de ETL. No bloquea a Finanzas.
+Paso 2, 2026-11-28. OTH-01 quedó migrado en `GET /etl/runs` como `durationSeconds`. El formato en minutos u horas sigue en la pantalla. No se creó un módulo nuevo.
 
 ## 6. Decisiones
 
-Registradas el 2026-11-27 a partir de las recomendaciones de negocio. «Decidida» se implementa así. «Pendiente» no se implementa hasta la confirmación.
+Registradas el 2026-11-27 y cerradas el 2026-11-28. No queda ninguna fila pendiente.
 
 | # | Tema | Estado | Regla |
 |---|---|---|---|
-| 1 | Estado del cumplimiento de presupuesto | Pendiente de Finanzas | Una sola regla en tarjeta, tabla y heatmap. Recomendación: verde desde 100, amarillo desde 90, rojo por debajo. El ranking mejor/peor queda como dato aparte, no como color. |
+| 1 | Estado del cumplimiento de presupuesto | Decidida y migrada en Finanzas, 2026-11-28 | Una sola regla: >= 100 `positive`, >= 90 `warning`, por debajo `negative`, vacío sin estado. Igual en la tarjeta TOTAL, las tarjetas por línea, las celdas y el heatmap YTD. El ranking viaja en `complianceRank` (`best`, `worst` o null) y no pinta. |
 | 2 | Color del crecimiento | Decidida y migrada en Finanzas y Transporte | Verde si es mayor que 0, rojo si es menor, neutro si es 0. La banda de 10 % no se usa. El estado viaja como `positive`, `negative` o `neutral`. |
-| 3 | Total del pipeline | Pendiente de Comercial | Usar abierto + ganado + perdido, que es el total del backend. El gráfico deja de sumar solo abierto + ganado. |
+| 3 | Total del pipeline | Decidida y migrada en Commercial, 2026-11-28 | Abierto + ganado + perdido, el `totalAmount` del backend. El gráfico no usa `pipelineTotal` ni abierto + ganado. Si falta `totalAmount`, el punto queda vacío. |
 | 4 | % Compliance en modo detalle | Decidida y migrada en Commercial | Dos indicadores: «Team Compliance» (el equipo contra 80) y «Avg. Rep Compliance» (el promedio de los comerciales contra 20). |
 | 5 | % Won en gestión mensual | Decidida y migrada en Commercial | La serie mensual muestra el % del mes. El anual va en otra columna, con su propio nombre. |
 | 6 | Fecha que define el mes de un deal | Decidida y se mantiene en Commercial | Se mantiene la regla actual: creación para los abiertos y cierre para los ganados. |
-| 7 | Denominador y composición del In Full | Pendiente de Operaciones | El denominador es el total del propio análisis, no la serie de despachos. Un pedido pendiente o denegado no cuenta como In Full hasta que se resuelve. Hoy el código solo resta los aprobados, así que esta frase cambia el numerador. |
+| 7 | Denominador y composición del In Full | Decidida y migrada en Customer KPIs, 2026-11-28 | El porcentaje mensual usa cliente, año y mes. Denominador: pedidos despachados del análisis en ese mes. Numerador: esos pedidos menos los que tienen novedad Approved, Pending o Denied. Tipo, responsable y estado cambian las novedades, el faltante, el sobrante y la participación, no el `inFullPct`. Las novedades filtradas van en `filteredIssueOrders`. |
 | 8 | «OVER PICK» | Decidida y migrada en Customer KPIs | Es sobrante, como ya hace el servidor. La pantalla usa esa clasificación. |
 | 9 | Bandas 95/99 de on-time e in-full | Decidida y migrada en Customer KPIs | Salen de Customer KPI Settings por cliente. Si el cliente no tiene valor, el defecto es 95 y 99. Hoy Settings no tiene el campo, así que el defecto vive en el dominio. |
-| 10 | `quantityReceivedPctAccent` (95/90) | Decidida como cierre, con dos salidas válidas | Se usa en la tarjeta de cantidad recibida, o se borra. No queda código sin uso. |
+| 10 | Cantidad recibida | Decidida y migrada en Customer KPIs, 2026-11-28 | `quantityReceivedStatus`: >= 95 `positive`, >= 90 `warning`, por debajo `negative`, vacío sin estado. Bandas fijas, distintas de 95/99. La función `quantityReceivedPctAccent` se borró. |
 | 11 | Mes en curso en la recta de tendencia | Decidida y migrada en Finanzas y Transporte | El mes calendario en curso queda fuera de la pendiente. El punto se dibuja. Un mes cerrado permanece en la recta. |
-| 12 | Umbrales de GP % y participación | Pendiente de Finanzas o Transporte | El 15 % de GP es el valor inicial, guardado como configuración, no como constante del frontend. Las bandas de participación (hoy 10 % y 25 %) siguen el mismo criterio; falta el número. |
-| 13 | Denominador de la ocupación | Decidida | Solo racks. Piso, muelle y otras ubicaciones no entran, porque no se ocupan igual. |
-| 14 | Multi-SKU con un solo cliente | Decidida | Cuenta igual. Lo que se mide es el SKU, no cuántos clientes hay en la ubicación. |
+| 12 | Umbrales de GP % y participación | Decidida y migrada en Transporte, 2026-11-28 | Escala 0 a 1, la del panel. GP sano desde 0.15 (`gpStatus`, solo con costo). Participación `positive` desde 0.25, `neutral` desde 0.10, `negative` por debajo (`shareStatus`). Se pueden sustituir con `QCT_TRANSPORT_GP_HEALTHY_PCT`, `QCT_TRANSPORT_SHARE_POSITIVE_PCT` y `QCT_TRANSPORT_SHARE_NEUTRAL_PCT`. |
+| 13 | Denominador de la ocupación | Decidida y migrada en Warehouse | Solo racks. Piso, muelle y otras ubicaciones no entran, porque no se ocupan igual. |
+| 14 | Multi-SKU con un solo cliente | Decidida y migrada en Warehouse | Cuenta igual. Lo que se mide es el SKU, no cuántos clientes hay en la ubicación. |
 | 15 | Canceladas en el embudo | Decidida y migrada en Transporte | Cuarto estado. No entran en abiertas ni en respondidas. |
-| 16 | Moneda | Pendiente de confirmar | Hay que confirmar que finanzas, pipeline y transporte están en USD. Si no, el read model conserva la moneda y no suma importes de monedas distintas. |
+| 16 | Moneda | Decidida, 2026-11-28 | Los importes de Finanzas (QuickBooks), del pipeline (Bigin) y de Transporte (BI Smart y QuickApp) están en USD. Las sumas actuales son correctas. Si una fuente llega después en otra moneda, hay que conservar la moneda antes de sumar. No hubo cambio de código. |
 | 17 | Escala de la probabilidad | Decidida y migrada en Commercial | Siempre 0–100, normalizada en el backend. Las bandas 50 / 75 / 90 se leen sobre esa escala. |
 
-Quedan seis confirmaciones antes de codificar lo que depende de ellas: Finanzas (1 y, junto con Transporte, 12), Comercial (3), Operaciones (7), la moneda (16) y si la tarjeta de cantidad recibida se pinta o la función se borra (10). El resto de esta sección ya puede guiar el read model.
+La sección 6 no tiene filas pendientes. Las 17 decisiones están decididas y, salvo la moneda (solo documentación), migradas.
