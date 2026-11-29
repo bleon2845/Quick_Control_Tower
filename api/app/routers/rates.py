@@ -26,6 +26,7 @@ from api.app.services.rates.upload_service import (
     get_template_bytes,
     preview_rates_file,
 )
+from qct.modules.rates.api import progress_payload
 from services.easypost_rates_service import read_rates_file, replace_master_rates
 
 router = APIRouter(
@@ -50,9 +51,8 @@ async def _run_with_sse(
     queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue()
 
     def progress(done: int, total: int) -> None:
-        payload: dict[str, Any] = {"done": done, "total": total}
-        if progress_message and done == 0 and total > 0:
-            payload["message"] = progress_message
+        message = progress_message if progress_message and done == 0 and total > 0 else None
+        payload = progress_payload(done, total, message)
         loop.call_soon_threadsafe(queue.put_nowait, ("progress", payload))
 
     def thread_target() -> None:

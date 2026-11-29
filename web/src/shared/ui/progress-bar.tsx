@@ -2,22 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 
-function progressPct(done: number, total: number): number {
-  if (total <= 0) return 0;
-  return Math.min(100, Math.round((done / total) * 100));
-}
-
 type ProgressBarProps = {
-  done: number;
-  total: number;
+  pct: number | null;
   message?: string;
   label: string;
   countLabel: string;
 };
 
-export function ProgressBar({ done, total, message, label, countLabel }: ProgressBarProps) {
-  const pct = progressPct(done, total);
-  const bucket = Math.floor(pct / 10);
+export function ProgressBar({ pct, message, label, countLabel }: ProgressBarProps) {
+  const shown = pct == null ? 0 : Math.min(100, Math.max(0, pct));
+  const bucket = Math.floor(shown / 10);
   const [announced, setAnnounced] = useState("");
   const bucketRef = useRef<number | null>(null);
   const messageRef = useRef<string | undefined>(undefined);
@@ -38,14 +32,14 @@ export function ProgressBar({ done, total, message, label, countLabel }: Progres
       <div
         className="h-1.5 overflow-hidden rounded-full bg-cabina-s3"
         role="progressbar"
-        aria-valuenow={pct}
+        aria-valuenow={pct ?? undefined}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={label}
       >
         <div
           className="h-full rounded-full bg-cabina-y transition-[width] duration-300 motion-reduce:transition-none"
-          style={{ width: `${pct}%` }}
+          style={{ width: `${shown}%` }}
         />
       </div>
       <p className="text-[12px] tabular-nums text-cabina-t2">{countLabel}</p>

@@ -19,11 +19,6 @@ export function formatRatesStamp(iso: string | null, locale: string): string {
   return `${day}, ${time}`;
 }
 
-export function progressPct(done: number, total: number): number {
-  if (total <= 0) return 0;
-  return Math.min(100, Math.round((done / total) * 100));
-}
-
 export function runStatusTone(status: string): BadgeTone {
   if (status === "success") return "pos";
   if (status === "error") return "neg";
