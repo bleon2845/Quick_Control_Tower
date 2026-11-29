@@ -164,7 +164,7 @@ export default function EtlStatusDesk() {
                         <td className="whitespace-nowrap px-3"><StatusBadge label={statusKey ? t(statusKey) : run.status || "—"} tone={runTone(run.status)} /></td>
                         <td className="whitespace-nowrap px-3 text-cabina-t1">{formatLastSyncDateTime(run.startedAt, locale) ?? "—"}</td>
                         <td className="whitespace-nowrap px-3 text-cabina-t1">{formatLastSyncDateTime(run.finishedAt, locale) ?? "—"}</td>
-                        <td className="whitespace-nowrap px-3 text-right tabular-nums text-cabina-t1">{formatDuration(run.startedAt, run.finishedAt)}</td>
+                        <td className="whitespace-nowrap px-3 text-right tabular-nums text-cabina-t1">{formatDuration(run.durationSeconds)}</td>
                         <td className="whitespace-nowrap px-3 text-right font-semibold tabular-nums text-cabina-t1">{formatRows(run.rowsUpserted, locale)}</td>
                         <td className="whitespace-nowrap px-3 text-cabina-t1">{trigger}</td>
                         <td className="max-w-[16rem] truncate px-3 text-[12px] text-cabina-t2" title={errorText || undefined}>{errorText ? truncateError(errorText) : "—"}</td>

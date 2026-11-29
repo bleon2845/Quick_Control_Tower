@@ -19,11 +19,9 @@ export function formatRows(value: number, locale: string): string {
   return new Intl.NumberFormat(locale === "es" ? "es-CO" : "en-US").format(value);
 }
 
-export function formatDuration(startedAt: string | null, finishedAt: string | null): string {
-  if (!startedAt || !finishedAt) return "—";
-  const ms = Date.parse(finishedAt) - Date.parse(startedAt);
-  if (!Number.isFinite(ms) || ms < 0) return "—";
-  const minutes = ms / 60_000;
+export function formatDuration(durationSeconds: number | null | undefined): string {
+  if (durationSeconds == null || !Number.isFinite(durationSeconds)) return "—";
+  const minutes = durationSeconds / 60;
   if (minutes < 60) return `${minutes.toFixed(1)} min`;
   return `${(minutes / 60).toFixed(1)} h`;
 }

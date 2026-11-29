@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 
 from api.app.dependencies import AuthContext, require_company_user, require_page_access
 from services.etl.etl_status import ACTIVE_ETL_PIPELINES, classify_etl_health
-from services.etl.sync_run_log import fetch_recent_runs, serialize_etl_last_sync, serialize_etl_run
+from services.etl.sync_run_log import fetch_recent_runs, serialize_etl_last_sync, serialize_etl_run, with_duration
 
 router = APIRouter(
     prefix="/etl",
@@ -60,7 +60,13 @@ def list_etl_runs(
     del auth
     since = datetime.now(timezone.utc) - timedelta(days=days)
     rows = fetch_recent_runs(limit=_MAX_RUNS, since=since)
+    runs = []
+    for row in rows:
+        payload = serialize_etl_run(row)
+        if payload is None:
+            continue
+        runs.append(with_duration(payload, row.get("started_at"), row.get("finished_at")))
     return {
         "days": days,
-        "runs": [serialize_etl_run(row) for row in rows],
+        "runs": runs,
     }

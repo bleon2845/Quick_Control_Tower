@@ -6,6 +6,7 @@ export type EtlRun = {
   status: string;
   startedAt: string | null;
   finishedAt: string | null;
+  durationSeconds?: number | null;
   rowsUpserted: number;
   errorMessage: string | null;
   triggeredBy: string | null;

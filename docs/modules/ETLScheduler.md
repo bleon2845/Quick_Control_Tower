@@ -466,6 +466,8 @@ for r in fetch_recent_runs(limit=20):
 `triggered_by=scheduler` = cron. `manual` = CLI / `docker compose exec|run`.  
 `finished_at` está en UTC; restar 5 h para Colombia.
 
+`GET /etl/runs` agrega `durationSeconds` (fin − inicio, en segundos). Si el fin es anterior al inicio, o falta una marca, el campo queda vacío. La pantalla sigue mostrando minutos u horas. No hay caché de esa lista.
+
 ---
 
 ## 7. Relación con otros docs
