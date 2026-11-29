@@ -13,6 +13,10 @@ from qct.modules.finance.api import (
     alert_count,
     closed_month_trend,
     column_totals,
+    budget_compliance_status,
+    compliance_ranks,
+    compliance_status_matrix,
+    compliance_status_rows,
     growth_status,
     growth_status_rows,
     month_growth_pct,
@@ -23,7 +27,6 @@ from qct.modules.finance.api import (
     warehouse_series_fields,
 )
 from qct.modules.finance.domain.billing_series import sparkline
-from qct.modules.finance.domain.compliance import PENDING_FINANCE
 from qct.modules.finance.domain.growth import parse_display_pct
 from services.finance_bl_lines import BL_FTL, BL_TRANSFER
 from services.finance_customer_summary import build_customer_bl_count_heatmap
@@ -199,6 +202,8 @@ def test_finance_chart_and_table_contracts_keep_existing_fields() -> None:
     assert page["columns"] == ["BL", "Jan 2026 Δ%", "Amount"]
     assert "growthStatus" not in page["rows"][0]
     assert page["growthStatus"] == [{"Jan 2026 Δ%": "positive"}]
+    assert page["complianceStatus"] == [{}]
+    assert "complianceStatus" not in page["rows"][0]
     assert page["totalRows"] == 1
 
     series = warehouse_series_fields(
@@ -215,4 +220,27 @@ def test_finance_chart_and_table_contracts_keep_existing_fields() -> None:
     assert series["receivingSparkline"] == [4.0, 9.0]
     assert series["storageSparkline"] == []
     assert series["outboundSparkline"] == [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-    assert PENDING_FINANCE is True
+
+
+def test_fin_03_and_fin_04_share_one_status_and_rank_does_not_paint() -> None:
+    assert budget_compliance_status(89.9) == "negative"
+    assert budget_compliance_status(90) == "warning"
+    assert budget_compliance_status(100) == "positive"
+    assert budget_compliance_status(None) is None
+
+    for value, expected in ((89.9, "negative"), (90, "warning"), (100, "positive")):
+        card = budget_compliance_status(value)
+        table = compliance_status_rows(
+            ["% COMPLIANCE FORECAST"],
+            [{"% COMPLIANCE FORECAST": f"{value}%"}],
+            numeric_rows=[{"% COMPLIANCE FORECAST": value}],
+        )
+        heatmap = compliance_status_matrix([[value]])
+        assert card == table[0]["% COMPLIANCE FORECAST"] == heatmap[0][0] == expected
+
+    ranks = compliance_ranks(["A", "B"], [89.9, 100])
+    assert ranks == {"A": "worst", "B": "best"}
+    assert budget_compliance_status(100) == "positive"
+    assert budget_compliance_status(89.9) == "negative"
+    assert compliance_ranks(["A"], [100]) == {"A": None}
+    assert compliance_ranks(["A", "B"], [90, 90]) == {"A": None, "B": None}

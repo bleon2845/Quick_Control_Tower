@@ -12,6 +12,8 @@ import pandas as pd
 from qct.modules.finance.api import (
     closed_month_trend,
     growth_status_matrix,
+    compliance_status_matrix,
+    compliance_status_rows,
     growth_status_rows,
     quotes_won_history_payload,
     warehouse_series_fields,
@@ -161,12 +163,12 @@ def _ytd_monthly_chart(year: int, month: int) -> dict[str, Any]:
 def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
     ytd = build_ytd_executed_by_bl(year, month)
     if ytd.empty:
-        return {"columns": [], "rows": [], "growthStatus": []}
+        return {"columns": [], "rows": [], "growthStatus": [], "complianceStatus": []}
 
     analysis_table = build_ytd_executed_analysis_table(ytd)
     display = ytd_executed_growth_table_for_display(analysis_table)
     if display.empty:
-        return {"columns": [], "rows": [], "growthStatus": []}
+        return {"columns": [], "rows": [], "growthStatus": [], "complianceStatus": []}
 
     columns = [str(col) for col in display.columns]
     rows: list[dict[str, str]] = []
@@ -186,6 +188,7 @@ def _ytd_executed_table_payload(year: int, month: int) -> dict[str, Any]:
         "columns": columns,
         "rows": rows,
         "growthStatus": growth_status_rows(columns, rows, numeric_rows=numeric_rows),
+        "complianceStatus": compliance_status_rows(columns, rows, numeric_rows=numeric_rows),
     }
 
 
@@ -220,6 +223,7 @@ def _ytd_heatmap_chart(
             "months": [],
             "values": [],
             "pctValues": [],
+            "complianceStatus": [],
             "customerCounts": [],
             "avgRevenue": [],
         }
@@ -244,6 +248,7 @@ def _ytd_heatmap_chart(
         "months": months,
         "values": z_matrix,
         "pctValues": pct_matrix,
+        "complianceStatus": compliance_status_matrix(pct_matrix),
         "customerCounts": customer_counts,
         "avgRevenue": avg_revenue_matrix(aligned_amounts, customer_counts),
     }

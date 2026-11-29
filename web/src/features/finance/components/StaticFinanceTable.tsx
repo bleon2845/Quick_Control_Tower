@@ -4,7 +4,7 @@ import TableCsvExportButton from "@/shared/ui/table-csv-export-button";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { EmptyState } from "@/shared/ui/state-message";
 import { FinanceRowsTable } from "@/features/finance/components/FinanceRowsTable";
-import type { FinanceGrowthStatus } from "@/types/finance";
+import type { FinanceComplianceStatus, FinanceGrowthStatus } from "@/types/finance";
 
 type StaticFinanceTableProps = {
   title: string;
@@ -12,13 +12,14 @@ type StaticFinanceTableProps = {
   rows: Array<Record<string, string | number | null | undefined>>;
   columns?: string[];
   growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+  complianceStatus?: Array<Record<string, FinanceComplianceStatus | null>>;
   downloadFilename?: string;
 };
 
 const csvClass =
   "inline-flex h-8 items-center gap-1 rounded-lg border border-cabina-b2 bg-cabina-s1 px-3 text-[13px] font-medium text-cabina-t1";
 
-export function StaticFinanceTable({ title, showTitle = false, rows, columns: columnsProp, growthStatus, downloadFilename }: StaticFinanceTableProps) {
+export function StaticFinanceTable({ title, showTitle = false, rows, columns: columnsProp, growthStatus, complianceStatus, downloadFilename }: StaticFinanceTableProps) {
   const { t } = useTranslation();
   const columns = columnsProp && columnsProp.length > 0 ? columnsProp : rows[0] ? Object.keys(rows[0]) : [];
 
@@ -56,7 +57,7 @@ export function StaticFinanceTable({ title, showTitle = false, rows, columns: co
       {rows.length === 0 ? (
         <EmptyState title={t("finance.board.tableEmptyTitle")} detail={t("finance.board.tableEmptyDetail")} />
       ) : (
-        <FinanceRowsTable columns={columns} rows={rows as Array<Record<string, unknown>>} growthStatus={growthStatus} />
+        <FinanceRowsTable columns={columns} rows={rows as Array<Record<string, unknown>>} growthStatus={growthStatus} complianceStatus={complianceStatus} />
       )}
     </section>
   );

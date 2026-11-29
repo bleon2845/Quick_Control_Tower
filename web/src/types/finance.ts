@@ -32,6 +32,10 @@ export type FinanceTableMeta = { totalRows: number };
 
 export type FinanceGrowthStatus = "positive" | "negative" | "neutral";
 
+export type FinanceComplianceStatus = "positive" | "warning" | "negative";
+
+export type FinanceComplianceRank = "best" | "worst";
+
 export type FinanceVariationStatus = "positive" | "negative";
 
 export type FinanceYtdBlCard = {
@@ -41,6 +45,8 @@ export type FinanceYtdBlCard = {
   avgGrowthPct: number | null;
   avgGrowthStatus?: FinanceGrowthStatus | null;
   budgetCompliancePct?: number | null;
+  budgetComplianceStatus?: FinanceComplianceStatus | null;
+  complianceRank?: FinanceComplianceRank | null;
   accentColor: string;
 };
 
@@ -116,6 +122,7 @@ export type FinanceDashboard = {
     avgGrowthPct: number | null;
     avgGrowthStatus?: FinanceGrowthStatus | null;
     budgetCompliancePct?: number | null;
+    budgetComplianceStatus?: FinanceComplianceStatus | null;
   } | null;
   compliance?: FinanceCompliance | null;
   complianceGauges?: FinanceComplianceGauges | null;
@@ -123,6 +130,7 @@ export type FinanceDashboard = {
     columns: string[];
     rows: Record<string, string>[];
     growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+    complianceStatus?: Array<Record<string, FinanceComplianceStatus | null>>;
   };
   quotesCards?: FinanceMetricCard[];
   customerCards?: FinanceMetricCard[];
@@ -141,6 +149,7 @@ export type FinanceDashboard = {
     values: number[][];
     /** Budget compliance % per BL/month (pct_execution from QuickBooks analytics). */
     pctValues?: (number | null)[][];
+    complianceStatus?: (FinanceComplianceStatus | null)[][];
     /** Distinct invoiced customers per BL/month. */
     customerCounts?: number[][];
     /** Average invoiced revenue per customer (amount / count). */
@@ -157,6 +166,7 @@ export type FinanceDashboard = {
     columns: string[];
     rows: Record<string, string>[];
     growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+    complianceStatus?: Array<Record<string, FinanceComplianceStatus | null>>;
   };
   quotesWonHistory?: {
     periods: string[];
@@ -247,6 +257,7 @@ export type FinanceTablePage = {
   columns: string[];
   rows: Record<string, string>[];
   growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+  complianceStatus?: Array<Record<string, FinanceComplianceStatus | null>>;
   totalRows: number;
   page: number;
   pageSize: number;

@@ -35,7 +35,7 @@ import { StaticFinanceTable } from "@/features/finance/components/StaticFinanceT
 import { blIcon } from "@/features/finance/model/icons";
 import {
   avgGrowthLabel,
-  budgetComplianceAccent,
+  complianceTone,
   budgetComplianceLine,
   compactUsd,
   formatPct,
@@ -205,6 +205,7 @@ export default function FinancesDashboard() {
                   columns={data.complianceBlTable.columns}
                   rows={data.complianceBlTable.rows}
                   growthStatus={data.complianceBlTable.growthStatus}
+                  complianceStatus={data.complianceBlTable.complianceStatus}
                 />
               ) : (
                 <EmptyState title={t("finance.board.tableEmptyTitle")} detail={t("finance.board.tableEmptyDetail")} />
@@ -256,7 +257,7 @@ export default function FinancesDashboard() {
                     title={card.bl}
                     value={formatUsd(card.amount)}
                     icon={blIcon(card.bl)}
-                    tone={statusTone(card.accentColor)}
+                    tone={complianceTone(card.budgetComplianceStatus) ?? "n"}
                     statusLabel={t("finance.complAccBud")}
                     lines={[budgetComplianceLine(card.budgetCompliancePct)]}
                   />
@@ -266,7 +267,7 @@ export default function FinancesDashboard() {
                     title="TOTAL"
                     value={formatUsd(data.ytdTotal.amount)}
                     icon={Sigma}
-                    tone={statusTone(budgetComplianceAccent(data.ytdTotal.budgetCompliancePct))}
+                    tone={complianceTone(data.ytdTotal.budgetComplianceStatus) ?? "n"}
                     statusLabel={t("finance.complAccBud")}
                     lines={[budgetComplianceLine(data.ytdTotal.budgetCompliancePct)]}
                   />
@@ -313,6 +314,7 @@ export default function FinancesDashboard() {
                   columns={data.ytdExecutedTable.columns}
                   rows={data.ytdExecutedTable.rows}
                   growthStatus={data.ytdExecutedTable.growthStatus}
+                  complianceStatus={data.ytdExecutedTable.complianceStatus}
                   downloadFilename="finance-ytd-executed.csv"
                 />
               ) : null}

@@ -240,11 +240,11 @@ function heatmapChartOption(args: {
   };
 }
 
-const COMPLIANCE_PIECES = [
-  { lt: 0, color: SERIES_COLORS.neutralBg, label: "—" },
-  { gte: 0, lt: 90, color: SERIES_COLORS.negBg, label: "< 90%" },
-  { gte: 90, lt: 98, color: SERIES_COLORS.midBg, label: "90–98%" },
-  { gte: 98, color: SERIES_COLORS.posBg, label: "≥ 98%" },
+const COMPLIANCE_STATUS_PIECES = [
+  { gte: -2.5, lt: -1.5, color: SERIES_COLORS.surface, label: "—" },
+  { gte: -1.5, lt: -0.5, color: SERIES_COLORS.negBg, label: "< 90%" },
+  { gte: -0.5, lt: 0.5, color: SERIES_COLORS.midBg, label: "≥ 90%" },
+  { gte: 0.5, color: SERIES_COLORS.posBg, label: "≥ 100%" },
 ];
 
 const GROWTH_STATUS_PIECES = [
@@ -253,6 +253,13 @@ const GROWTH_STATUS_PIECES = [
   { gte: -0.5, lt: 0.5, color: SERIES_COLORS.neutralBg, label: "0%" },
   { gte: 0.5, color: SERIES_COLORS.posBg, label: "> 0%" },
 ];
+
+function complianceVisual(status: string | null | undefined): number {
+  if (status === "positive") return 1;
+  if (status === "warning") return 0;
+  if (status === "negative") return -1;
+  return -2;
+}
 
 function growthVisual(status: string | null | undefined): number {
   if (status === "positive") return 1;
@@ -273,16 +280,12 @@ export function ytdBlHeatmapOption(
     chart.avgRevenue ?? chart.values.map((row) => row.map(() => null));
   const byCompliance = Boolean(palette?.heatmapByCompliance);
   const clientsView = view === "clients";
+  const complianceMatrix = chart.complianceStatus;
 
   const data: [number, number, number][] = [];
   chart.values.forEach((row, yi) => {
     row.forEach((amount, xi) => {
-      const pct = pctMatrix[yi]?.[xi];
-      const visual = byCompliance
-        ? pct == null || Number.isNaN(pct)
-          ? -1
-          : pct
-        : amount;
+      const visual = byCompliance ? complianceVisual(complianceMatrix?.[yi]?.[xi]) : amount;
       data.push([xi, yi, visual]);
     });
   });
@@ -294,7 +297,7 @@ export function ytdBlHeatmapOption(
     blLabels: chart.blLabels,
     data,
     visualMap: byCompliance
-      ? heatmapPiecewiseVisualMap(COMPLIANCE_PIECES)
+      ? heatmapPiecewiseVisualMap(COMPLIANCE_STATUS_PIECES)
       : {
           min: 0,
           max: maxVal,

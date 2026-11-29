@@ -1,14 +1,15 @@
 "use client";
 
-import { tableGrowthTone } from "@/features/finance/model/format";
-import { complianceCellTone, isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
-import type { FinanceGrowthStatus } from "@/types/finance";
+import { complianceTone, tableGrowthTone } from "@/features/finance/model/format";
+import { isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
+import type { FinanceComplianceStatus, FinanceGrowthStatus } from "@/types/finance";
 import type { BadgeTone } from "@/shared/ui/status-badge";
 
 type FinanceRowsTableProps = {
   columns: string[];
   rows: Array<Record<string, unknown>>;
   growthStatus?: Array<Record<string, FinanceGrowthStatus | null>>;
+  complianceStatus?: Array<Record<string, FinanceComplianceStatus | null>>;
 };
 
 const CELL: Record<BadgeTone, string> = {
@@ -22,17 +23,13 @@ const CELL: Record<BadgeTone, string> = {
 
 function cellTone(
   column: string,
-  value: unknown,
   isTotal: boolean,
   growthStatus: string | null | undefined,
+  complianceStatus: string | null | undefined,
 ): BadgeTone | null {
   if (isTotal) return null;
   if (isGrowthColumn(column)) return tableGrowthTone(growthStatus);
-  const compliance = complianceCellTone(String(value ?? ""), column);
-  if (compliance === "pos") return "pos";
-  if (compliance === "neg") return "neg";
-  if (compliance === "neutral") return "y";
-  return null;
+  return complianceTone(complianceStatus);
 }
 
 function isTotal(row: Record<string, unknown>, columns: string[]): boolean {
@@ -42,7 +39,7 @@ function isTotal(row: Record<string, unknown>, columns: string[]): boolean {
   return columns.some((column) => String(row[column] ?? "").trim().toUpperCase() === "TOTAL");
 }
 
-export function FinanceRowsTable({ columns, rows, growthStatus }: FinanceRowsTableProps) {
+export function FinanceRowsTable({ columns, rows, growthStatus, complianceStatus }: FinanceRowsTableProps) {
   return (
     <div className="max-h-[360px] overflow-auto">
       <table className="finance-cabina-table w-max min-w-full border-collapse text-[13px]">
@@ -66,7 +63,12 @@ export function FinanceRowsTable({ columns, rows, growthStatus }: FinanceRowsTab
                 {columns.map((column) => {
                   const raw = row[column];
                   const display = raw == null || raw === "" ? "—" : String(raw);
-                  const tone = cellTone(column, raw, total, growthStatus?.[index]?.[column]);
+                  const tone = cellTone(
+                    column,
+                    total,
+                    growthStatus?.[index]?.[column],
+                    complianceStatus?.[index]?.[column],
+                  );
                   const numeric = !isLabelColumn(column, columns);
                   return (
                     <td

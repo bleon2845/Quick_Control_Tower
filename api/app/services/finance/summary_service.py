@@ -6,7 +6,13 @@ from typing import Any
 
 import pandas as pd
 
-from qct.modules.finance.api import growth_status, growth_status_rows
+from qct.modules.finance.api import (
+    budget_compliance_status,
+    compliance_ranks,
+    compliance_status_rows,
+    growth_status,
+    growth_status_rows,
+)
 from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.response_cache import with_finance_cache
@@ -68,38 +74,39 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
         else pd.Series(dtype=float)
     )
     colors = card_ranking_colors(rank_source) if not rank_source.empty else {}
+    compliance_values = [
+        _optional_float(row.get("budget_compliance_pct")) for _, row in bl_metrics.iterrows()
+    ]
+    labels = [str(bl) for bl in bl_metrics.index]
+    ranks = compliance_ranks(labels, compliance_values)
 
     cards = []
     for bl, row in bl_metrics.iterrows():
-        compliance = row.get("budget_compliance_pct")
+        compliance = _optional_float(row.get("budget_compliance_pct"))
+        label = str(bl)
         cards.append(
             {
-                "bl": str(bl),
+                "bl": label,
                 "amount": float(row["accum_through_prev"]),
                 "sharePct": float(row["participation_pct"]),
                 "avgGrowthPct": _optional_float(row.get("avg_growth_pct")),
                 "avgGrowthStatus": growth_status(_optional_float(row.get("avg_growth_pct"))),
-                "budgetCompliancePct": (
-                    float(compliance)
-                    if compliance is not None and not pd.isna(compliance)
-                    else None
-                ),
-                "accentColor": colors.get(str(bl), "#FDD402"),
+                "budgetCompliancePct": compliance,
+                "budgetComplianceStatus": budget_compliance_status(compliance),
+                "complianceRank": ranks.get(label),
+                "accentColor": colors.get(label, "#FDD402"),
             }
         )
 
-    total_compliance = total_metrics.get("budget_compliance_pct")
+    total_compliance = _optional_float(total_metrics.get("budget_compliance_pct"))
     return {
         "ytdBlCards": cards,
         "ytdTotal": {
             "amount": float(total_metrics["accum_through_prev"]),
             "avgGrowthPct": _optional_float(total_metrics.get("avg_growth_pct")),
             "avgGrowthStatus": growth_status(_optional_float(total_metrics.get("avg_growth_pct"))),
-            "budgetCompliancePct": (
-                float(total_compliance)
-                if total_compliance is not None
-                else None
-            ),
+            "budgetCompliancePct": total_compliance,
+            "budgetComplianceStatus": budget_compliance_status(total_compliance),
         },
     }
 
@@ -170,7 +177,7 @@ def _compliance_bl_table_payload(
         month=month,
     )
     if display.empty:
-        return {"columns": [], "rows": [], "growthStatus": []}
+        return {"columns": [], "rows": [], "growthStatus": [], "complianceStatus": []}
 
     columns = [str(c) for c in display.columns]
     rows: list[dict[str, str]] = []
@@ -181,6 +188,7 @@ def _compliance_bl_table_payload(
         "columns": columns,
         "rows": rows,
         "growthStatus": growth_status_rows(columns, rows),
+        "complianceStatus": compliance_status_rows(columns, rows),
     }
 
 

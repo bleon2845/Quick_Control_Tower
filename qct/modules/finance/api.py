@@ -5,6 +5,12 @@ from __future__ import annotations
 from datetime import date
 
 from qct.modules.finance.application.dto import GrowthStatus, VariationStatus
+from qct.modules.finance.domain.compliance import (
+    budget_compliance_status,
+    compliance_ranks,
+    compliance_status_matrix,
+    compliance_status_rows,
+)
 from qct.modules.finance.domain.alerts import alert_count
 from qct.modules.finance.domain.billing_series import sparkline
 from qct.modules.finance.domain.customer_heatmap import column_totals, total_growth
@@ -23,6 +29,10 @@ __all__ = [
     "GrowthStatus",
     "VariationStatus",
     "alert_count",
+    "budget_compliance_status",
+    "compliance_ranks",
+    "compliance_status_matrix",
+    "compliance_status_rows",
     "closed_month_trend",
     "column_totals",
     "growth_status",

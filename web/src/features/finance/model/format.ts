@@ -28,11 +28,11 @@ export function budgetComplianceLine(pct: number | null | undefined): string {
   return `${pct.toFixed(1)}%`;
 }
 
-export function budgetComplianceAccent(pct: number | null | undefined): string {
-  if (pct == null || Number.isNaN(pct)) return "#FDD402";
-  if (pct >= 100) return "#4ADE80";
-  if (pct >= 80) return "#FDD402";
-  return "#FF5C5C";
+export function complianceTone(status: string | null | undefined): BadgeTone | null {
+  if (status === "positive") return "pos";
+  if (status === "warning") return "y";
+  if (status === "negative") return "neg";
+  return null;
 }
 
 export function isTotalCard(label: string): boolean {

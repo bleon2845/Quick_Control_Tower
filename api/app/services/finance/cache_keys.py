@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 
 # Sube cuando el JSON de finanzas gana campos. Las claves viejas dejan de leerse.
-FINANCE_PAYLOAD_VERSION = "growth-status-1"
+FINANCE_PAYLOAD_VERSION = "budget-compliance-1"
 
 
 def filters_hash(**parts: str) -> str:

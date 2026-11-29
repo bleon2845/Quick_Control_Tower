@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from qct.modules.finance.api import growth_status_rows
+from qct.modules.finance.api import compliance_status_rows, growth_status_rows
 
 
 def _safe_float(value: object) -> float | None:
@@ -30,6 +30,7 @@ def df_page_payload(
             "columns": [],
             "rows": [],
             "growthStatus": [],
+            "complianceStatus": [],
             "totalRows": 0,
             "page": page,
             "pageSize": page_size,
@@ -62,6 +63,7 @@ def df_page_payload(
         "columns": display_cols,
         "rows": rows,
         "growthStatus": growth_status_rows(display_cols, rows, numeric_rows=numeric_rows),
+        "complianceStatus": compliance_status_rows(display_cols, rows, numeric_rows=numeric_rows),
         "totalRows": total,
         "page": page,
         "pageSize": page_size,
