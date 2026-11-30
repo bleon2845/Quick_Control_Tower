@@ -6,12 +6,16 @@ import type { LiveScene } from "@/features/landing/model/dot-shapes";
 
 type LandingMotionValue = {
   activeId: string;
-  heroReady: boolean;
+  paused: boolean;
+  togglePause: () => void;
+  reduceMotion: boolean;
 };
 
 export const LandingMotionContext = createContext<LandingMotionValue>({
   activeId: "inicio",
-  heroReady: false,
+  paused: false,
+  togglePause: () => undefined,
+  reduceMotion: false,
 });
 
 export function useLandingMotion() {
@@ -51,18 +55,20 @@ function fontFamily() {
 
 type SceneHandlers = {
   onScene: (id: string) => void;
-  onHeroReady: () => void;
 };
 
 export function useDotScenes(canvasRef: RefObject<HTMLCanvasElement | null>, handlers: SceneHandlers) {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+  const { paused, reduceMotion } = useLandingMotion();
+  const engineRef = useRef<DotEngine | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const engine = new DotEngine(canvas, reduce);
+    engineRef.current = engine;
     engine.setFontFamily(fontFamily());
     let current: LiveScene | null = null;
     let released = false;
@@ -98,16 +104,13 @@ export function useDotScenes(canvasRef: RefObject<HTMLCanvasElement | null>, han
       }
     };
 
-    engine.setFormedListener((scene) => {
-      if (scene.kind === "hero") handlersRef.current.onHeroReady();
-    });
-
     const onScroll = () => {
       if (queued) return;
       queued = true;
       window.requestAnimationFrame(() => {
         queued = false;
         pick();
+        engine.follow();
       });
     };
     const onPointer = (event: PointerEvent) => engine.setPointer(event.clientX, event.clientY);
@@ -120,7 +123,6 @@ export function useDotScenes(canvasRef: RefObject<HTMLCanvasElement | null>, han
       engine.start(scenes[0]);
       handlersRef.current.onScene(scenes[0].id);
       current = scenes[0];
-      if (reduce) handlersRef.current.onHeroReady();
       pick();
     };
 
@@ -136,19 +138,18 @@ export function useDotScenes(canvasRef: RefObject<HTMLCanvasElement | null>, han
       attributes: true,
       attributeFilter: ["data-word", "data-map-frame", "data-scene-hold"],
     });
-    const fallback = window.setTimeout(() => handlersRef.current.onHeroReady(), reduce ? 0 : 3200);
-    const onVisibility = () => engine.setPaused(document.hidden);
+    const onVisibility = () => engine.setHidden(document.hidden);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pointermove", onPointer);
     document.addEventListener("pointerleave", onLeave);
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
-    if (document.hidden) engine.setPaused(true);
+    if (document.hidden) engine.setHidden(true);
 
     return () => {
       cancelled = true;
       words.disconnect();
-      window.clearTimeout(fallback);
+      engineRef.current = null;
       engine.destroy();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onPointer);
@@ -157,4 +158,12 @@ export function useDotScenes(canvasRef: RefObject<HTMLCanvasElement | null>, han
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [canvasRef]);
+
+  useEffect(() => {
+    engineRef.current?.setUserPaused(paused);
+  }, [paused]);
+
+  useEffect(() => {
+    engineRef.current?.setReduceMotion(reduceMotion);
+  }, [reduceMotion]);
 }

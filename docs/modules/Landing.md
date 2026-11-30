@@ -1,6 +1,6 @@
 # Landing (página pública antes del login)
 
-Página principal en `/`. Presenta la plataforma, muestra vistas de ejemplo de cada módulo y abre el acceso y la cotización pública. Es Next.js: no tiene endpoints propios. La cotización y el acceso llaman a la API existente.
+Página principal en `/`. Presenta los servicios, la plataforma y el equipo, y abre el acceso y la cotización pública. Es Next.js: no tiene endpoints propios. La cotización y el acceso llaman a la API existente.
 
 ## Estructura
 
@@ -9,8 +9,8 @@ Página principal en `/`. Presenta la plataforma, muestra vistas de ejemplo de c
 | Carpeta | Contenido |
 |---------|-----------|
 | `components/` | Secciones, barra, pie, menú, riel, lienzo de puntos, cotización flotante y metadatos del documento |
-| `hooks/` | `useDotScenes.ts` (escenas del lienzo) y `useSectionPaging.ts` (salto de sección) |
-| `model/` | Mapas de transporte, vistas de módulo, cifras por validar, formas de puntos, logo y menú |
+| `hooks/` | `useDotScenes.ts` (escenas del lienzo), `useAutoAdvance.ts` (avance de vistas) y `useMaxWidth.ts` |
+| `model/` | Mapas de transporte, nombres cortos del mapa en celular, evento para elegir servicio, vistas de módulo, formas de puntos, logo y menú |
 | `index.ts` | Exporta las secciones que compone `page.tsx` |
 
 `web/src/features/quotes/`
@@ -28,25 +28,33 @@ El formulario público está en `web/src/features/quotes/components/QuoteRequest
 
 | # | Sección | Componente | Ancla |
 |---|---------|------------|-------|
-| 1 | Barra (logo, módulos, idioma, Sign In, Get a Quote) | `PublicTopBar.tsx` | — |
-| 2 | Lienzo, paginación y riel | `LandingFrame.tsx` | — |
+| 1 | Barra (logo, Servicios, Plataforma, Agentes IA, Equipo, Preguntas, idioma, acceso y Cotizar) | `PublicTopBar.tsx` | — |
+| 2 | Lienzo, paginación, riel y botón flotante | `LandingFrame.tsx` | — |
 | 3 | Portada | `Hero.tsx` | `#inicio` |
-| 4 | Plataforma | `PlatformSection.tsx` | `#plataforma` |
-| 5 | Integraciones | `IntegrationsSection.tsx` | `#integ` |
-| 6 | Beneficios | `BenefitsSection.tsx` | `#benef` |
-| 7 | Índice de módulos | `ModulesGrid.tsx` | `#modulos` |
-| 8 | Almacén, Customer KPI, Finanzas y Comercial | `ModuleSection.tsx` | `#m-wh`, `#m-kpi`, `#m-fin`, `#m-com` |
-| 9 | Transporte | `TransportationSection.tsx` | `#red` |
-| 10 | Agentes IA | `AgentsSection.tsx` | `#agentes` |
-| 11 | Equipo | `TeamSection.tsx` | `#equipo` |
-| 12 | Pie | `PublicFooter.tsx` | — |
-| 13 | Botón flotante y diálogo de cotización | `QuoteFab.tsx`, `QuoteOverlay` | `#quote` |
+| 4 | Ecosistema | `EcosystemSection.tsx` | `#ecosistema` |
+| 5 | Transporte | `TransportationSection.tsx` | `#red` |
+| 6 | Almacén | `ModuleSection.tsx` | `#m-wh` |
+| 7 | Beneficios | `BenefitsSection.tsx` | `#benef` |
+| 8 | Plataforma, con los seis enlaces de módulo | `PlatformSection.tsx` | `#plataforma`, `#modulos` |
+| 9 | KPI de clientes | `ModuleSection.tsx` | `#m-kpi` |
+| 10 | Finanzas | `ModuleSection.tsx` | `#m-fin` |
+| 11 | Comercial | `ModuleSection.tsx` | `#m-com` |
+| 12 | Agentes IA | `AgentsSection.tsx` | `#agentes` |
+| 13 | Integraciones | `IntegrationsSection.tsx` | `#integ` |
+| 14 | Equipo | `TeamSection.tsx` | `#equipo` |
+| 15 | Preguntas frecuentes | `FaqSection.tsx` | `#preguntas` |
+| 16 | Pie | `PublicFooter.tsx` | `#contacto` |
+| 17 | Diálogo de cotización | `QuoteOverlay` | `#quote` |
+
+El botón flotante vive dentro de `LandingFrame`, al mismo nivel que el riel. No está dentro del contenedor `relative z-[1]`. Aparece desde 561 px, después de salir de la portada, y se oculta en la portada, en Plataforma y a 560 px o menos. La cotización solo se abre desde Cotizar de la barra y desde ese botón.
+
+Hasta 1023 px la barra muestra el logo, Cotizar y el botón del menú. El mismo límite abre el menú. Dentro van los enlaces, Plataforma, el idioma y el acceso.
 
 ## Cómo agregar una sección
 
-1. Crear el componente en `features/landing/components/` con `id` y `data-page-section`. Si los puntos deben formar una palabra, agregar `data-landing-scene="word"` y un hijo `[data-dot-anchor]` con `data-word`.
-2. Componerlo dentro de `LandingFrame` en `page.tsx`.
-3. Agregar la parada en `STOPS` de `SectionRail.tsx`. El riel agrupa `#m-wh`, `#m-kpi`, `#m-fin` y `#m-com` bajo Módulos. `useSectionPaging` toma sola cada `data-page-section`.
+1. Crear el componente en `features/landing/components/` con `id`. Si los puntos deben formar una palabra, agregar `data-landing-scene="word"` y un hijo `[data-dot-anchor]` con `data-word`.
+2. Componerlo dentro de `LandingFrame` en `page.tsx`, dentro de `<main id="contenido">`.
+3. Agregar la parada en `STOPS` de `SectionRail.tsx`. KPI, Finanzas y Comercial activan la parada de Plataforma. Almacén tiene su propia parada. El enlace usa `href="#id"` y el navegador actualiza el hash.
 4. Registrar la palabra y la etiqueta del riel en `landing.stage.words` y `landing.stage.rail`, en español y en inglés, dentro de `web/src/i18n/translations.ts`. El lienzo descubre la escena por `data-landing-scene`; no hay una lista aparte de escenas.
 
 ## Dónde se cambia cada cosa
@@ -54,12 +62,13 @@ El formulario público está en `web/src/features/quotes/components/QuoteRequest
 | Qué | Dónde |
 |-----|--------|
 | Vistas de ejemplo | `model/module-views.ts`. Las de Plataforma están en `PlatformSection.tsx`. |
+| Elegir un servicio desde la portada o el pie | `model/select-service.ts`. `TransportationSection` escucha el evento y detiene el cambio automático. |
+| Nombres del mapa en celular | `model/mobile-maps.ts`. A 560 px o menos el mapa usa esos nombres, `fontSize` 29 y el mismo `viewBox` 720 × 470. |
 | Líderes de sección y del equipo | Nombres y roles en `landing.stage` de `translations.ts`. Fotos en `model/module-views.ts` (`MODULE_OWNERS`) y en `TeamSection.tsx`. |
 | Servicios y mapas de Transporte | `model/service-maps.ts` y `model/us-outline.ts` |
-| Cifras 85%, ∞, SOC2, 360° y 10+ | `model/pending-figures.ts` |
 | Textos visibles | `landing.stage.*` y `landing.chrome.*` en `translations.ts` |
 
-Líderes actuales: Plataforma y Agentes IA, Brayan León; Almacén y Customer KPI, Alfonso Cruz; Finanzas, Yesnery Herrera; Comercial, Mauricio Castro; Transporte, Santiago Dossman.
+Líderes actuales: Agentes IA, Brayan León; Almacén y Customer KPI, Alfonso Cruz; Finanzas, Yesnery Herrera; Comercial, Mauricio Castro; Transporte, Santiago Dossman. Son las mismas siete personas del equipo. Plataforma no muestra una tarjeta de líder.
 
 ## Transporte
 
@@ -75,6 +84,8 @@ Cinco servicios, en este orden: Local, FTL, LTL, Drayage y Cross-border. Cada un
 
 El componente elige el dibujo por `pattern.kind`. Las rutas son curvas (`curvedSegment`). Las coordenadas salen de los insumos de la fase y no se cargan en tiempo de ejecución. El comentario del modelo deja las ciudades, paradas, puertos y cruces pendientes de validar con Transporte. La leyenda dibuja el símbolo junto al texto: punto amarillo, línea amarilla, anillo, cuadro, punto blanco o rombo. Solo Nueva York / Nueva Jersey tiene una posición distinta en español.
 
+En escritorio se conservan todos los nombres del mapa. A 560 px o menos solo se muestran los nombres de `mobile-maps.ts`, sin líneas guía, y la descripción del servicio elegido aparece una vez debajo del panel. El `viewBox` no se recorta. La lista para lectores de pantalla sigue completa y Drayage conserva 30 puertos.
+
 ## Puntos del lienzo
 
 El lienzo usa 2168 partículas (`LOGO_DOTS.length`). No se sube ese límite. El título medido más grande cabe junto con el mapa de cada marco:
@@ -85,32 +96,41 @@ El lienzo usa 2168 partículas (`LOGO_DOTS.length`). No se sube ese límite. El 
 | `us` | `[-125, -66.5, 24.3, 49.6]` | 0.70 / 0.88 | 612 | 4 |
 | `na` | `[-131, -59, 14, 57.5]` | 0.98 / 1.20 | 680, centrado | centrado |
 
-`fl` usa solo el anillo de Florida. `us` usa todos los anillos de `us-outline.ts`. `na` suma esos anillos con los contornos de Canadá y México. Los puntos del mapa van en tono blanco y opacidad 0.36. Solo los puntos del título son amarillos.
+`fl` usa solo el anillo de Florida. `us` usa todos los anillos de `us-outline.ts`. `na` suma esos anillos con los contornos de Canadá y México. Los puntos del mapa van en tono blanco y opacidad 0.36. Solo los puntos del título son amarillos. Ecosistema usa la palabra Ecosystem / Ecosistema. Preguntas usa FAQ / Preguntas.
 
 ## Vistas de ejemplo
 
-Almacén, en orden: ASN de entrada, Picking, Salidas, Muelles e Inventario. La imagen de Inventario ya incluye la vista 3D. La landing no tiene recorrido 3D propio; el mapa 3D de la plataforma sigue en `features/storage-map/`.
+Las 20 imágenes de `web/public/images/landing/views/` son ilustraciones en inglés para ambos idiomas. Mantienen el aviso «Example data / Datos de ejemplo» y hay que reemplazarlas por capturas reales. La lista está al inicio de `model/module-views.ts`.
 
-Finanzas, en orden: Tablero, Proyecciones, Cumplimiento de presupuesto, YTD por línea de negocio y Facturación. La dirección `finances/dashboard?tab=projections` solo aparece en la barra del ejemplo.
+Almacén, en orden: ASN de entrada, Picking, Salidas, Muelles e Inventario. La landing no tiene recorrido 3D propio.
 
-Integraciones muestra seis tarjetas del mismo estilo: QuickApp, Primus, Mintsoft, QuickBooks, Bigin CRM y API a la medida. QuickApp cubre local y drayage.
+Finanzas, en orden: Tablero (`fin_dashboard.jpg`), Proyecciones, Cumplimiento de presupuesto, YTD por línea de negocio y Facturación. La dirección `finances/dashboard?tab=projections` solo aparece en la barra del ejemplo.
 
-La sección de agentes es una demostración. El primero es el Agente de cotización, con un ejemplo por servicio (Local, FTL, LTL, Drayage, Cross-border y Almacenamiento). Empieza en Drayage. No llama a la API.
+Integraciones muestra seis tarjetas del mismo estilo: QuickApp, Primus, Mintsoft, QuickBooks, Bigin CRM y API a la medida. QuickApp cubre local y drayage. Es la única sección que nombra esos sistemas.
+
+Agentes IA es una explicación fija. No simula un agente, no cambia de ejemplo y no llama a la API. Describe que la IA puede preparar trabajo repetitivo y que una persona revisa y decide.
 
 ## Pendientes por validar
 
-- Ciudades, paradas, puertos, cruces y los ejemplos del agente de cotización. El comentario de `service-maps.ts` lo deja explícito.
-- Cifras 85%, SOC2, ∞ y 10+ en `model/pending-figures.ts`, con el mismo comentario. 360° está en ese archivo para cambiar las tarjetas juntas.
-- Las seis ilustraciones nuevas (`wh_inbound_asn.jpg`, `wh_picking.jpg`, `wh_outbound.jpg`, `wh_doors.jpg`, `wh_inventory.jpg` y `fin_projections.jpg`) usan datos ficticios y están en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales sin datos internos. El resto de `views/` y `finanzas.jpg` también siguen pendientes. La lista está al inicio de `model/module-views.ts`.
+- Ciudades, paradas, puertos y cruces. El comentario de `service-maps.ts` lo deja explícito.
+- Confirmar qué clientes reciben el informe mensual de servicio que menciona Beneficios.
+- La dirección, el correo, el teléfono y el código postal del pie. El pie muestra la dirección y el correo que están en la página. No inventa teléfono ni código postal.
+- Las 20 ilustraciones de `views/` usan datos ficticios y están en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales.
+- La sección de preguntas no se puede publicar hasta terminar la fase 5.
 - La cotización pública muestra y guarda los mismos campos que hoy: empresa, cliente no catalogado y BDM, correo de la empresa, correo interno del preparador, asunto, teléfono, fechas, ruta, servicio, equipo, tarifa, carga, precio disponible en drayage, costo, valor de venta, estado y número de servicio cuando queda ganada. No se ocultaron.
 
 ## Diseño e interacción
 
 - Tema `data-theme="grafito"`. La plataforma usa `data-theme="cabina"`.
-- Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Con `prefers-reduced-motion` no hay animación: el lienzo dibuja un solo cuadro al iniciar, al cambiar de sección o de mapa, al desplazar, al cambiar el tamaño y al volver a la pestaña. Si el título sale de la pantalla, el lienzo se limpia. El logo solo queda en la portada.
-- En escritorio de más de 1100 px y puntero fino, la rueda, las flechas, Av Pág, Re Pág, espacio, Inicio y Fin saltan a la sección completa. En táctil y en pantallas estrechas el scroll es el del navegador y las listas de vistas se desplazan a lo ancho.
+- La portada reserva el logo con `padding-top: calc(30svh + min(13svh, 7.82vw, 145px) + 28px)` y deja 32 px bajo los botones. Así el título queda entre 24 y 48 px debajo del logo y la línea de servicios no toca los botones. La portada sigue midiendo 900 px a 1440 × 900.
+- Por debajo de 1101 px, las 12 secciones que siguen a la portada usan 96 px de relleno superior. Desde 1101 px usan 88 px. El área `data-dot-anchor` empieza al menos a 80 px del borde de la sección, para que la barra fija no tape el título. En Transporte, desde 1101 px el relleno es 88 px arriba y 32 px abajo.
+- Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Los puntos solo se dibujan dentro del logo, del título o del mapa. No se dibujan puntos sin destino. Con `prefers-reduced-motion` no hay animación: el lienzo dibuja un solo cuadro al iniciar, al cambiar de sección o de mapa, al desplazar, al cambiar el tamaño y al volver a la pestaña. Si el título sale de la pantalla, el lienzo se limpia. El logo solo queda en la portada.
+- En un teléfono o con puntero grueso, el lienzo deja de animar cuando todos los puntos llegaron, y como máximo 4 segundos después del último cambio. Antes de parar dibuja la forma final. Vuelve a dibujar al cambiar de sección, de mapa, de idioma o de tamaño, al desplazar y al volver a la pestaña. En escritorio los puntos siguen reaccionando al puntero.
+- La página se desplaza como una página normal: rueda, trackpad, flechas, espacio, Av Pág, Re Pág, Inicio y Fin. La barra lateral y los enlaces saltan a la sección y actualizan el hash. Atrás y Adelante usan ese hash. `#modulos` tiene 96 px de margen de desplazamiento para que la barra no tape el destino. Con `prefers-reduced-motion` el desplazamiento es instantáneo.
+- El control Pausar animaciones / Reanudar animaciones está en la portada, en Transporte, en Integraciones y junto a «Datos de ejemplo». No se guarda. Pausa el avance, las barras, los puntos del mapa, los de Integraciones y el lienzo. Las rutas, los lugares, el logo, los títulos y los mapas siguen visibles. Al reanudar no vuelve a la primera vista. Si el puntero o el foco están dentro de un grupo, ese grupo no avanza y la barra conserva el tiempo. Con `prefers-reduced-motion` el control no se muestra. El título, el texto y los botones de la portada se ven en el primer pintado, sin esperar al logo.
+- Las listas de vistas y de servicios son pestañas. Las flechas, Inicio y Fin eligen la opción y no mueven la página. El avance automático no mueve el foco ni se anuncia. Las imágenes de las vistas usan `next/image`: solo la seleccionada, la anterior hasta que carga la nueva, y la siguiente solo si el grupo está cerca, la pestaña está visible y no hay ahorro de datos. El logo de la barra es la única imagen prioritaria. El objetivo de laboratorio, que no reemplaza la medición con visitantes reales de la fase 4, es LCP de 2,5 s o menos en un teléfono lento, 1 s o menos en escritorio, CLS de 0,1 o menos y 150 KB o menos de imágenes al abrir.
 - El idioma del documento lo escribe `LanguageProvider`. En `/`, título, descripción y Open Graph salen de `meta.*` (inglés en el HTML inicial; español al cambiar el idioma).
 
 ## Acceso
 
-`PublicTopBar` monta `LoginModal` desde `web/src/features/auth/` y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), definido en `features/landing/model/open-login.ts`. `/quotes` usa `QuotePageHeader` en `features/quotes/components/`. La creación de contraseña es `SetupPasswordPage` en `features/auth/`. El idioma de la barra oscura es `web/src/shared/ui/language-switcher.tsx`.
+`PublicTopBar` monta `LoginModal` desde `web/src/features/auth/` y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), definido en `features/landing/model/open-login.ts`. El acceso usa su propio título, `login.headline`: «The Control Tower for the Entire Operation» / «La Torre de Control de Toda la Operación». La portada conserva `landing.stage.hero.title`. `/quotes` usa `QuotePageHeader` en `features/quotes/components/`. La creación de contraseña es `SetupPasswordPage` en `features/auth/`. El idioma de la barra oscura es `web/src/shared/ui/language-switcher.tsx`.

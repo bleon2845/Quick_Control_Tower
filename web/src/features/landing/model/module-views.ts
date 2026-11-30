@@ -1,13 +1,9 @@
 /**
- * Por validar: las seis imágenes nuevas son ilustraciones con datos ficticios,
- * en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales sin datos internos:
- * - views/wh_inbound_asn.jpg — ASN de entrada
- * - views/wh_picking.jpg — picking
- * - views/wh_outbound.jpg — salidas
- * - views/wh_doors.jpg — muelles
- * - views/wh_inventory.jpg — inventario
- * - views/fin_projections.jpg — proyecciones
- * El resto de views/ y finanzas.jpg también siguen pendientes de captura real.
+ * Por validar: las 20 imágenes son ilustraciones con datos ficticios,
+ * en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales:
+ * plat_center, plat_transport, wh_inbound_asn, wh_picking, wh_outbound, wh_doors,
+ * wh_inventory, kpi_in, kpi_out, kpi_vol, kpi_vsm, fin_dashboard, fin_projections,
+ * fin_budget, fin_ytd, fin_bill, com_funnel, com_pipe, com_won, com_prio.
  */
 export type ModuleOwnerId = "alfonso" | "yesnery" | "mauricio";
 
@@ -85,7 +81,7 @@ export const MODULE_SECTIONS: ModuleSectionDef[] = [
     leadKey: "landing.stage.modules.finance.lead",
     owner: "yesnery",
     views: [
-      { titleKey: `${finance}.dashboard.title`, textKey: `${finance}.dashboard.text`, url: "finances/dashboard", image: "/images/landing/finanzas.jpg" },
+      { titleKey: `${finance}.dashboard.title`, textKey: `${finance}.dashboard.text`, url: "finances/dashboard", image: "/images/landing/views/fin_dashboard.jpg" },
       { titleKey: `${finance}.projections.title`, textKey: `${finance}.projections.text`, url: "finances/dashboard?tab=projections", image: "/images/landing/views/fin_projections.jpg" },
       { titleKey: `${finance}.budget.title`, textKey: `${finance}.budget.text`, url: "finances/dashboard?tab=budget", image: "/images/landing/views/fin_budget.jpg" },
       { titleKey: `${finance}.ytd.title`, textKey: `${finance}.ytd.text`, url: "finances/dashboard?tab=ytd", image: "/images/landing/views/fin_ytd.jpg" },

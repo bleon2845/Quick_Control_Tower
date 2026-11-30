@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { QuoteFab } from "@/features/landing/components/QuoteFab";
 import { PublicDocumentMeta } from "@/features/landing/components/PublicDocumentMeta";
+import { SkipLink } from "@/features/landing/components/SkipLink";
 import {
   AgentsSection,
   BenefitsSection,
+  EcosystemSection,
+  FaqSection,
   Hero,
   IntegrationsSection,
   LandingFrame,
-  ModuleSections,
-  ModulesGrid,
+  ModuleSection,
   PlatformSection,
   PublicFooter,
   PublicTopBar,
@@ -34,30 +35,36 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <QuoteSessionProvider>
-    <main data-theme="grafito" className="qct-public relative min-h-screen overflow-x-hidden bg-grafito-ink font-plex text-grafito-d1">
+    <div data-theme="grafito" className="qct-public relative min-h-screen overflow-x-hidden bg-grafito-ink font-plex text-grafito-d1">
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[length:28px_28px]"
       />
       <PublicDocumentMeta />
+      <SkipLink />
       <PublicTopBar />
+      <main id="contenido" tabIndex={-1} className="outline-none">
       <LandingFrame>
         <Hero />
-        <PlatformSection />
-        <IntegrationsSection />
-        <BenefitsSection />
-        <ModulesGrid />
-        <ModuleSections />
+        <EcosystemSection />
         <TransportationSection />
+        <ModuleSection id="m-wh" />
+        <BenefitsSection />
+        <PlatformSection />
+        <ModuleSection id="m-kpi" />
+        <ModuleSection id="m-fin" />
+        <ModuleSection id="m-com" />
         <AgentsSection />
+        <IntegrationsSection />
         <TeamSection />
+        <FaqSection />
       </LandingFrame>
+      </main>
       <div className="relative z-[1]">
         <PublicFooter />
       </div>
-      <QuoteFab />
       <QuoteOverlay />
-    </main>
+    </div>
     </QuoteSessionProvider>
   );
 }

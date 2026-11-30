@@ -2,11 +2,12 @@ export { PublicLanguageSwitcher } from "@/features/landing/components/PublicLang
 export { OPEN_LOGIN_EVENT } from "@/features/landing/model/open-login";
 export { AgentsSection } from "@/features/landing/components/AgentsSection";
 export { BenefitsSection } from "@/features/landing/components/BenefitsSection";
+export { EcosystemSection } from "@/features/landing/components/EcosystemSection";
+export { FaqSection } from "@/features/landing/components/FaqSection";
 export { Hero } from "@/features/landing/components/Hero";
 export { IntegrationsSection } from "@/features/landing/components/IntegrationsSection";
 export { LandingFrame } from "@/features/landing/components/LandingFrame";
-export { ModuleSections } from "@/features/landing/components/ModuleSection";
-export { ModulesGrid } from "@/features/landing/components/ModulesGrid";
+export { ModuleSection } from "@/features/landing/components/ModuleSection";
 export { PlatformSection } from "@/features/landing/components/PlatformSection";
 export { PublicFooter } from "@/features/landing/components/PublicFooter";
 export { PublicTopBar } from "@/features/landing/components/PublicTopBar";

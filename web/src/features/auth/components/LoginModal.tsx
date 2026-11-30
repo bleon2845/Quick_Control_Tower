@@ -192,7 +192,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(253,212,2,0.14),transparent)]" />
         <div className="absolute inset-x-0 bottom-[18%] z-[1] px-8 text-center text-grafito-d1">
           <h2 className="mx-auto max-w-[16ch] font-display text-[clamp(26px,2.6vw,38px)] font-semibold leading-[1.1] tracking-[-0.02em]">
-            {t("landing.stage.hero.title")}
+            {t("login.headline")}
           </h2>
           <p className="mx-auto mt-3 max-w-md text-sm text-grafito-d2">{t("login.tag")}</p>
         </div>

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Box, DollarSign, MapPin, Plug, Truck, Users } from "lucide-react";
+import { MotionToggle } from "@/features/landing/components/MotionToggle";
+import { useLandingMotion } from "@/features/landing/hooks/useDotScenes";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 const NODES: Array<{
@@ -25,18 +28,34 @@ function curve(x: number, y: number) {
 
 export function IntegrationsSection() {
   const { t } = useTranslation();
-  const [animate, setAnimate] = useState(false);
+  const { paused, reduceMotion } = useLandingMotion();
+  const rootRef = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [pageOn, setPageOn] = useState(true);
+  const animate = visible && pageOn && !paused && !reduceMotion;
 
   useEffect(() => {
-    setAnimate(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.2 });
+    observer.observe(root);
+    const onVisibility = () => setPageOn(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   return (
-    <section id="integ" data-page-section data-landing-scene="word" className="flex min-h-[100svh] flex-col justify-center px-6 py-24 min-[961px]:px-8">
+    <section ref={rootRef} id="integ" data-landing-scene="word" className="flex min-h-[100svh] flex-col justify-center px-6 pb-24 pt-24 min-[961px]:px-8 min-[1101px]:pt-[88px]">
       <div className="mx-auto grid w-full min-w-0 max-w-[1280px] items-center gap-12 min-[1101px]:grid-cols-[400px_1fr]">
         <div className="min-w-0">
           <div data-dot-anchor data-word={t("landing.stage.words.integrations")} aria-hidden className="h-[clamp(84px,10vw,124px)] w-full" />
-          <h2 className="mt-1.5 text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.stage.integrations.title")}</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="mt-3 text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.stage.integrations.title")}</h2>
+            <MotionToggle className="mt-2" />
+          </div>
           <p className="mt-3 text-[16.5px] text-grafito-d2">{t("landing.stage.integrations.lead")}</p>
           <p className="mt-3 text-[16.5px] text-grafito-d2">{t("landing.stage.integrations.detail")}</p>
         </div>
@@ -60,7 +79,7 @@ export function IntegrationsSection() {
           </svg>
           <div className="absolute left-1/2 top-1/2 z-[1] grid h-[150px] w-[150px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-grafito-line2 bg-[radial-gradient(circle,#1d2026,#0E1013)] text-center shadow-[0_0_0_10px_rgba(253,212,2,0.06),0_0_60px_rgba(253,212,2,0.18)] max-[1100px]:h-[110px] max-[1100px]:w-[110px] max-[560px]:static max-[560px]:mx-auto max-[560px]:translate-x-0 max-[560px]:translate-y-0">
             <span>
-              <img src="/images/landing/logo-claro.png" alt="" className="mx-auto h-8 w-auto max-[1100px]:h-6" />
+              <Image src="/images/landing/logo-claro.png" alt="" width={1090} height={275} sizes="120px" className="mx-auto h-8 w-auto max-[1100px]:h-6" />
               <span className="mt-1.5 block text-[11.5px] text-grafito-d2">{t("landing.stage.integrations.core")}</span>
             </span>
           </div>

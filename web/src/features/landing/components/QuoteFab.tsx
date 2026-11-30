@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Truck, X } from "lucide-react";
+import { useLandingMotion } from "@/features/landing/hooks/useDotScenes";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { useQuoteSession } from "@/features/quotes";
 
@@ -9,10 +10,25 @@ const SEEN_KEY = "qct-bub";
 
 export function QuoteFab() {
   const { t } = useTranslation();
+  const { activeId } = useLandingMotion();
   const { openQuote, quoteOpen } = useQuoteSession();
+  const [wide, setWide] = useState(false);
   const [bubble, setBubble] = useState(false);
+  const shown = wide && activeId !== "inicio" && activeId !== "plataforma" && !quoteOpen;
 
   useEffect(() => {
+    const media = window.matchMedia("(min-width: 561px)");
+    const apply = () => setWide(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (!shown) {
+      setBubble(false);
+      return;
+    }
     let seen = false;
     try {
       seen = sessionStorage.getItem(SEEN_KEY) === "1";
@@ -33,7 +49,7 @@ export function QuoteFab() {
       window.clearTimeout(show);
       window.clearTimeout(hide);
     };
-  }, []);
+  }, [shown]);
 
   const dismiss = () => {
     setBubble(false);
@@ -44,10 +60,10 @@ export function QuoteFab() {
     }
   };
 
-  if (quoteOpen) return null;
+  if (!shown) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2.5 max-[560px]:bottom-4 max-[560px]:right-4">
+    <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2.5">
       {bubble ? (
         <div className="relative w-[min(280px,calc(100vw-96px))] rounded-2xl border border-grafito-line bg-grafito-ink2 px-4 py-3 pr-9 text-grafito-d1 shadow-pop">
           <button
