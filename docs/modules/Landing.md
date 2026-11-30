@@ -55,23 +55,59 @@ El formulario público está en `web/src/features/quotes/components/QuoteRequest
 |-----|--------|
 | Vistas de ejemplo | `model/module-views.ts`. Las de Plataforma están en `PlatformSection.tsx`. |
 | Líderes de sección y del equipo | Nombres y roles en `landing.stage` de `translations.ts`. Fotos en `model/module-views.ts` (`MODULE_OWNERS`) y en `TeamSection.tsx`. |
-| Servicios y ciudades de Transporte | `model/service-maps.ts` |
+| Servicios y mapas de Transporte | `model/service-maps.ts` y `model/us-outline.ts` |
 | Cifras 85%, ∞, SOC2, 360° y 10+ | `model/pending-figures.ts` |
 | Textos visibles | `landing.stage.*` y `landing.chrome.*` en `translations.ts` |
 
 Líderes actuales: Plataforma y Agentes IA, Brayan León; Almacén y Customer KPI, Alfonso Cruz; Finanzas, Yesnery Herrera; Comercial, Mauricio Castro; Transporte, Santiago Dossman.
 
+## Transporte
+
+Cinco servicios, en este orden: Local, FTL, LTL, Drayage y Cross-border. Cada uno tiene un tipo de mapa en `service-maps.ts`:
+
+| Servicio | Tipo | Marco |
+|----------|------|-------|
+| Local | `hub` — curvas desde Medley | `fl` |
+| FTL | `hub` — las cuatro rutas del noreste en amarillo continuo; el resto, curva clara punteada | `us` |
+| LTL | `multiStop` — cada ruta sale de Medley y une las paradas en orden, en una sola curva | `us` |
+| Drayage | `ports` — puertos y curva corta al punto interior; sin Medley y sin puntos en movimiento. Anchorage y Honolulu van en un recuadro, cada uno con su punto de puerto | `us` |
+| Cross-border | `crossing` — curva punteada de Medley al cruce y curva amarilla del cruce al destino. El cruce es un rombo amarillo | `na` |
+
+El componente elige el dibujo por `pattern.kind`. Las rutas son curvas (`curvedSegment`). Las coordenadas salen de los insumos de la fase y no se cargan en tiempo de ejecución. El comentario del modelo deja las ciudades, paradas, puertos y cruces pendientes de validar con Transporte. La leyenda dibuja el símbolo junto al texto: punto amarillo, línea amarilla, anillo, cuadro, punto blanco o rombo. Solo Nueva York / Nueva Jersey tiene una posición distinta en español.
+
+## Puntos del lienzo
+
+El lienzo usa 2168 partículas (`LOGO_DOTS.length`). No se sube ese límite. El título medido más grande cabe junto con el mapa de cada marco:
+
+| Marco | Límites `[oeste, este, sur, norte]` | Paso lat / lon | Ancho útil | Origen horizontal |
+|-------|--------------------------------------|----------------|------------|-------------------|
+| `fl` | `[-87.7, -79.8, 24.4, 31.1]` | 0.10 / 0.112 | 680, centrado | centrado |
+| `us` | `[-125, -66.5, 24.3, 49.6]` | 0.70 / 0.88 | 612 | 4 |
+| `na` | `[-131, -59, 14, 57.5]` | 0.98 / 1.20 | 680, centrado | centrado |
+
+`fl` usa solo el anillo de Florida. `us` usa todos los anillos de `us-outline.ts`. `na` suma esos anillos con los contornos de Canadá y México. Los puntos del mapa van en tono blanco y opacidad 0.36. Solo los puntos del título son amarillos.
+
+## Vistas de ejemplo
+
+Almacén, en orden: ASN de entrada, Picking, Salidas, Muelles e Inventario. La imagen de Inventario ya incluye la vista 3D. La landing no tiene recorrido 3D propio; el mapa 3D de la plataforma sigue en `features/storage-map/`.
+
+Finanzas, en orden: Tablero, Proyecciones, Cumplimiento de presupuesto, YTD por línea de negocio y Facturación. La dirección `finances/dashboard?tab=projections` solo aparece en la barra del ejemplo.
+
+Integraciones muestra seis tarjetas del mismo estilo: QuickApp, Primus, Mintsoft, QuickBooks, Bigin CRM y API a la medida. QuickApp cubre local y drayage.
+
+La sección de agentes es una demostración. El primero es el Agente de cotización, con un ejemplo por servicio (Local, FTL, LTL, Drayage, Cross-border y Almacenamiento). Empieza en Drayage. No llama a la API.
+
 ## Pendientes por validar
 
-- Ciudades de FTL y cross-border en `model/service-maps.ts`. El comentario del modelo dice que están por validar.
+- Ciudades, paradas, puertos, cruces y los ejemplos del agente de cotización. El comentario de `service-maps.ts` lo deja explícito.
 - Cifras 85%, SOC2, ∞ y 10+ en `model/pending-figures.ts`, con el mismo comentario. 360° está en ese archivo para cambiar las tarjetas juntas.
-- Capturas de `web/public/images/landing/views/`: hay que reemplazarlas por capturas reales sin datos internos. La lista y la vista que representa cada archivo están al inicio de `model/module-views.ts`. El tablero de Finanzas usa `finanzas.jpg`, fuera de `views/`.
+- Las seis ilustraciones nuevas (`wh_inbound_asn.jpg`, `wh_picking.jpg`, `wh_outbound.jpg`, `wh_doors.jpg`, `wh_inventory.jpg` y `fin_projections.jpg`) usan datos ficticios y están en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales sin datos internos. El resto de `views/` y `finanzas.jpg` también siguen pendientes. La lista está al inicio de `model/module-views.ts`.
 - La cotización pública muestra y guarda los mismos campos que hoy: empresa, cliente no catalogado y BDM, correo de la empresa, correo interno del preparador, asunto, teléfono, fechas, ruta, servicio, equipo, tarifa, carga, precio disponible en drayage, costo, valor de venta, estado y número de servicio cuando queda ganada. No se ocultaron.
 
 ## Diseño e interacción
 
 - Tema `data-theme="grafito"`. La plataforma usa `data-theme="cabina"`.
-- Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Con `prefers-reduced-motion` el logo y los títulos quedan estáticos.
+- Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Con `prefers-reduced-motion` no hay animación: el lienzo dibuja un solo cuadro al iniciar, al cambiar de sección o de mapa, al desplazar, al cambiar el tamaño y al volver a la pestaña. Si el título sale de la pantalla, el lienzo se limpia. El logo solo queda en la portada.
 - En escritorio de más de 1100 px y puntero fino, la rueda, las flechas, Av Pág, Re Pág, espacio, Inicio y Fin saltan a la sección completa. En táctil y en pantallas estrechas el scroll es el del navegador y las listas de vistas se desplazan a lo ancho.
 - El idioma del documento lo escribe `LanguageProvider`. En `/`, título, descripción y Open Graph salen de `meta.*` (inglés en el HTML inicial; español al cambiar el idioma).
 

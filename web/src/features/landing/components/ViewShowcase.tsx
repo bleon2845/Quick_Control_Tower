@@ -8,8 +8,6 @@ export type ShowcaseView = {
   text: string;
   url: string;
   image?: string;
-  durationMs?: number;
-  render?: (playing: boolean) => ReactNode;
 };
 
 type ViewShowcaseProps = {
@@ -22,12 +20,9 @@ type ViewShowcaseProps = {
 
 export function ViewShowcase({ views, exampleLabel, intro, after, aside }: ViewShowcaseProps) {
   const [index, setIndex] = useState(0);
-  const [live, setLive] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const indexRef = useRef(0);
   const pinnedRef = useRef(false);
-  const durationsRef = useRef<number[]>([]);
-  durationsRef.current = views.map((view) => view.durationMs ?? 6000);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -46,7 +41,7 @@ export function ViewShowcase({ views, exampleLabel, intro, after, aside }: ViewS
         return;
       }
       frame = window.requestAnimationFrame(loop);
-      const progress = (now - started) / (durationsRef.current[indexRef.current] ?? 6000);
+      const progress = (now - started) / 6000;
       const bar = root.querySelector<HTMLElement>(`[data-view-tick="${indexRef.current}"]`);
       if (bar) bar.style.width = `${Math.min(100, progress * 100)}%`;
       if (progress >= 1) {
@@ -62,14 +57,12 @@ export function ViewShowcase({ views, exampleLabel, intro, after, aside }: ViewS
       frame = window.requestAnimationFrame(loop);
     };
     const onVisibility = () => {
-      setLive(visible && !document.hidden);
       if (document.hidden) stop();
       else start();
     };
     const watching = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting && !visible) started = performance.now();
       visible = entry.isIntersecting;
-      setLive(entry.isIntersecting && !document.hidden);
       if (visible) start();
       else stop();
     }, { threshold: 0.35 });
@@ -127,7 +120,7 @@ export function ViewShowcase({ views, exampleLabel, intro, after, aside }: ViewS
             <i className="h-2.5 w-2.5 rounded-full bg-cabina-b2" aria-hidden />
             <span className="ml-3 flex h-[26px] min-w-0 max-w-[420px] flex-1 items-center gap-1.5 overflow-hidden rounded-[7px] border border-cabina-b1 bg-cabina-s1 px-2.5 text-[12.5px] text-cabina-t3">
               <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">controltower.quick.us/{current.url}</span>
+              <span className="truncate">tower.quick.us/{current.url}</span>
             </span>
             <span className="ml-auto shrink-0 pl-2 text-xs text-cabina-t3">{exampleLabel}</span>
           </div>
@@ -135,13 +128,6 @@ export function ViewShowcase({ views, exampleLabel, intro, after, aside }: ViewS
             {views.map((view, viewIndex) => {
               const shown = viewIndex === index;
               const frameClass = `absolute inset-0 h-full w-full motion-reduce:transition-none ${shown ? "opacity-100" : "pointer-events-none opacity-0"}`;
-              if (view.render) {
-                return (
-                  <div key={view.url} className={frameClass}>
-                    {view.render(shown && live)}
-                  </div>
-                );
-              }
               if (!view.image) return null;
               return (
                 <img key={view.url} src={view.image} alt={view.title} className={`${frameClass} object-cover`} />

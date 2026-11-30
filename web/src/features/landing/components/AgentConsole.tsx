@@ -15,8 +15,11 @@ type AgentDef = {
   steps: readonly string[];
 };
 
+const QUOTE_SERVICES = ["local", "ftl", "ltl", "dray", "cross", "warehousing"] as const;
+type QuoteService = (typeof QUOTE_SERVICES)[number];
+
 const AGENTS: readonly AgentDef[] = [
-  { id: "quoting", icon: Sparkles, steps: ["read", "extract", "rate", "draft", "send"] },
+  { id: "quoting", icon: Sparkles, steps: ["read", "identify", "check", "rate", "draft"] },
   { id: "documents", icon: FileText, steps: ["receive", "read", "score", "order", "flag"] },
   { id: "invoice", icon: DollarSign, steps: ["collect", "rates", "missing", "build", "finance"] },
   { id: "asn", icon: Package, steps: ["read", "compare", "diff", "notify", "wait"] },
@@ -37,6 +40,8 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState(0);
+  const [quoteService, setQuoteService] = useState<QuoteService>("dray");
+  const [serviceNonce, setServiceNonce] = useState(0);
   const [reduce, setReduce] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLElement>(null);
@@ -44,6 +49,7 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
   const indexRef = useRef(0);
   const stepRef = useRef(0);
   const pinnedRef = useRef(false);
+  const handledService = useRef(0);
   const requestNonce = request?.nonce ?? 0;
   const requestIndex = request?.index ?? 0;
   const agent = AGENTS[index];
@@ -106,7 +112,12 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
       }
     };
 
-    if (requestNonce > 0) {
+    if (serviceNonce !== handledService.current) {
+      handledService.current = serviceNonce;
+      pinnedRef.current = true;
+      const quoting = AGENTS.findIndex((item) => item.id === "quoting");
+      show(quoting, media.matches ? AGENTS[quoting].steps.length : 0);
+    } else if (requestNonce > 0) {
       pinnedRef.current = true;
       show(requestIndex, media.matches ? AGENTS[requestIndex].steps.length : 0);
     }
@@ -128,7 +139,7 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(timer);
     };
-  }, [requestIndex, requestNonce]);
+  }, [requestIndex, requestNonce, serviceNonce]);
 
   return (
     <div ref={rootRef} className="flex min-h-[520px] flex-col overflow-hidden rounded-[18px] border border-grafito-line bg-gradient-to-b from-[#171a1f] to-[#111317] shadow-pop max-[560px]:min-h-0" aria-live="polite">
@@ -138,19 +149,46 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
         </span>
         <span className="min-w-[12rem] flex-1">
           <b className="block text-base font-semibold">{t(itemKey(agent.id, "name"))}</b>
-          <span className="block truncate font-mono text-[13px] text-grafito-d2">{t(itemKey(agent.id, "input"))}</span>
+          <span className="block truncate font-mono text-[13px] text-grafito-d2">
+            {agent.id === "quoting"
+              ? t(`landing.stage.agents.items.quoting.services.${quoteService}.request`)
+              : t(itemKey(agent.id, "input"))}
+          </span>
         </span>
-        <span className={`ml-auto inline-flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-[11px] text-[12.5px] font-semibold ${done ? "bg-cabina-y/15 text-cabina-y" : "bg-emerald-500/10 text-emerald-400"}`}>
-          <i aria-hidden className={`h-1.5 w-1.5 rounded-full ${done ? "bg-cabina-y" : "bg-emerald-400"}`} />
-          {t(done ? "landing.stage.agents.waiting" : "landing.stage.agents.running")}
+        <span className="ml-auto inline-flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-cabina-y/15 px-[11px] text-[12.5px] font-semibold text-cabina-y">
+          <i aria-hidden className="h-1.5 w-1.5 rounded-full bg-cabina-y" />
+          {t("landing.stage.agents.example")}
         </span>
       </div>
       <div className="h-1 bg-grafito-ink3">
         <i ref={barRef} className="block h-full w-0 bg-cabina-y transition-[width] duration-500 motion-reduce:transition-none" />
       </div>
+      {agent.id === "quoting" ? (
+        <div className="flex flex-wrap gap-2 px-5 pt-4" role="group" aria-label={t("landing.stage.agents.items.quoting.name")}>
+          {QUOTE_SERVICES.map((service) => (
+            <button
+              key={service}
+              type="button"
+              aria-pressed={quoteService === service}
+              onClick={() => {
+                setQuoteService(service);
+                setServiceNonce((value) => value + 1);
+              }}
+              className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-[13px] font-semibold max-[560px]:min-h-11 ${
+                quoteService === service ? "border-cabina-y bg-cabina-y text-grafito-ink" : "border-grafito-line text-grafito-d1"
+              }`}
+            >
+              {t(`landing.stage.agents.items.quoting.services.${service}.name`)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <ol className="flex-1 px-5 py-2">
         {agent.steps.map((stepId, stepIndex) => {
           const state = stepIndex < step ? "done" : stepIndex === step ? "run" : "wait";
+          const detail = agent.id === "quoting" && (stepId === "read" || stepId === "identify" || stepId === "check")
+            ? t(`landing.stage.agents.items.quoting.services.${quoteService}.${stepId === "read" ? "step1" : stepId === "identify" ? "step2" : "step3"}`)
+            : t(itemKey(agent.id, `steps.${stepId}.detail`));
           return (
             <li key={stepId} className={`grid grid-cols-[28px_1fr] gap-3 border-b border-dashed border-grafito-line py-[11px] last:border-b-0 ${state === "wait" ? "opacity-35" : "opacity-100"}`}>
               <span className={`mt-px grid h-6 w-6 place-items-center rounded-full border-[1.5px] ${state === "done" ? "border-cabina-y bg-cabina-y text-grafito-ink" : state === "run" && !reduce ? "animate-spin border-cabina-y border-t-transparent" : "border-grafito-line2"}`}>
@@ -159,7 +197,7 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
               <span className="min-w-0">
                 <b className="block text-[15px] font-semibold">{t(itemKey(agent.id, `steps.${stepId}.title`))}</b>
                 <code className="mt-0.5 block truncate font-mono text-[13px] text-grafito-d2">
-                  {stepIndex <= step ? t(itemKey(agent.id, `steps.${stepId}.detail`)) : "…"}
+                  {stepIndex <= step ? detail : "…"}
                 </code>
               </span>
             </li>
@@ -173,10 +211,6 @@ export function AgentConsole({ request, onActive }: AgentConsoleProps) {
         <span className="min-w-[12rem] flex-1">
           <b className="block text-[15px] font-semibold">{t(itemKey(agent.id, "result.title"))}</b>
           <span className="block text-[13px] text-cabina-t2">{t(itemKey(agent.id, "result.text"))}</span>
-        </span>
-        <span className="ml-auto flex gap-2">
-          <button type="button" className="inline-flex h-8 items-center rounded-lg border border-cabina-line2 px-3 text-[13px] font-semibold">{t("landing.stage.agents.edit")}</button>
-          <button type="button" className="inline-flex h-8 items-center rounded-lg bg-grafito-ink px-3 text-[13px] font-semibold text-white">{t("landing.stage.agents.approve")}</button>
         </span>
       </div>
     </div>

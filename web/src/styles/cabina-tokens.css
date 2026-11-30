@@ -173,16 +173,3 @@
   background: color-mix(in srgb, var(--neg) 6%, transparent);
   border-color: color-mix(in srgb, var(--neg) 30%, transparent);
 }
-
-@keyframes landing-tour-pan {
-  from { object-position: 0% 50%; transform: scale(1.12); }
-  to { object-position: 100% 50%; transform: scale(1); }
-}
-
-.landing-tour-pan {
-  animation: landing-tour-pan 3.8s ease-in-out forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .landing-tour-pan { animation: none; }
-}

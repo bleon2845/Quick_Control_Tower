@@ -3,7 +3,6 @@
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { MODULE_OWNERS, MODULE_SECTIONS, type ModuleSectionDef } from "@/features/landing/model/module-views";
 import { ViewShowcase, type ShowcaseView } from "@/features/landing/components/ViewShowcase";
-import { Warehouse3DTour } from "@/features/landing/components/Warehouse3DTour";
 
 function ModuleBlock({ section }: { section: ModuleSectionDef }) {
   const { t } = useTranslation();
@@ -13,19 +12,17 @@ function ModuleBlock({ section }: { section: ModuleSectionDef }) {
     text: t(view.textKey),
     url: view.url,
     image: view.image,
-    durationMs: view.durationMs,
-    render: view.tour ? (playing) => <Warehouse3DTour playing={playing} /> : undefined,
   }));
 
   return (
-    <section id={section.id} data-page-section data-landing-scene="word" className="flex min-h-[100svh] flex-col justify-center px-6 py-24 min-[961px]:px-8">
+    <section id={section.id} data-page-section data-landing-scene="word" className="flex min-h-[100svh] flex-col justify-center px-6 py-24 min-[961px]:px-8 min-[1101px]:justify-start min-[1101px]:pb-3 min-[1101px]:pt-[88px]">
       <ViewShowcase
         views={views}
         exampleLabel={t("landing.stage.example")}
         intro={
           <>
             <div data-dot-anchor data-word={t(section.wordKey)} aria-hidden className="h-[clamp(84px,10vw,124px)] w-full" />
-            <h2 className="sr-only">{t(section.wordKey)}</h2>
+            <h2 className="mt-1.5 text-balance text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t(section.titleKey)}</h2>
             <p className="mt-3 text-[16.5px] text-grafito-d2">{t(section.leadKey)}</p>
           </>
         }

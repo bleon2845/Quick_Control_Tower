@@ -1,6 +1,6 @@
 import { LOGO_DOTS } from "@/features/landing/model/logo-dots";
 import { scaleLogo, type DotTarget, type LiveScene } from "@/features/landing/model/dot-shapes";
-import { MAP_VIEW, mapLayout } from "@/features/landing/model/service-maps";
+import { MAP_VIEW, mapLayout, type MapFrameId } from "@/features/landing/model/service-maps";
 
 type Tone = "w" | "y";
 
@@ -66,6 +66,8 @@ export class DotEngine {
   private formed = false;
   private paused = false;
   private frame = 0;
+  private settledFrame = 0;
+  private readonly onReducedScroll = () => this.scheduleSettledPaint();
   private width = 0;
   private height = 0;
   private fontFamily = "IBM Plex Sans, sans-serif";
@@ -78,6 +80,7 @@ export class DotEngine {
     reduceMotion: boolean,
   ) {
     this.reduceMotion = reduceMotion;
+    if (reduceMotion) window.addEventListener("scroll", this.onReducedScroll, { passive: true });
     this.particles = Array.from({ length: COUNT }, () => ({
       x: 0,
       y: 0,
@@ -124,11 +127,18 @@ export class DotEngine {
       particle.radius = 1.5;
     }
     this.assign(scene, true);
-    if (this.reduceMotion) this.snapToTargets();
+    if (this.reduceMotion) return;
     this.frame = window.requestAnimationFrame(this.tick);
   }
 
   setPaused(value: boolean) {
+    if (this.reduceMotion) {
+      window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.paused = true;
+      if (!value) this.scheduleSettledPaint();
+      return;
+    }
     if (this.paused === value) return;
     this.paused = value;
     window.cancelAnimationFrame(this.frame);
@@ -169,7 +179,10 @@ export class DotEngine {
       particle.spring = 0.03 + Math.random() * 0.035;
       particle.wait = now + (first ? Math.random() * 900 + (particle.tone === "y" ? 450 : 0) : Math.random() * 380);
     }
-    if (this.reduceMotion) this.snapToTargets();
+    if (this.reduceMotion) {
+      this.snapToTargets();
+      this.scheduleSettledPaint();
+    }
   }
 
   release() {
@@ -180,6 +193,7 @@ export class DotEngine {
       particle.vx = particle.vx * 0.2 + (Math.random() - 0.5) * 1.2;
       particle.vy = particle.vy * 0.2 + (Math.random() - 0.5) * 1.2;
     }
+    if (this.reduceMotion) this.scheduleSettledPaint();
   }
 
   resize() {
@@ -201,6 +215,24 @@ export class DotEngine {
 
   destroy() {
     window.cancelAnimationFrame(this.frame);
+    window.cancelAnimationFrame(this.settledFrame);
+    this.frame = 0;
+    this.settledFrame = 0;
+    if (this.reduceMotion) window.removeEventListener("scroll", this.onReducedScroll);
+  }
+
+  private scheduleSettledPaint() {
+    if (!this.reduceMotion || this.settledFrame) return;
+    this.settledFrame = window.requestAnimationFrame(() => {
+      this.settledFrame = 0;
+      const context = this.canvas.getContext("2d");
+      if (!context) return;
+      if (this.released || !this.scene) {
+        context.clearRect(0, 0, this.width, this.height);
+        return;
+      }
+      this.paintSettled(context);
+    });
   }
 
   private paintSettled(context: CanvasRenderingContext2D) {
@@ -238,8 +270,8 @@ export class DotEngine {
     if (scene.kind === "hero") return scaleLogo(rect.width, window.innerHeight, 0.3, 0.62, 0.26);
     const word = sampleWord(scene.word, rect.width, rect.height, this.fontFamily, this.cache);
     if (scene.kind !== "map" || !scene.mapAnchor) return word;
-    if (scene.mapFrame !== "fl" && scene.mapFrame !== "us" && scene.mapFrame !== "na" && scene.mapFrame !== "sfl") return word;
-    const frame = mapLayout(scene.mapFrame as "fl" | "us" | "na" | "sfl");
+    if (scene.mapFrame !== "fl" && scene.mapFrame !== "us" && scene.mapFrame !== "na") return word;
+    const frame = mapLayout(scene.mapFrame as MapFrameId);
     const mapRect = scene.mapAnchor.getBoundingClientRect();
     if (mapRect.width < 2) return word;
     const scale = mapRect.width / MAP_VIEW.width;
@@ -250,6 +282,7 @@ export class DotEngine {
       x: originX + point.x * scale,
       y: originY + point.y * scale,
       alpha: point.alpha,
+      tone: point.tone ?? "w",
       radius,
     }));
     return { points: [...word.points, ...land], radius: word.radius };
@@ -260,7 +293,9 @@ export class DotEngine {
     if (!context) return;
     if (this.reduceMotion) {
       this.paintSettled(context);
-      this.setPaused(true);
+      window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.paused = true;
       return;
     }
     context.globalCompositeOperation = "destination-out";

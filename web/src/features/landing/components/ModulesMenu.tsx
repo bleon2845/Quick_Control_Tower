@@ -89,7 +89,6 @@ export function ModulesMenu({ open, caretLeft, onNavigate }: ModulesMenuProps) {
               <Sparkles className="h-3.5 w-3.5" aria-hidden />
             </span>
             <span>{t("landing.chrome.agentName")}</span>
-            <em className="ml-auto text-[12.5px] font-semibold not-italic text-cabina-y-ink">{t("landing.chrome.agentStatus")}</em>
           </div>
           <p className="mt-2.5 text-[13.5px] text-cabina-t2">{t("landing.chrome.agentSummary")}</p>
         </div>
