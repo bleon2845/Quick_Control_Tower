@@ -1,15 +1,24 @@
-"""Puerta pública de los cálculos del resumen de cotizaciones."""
+"""Puerta pública del módulo de cotizaciones."""
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
+from qct.modules.quotes.application.commands.submit_client_quote_request import SubmitClientQuoteRequest
 from qct.modules.quotes.domain.funnel import quote_funnel
 from qct.modules.quotes.domain.share import share_pct
+from qct.modules.quotes.wiring import client_quote_request_handler
 
 TRANSPORT_PAYLOAD_VERSION = "trend-funnel-1"
 
-__all__ = ["TRANSPORT_PAYLOAD_VERSION", "annotate_month_summary", "quote_funnel", "share_pct"]
+__all__ = [
+    "TRANSPORT_PAYLOAD_VERSION",
+    "annotate_month_summary",
+    "quote_funnel",
+    "share_pct",
+    "submit_client_quote_request",
+]
 
 
 def annotate_month_summary(summary: dict[str, Any]) -> dict[str, Any]:
@@ -41,3 +50,14 @@ def annotate_month_summary(summary: dict[str, Any]) -> dict[str, Any]:
         cancelled=counts.get("Cancelled", 0),
     )
     return payload
+
+
+def submit_client_quote_request(
+    command: SubmitClientQuoteRequest,
+    *,
+    source_ip: str | None,
+    now: datetime | None = None,
+) -> str:
+    """Guarda una solicitud de cliente y devuelve solo su número."""
+    handler = client_quote_request_handler()
+    return handler(command, source_ip=source_ip, now=now or datetime.now(timezone.utc))

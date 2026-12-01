@@ -48,7 +48,6 @@ class PublicQuoteCreate(BaseModel):
     service_number: str | None = Field(default=None, max_length=80)
     price_confirmed: bool | None = None
     email_subject: str | None = Field(default=None, max_length=180)
-    client_submitted: bool = False
 
 
 class FreightQuoteNotificationSetting(BaseModel):

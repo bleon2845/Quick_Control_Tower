@@ -214,3 +214,103 @@ def test_notify_sends_and_keeps_going_when_smtp_fails(monkeypatch) -> None:
     notify_freight_quote_created(quote, stored)
 
     assert sent == ["laura.aguirre@quick.us"]
+
+
+def _client_quote(service: str):
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    payload = dict(
+        issued_at=issued,
+        client_company_name="Visitor Freight",
+        client_email="visitor@example.com",
+        preparer_email="visitor@example.com",
+        client_phone="305-555-0199",
+        customer_not_in_catalog=False,
+        assigned_bdm="Someone",
+        origin_state="FL",
+        origin_city="Miami",
+        origin_zip="33101",
+        destination_state="FL" if service == "Local" else "TX",
+        destination_city="Orlando" if service == "Local" else "Dallas",
+        destination_zip="32801" if service == "Local" else "75201",
+        origin_country=None,
+        origin_location_name=None,
+        origin_address=None,
+        destination_country=None,
+        destination_location_name=None,
+        destination_address=None,
+        drayage_port_side=None,
+        service_type=service,
+        equipment_type="Dry Van 53'",
+        rate_type=None,
+        commodity="General Cargo",
+        weight_lb=Decimal("1000"),
+        length_in=None,
+        width_in=None,
+        height_in=None,
+        packaging_type="Pallet",
+        packaging_quantity=2,
+        special_requirements="Visitor wrote this",
+        cost_amount=Decimal("10"),
+        sale_amount=Decimal("20"),
+        quote_status="Won",
+        email_subject="Please use my subject",
+        client_submitted=True,
+    )
+    if service == "Local":
+        payload.update(equipment_type="Van", rate_type="FTL", commodity="General Cargo")
+    if service == "Drayage":
+        payload.update(
+            equipment_type="Container 40'",
+            commodity=None,
+            weight_lb=None,
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Miami",
+            origin_address="1015 North America Way",
+            destination_state="FL",
+            destination_city="Doral",
+            destination_zip="33166",
+            destination_country="UNITED STATES",
+            destination_address="2500 NW 79th Ave",
+            drayage_port_side="pickup",
+        )
+    quote = normalize_public_quote(PublicQuoteInput(**payload), now=issued)
+    stored = StoredPublicQuote(
+        quote_number="QCT-20261001-00011",
+        issued_at=quote.issued_at,
+        valid_until=quote.valid_until,
+    )
+    return quote, stored
+
+
+@pytest.mark.parametrize("service", ["FTL", "LTL", "Local", "Drayage"])
+@pytest.mark.parametrize("recipients", [(), ("team@quick.us", "visitor@example.com")])
+def test_client_request_notice_stays_with_the_team(service: str, recipients: tuple[str, ...], monkeypatch) -> None:
+    quote, stored = _client_quote(service)
+    message = quote_created_message(quote, stored, QuoteNoticeSetting(recipients=recipients))
+    assert message.subject == "New quote request QCT-20261001-00011"
+    assert "visitor@example.com" not in message.recipients
+    assert message.html is None
+    assert "Your freight quote is ready" not in message.body
+    assert "Accept This Rate" not in message.body
+    assert "72" not in message.body
+    assert "$" not in message.body
+    assert "Please use my subject" not in message.subject
+    assert "Visitor Freight" in message.body
+    assert "Miami" in message.body
+    assert service in message.body
+
+    sent: list[tuple[str, ...]] = []
+    monkeypatch.setattr("services.freight_quote_email.email_configured", lambda: True)
+    monkeypatch.setattr(
+        "services.freight_quote_email.load_quote_notification",
+        lambda _service: QuoteNoticeSetting(recipients=recipients),
+    )
+    monkeypatch.setattr(
+        "services.freight_quote_email.deliver_quote_email",
+        lambda **kwargs: sent.append(kwargs["recipients"]),
+    )
+    notify_freight_quote_created(quote, stored)
+    if recipients == ():
+        assert sent == []
+    else:
+        assert sent == [("team@quick.us",)]

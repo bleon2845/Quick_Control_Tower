@@ -36,6 +36,7 @@ import {
   apiSubmitPublicQuote,
   apiUpdateFreightQuote,
 } from "@/lib/api";
+import { apiSubmitClientQuoteRequest } from "@/features/quotes/api/client-quote-request";
 import type {
   PublicQuoteCityMatch,
   FreightQuoteDetail,
@@ -107,15 +108,6 @@ const LOCAL_COMMODITIES: Array<{ value: string; label: string; icon: LucideIcon 
   { value: "Bonded", label: "Bonded", icon: Shield },
   COMMODITIES[1],
 ];
-
-const PREPARER_EMAILS = [
-  "laura.aguirre@quick.us",
-  "brallan.leon@quick.us",
-  "juan.mesa@quick.us",
-  "maria.ferrer@quick.us",
-  "maribel.acosta@quick.us",
-  "santiago.dossman@quick.us",
-] as const;
 
 const QUOTE_STATUSES = [
   "Quoted",
@@ -199,6 +191,7 @@ interface QuoteFormState {
 
 interface QuoteSummary {
   companyName: string;
+  companyEmail: string;
   origin: string;
   destination: string;
   serviceType: string;
@@ -348,6 +341,7 @@ type PublicQuotePageProps = {
   layout?: "wizard" | "sheet";
   embedded?: boolean;
   editing?: FreightQuoteDetail | null;
+  preparerEmails?: readonly string[];
   onSaved?: () => void;
   onCreateNew?: () => void;
 };
@@ -464,15 +458,17 @@ function areDimensionsReady(form: QuoteFormState): boolean {
   return filled.every((value) => isPositiveDecimal(value));
 }
 
-function isGeneralComplete(form: QuoteFormState, clientForm = false): boolean {
+function isGeneralComplete(
+  form: QuoteFormState,
+  clientForm = false,
+  preparerEmails: readonly string[] = [],
+): boolean {
   const companyReady = clientForm
     ? isNamed(form.clientCompanyName, 2)
     : form.customerNotListed
       ? isNamed(form.clientCompanyName, 2) && Boolean(form.assignedBdm)
       : form.customerFromCatalog && isNamed(form.clientCompanyName, 2);
-  const preparerReady = clientForm
-    ? isEmail(form.preparerEmail)
-    : PREPARER_EMAILS.includes(form.preparerEmail as (typeof PREPARER_EMAILS)[number]);
+  const preparerReady = clientForm ? isEmail(form.preparerEmail) : preparerEmails.includes(form.preparerEmail);
   return companyReady && isEmail(form.clientEmail) && preparerReady && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
 }
 
@@ -561,6 +557,7 @@ function placeWithZip(location: LocationValue): string | null {
 function buildSummary(form: QuoteFormState): QuoteSummary {
   return {
     companyName: form.clientCompanyName.trim(),
+    companyEmail: form.clientEmail.trim(),
     origin: placeWithZip(form.origin) ?? "",
     destination: placeWithZip(form.destination) ?? "",
     serviceType: form.serviceType,
@@ -583,12 +580,14 @@ function useQuoteRequest({
   onCreateNew,
   sheet,
   clientForm,
+  preparerEmails,
 }: {
   editing: FreightQuoteDetail | null | undefined;
   onSaved?: () => void;
   onCreateNew?: () => void;
   sheet: boolean;
   clientForm: boolean;
+  preparerEmails: readonly string[];
 }) {
   const [form, setForm] = useState<QuoteFormState>(() => (editing ? formFromQuote(editing) : EMPTY_FORM));
   const [now, setNow] = useState<Date | null>(null);
@@ -599,7 +598,7 @@ function useQuoteRequest({
   const [step, setStep] = useState<QuoteStep>("contact");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [created, setCreated] = useState<PublicQuoteCreated | null>(null);
+  const [created, setCreated] = useState<{ quote_number: string; valid_until?: string } | null>(null);
   const [summary, setSummary] = useState<QuoteSummary | null>(null);
   const [copied, setCopied] = useState(false);
   const [draftKey, setDraftKey] = useState(0);
@@ -615,9 +614,9 @@ function useQuoteRequest({
   const portDelivery = drayage && form.portSide === "delivery";
   const routeComplete = isRouteComplete(form);
   const cargoComplete = isCargoComplete(form, clientForm);
-  const contactComplete = isGeneralComplete(form, clientForm);
+  const contactComplete = isGeneralComplete(form, clientForm, preparerEmails);
   const quoteReady = routeComplete && cargoComplete && contactComplete;
-  const submitLabel = editing ? "Save changes" : "Submit quote";
+  const submitLabel = editing ? "Save changes" : clientForm ? "Send request" : "Submit quote";
   const stepCopy = STEP_COPY[step];
   const moreSelected = MORE_EQUIPMENT.some((item) => item.value === form.equipmentType);
 
@@ -653,7 +652,7 @@ function useQuoteRequest({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting || !quoteReady || (!editing && !now)) return;
-    const clientError = validateForm(form, clientForm);
+    const clientError = validateForm(form, clientForm, preparerEmails);
     if (clientError) {
       setFormError(clientError);
       return;
@@ -663,15 +662,11 @@ function useQuoteRequest({
     const phone = isPrefixedPhone(form.clientPhonePrefix, form.clientPhone)
       ? composePhone(form.clientPhonePrefix, form.clientPhone)
       : null;
-    const payload = {
-        issued_at: editing ? editing.issued_at : toOffsetIso(new Date()),
+    const route = {
         client_company_name: form.clientCompanyName.trim(),
         client_email: form.clientEmail.trim(),
         preparer_email: form.preparerEmail.trim(),
-        email_subject: form.emailSubject.trim() || null,
         client_phone: phone,
-        customer_not_in_catalog: clientForm ? true : form.customerNotListed,
-        assigned_bdm: clientForm ? null : form.customerNotListed ? form.assignedBdm : null,
         origin_state: form.origin.state,
         origin_city: form.origin.city,
         origin_zip: form.origin.zip,
@@ -696,25 +691,43 @@ function useQuoteRequest({
         packaging_type: form.packagingType,
         packaging_quantity: Number(form.packagingQuantity),
         special_requirements: form.specialRequirements.trim() || null,
-        cost_amount: clientForm
-          ? null
-          : (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
-            ? null
-            : form.costAmount.trim(),
-        sale_amount: clientForm ? null : priceIsPending(form) ? null : form.saleAmount.trim(),
-        quote_status: clientForm ? "Quoted" : form.quoteStatus,
-        service_number: clientForm
-          ? null
-          : form.quoteStatus === "Won"
-            ? form.serviceNumber.trim()
-            : form.serviceNumber.trim() || null,
-        price_confirmed: clientForm ? null : drayage ? form.priceAvailable : null,
-        client_submitted: clientForm,
     };
     try {
-      const result = editing
-        ? await apiUpdateFreightQuote(editing.quote_number, payload)
-        : await apiSubmitPublicQuote(payload);
+      const result = clientForm
+        ? await apiSubmitClientQuoteRequest(route)
+        : editing
+          ? await apiUpdateFreightQuote(editing.quote_number, {
+              ...route,
+              issued_at: editing.issued_at,
+              email_subject: form.emailSubject.trim() || null,
+              customer_not_in_catalog: form.customerNotListed,
+              assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
+              cost_amount:
+                (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
+                  ? null
+                  : form.costAmount.trim(),
+              sale_amount: priceIsPending(form) ? null : form.saleAmount.trim(),
+              quote_status: form.quoteStatus,
+              service_number:
+                form.quoteStatus === "Won" ? form.serviceNumber.trim() : form.serviceNumber.trim() || null,
+              price_confirmed: drayage ? form.priceAvailable : null,
+            })
+          : await apiSubmitPublicQuote({
+              ...route,
+              issued_at: toOffsetIso(new Date()),
+              email_subject: form.emailSubject.trim() || null,
+              customer_not_in_catalog: form.customerNotListed,
+              assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
+              cost_amount:
+                (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
+                  ? null
+                  : form.costAmount.trim(),
+              sale_amount: priceIsPending(form) ? null : form.saleAmount.trim(),
+              quote_status: form.quoteStatus,
+              service_number:
+                form.quoteStatus === "Won" ? form.serviceNumber.trim() : form.serviceNumber.trim() || null,
+              price_confirmed: drayage ? form.priceAvailable : null,
+            });
       if (sheet) {
         onSaved?.();
         return;
@@ -859,6 +872,7 @@ export default function PublicQuotePage({
   layout = "wizard",
   embedded = false,
   editing = null,
+  preparerEmails = [],
   onSaved,
   onCreateNew,
 }: PublicQuotePageProps) {
@@ -904,7 +918,14 @@ export default function PublicQuotePage({
     copyQuoteNumber,
     continueStep,
     previousStep,
-  } = useQuoteRequest({ editing, onSaved, onCreateNew, sheet, clientForm: !platform });
+  } = useQuoteRequest({
+    editing,
+    onSaved,
+    onCreateNew,
+    sheet,
+    clientForm: !platform,
+    preparerEmails,
+  });
 
   return (
     <div
@@ -1049,6 +1070,7 @@ export default function PublicQuotePage({
                           onChange={(value) => setForm((current) => ({ ...current, clientEmail: value }))}
                         />
                         {platform ? (
+                          <>
                           <div>
                             <label className={LABEL_CLASS} htmlFor="preparer-email">
                               Your email
@@ -1061,7 +1083,7 @@ export default function PublicQuotePage({
                               onChange={(event) => setForm((current) => ({ ...current, preparerEmail: event.target.value }))}
                             >
                               <option value="">Select your email</option>
-                              {PREPARER_EMAILS.map((email) => (
+                              {preparerEmails.map((email) => (
                                 <option key={email} value={email}>
                                   {email}
                                 </option>
@@ -1069,28 +1091,32 @@ export default function PublicQuotePage({
                             </select>
                             <p className="mt-1.5 text-xs text-quote-ink-3">Email of the person completing this quote.</p>
                           </div>
-                        ) : (
                           <TextField
-                            id="preparer-email"
-                            label="Your email"
-                            type="email"
-                            value={form.preparerEmail}
-                            autoComplete="email"
-                            onChange={(value) => setForm((current) => ({ ...current, preparerEmail: value }))}
+                            id="email-subject"
+                            label="Subject"
+                            value={form.emailSubject}
+                            required={false}
+                            maxLength={180}
+                            placeholder="Subject of the notification email"
+                            onChange={(value) => setForm((current) => ({ ...current, emailSubject: value }))}
                           />
+                          <p className="-mt-2 text-xs text-quote-ink-3">
+                            Optional. Used as the email subject and to find the quote in the list.
+                          </p>
+                          </>
+                        ) : (
+                          <div>
+                            <TextField
+                              id="preparer-email"
+                              label="Your email"
+                              type="email"
+                              value={form.preparerEmail}
+                              autoComplete="email"
+                              onChange={(value) => setForm((current) => ({ ...current, preparerEmail: value }))}
+                            />
+                            <p className="mt-1.5 text-xs text-quote-ink-3">Email of the person completing this quote.</p>
+                          </div>
                         )}
-                        <TextField
-                          id="email-subject"
-                          label="Subject"
-                          value={form.emailSubject}
-                          required={false}
-                          maxLength={180}
-                          placeholder="Subject of the notification email"
-                          onChange={(value) => setForm((current) => ({ ...current, emailSubject: value }))}
-                        />
-                        <p className="-mt-2 text-xs text-quote-ink-3">
-                          Optional. Used as the email subject and to find the quote in the list.
-                        </p>
                         <PhoneField
                           idPrefix="client"
                           prefix={form.clientPhonePrefix}
@@ -1108,6 +1134,7 @@ export default function PublicQuotePage({
                           }
                         />
                       </fieldset>
+                      {platform ? (
                       <div className="mt-5 grid gap-3 rounded-lg border border-quote-rule-soft bg-quote-paper px-4 py-3 text-sm text-quote-ink sm:grid-cols-2">
                         <p>
                           <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-quote-ink-3">
@@ -1122,6 +1149,7 @@ export default function PublicQuotePage({
                           {validUntil ? formatDateTime(validUntil) : "—"}
                         </p>
                       </div>
+                      ) : null}
                       {sheet ? null : (
                         <StepControls onClear={clearSection} showContinue continueDisabled={!contactComplete} onContinue={continueStep} />
                       )}
@@ -1630,7 +1658,11 @@ export default function PublicQuotePage({
   );
 }
 
-function validateForm(form: QuoteFormState, clientForm = false): string | null {
+function validateForm(
+  form: QuoteFormState,
+  clientForm = false,
+  preparerEmails: readonly string[] = [],
+): string | null {
   if (form.serviceType === "Drayage" && form.portSide !== "pickup" && form.portSide !== "delivery") {
     return "Select whether the port is pickup or delivery.";
   }
@@ -1653,7 +1685,7 @@ function validateForm(form: QuoteFormState, clientForm = false): string | null {
   }
   if (form.serviceType === "Local" && !form.rateType) return "Select the rate type.";
   if (clientForm) {
-    if (!isGeneralComplete(form, true)) return "Enter the company name and both email addresses.";
+    if (!isGeneralComplete(form, true, preparerEmails)) return "Enter the company name, the company email, and your email.";
     return null;
   }
   if (form.serviceType === "Drayage" && form.priceAvailable === null) {
@@ -1676,7 +1708,7 @@ function validateForm(form: QuoteFormState, clientForm = false): string | null {
   if (form.quoteStatus === "Won" && !form.serviceNumber.trim()) {
     return "Enter the Primus BOL or QuickApp service number for a Won quote.";
   }
-  if (!isGeneralComplete(form, false)) {
+  if (!isGeneralComplete(form, false, preparerEmails)) {
     return "Select the customer, add the company email, and add your email.";
   }
   return null;
@@ -1800,7 +1832,7 @@ function SuccessCard({
   onCopy,
   onReset,
 }: {
-  created: PublicQuoteCreated;
+  created: { quote_number: string; valid_until?: string };
   summary: QuoteSummary;
   copied: boolean;
   updated: boolean;
@@ -1810,6 +1842,7 @@ function SuccessCard({
 }) {
   const rows = [
     ["Company name", summary.companyName],
+    ["Company email", summary.companyEmail],
     ["Origin", summary.origin],
     ["Destination", summary.destination],
     ["Service type", summary.serviceType],
@@ -1819,10 +1852,10 @@ function SuccessCard({
     ["Packaging", summary.packaging],
     ["Quantity", summary.quantity],
     ["Rate type", summary.rateType],
-    ["Cost", summary.cost],
-    ["Sale value", summary.saleValue],
+    ["Cost", platform ? summary.cost : ""],
+    ["Sale value", platform ? summary.saleValue : ""],
     ["Your email", summary.preparerEmail],
-    ["Quote status", summary.quoteStatus],
+    ["Quote status", platform ? summary.quoteStatus : ""],
   ].filter(([, value]) => Boolean(value));
 
   return (
@@ -1831,11 +1864,15 @@ function SuccessCard({
         <Check className="h-6 w-6" aria-hidden="true" />
       </div>
       <h2 className="mt-4 font-serif text-3xl font-normal text-quote-ink">
-        {updated ? "Quote updated" : "Your quote is in"}
+        {updated ? "Quote updated" : platform ? "Your quote is in" : "We received your request"}
       </h2>
-      <p className="mt-2 text-sm text-quote-ink-2">
-        Valid for 72 hours, until {formatDateTime(new Date(created.valid_until))}.
-      </p>
+      {platform && created.valid_until ? (
+        <p className="mt-2 text-sm text-quote-ink-2">
+          Valid for 72 hours, until {formatDateTime(new Date(created.valid_until))}.
+        </p>
+      ) : platform ? null : (
+        <p className="mt-2 text-sm text-quote-ink-2">Our team will contact you about your quote.</p>
+      )}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <p className="text-3xl font-semibold tabular-nums tracking-tight text-quote-ink">{created.quote_number}</p>
         <button type="button" onClick={onCopy} className="inline-flex items-center gap-2 rounded-md border border-quote-rule bg-quote-surface px-3 py-2 text-xs font-semibold text-quote-ink transition hover:border-quote-ink">
@@ -3505,10 +3542,6 @@ function TextField({
   );
 }
 
-export function GrafitoQuoteRequest(props: Omit<PublicQuotePageProps, "variant">) {
+export function GrafitoQuoteRequest(props: Omit<PublicQuotePageProps, "variant" | "preparerEmails">) {
   return <PublicQuotePage {...props} variant="public" />;
-}
-
-export function CabinaQuoteRequest(props: Omit<PublicQuotePageProps, "variant">) {
-  return <PublicQuotePage {...props} variant="platform" />;
 }
