@@ -7,7 +7,6 @@ import { apiGetFinanceTable } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { formatRelativeTime } from "@/lib/formatRelativeTime";
-import { Button } from "@/shared/ui/button";
 import { KpiCardSkeleton } from "@/shared/ui/kpi-card";
 import { PageHeader } from "@/shared/ui/page-header";
 import { RefreshIndicator } from "@/shared/ui/refresh-indicator";
@@ -18,6 +17,7 @@ import type { FinanceFilterState, FinanceTableKey } from "@/types/finance";
 import { useFinanceProgressiveDashboard } from "@/features/finance/hooks/use-finance-dashboard";
 import {
   BDM_PASTELS,
+  CUSTOMER_GROWTH_LEGEND,
   cabinaBdmOption,
   cabinaBlHeatmapOption,
   cabinaCustomerHeatmapOption,
@@ -30,18 +30,19 @@ import { FinanceFiltersBar } from "@/features/finance/components/FinanceFiltersB
 import { FinanceUpdateGuide } from "@/features/finance/components/FinanceUpdateGuide";
 import { LazyFinanceTable } from "@/features/finance/components/LazyFinanceTable";
 import { CardRow, MetricCard } from "@/features/finance/components/MetricCard";
-import { SectionRefresh } from "@/features/finance/components/SectionRefresh";
 import { StaticFinanceTable } from "@/features/finance/components/StaticFinanceTable";
 import { blIcon } from "@/features/finance/model/icons";
 import {
   avgGrowthLabel,
-  complianceTone,
   budgetComplianceLine,
+  accentFromTone,
   compactUsd,
+  complianceToneFromPct,
   formatPct,
   formatUsd,
   isTotalCard,
   rankingStatusLabel,
+  rankingToneFromAmounts,
   statusTone,
 } from "@/features/finance/model/format";
 import { ComplianceGauges } from "@/features/finance/components/ComplianceGauges";
@@ -65,9 +66,6 @@ export default function FinancesDashboard() {
     error,
     handleFilterChange,
     refresh,
-    refreshZone,
-    zoneTimestamps,
-    zoneRefreshing,
     dataUpdatedAt,
   } = useFinanceProgressiveDashboard(isAuthenticated, !authLoading);
 
@@ -106,6 +104,7 @@ export default function FinancesDashboard() {
         : null,
     [data?.newCustomerYtdGrouped],
   );
+  const ytdAmounts = data?.ytdBlCards?.map((card) => card.amount) ?? [];
 
   if (!authLoading && user?.userType === "client") {
     router.replace("/platform");
@@ -115,7 +114,7 @@ export default function FinancesDashboard() {
   const monthlyLegend = [
     { label: t("finance.board.legendInvoiced"), swatch: "bg-cabina-t1" },
     { label: t("finance.board.legendForecast"), swatch: "bg-cabina-t3" },
-    { label: t("finance.board.legendTrend"), swatch: "!h-px !bg-transparent border-t border-dashed border-cabina-chart-compare" },
+    { label: t("finance.board.legendTrend"), color: "#2563EB" },
     { label: t("finance.board.legendCompliance"), swatch: "bg-cabina-chart-trend" },
   ];
   const latestCompliance = [...(data?.ytdMonthlyTotal?.compliancePct ?? [])].reverse().find((value) => value != null);
@@ -125,7 +124,11 @@ export default function FinancesDashboard() {
     (data?.customersMeta?.totalRows ?? 0) > 0 ||
     (data?.momCustomersMeta?.totalRows ?? 0) > 0 ||
     (data?.inactiveCustomersMeta?.totalRows ?? 0) > 0;
-  const alertCount = typeof data?.alertCount === "number" ? data.alertCount : null;
+  const pendingReviewRows = data?.pendingReviewMeta?.totalRows ?? 0;
+  const missingBdmRows = data?.missingBdmMeta?.totalRows ?? 0;
+  const negativeIncomeRows = data?.negativeIncomeMeta?.totalRows ?? 0;
+  const alertCount = pendingReviewRows + missingBdmRows + negativeIncomeRows;
+  const tablesReady = phase === "tables_meta" || phase === "done" || data?.pendingReviewMeta != null;
 
   return (
     <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex text-cabina-t1 sm:-m-5 sm:p-5 lg:-m-6 lg:p-6">
@@ -134,11 +137,6 @@ export default function FinancesDashboard() {
         subtitle={t("finance.subtitle")}
         dataAsOfLabel={dataUpdatedAt ? t("platformChrome.dataAsOf") : undefined}
         dataAsOf={dataUpdatedAt ? formatRelativeTime(dataUpdatedAt) : undefined}
-        actions={
-          <Button variant="secondary" busy={loading || refreshing} onClick={() => refresh()} aria-label={t("finance.board.refresh")}>
-            {t("finance.board.refresh")}
-          </Button>
-        }
       />
       <FinanceFiltersBar
         meta={meta}
@@ -180,24 +178,14 @@ export default function FinancesDashboard() {
 
           {data.compliance ? (
             <section className="mt-6">
-              <SectionTitle
-                title={t("finance.budgetCompliance")}
-                actions={
-                  <SectionRefresh
-                    title={t("finance.budgetCompliance")}
-                    updatedAt={zoneTimestamps.summary}
-                    refreshing={zoneRefreshing === "summary"}
-                    onRefresh={() => refreshZone("summary")}
-                  />
-                }
-              />
+              <SectionTitle title={t("finance.budgetCompliance")} />
               <CardRow>
                 <MetricCard title={t("finance.board.totalBudget")} value={compactUsd(data.compliance.totalBudget)} fullValue={formatUsd(data.compliance.totalBudget)} icon={Target} tone="y" />
                 <MetricCard title={t("finance.board.totalInvoiced")} value={compactUsd(data.compliance.totalInvoiced)} fullValue={formatUsd(data.compliance.totalInvoiced)} icon={Receipt} tone="n" />
                 <MetricCard title={t("finance.board.inProgress")} value={compactUsd(data.compliance.totalInProgress)} fullValue={formatUsd(data.compliance.totalInProgress)} icon={Clock} tone="n" />
                 <MetricCard title={t("finance.board.totalExecuted")} value={compactUsd(data.compliance.totalExecuted)} fullValue={formatUsd(data.compliance.totalExecuted)} icon={CircleCheck} tone="n" />
                 <MetricCard title={t("finance.board.closingForecast")} value={compactUsd(data.compliance.closingForecast)} fullValue={formatUsd(data.compliance.closingForecast)} icon={TrendingUp} tone="n" />
-                <MetricCard title={t("finance.board.complForecast")} value={formatPct(data.compliance.complianceForecastPct)} icon={Percent} tone="y" />
+                <MetricCard title={t("finance.board.complForecast")} value={formatPct(data.compliance.complianceForecastPct)} icon={Percent} tone={complianceToneFromPct(data.compliance.complianceForecastPct) ?? "n"} />
               </CardRow>
               {data.complianceBlTable && data.complianceBlTable.rows.length > 0 ? (
                 <StaticFinanceTable
@@ -211,17 +199,17 @@ export default function FinancesDashboard() {
                 <EmptyState title={t("finance.board.tableEmptyTitle")} detail={t("finance.board.tableEmptyDetail")} />
               )}
               <div className="mt-6">
-              <SectionTitle title={t("finance.alerts.title")} count={alertCount != null && alertCount > 0 ? String(alertCount) : undefined} />
+              <SectionTitle title={t("finance.alerts.title")} count={alertCount > 0 ? String(alertCount) : undefined} />
               <p className="mb-3 text-[13px] text-cabina-t2">{t("finance.alerts.subtitle")}</p>
-              {alertCount != null && alertCount > 0 ? (
+              {alertCount > 0 ? (
                 <FinanceAlertsPanel
-                  pendingReviewRows={data.pendingReviewMeta?.totalRows ?? 0}
-                  missingBdmRows={data.missingBdmMeta?.totalRows ?? 0}
-                  negativeIncomeRows={data.negativeIncomeMeta?.totalRows ?? 0}
+                  pendingReviewRows={pendingReviewRows}
+                  missingBdmRows={missingBdmRows}
+                  negativeIncomeRows={negativeIncomeRows}
                   filters={appliedFilters}
                   fetchPage={fetchTablePage}
                 />
-              ) : phase === "tables_meta" || phase === "done" ? (
+              ) : tablesReady ? (
                 <EmptyState title={t("finance.board.noAlerts")} detail={t("finance.board.noAlertsDetail")} />
               ) : (
                 <BlockSkeleton />
@@ -231,17 +219,7 @@ export default function FinancesDashboard() {
           ) : null}
 
           <section className="mt-6">
-            <SectionTitle
-              title={t("finance.ytdAccumulated")}
-              actions={
-                <SectionRefresh
-                  title={t("finance.ytdAccumulated")}
-                  updatedAt={zoneTimestamps.charts}
-                  refreshing={zoneRefreshing === "charts"}
-                  onRefresh={() => refreshZone("charts")}
-                />
-              }
-            />
+            <SectionTitle title={t("finance.ytdAccumulated")} />
             {!chartsReady && (data.ytdBlCards?.length ?? 0) === 0 ? (
               <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <KpiCardSkeleton />
@@ -251,24 +229,26 @@ export default function FinancesDashboard() {
               </div>
             ) : (data.ytdBlCards?.length ?? 0) > 0 ? (
               <CardRow>
-                {data.ytdBlCards!.map((card) => (
-                  <MetricCard
-                    key={card.bl}
-                    title={card.bl}
-                    value={formatUsd(card.amount)}
-                    icon={blIcon(card.bl)}
-                    tone={complianceTone(card.budgetComplianceStatus) ?? "n"}
-                    statusLabel={t("finance.complAccBud")}
-                    lines={[budgetComplianceLine(card.budgetCompliancePct)]}
-                  />
-                ))}
+                {data.ytdBlCards!.map((card) => {
+                  const tone = rankingToneFromAmounts(ytdAmounts, card.amount);
+                  return (
+                    <MetricCard
+                      key={card.bl}
+                      title={card.bl}
+                      value={formatUsd(card.amount)}
+                      icon={blIcon(card.bl)}
+                      tone={tone}
+                      statusLabel={rankingStatusLabel(accentFromTone(tone), t)}
+                      lines={[budgetComplianceLine(card.budgetCompliancePct)]}
+                    />
+                  );
+                })}
                 {data.ytdTotal ? (
                   <MetricCard
                     title="TOTAL"
                     value={formatUsd(data.ytdTotal.amount)}
                     icon={Sigma}
-                    tone={complianceTone(data.ytdTotal.budgetComplianceStatus) ?? "n"}
-                    statusLabel={t("finance.complAccBud")}
+                    tone="n"
                     lines={[budgetComplianceLine(data.ytdTotal.budgetCompliancePct)]}
                   />
                 ) : null}
@@ -435,6 +415,7 @@ export default function FinancesDashboard() {
                 <ChartPanel
                   title={t("finance.board.customersChart")}
                   subtitle={t("finance.board.customersHint")}
+                  legend={[...CUSTOMER_GROWTH_LEGEND]}
                   option={customerHeatmapOption}
                   state={!chartsReady ? "loading" : customerHeatmapOption ? "ready" : "empty"}
                   emptyTitle={t("finance.board.noCustomers")}

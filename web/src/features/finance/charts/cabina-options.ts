@@ -2,6 +2,7 @@ import type { EChartsOption } from "echarts";
 import type { FinanceChartPalette } from "@/features/finance/charts/options";
 import {
   bdmGroupedBarOption,
+  CUSTOMER_GROWTH_LEGEND,
   customerBlHeatmapOption,
   warehouseBillingMonthlyOption,
   ytdBlHeatmapOption,
@@ -11,6 +12,7 @@ import {
 import type { FinanceDashboard } from "@/types/finance";
 import { compactUsd } from "@/features/finance/model/format";
 
+export { CUSTOMER_GROWTH_LEGEND };
 export type { YtdBlHeatmapView };
 
 function token(name: string, fallback: string): string {
@@ -37,7 +39,7 @@ export function cabinaFinancePalette(): FinanceChartPalette {
     invoicedBar: "#1C1B19",
     forecastBar: "#C9C3B5",
     barLabel: "#FFFFFF",
-    trend: "#8D887D",
+    trend: "#2563EB",
     compliance: "#FDD402",
     receiving: token("--y", "#fdd402"),
     storage: token("--chart-trend", "#5f6b85"),
@@ -91,7 +93,14 @@ export function cabinaMonthlyOption(chart: NonNullable<FinanceDashboard["ytdMont
   const series = (Array.isArray(option.series) ? option.series : []) as Array<{ name?: string; label?: object }>;
   const compliance = series.find((item) => item.name === "Compliance %");
   if (compliance?.label) {
-    compliance.label = { ...compliance.label, fontSize: 13, color: "#1C1B19" };
+    compliance.label = {
+      ...compliance.label,
+      fontSize: 13,
+      fontWeight: 700,
+      color: "#0E1013",
+      textBorderColor: "#FFFFFF",
+      textBorderWidth: 3,
+    };
   }
   const yAxis = option.yAxis;
   if (Array.isArray(yAxis) && yAxis[0] && typeof yAxis[0] === "object") {

@@ -35,6 +35,13 @@ export function complianceTone(status: string | null | undefined): BadgeTone | n
   return null;
 }
 
+export function complianceToneFromPct(pct: number | null | undefined): BadgeTone | null {
+  if (pct == null || Number.isNaN(pct)) return null;
+  if (pct >= 100) return "pos";
+  if (pct >= 90) return "y";
+  return "neg";
+}
+
 export function isTotalCard(label: string): boolean {
   const key = label.trim().toUpperCase();
   return key === "TOTAL" || key.startsWith("TOTAL ");
@@ -58,6 +65,25 @@ export function rankingStatusLabel(
   if (status === "mid") return t("finance.statusMid");
   if (status === "neg") return t("finance.statusLowest");
   return undefined;
+}
+
+/** Verde al mayor, rojo al menor, amarillo el resto. Un solo valor o empate: neutro. */
+export function rankingToneFromAmounts(amounts: number[], value: number): BadgeTone {
+  const present = amounts.filter((amount) => Number.isFinite(amount));
+  if (present.length < 2) return "n";
+  const highest = Math.max(...present);
+  const lowest = Math.min(...present);
+  if (highest === lowest) return "n";
+  if (value === highest) return "pos";
+  if (value === lowest) return "neg";
+  return "y";
+}
+
+export function accentFromTone(tone: BadgeTone): string {
+  if (tone === "pos") return "#4ADE80";
+  if (tone === "neg") return "#FF5C5C";
+  if (tone === "y") return "#FDD402";
+  return "#A5A5A5";
 }
 
 const BARE_PCT = /^(-?\d+(?:\.\d+)?)%$/;

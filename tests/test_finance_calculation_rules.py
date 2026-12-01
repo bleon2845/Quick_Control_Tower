@@ -241,6 +241,13 @@ def test_fin_03_and_fin_04_share_one_status_and_rank_does_not_paint() -> None:
     ranks = compliance_ranks(["A", "B"], [89.9, 100])
     assert ranks == {"A": "worst", "B": "best"}
     assert budget_compliance_status(100) == "positive"
+
+    display = compliance_status_rows(
+        ["% COMPL. FORECAST", "% COMPL. + (DEALS 90%)"],
+        [{"% COMPL. FORECAST": "162.00%", "% COMPL. + (DEALS 90%)": "85.00%"}],
+    )
+    assert display[0]["% COMPL. FORECAST"] == "positive"
+    assert display[0]["% COMPL. + (DEALS 90%)"] == "negative"
     assert budget_compliance_status(89.9) == "negative"
     assert compliance_ranks(["A"], [100]) == {"A": None}
     assert compliance_ranks(["A", "B"], [90, 90]) == {"A": None, "B": None}

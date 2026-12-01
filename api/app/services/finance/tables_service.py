@@ -389,13 +389,18 @@ def build_finance_tables_meta(params: FinanceFilterParams) -> dict[str, Any]:
         )
         return meta
 
-    return with_finance_cache(
+    payload = with_finance_cache(
         section="tables_meta",
         params_hash=params_hash,
         refresh_token=refresh_token,
         builder=builder,
         ttl=300,
     )
+    pending = int((payload.get("pendingReviewMeta") or {}).get("totalRows") or 0)
+    missing = int((payload.get("missingBdmMeta") or {}).get("totalRows") or 0)
+    negative = int((payload.get("negativeIncomeMeta") or {}).get("totalRows") or 0)
+    payload["alertCount"] = alert_count(pending, missing, negative)
+    return payload
 
 
 def build_finance_table(

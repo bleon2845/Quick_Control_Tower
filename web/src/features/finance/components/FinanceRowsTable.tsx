@@ -1,7 +1,12 @@
 "use client";
 
 import { complianceTone, tableGrowthTone } from "@/features/finance/model/format";
-import { isGrowthColumn, isLabelColumn } from "@/lib/financeTableFormat";
+import {
+  isComplianceColumn,
+  isGrowthColumn,
+  isLabelColumn,
+  parseDisplayPct,
+} from "@/lib/financeTableFormat";
 import type { FinanceComplianceStatus, FinanceGrowthStatus } from "@/types/finance";
 import type { BadgeTone } from "@/shared/ui/status-badge";
 
@@ -13,23 +18,42 @@ type FinanceRowsTableProps = {
 };
 
 const CELL: Record<BadgeTone, string> = {
-  pos: "bg-series-pos-bg text-series-pos",
-  neg: "bg-error-wash text-error-ink",
-  y: "bg-series-mid-bg text-series-mid",
-  warn: "bg-cabina-warn/10 text-cabina-warn",
+  pos: "fin-cell-pos",
+  neg: "fin-cell-neg",
+  y: "fin-cell-mid",
+  warn: "fin-cell-mid",
   info: "bg-cabina-info/10 text-cabina-info",
-  n: "bg-cabina-s3 text-cabina-t2",
+  n: "fin-cell-neutral",
 };
+
+function growthStatusFromPct(pct: number | null): string | null {
+  if (pct == null) return null;
+  if (pct > 0) return "positive";
+  if (pct < 0) return "negative";
+  return "neutral";
+}
 
 function cellTone(
   column: string,
   isTotal: boolean,
+  raw: unknown,
   growthStatus: string | null | undefined,
   complianceStatus: string | null | undefined,
 ): BadgeTone | null {
   if (isTotal) return null;
-  if (isGrowthColumn(column)) return tableGrowthTone(growthStatus);
-  return complianceTone(complianceStatus);
+  if (isGrowthColumn(column)) {
+    return tableGrowthTone(growthStatus) ?? tableGrowthTone(growthStatusFromPct(parseDisplayPct(raw)));
+  }
+  if (!isComplianceColumn(column)) return null;
+  return complianceTone(complianceStatus) ?? fallbackComplianceTone(raw);
+}
+
+function fallbackComplianceTone(raw: unknown): BadgeTone | null {
+  const pct = parseDisplayPct(raw);
+  if (pct == null) return null;
+  if (pct >= 100) return "pos";
+  if (pct >= 90) return "y";
+  return "neg";
 }
 
 function isTotal(row: Record<string, unknown>, columns: string[]): boolean {
@@ -66,6 +90,7 @@ export function FinanceRowsTable({ columns, rows, growthStatus, complianceStatus
                   const tone = cellTone(
                     column,
                     total,
+                    raw,
                     growthStatus?.[index]?.[column],
                     complianceStatus?.[index]?.[column],
                   );

@@ -87,7 +87,7 @@ export function ytdMonthlyTotalOption(
   return {
     tooltip: { trigger: "axis", formatter: monthlyTooltipFormatter },
     legend: { data: ["Invoiced", "Trend", "Compliance %"], bottom: 0 },
-    grid: { left: 48, right: 48, top: 32, bottom: 56 },
+    grid: { left: 48, right: 48, top: 44, bottom: 56 },
     xAxis: {
       type: "category",
       data: chart.months,
@@ -119,9 +119,11 @@ export function ytdMonthlyTotalOption(
         name: "Trend",
         type: "line",
         data: chart.trend,
-        lineStyle: { color: trendColor, type: "dashed" },
+        z: 6,
+        lineStyle: { color: trendColor, type: "dashed", width: 3 },
+        itemStyle: { color: trendColor },
         showSymbol: true,
-        symbolSize: 4,
+        symbolSize: 8,
       },
       {
         name: "Compliance %",
@@ -130,12 +132,17 @@ export function ytdMonthlyTotalOption(
         data: chart.compliancePct,
         lineStyle: { color: complianceColor },
         itemStyle: { color: complianceColor },
+        z: 8,
         label: {
           show: true,
           position: "top",
+          distance: 4,
           formatter: (p) => pctLabel(typeof p.value === "number" ? p.value : null),
-          fontSize: 10,
-          color: complianceColor,
+          fontSize: 12,
+          fontWeight: 700,
+          color: SERIES_COLORS.ink,
+          textBorderColor: SERIES_COLORS.surface,
+          textBorderWidth: 3,
         },
       },
     ],
@@ -165,11 +172,35 @@ type HeatmapPiece = {
   label: string;
 };
 
+type HeatmapDatum = {
+  value: [number, number, number];
+  itemStyle?: { color: string };
+};
+
+/** ECharts heatmap drops / clamps negatives, so status is encoded as 1–4. */
+const VISUAL_EMPTY = 1;
+const VISUAL_NEG = 2;
+const VISUAL_MID = 3;
+const VISUAL_POS = 4;
+
+function heatmapCellColor(visual: number, pieces: HeatmapPiece[]): string {
+  for (const piece of pieces) {
+    if (piece.gte != null && visual < piece.gte) continue;
+    if (piece.lt != null && visual >= piece.lt) continue;
+    return piece.color;
+  }
+  return SERIES_COLORS.surface;
+}
+
 function heatmapPiecewiseVisualMap(
   pieces: HeatmapPiece[],
 ): NonNullable<EChartsOption["visualMap"]> {
   return {
     type: "piecewise",
+    min: VISUAL_EMPTY,
+    max: VISUAL_POS,
+    dimension: 2,
+    seriesIndex: [] as number[],
     pieces,
     calculable: false,
     orient: "horizontal",
@@ -178,13 +209,24 @@ function heatmapPiecewiseVisualMap(
     itemWidth: 14,
     itemHeight: 10,
     textStyle: { color: SERIES_COLORS.ink2, fontSize: 10 },
+    formatter: (min) => {
+      if (typeof min === "string" && min) return min;
+      const value = typeof min === "number" ? min : Number(min);
+      if (!Number.isFinite(value)) return "";
+      for (const piece of pieces) {
+        if (piece.gte != null && value < piece.gte) continue;
+        if (piece.lt != null && value >= piece.lt) continue;
+        return piece.label;
+      }
+      return "";
+    },
   };
 }
 
 function heatmapChartOption(args: {
   months: string[];
   blLabels: string[];
-  data: [number, number, number][];
+  data: HeatmapDatum[];
   tooltip: (xi: number, yi: number) => string;
   label: (xi: number, yi: number) => string;
   visualMap: NonNullable<EChartsOption["visualMap"]>;
@@ -206,13 +248,13 @@ function heatmapChartOption(args: {
     xAxis: {
       type: "category",
       data: args.months,
-      splitArea: { show: true },
+      splitArea: { show: false },
       axisTick: { alignWithLabel: true },
     },
     yAxis: {
       type: "category",
       data: args.blLabels,
-      splitArea: { show: true },
+      splitArea: { show: false },
       inverse: Boolean(args.yAxisInverse),
     },
     visualMap: args.visualMap,
@@ -240,32 +282,61 @@ function heatmapChartOption(args: {
   };
 }
 
-const COMPLIANCE_STATUS_PIECES = [
-  { gte: -2.5, lt: -1.5, color: SERIES_COLORS.surface, label: "—" },
-  { gte: -1.5, lt: -0.5, color: SERIES_COLORS.negBg, label: "< 90%" },
-  { gte: -0.5, lt: 0.5, color: SERIES_COLORS.midBg, label: "≥ 90%" },
-  { gte: 0.5, color: SERIES_COLORS.posBg, label: "≥ 100%" },
+const COMPLIANCE_STATUS_PIECES: HeatmapPiece[] = [
+  { gte: 0.5, lt: 1.5, color: SERIES_COLORS.surface, label: "—" },
+  { gte: 1.5, lt: 2.5, color: SERIES_COLORS.negBg, label: "< 90%" },
+  { gte: 2.5, lt: 3.5, color: SERIES_COLORS.midBg, label: "≥ 90%" },
+  { gte: 3.5, color: SERIES_COLORS.posBg, label: "≥ 100%" },
 ];
 
-const GROWTH_STATUS_PIECES = [
-  { gte: -2.5, lt: -1.5, color: SERIES_COLORS.surface, label: "—" },
-  { gte: -1.5, lt: -0.5, color: SERIES_COLORS.negBg, label: "< 0%" },
-  { gte: -0.5, lt: 0.5, color: SERIES_COLORS.neutralBg, label: "0%" },
-  { gte: 0.5, color: SERIES_COLORS.posBg, label: "> 0%" },
+const GROWTH_ZERO_BG = "#C5CAD3";
+
+const GROWTH_STATUS_PIECES: HeatmapPiece[] = [
+  { gte: 0.5, lt: 1.5, color: SERIES_COLORS.surface, label: "—" },
+  { gte: 1.5, lt: 2.5, color: SERIES_COLORS.negBg, label: "< 0%" },
+  { gte: 2.5, lt: 3.5, color: GROWTH_ZERO_BG, label: "0%" },
+  { gte: 3.5, color: SERIES_COLORS.posBg, label: "> 0%" },
 ];
+
+export const CUSTOMER_GROWTH_LEGEND = [
+  { label: "< 0%", color: SERIES_COLORS.negBg },
+  { label: "0%", color: GROWTH_ZERO_BG },
+  { label: "> 0%", color: SERIES_COLORS.posBg },
+] as const;
+
+function complianceStatusFromPct(pct: number | null | undefined): string | null {
+  if (pct == null || Number.isNaN(pct)) return null;
+  if (pct >= 100) return "positive";
+  if (pct >= 90) return "warning";
+  return "negative";
+}
+
+function growthStatusFromPct(pct: number | null | undefined): string | null {
+  if (pct == null || Number.isNaN(pct)) return null;
+  if (pct > 0) return "positive";
+  if (pct < 0) return "negative";
+  return "neutral";
+}
 
 function complianceVisual(status: string | null | undefined): number {
-  if (status === "positive") return 1;
-  if (status === "warning") return 0;
-  if (status === "negative") return -1;
-  return -2;
+  if (status === "positive") return VISUAL_POS;
+  if (status === "warning") return VISUAL_MID;
+  if (status === "negative") return VISUAL_NEG;
+  return VISUAL_EMPTY;
 }
 
 function growthVisual(status: string | null | undefined): number {
-  if (status === "positive") return 1;
-  if (status === "negative") return -1;
-  if (status === "neutral") return 0;
-  return -2;
+  if (status === "positive") return VISUAL_POS;
+  if (status === "negative") return VISUAL_NEG;
+  if (status === "neutral") return VISUAL_MID;
+  return VISUAL_EMPTY;
+}
+
+function heatmapDatum(xi: number, yi: number, visual: number, pieces: HeatmapPiece[]): HeatmapDatum {
+  return {
+    value: [xi, yi, visual],
+    itemStyle: { color: heatmapCellColor(visual, pieces) },
+  };
 }
 
 export function ytdBlHeatmapOption(
@@ -282,11 +353,15 @@ export function ytdBlHeatmapOption(
   const clientsView = view === "clients";
   const complianceMatrix = chart.complianceStatus;
 
-  const data: [number, number, number][] = [];
+  const data: HeatmapDatum[] = [];
   chart.values.forEach((row, yi) => {
     row.forEach((amount, xi) => {
-      const visual = byCompliance ? complianceVisual(complianceMatrix?.[yi]?.[xi]) : amount;
-      data.push([xi, yi, visual]);
+      if (!byCompliance) {
+        data.push({ value: [xi, yi, amount] });
+        return;
+      }
+      const status = complianceMatrix?.[yi]?.[xi] ?? complianceStatusFromPct(pctMatrix[yi]?.[xi]);
+      data.push(heatmapDatum(xi, yi, complianceVisual(status), COMPLIANCE_STATUS_PIECES));
     });
   });
 
@@ -348,18 +423,41 @@ export function ytdBlHeatmapOption(
   });
 }
 
+function resolveCustomerMoM(
+  counts: number[][],
+  growthMatrix: (number | null)[][],
+  yi: number,
+  xi: number,
+): number | null {
+  if (xi <= 0) return null;
+  const fromApi = growthMatrix[yi]?.[xi];
+  if (fromApi != null && Number.isFinite(fromApi)) return fromApi;
+  const previous = counts[yi]?.[xi - 1];
+  const current = counts[yi]?.[xi];
+  if (previous == null || current == null) return null;
+  if (previous === 0) return current === 0 ? 0 : 100;
+  return ((current - previous) / previous) * 100;
+}
+
 export function customerBlHeatmapOption(
   chart: NonNullable<FinanceDashboard["customerBlHeatmap"]>,
   _palette?: FinanceChartPalette,
 ): EChartsOption {
   const growthMatrix = chart.growthPctValues ?? chart.values.map((row) => row.map(() => null));
-  const statusMatrix = chart.growthStatusValues;
-  const data: [number, number, number][] = [];
-  chart.values.forEach((row, yi) => {
-    row.forEach((_count, xi) => {
-      data.push([xi, yi, growthVisual(statusMatrix?.[yi]?.[xi])]);
+  const mom: (number | null)[][] = chart.values.map((row, yi) =>
+    row.map((_count, xi) => resolveCustomerMoM(chart.values, growthMatrix, yi, xi)),
+  );
+  const data: HeatmapDatum[] = [];
+  mom.forEach((row, yi) => {
+    row.forEach((pct, xi) => {
+      data.push(heatmapDatum(xi, yi, growthVisual(growthStatusFromPct(pct)), GROWTH_STATUS_PIECES));
     });
   });
+
+  const visualMap = heatmapPiecewiseVisualMap(GROWTH_STATUS_PIECES);
+  if (visualMap && !Array.isArray(visualMap)) {
+    visualMap.show = false;
+  }
 
   return heatmapChartOption({
     months: chart.months,
@@ -367,19 +465,18 @@ export function customerBlHeatmapOption(
     data,
     gridLeft: 128,
     yAxisInverse: true,
-    visualMap: heatmapPiecewiseVisualMap(GROWTH_STATUS_PIECES),
+    visualMap,
     tooltip: (xi, yi) => {
       const count = chart.values[yi]?.[xi];
       if (count == null) return "";
-      const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
+      const growthText = heatmapPctLabel(mom[yi]?.[xi]);
       const growthLine = growthText ? `<br/>MoM growth: ${growthText}` : "";
       return `${chart.blLabels[yi]}<br/>${chart.months[xi]}: ${count} customers${growthLine}`;
     },
     label: (xi, yi) => {
       const count = chart.values[yi]?.[xi];
       if (count == null) return "";
-      const growthText = heatmapPctLabel(growthMatrix[yi]?.[xi]);
-      return heatmapTwoLineLabel(String(count), growthText);
+      return heatmapTwoLineLabel(String(count), heatmapPctLabel(mom[yi]?.[xi]));
     },
   });
 }

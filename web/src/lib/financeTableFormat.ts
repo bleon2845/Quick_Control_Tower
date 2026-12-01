@@ -7,6 +7,30 @@ export function isGrowthColumn(column: string): boolean {
   return false;
 }
 
+export function isComplianceColumn(column: string): boolean {
+  const upper = column.toUpperCase();
+  return upper.includes("COMPL") && column.includes("%");
+}
+
+export function parseDisplayPct(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (value == null) return null;
+  let text = String(value).trim().replace(/\s/g, "");
+  if (!text || text === "—" || text === "-" || text === "–") return null;
+  text = text.replace(/%/g, "").replace(/\+/g, "");
+  if (!text || text === "—" || text === "-" || text === "–") return null;
+  if (text.includes(",") && text.includes(".")) {
+    text =
+      text.lastIndexOf(",") > text.lastIndexOf(".")
+        ? text.replace(/\./g, "").replace(",", ".")
+        : text.replace(/,/g, "");
+  } else if (text.includes(",")) {
+    text = text.replace(",", ".");
+  }
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function isLabelColumn(column: string, columns?: string[]): boolean {
   if (column === "BL" || column === "BDM" || column === "ASSIGNED BDM") return true;
   if (columns?.length && column === columns[0]) return true;

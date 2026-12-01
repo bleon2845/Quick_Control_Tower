@@ -69,8 +69,8 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
     bl_metrics = ytd_bl_card_metrics(ytd, through_month=month, year=year)
     total_metrics = ytd_total_card_metrics(ytd, year=year, through_month=month)
     rank_source = (
-        pd.to_numeric(bl_metrics["budget_compliance_pct"], errors="coerce")
-        if not bl_metrics.empty and "budget_compliance_pct" in bl_metrics.columns
+        pd.to_numeric(bl_metrics["accum_through_prev"], errors="coerce")
+        if not bl_metrics.empty and "accum_through_prev" in bl_metrics.columns
         else pd.Series(dtype=float)
     )
     colors = card_ranking_colors(rank_source) if not rank_source.empty else {}
