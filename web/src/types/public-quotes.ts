@@ -41,6 +41,7 @@ export interface PublicQuotePayload {
   service_number: string | null;
   price_confirmed: boolean | null;
   email_subject: string | null;
+  client_submitted: boolean;
 }
 
 export interface PublicQuoteCreated {

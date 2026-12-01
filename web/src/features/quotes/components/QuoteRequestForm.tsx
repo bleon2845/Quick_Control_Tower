@@ -464,11 +464,16 @@ function areDimensionsReady(form: QuoteFormState): boolean {
   return filled.every((value) => isPositiveDecimal(value));
 }
 
-function isGeneralComplete(form: QuoteFormState): boolean {
-  const companyReady = form.customerNotListed
-    ? isNamed(form.clientCompanyName, 2) && Boolean(form.assignedBdm)
-    : form.customerFromCatalog && isNamed(form.clientCompanyName, 2);
-  return companyReady && isEmail(form.clientEmail) && PREPARER_EMAILS.includes(form.preparerEmail as (typeof PREPARER_EMAILS)[number]) && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
+function isGeneralComplete(form: QuoteFormState, clientForm = false): boolean {
+  const companyReady = clientForm
+    ? isNamed(form.clientCompanyName, 2)
+    : form.customerNotListed
+      ? isNamed(form.clientCompanyName, 2) && Boolean(form.assignedBdm)
+      : form.customerFromCatalog && isNamed(form.clientCompanyName, 2);
+  const preparerReady = clientForm
+    ? isEmail(form.preparerEmail)
+    : PREPARER_EMAILS.includes(form.preparerEmail as (typeof PREPARER_EMAILS)[number]);
+  return companyReady && isEmail(form.clientEmail) && preparerReady && isPhoneReady(form.clientPhonePrefix, form.clientPhone);
 }
 
 function isInlandComplete(location: LocationValue): boolean {
@@ -498,8 +503,20 @@ function priceIsPending(form: QuoteFormState): boolean {
   return form.serviceType === "Drayage" && form.priceAvailable === false;
 }
 
-function isCargoComplete(form: QuoteFormState): boolean {
+function isCargoComplete(form: QuoteFormState, clientForm = false): boolean {
   const commodityReady = form.serviceType === "Drayage" || Boolean(form.commodity);
+  if (clientForm) {
+    return (
+      commodityReady &&
+      Boolean(form.packagingType) &&
+      (form.serviceType === "Drayage"
+        ? !form.weightLb.trim() || isPositiveDecimal(form.weightLb)
+        : isPositiveDecimal(form.weightLb)) &&
+      areDimensionsReady(form) &&
+      /^\d+$/.test(form.packagingQuantity) &&
+      Number(form.packagingQuantity) >= 1
+    );
+  }
   const awaitingPrice = priceIsPending(form);
   const priceChosen = form.serviceType !== "Drayage" || form.priceAvailable !== null;
   const costReady =
@@ -565,11 +582,13 @@ function useQuoteRequest({
   onSaved,
   onCreateNew,
   sheet,
+  clientForm,
 }: {
   editing: FreightQuoteDetail | null | undefined;
   onSaved?: () => void;
   onCreateNew?: () => void;
   sheet: boolean;
+  clientForm: boolean;
 }) {
   const [form, setForm] = useState<QuoteFormState>(() => (editing ? formFromQuote(editing) : EMPTY_FORM));
   const [now, setNow] = useState<Date | null>(null);
@@ -595,8 +614,8 @@ function useQuoteRequest({
   const portPickup = drayage && form.portSide === "pickup";
   const portDelivery = drayage && form.portSide === "delivery";
   const routeComplete = isRouteComplete(form);
-  const cargoComplete = isCargoComplete(form);
-  const contactComplete = isGeneralComplete(form);
+  const cargoComplete = isCargoComplete(form, clientForm);
+  const contactComplete = isGeneralComplete(form, clientForm);
   const quoteReady = routeComplete && cargoComplete && contactComplete;
   const submitLabel = editing ? "Save changes" : "Submit quote";
   const stepCopy = STEP_COPY[step];
@@ -610,6 +629,7 @@ function useQuoteRequest({
   }, []);
 
   useEffect(() => {
+    if (clientForm) return;
     let cancelled = false;
     apiListPublicQuoteBdms()
       .then((rows) => {
@@ -621,7 +641,7 @@ function useQuoteRequest({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [clientForm]);
 
   function updateLocation(side: "origin" | "destination", value: LocationValue) {
     setForm((current) => ({
@@ -633,7 +653,7 @@ function useQuoteRequest({
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting || !quoteReady || (!editing && !now)) return;
-    const clientError = validateForm(form);
+    const clientError = validateForm(form, clientForm);
     if (clientError) {
       setFormError(clientError);
       return;
@@ -650,8 +670,8 @@ function useQuoteRequest({
         preparer_email: form.preparerEmail.trim(),
         email_subject: form.emailSubject.trim() || null,
         client_phone: phone,
-        customer_not_in_catalog: form.customerNotListed,
-        assigned_bdm: form.customerNotListed ? form.assignedBdm : null,
+        customer_not_in_catalog: clientForm ? true : form.customerNotListed,
+        assigned_bdm: clientForm ? null : form.customerNotListed ? form.assignedBdm : null,
         origin_state: form.origin.state,
         origin_city: form.origin.city,
         origin_zip: form.origin.zip,
@@ -676,14 +696,20 @@ function useQuoteRequest({
         packaging_type: form.packagingType,
         packaging_quantity: Number(form.packagingQuantity),
         special_requirements: form.specialRequirements.trim() || null,
-        cost_amount:
-          (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
+        cost_amount: clientForm
+          ? null
+          : (form.serviceType === "Local" || priceIsPending(form)) && !form.costAmount.trim()
             ? null
             : form.costAmount.trim(),
-        sale_amount: priceIsPending(form) ? null : form.saleAmount.trim(),
-        quote_status: form.quoteStatus,
-        service_number: form.quoteStatus === "Won" ? form.serviceNumber.trim() : form.serviceNumber.trim() || null,
-        price_confirmed: drayage ? form.priceAvailable : null,
+        sale_amount: clientForm ? null : priceIsPending(form) ? null : form.saleAmount.trim(),
+        quote_status: clientForm ? "Quoted" : form.quoteStatus,
+        service_number: clientForm
+          ? null
+          : form.quoteStatus === "Won"
+            ? form.serviceNumber.trim()
+            : form.serviceNumber.trim() || null,
+        price_confirmed: clientForm ? null : drayage ? form.priceAvailable : null,
+        client_submitted: clientForm,
     };
     try {
       const result = editing
@@ -878,7 +904,7 @@ export default function PublicQuotePage({
     copyQuoteNumber,
     continueStep,
     previousStep,
-  } = useQuoteRequest({ editing, onSaved, onCreateNew, sheet });
+  } = useQuoteRequest({ editing, onSaved, onCreateNew, sheet, clientForm: !platform });
 
   return (
     <div
@@ -971,6 +997,7 @@ export default function PublicQuotePage({
                       <fieldset className={cabina || studio ? "mt-6 grid gap-4 sm:grid-cols-2" : "mt-6 max-w-xl space-y-4"}>
                         <legend className={LABEL_CLASS}>Customer contact</legend>
                         <CompanyNameField
+                          catalog={platform}
                           query={form.companyQuery}
                           selectedName={form.customerFromCatalog ? form.clientCompanyName : ""}
                           notListed={form.customerNotListed}
@@ -1021,26 +1048,37 @@ export default function PublicQuotePage({
                           autoComplete="email"
                           onChange={(value) => setForm((current) => ({ ...current, clientEmail: value }))}
                         />
-                        <div>
-                          <label className={LABEL_CLASS} htmlFor="preparer-email">
-                            Your email
-                            <span className="text-quote-neg"> *</span>
-                          </label>
-                          <select
+                        {platform ? (
+                          <div>
+                            <label className={LABEL_CLASS} htmlFor="preparer-email">
+                              Your email
+                              <span className="text-quote-neg"> *</span>
+                            </label>
+                            <select
+                              id="preparer-email"
+                              value={form.preparerEmail}
+                              className={FIELD_CLASS}
+                              onChange={(event) => setForm((current) => ({ ...current, preparerEmail: event.target.value }))}
+                            >
+                              <option value="">Select your email</option>
+                              {PREPARER_EMAILS.map((email) => (
+                                <option key={email} value={email}>
+                                  {email}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="mt-1.5 text-xs text-quote-ink-3">Email of the person completing this quote.</p>
+                          </div>
+                        ) : (
+                          <TextField
                             id="preparer-email"
+                            label="Your email"
+                            type="email"
                             value={form.preparerEmail}
-                            className={FIELD_CLASS}
-                            onChange={(event) => setForm((current) => ({ ...current, preparerEmail: event.target.value }))}
-                          >
-                            <option value="">Select your email</option>
-                            {PREPARER_EMAILS.map((email) => (
-                              <option key={email} value={email}>
-                                {email}
-                              </option>
-                            ))}
-                          </select>
-                          <p className="mt-1.5 text-xs text-quote-ink-3">Email of the person completing this quote.</p>
-                        </div>
+                            autoComplete="email"
+                            onChange={(value) => setForm((current) => ({ ...current, preparerEmail: value }))}
+                          />
+                        )}
                         <TextField
                           id="email-subject"
                           label="Subject"
@@ -1430,7 +1468,7 @@ export default function PublicQuotePage({
                           />
                         </div>
                       </div>
-                      {drayage ? (
+                      {platform && drayage ? (
                         <div className="mt-5">
                           <p className={LABEL_CLASS}>
                             Price available?
@@ -1471,6 +1509,7 @@ export default function PublicQuotePage({
                           ) : null}
                         </div>
                       ) : null}
+                      {platform ? (
                       <div className="mt-5 grid gap-4 sm:grid-cols-2">
                         <div>
                           <TextField
@@ -1497,6 +1536,7 @@ export default function PublicQuotePage({
                           onChange={(value) => setForm((current) => ({ ...current, saleAmount: moneyInput(value) }))}
                         />
                       </div>
+                      ) : null}
                       <div className="mt-5">
                         <label className={LABEL_CLASS} htmlFor="special-requirements">
                           Special requirements
@@ -1512,6 +1552,7 @@ export default function PublicQuotePage({
                           }
                         />
                       </div>
+                      {platform ? (
                       <div className="mt-5 grid gap-5 sm:grid-cols-2">
                         <div className="max-w-sm">
                           <label className={LABEL_CLASS} htmlFor="quote-status">
@@ -1548,6 +1589,7 @@ export default function PublicQuotePage({
                           />
                         ) : null}
                       </div>
+                      ) : null}
                       </div>
                       <StepControls
                         onClear={clearSection}
@@ -1588,7 +1630,7 @@ export default function PublicQuotePage({
   );
 }
 
-function validateForm(form: QuoteFormState): string | null {
+function validateForm(form: QuoteFormState, clientForm = false): string | null {
   if (form.serviceType === "Drayage" && form.portSide !== "pickup" && form.portSide !== "delivery") {
     return "Select whether the port is pickup or delivery.";
   }
@@ -1610,6 +1652,10 @@ function validateForm(form: QuoteFormState): string | null {
     return "Enter the packaging quantity.";
   }
   if (form.serviceType === "Local" && !form.rateType) return "Select the rate type.";
+  if (clientForm) {
+    if (!isGeneralComplete(form, true)) return "Enter the company name and both email addresses.";
+    return null;
+  }
   if (form.serviceType === "Drayage" && form.priceAvailable === null) {
     return "Confirm whether the price is already available.";
   }
@@ -1630,7 +1676,7 @@ function validateForm(form: QuoteFormState): string | null {
   if (form.quoteStatus === "Won" && !form.serviceNumber.trim()) {
     return "Enter the Primus BOL or QuickApp service number for a Won quote.";
   }
-  if (!isGeneralComplete(form)) {
+  if (!isGeneralComplete(form, false)) {
     return "Select the customer, add the company email, and add your email.";
   }
   return null;
@@ -2958,6 +3004,7 @@ function ZipLocationField({
 }
 
 function CompanyNameField({
+  catalog,
   query,
   selectedName,
   notListed,
@@ -2970,6 +3017,7 @@ function CompanyNameField({
   onCompanyNameChange,
   onAssignedBdmChange,
 }: {
+  catalog: boolean;
   query: string;
   selectedName: string;
   notListed: boolean;
@@ -2989,6 +3037,7 @@ function CompanyNameField({
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!catalog) return;
     const term = query.trim();
     if (notListed || term.length < 2) {
       setMatches([]);
@@ -3020,16 +3069,28 @@ function CompanyNameField({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [notListed, query]);
+  }, [catalog, notListed, query]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!catalog || !open) return;
     function closeOnOutsideClick(event: MouseEvent) {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", closeOnOutsideClick);
     return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, [open]);
+  }, [catalog, open]);
+
+  if (!catalog) {
+    return (
+      <TextField
+        id="client-company"
+        label="Company name"
+        value={companyName}
+        autoComplete="off"
+        onChange={onCompanyNameChange}
+      />
+    );
+  }
 
   const typed = query.trim().toLowerCase();
   const exactMatch =
