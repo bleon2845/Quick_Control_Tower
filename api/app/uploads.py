@@ -35,8 +35,10 @@ def reject_oversized_content_length(request: Request, *, max_bytes: int) -> None
             detail="Invalid Content-Length header",
         ) from None
     if length > max_bytes:
+        # Literal 413: Starlette renamed this constant; pinned FastAPI still
+        # lacks HTTP_413_CONTENT_TOO_LARGE and the old name warns on newer ones.
         raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            status_code=413,
             detail=f"Payload too large (max {max_bytes // (1024 * 1024)} MB)",
         )
 
@@ -65,7 +67,7 @@ async def read_upload_limited(
             total += len(chunk)
             if total > max_bytes:
                 raise HTTPException(
-                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    status_code=413,
                     detail=f"File too large (max {max_bytes // (1024 * 1024)} MB)",
                 )
             spool.write(chunk)
