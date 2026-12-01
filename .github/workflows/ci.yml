@@ -18,6 +18,10 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Fictitious secret for importing the FastAPI app in unit tests only.
+    # Not a production value. Do not set DATABASE_URL or QCT_TEST_DATABASE_URL.
+    env:
+      QCT_JWT_SECRET: ci-only-not-for-production-use-0123456789abcdef
     steps:
       - uses: actions/checkout@v7
 
@@ -32,12 +36,12 @@ jobs:
       - name: Install production Python dependencies
         run: pip install -r requirements.txt -r api/requirements.txt
 
-      # pytest and httpx are not production dependencies; install them only for CI.
-      # httpx is required by FastAPI/Starlette TestClient during test collection.
-      - name: Install pytest and httpx
-        run: pip install pytest httpx
+      # pytest, httpx and pytest-asyncio are not production dependencies.
+      # httpx is required by FastAPI/Starlette TestClient during collection.
+      # pytest-asyncio runs the @pytest.mark.asyncio upload-limit tests.
+      - name: Install pytest tooling
+        run: pip install pytest httpx pytest-asyncio
 
-      # Do not set DATABASE_URL or QCT_TEST_DATABASE_URL.
       # tests/conftest.py blocks PostgreSQL for unit tests.
       - name: Run unit tests
         run: python -m pytest -q -m "not integration"

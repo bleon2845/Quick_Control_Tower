@@ -1,7 +1,6 @@
 import pytest
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 
 from services.finance_fulfillment import format_address, fulfillment_visible_for_client
 from services.finance_general_tariff import (
@@ -17,10 +16,6 @@ from services.finance_general_tariff import (
     week_label,
     weeks_overlapping_month,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-TAXES = ROOT / "data" / "Taxes.xlsx"
-
 
 def test_weeks_stay_inside_the_month_and_run_monday_to_sunday():
     october = weeks_overlapping_month(2026, 10)
@@ -42,7 +37,23 @@ def test_week_label_matches_the_tariff_heading():
 
 
 def test_taxes_workbook_keeps_unit_fees_and_skips_totals():
-    rows = parse_tariff_file(TAXES.read_bytes(), TAXES.name)
+    # data/Taxes.xlsx is gitignored (*.xlsx). Build the same shape in memory for CI.
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Summary"
+    sheet.append(["Service", "Item", "Fee"])
+    sheet.append(["RECEIVING", "Loading / Unloading Container 20' - Pallet", 300])
+    sheet.append(["FULLFILMENT", "Order Fullfilment Primer Picking B2C - Unit", 3])
+    sheet.append(["FULLFILMENT", "Label", 0.5])
+    sheet.append(["FULLFILMENT", "Total Fullfilment", 999])
+    buffer = BytesIO()
+    book.save(buffer)
+
+    rows = parse_tariff_file(buffer.getvalue(), "Taxes.xlsx")
     by_item = {row["item_name"]: row for row in rows}
     assert by_item["Loading / Unloading Container 20' - Pallet"]["fee"] == 300
     assert by_item["Loading / Unloading Container 20' - Pallet"]["service"] == "RECEIVING"
