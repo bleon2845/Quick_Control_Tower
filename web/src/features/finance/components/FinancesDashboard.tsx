@@ -114,7 +114,7 @@ export default function FinancesDashboard() {
   const monthlyLegend = [
     { label: t("finance.board.legendInvoiced"), swatch: "bg-cabina-t1" },
     { label: t("finance.board.legendForecast"), swatch: "bg-cabina-t3" },
-    { label: t("finance.board.legendTrend"), color: "#2563EB" },
+    { label: t("finance.board.legendTrend"), color: "#3B6EA8" },
     { label: t("finance.board.legendCompliance"), swatch: "bg-cabina-chart-trend" },
   ];
   const latestCompliance = [...(data?.ytdMonthlyTotal?.compliancePct ?? [])].reverse().find((value) => value != null);

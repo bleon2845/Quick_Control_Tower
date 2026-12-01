@@ -32,9 +32,10 @@ jobs:
       - name: Install production Python dependencies
         run: pip install -r requirements.txt -r api/requirements.txt
 
-      # pytest is not a production dependency; install it only for CI.
-      - name: Install pytest
-        run: pip install pytest
+      # pytest and httpx are not production dependencies; install them only for CI.
+      # httpx is required by FastAPI/Starlette TestClient during test collection.
+      - name: Install pytest and httpx
+        run: pip install pytest httpx
 
       # Do not set DATABASE_URL or QCT_TEST_DATABASE_URL.
       # tests/conftest.py blocks PostgreSQL for unit tests.

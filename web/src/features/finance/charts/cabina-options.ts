@@ -39,7 +39,7 @@ export function cabinaFinancePalette(): FinanceChartPalette {
     invoicedBar: "#1C1B19",
     forecastBar: "#C9C3B5",
     barLabel: "#FFFFFF",
-    trend: "#2563EB",
+    trend: "#3B6EA8",
     compliance: "#FDD402",
     receiving: token("--y", "#fdd402"),
     storage: token("--chart-trend", "#5f6b85"),

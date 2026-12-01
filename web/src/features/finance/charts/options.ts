@@ -289,7 +289,7 @@ const COMPLIANCE_STATUS_PIECES: HeatmapPiece[] = [
   { gte: 3.5, color: SERIES_COLORS.posBg, label: "≥ 100%" },
 ];
 
-const GROWTH_ZERO_BG = "#C5CAD3";
+const GROWTH_ZERO_BG = "#CDD1D7";
 
 const GROWTH_STATUS_PIECES: HeatmapPiece[] = [
   { gte: 0.5, lt: 1.5, color: SERIES_COLORS.surface, label: "—" },
