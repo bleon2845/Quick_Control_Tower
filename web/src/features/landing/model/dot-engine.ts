@@ -25,6 +25,13 @@ type Particle = {
 
 const COUNT = LOGO_DOTS.length;
 
+/** Every speed below is written for 60 frames per second. */
+const STEP_MS = 1000 / 60;
+const FREE_ALPHA = 0.16;
+const FREE_RADIUS = 1.1;
+const WHITE = "#EDEEF0";
+const YELLOW = "#FDD402";
+
 function sampleWord(word: string, width: number, height: number, fontFamily: string, cache: Map<string, { points: DotTarget[]; radius: number }>) {
   const key = `${word}|${width}x${height}|${fontFamily}`;
   const cached = cache.get(key);
@@ -68,6 +75,7 @@ export class DotEngine {
   private frame = 0;
   private settledFrame = 0;
   private lastChange = 0;
+  private lastTime = 0;
   private readonly onScrollPaint = () => {
     if (this.frame === 0) this.scheduleSettledPaint();
   };
@@ -178,6 +186,7 @@ export class DotEngine {
 
   private ensureLoop() {
     if (this.frame || !this.canAnimate()) return;
+    this.lastTime = 0;
     this.frame = window.requestAnimationFrame(this.tick);
   }
 
@@ -215,6 +224,8 @@ export class DotEngine {
   }
 
   assign(scene: LiveScene, first: boolean) {
+    // A new map inside the same section forms faster than a new section.
+    const sameSection = !first && !this.released && this.scene?.id === scene.id;
     this.released = false;
     this.scene = scene;
     this.lastChange = performance.now();
@@ -235,8 +246,10 @@ export class DotEngine {
       particle.tone = point.tone ?? particle.base;
       particle.targetRadius = point.radius ?? shape.radius;
       particle.targetAlpha = point.alpha ?? 1;
-      particle.spring = 0.03 + Math.random() * 0.035;
-      particle.wait = now + (first ? Math.random() * 900 + (particle.tone === "y" ? 450 : 0) : Math.random() * 380);
+      particle.spring = sameSection ? 0.05 + Math.random() * 0.04 : 0.03 + Math.random() * 0.035;
+      particle.wait = now + (first
+        ? Math.random() * 900 + (particle.tone === "y" ? 450 : 0)
+        : Math.random() * (sameSection ? 140 : 380));
     }
     if (this.reduceMotion || this.userPaused) {
       this.snapToTargets();
@@ -254,7 +267,10 @@ export class DotEngine {
       particle.vx = particle.vx * 0.2 + (Math.random() - 0.5) * 1.2;
       particle.vy = particle.vy * 0.2 + (Math.random() - 0.5) * 1.2;
     }
-    if (this.reduceMotion) this.scheduleSettledPaint();
+    if (!this.canAnimate()) {
+      this.snapToTargets();
+      this.scheduleSettledPaint();
+    }
   }
 
   resize() {
@@ -287,12 +303,7 @@ export class DotEngine {
     this.settledFrame = window.requestAnimationFrame(() => {
       this.settledFrame = 0;
       const context = this.canvas.getContext("2d");
-      if (!context) return;
-      if (this.released || !this.scene) {
-        context.clearRect(0, 0, this.width, this.height);
-        return;
-      }
-      this.paintSettled(context);
+      if (context) this.paintSettled(context);
     });
   }
 
@@ -301,24 +312,43 @@ export class DotEngine {
     context.clearRect(0, 0, this.width, this.height);
     const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
     for (const particle of this.particles) {
-      if (!particle.has) continue;
-      context.globalAlpha = particle.targetAlpha;
-      context.fillStyle = particle.tone === "y" ? "#FDD402" : "rgba(237,238,240,0.92)";
-      context.beginPath();
-      context.arc(anchor.left + particle.ox, anchor.top + particle.oy, particle.targetRadius, 0, Math.PI * 2);
-      context.fill();
+      if (particle.has) {
+        this.stamp(context, particle.tone, anchor.left + particle.ox, anchor.top + particle.oy, particle.targetRadius, particle.targetAlpha * 0.92);
+      } else if (!this.reduceMotion) {
+        this.stamp(context, particle.tone, particle.x, particle.y, FREE_RADIUS, FREE_ALPHA);
+      }
     }
     context.globalAlpha = 1;
+  }
+
+  private stamp(context: CanvasRenderingContext2D, tone: Tone, x: number, y: number, radius: number, alpha: number) {
+    context.globalAlpha = tone === "y" && alpha > FREE_ALPHA ? 1 : alpha;
+    context.fillStyle = tone === "y" ? YELLOW : WHITE;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
   }
 
   private snapToTargets() {
     if (!this.scene) return;
     const rect = this.scene.anchor.getBoundingClientRect();
     for (const particle of this.particles) {
-      if (!particle.has) continue;
+      if (!particle.has) {
+        // Nothing moves here, so a dot that just lost its place can't drift away.
+        if (particle.alpha > FREE_ALPHA * 2) {
+          particle.x = Math.random() * this.width;
+          particle.y = Math.random() * this.height;
+        }
+        particle.radius = FREE_RADIUS;
+        particle.alpha = FREE_ALPHA;
+        particle.vx = 0;
+        particle.vy = 0;
+        continue;
+      }
       particle.x = rect.left + particle.ox;
       particle.y = rect.top + particle.oy;
       particle.radius = particle.targetRadius;
+      particle.alpha = particle.targetAlpha;
       particle.vx = 0;
       particle.vy = 0;
     }
@@ -347,101 +377,99 @@ export class DotEngine {
     return { points: [...word.points, ...land], radius: word.radius };
   }
 
-  private regions() {
-    if (!this.scene || this.released) return [];
-    const rect = this.scene.anchor.getBoundingClientRect();
-    if (this.scene.kind === "hero") {
-      let bottom = 0;
-      for (const particle of this.particles) {
-        if (particle.has) bottom = Math.max(bottom, particle.oy);
-      }
-      return [{ x: rect.left, y: rect.top, w: rect.width, h: bottom + 8 }];
-    }
-    const boxes = [rect];
-    if (this.scene.mapAnchor) boxes.push(this.scene.mapAnchor.getBoundingClientRect());
-    return boxes.map((box) => ({ x: box.left - 4, y: box.top - 4, w: box.width + 8, h: box.height + 8 }));
-  }
-
-  private limit(context: CanvasRenderingContext2D) {
-    const regions = this.regions();
-    context.save();
-    context.beginPath();
-    context.rect(0, 0, this.width, this.height);
-    for (const box of regions) context.rect(box.x, box.y, box.w, box.h);
-    context.clip("evenodd");
-    context.clearRect(0, 0, this.width, this.height);
-    context.restore();
-    context.save();
-    context.beginPath();
-    for (const box of regions) context.rect(box.x, box.y, box.w, box.h);
-    context.clip();
-  }
-
   private draw(time: number) {
     const context = this.canvas.getContext("2d");
     if (!context) return;
+    const elapsed = this.lastTime ? Math.min((time - this.lastTime) / STEP_MS, 6) : 1;
+    this.lastTime = time;
+    const steps = Math.max(1, Math.ceil(elapsed / 1.2));
+    const step = elapsed / steps;
+
+    // Never clip this canvas: with two areas, clipping drops it to about 5 frames per second.
+    context.globalAlpha = 1;
     context.globalCompositeOperation = "destination-out";
-    context.fillStyle = "rgba(0,0,0,0.3)";
+    context.fillStyle = `rgba(0,0,0,${1 - 0.7 ** elapsed})`;
     context.fillRect(0, 0, this.width, this.height);
     context.globalCompositeOperation = "source-over";
-    this.limit(context);
-    try {
-      const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
-      for (const particle of this.particles) {
-        if (!particle.has) continue;
-        const previousX = particle.x;
-        const previousY = particle.y;
-        if (time >= particle.wait) {
-          const targetX = anchor.left + particle.ox;
-          const targetY = anchor.top + particle.oy;
-          const dx = targetX - particle.x;
-          const dy = targetY - particle.y;
-          const distance = Math.hypot(dx, dy);
-          if (distance < 2) particle.settled = true;
-          const spring = particle.settled ? 0.3 : particle.spring;
-          const damp = particle.settled ? 0.55 : 0.82;
-          particle.vx = (particle.vx + dx * spring) * damp;
-          particle.vy = (particle.vy + dy * spring) * damp;
-          const mouseX = particle.x - this.mouse.x;
-          const mouseY = particle.y - this.mouse.y;
-          const mouseDistance = mouseX * mouseX + mouseY * mouseY;
-          if (!this.coarse && mouseDistance < 8100) {
-            const force = (1 - mouseDistance / 8100) * 6;
-            const length = Math.sqrt(mouseDistance) || 1;
-            particle.vx += (mouseX / length) * force;
-            particle.vy += (mouseY / length) * force;
-            particle.settled = false;
-          }
-          particle.radius += (particle.targetRadius - particle.radius) * 0.08;
-          particle.alpha += (particle.targetAlpha - particle.alpha) * 0.08;
-        } else {
-          particle.vx *= 0.96;
-          particle.vy *= 0.96;
-        }
-        const speed = Math.hypot(particle.vx, particle.vy);
-        if (speed > 70) {
-          particle.vx *= 70 / speed;
-          particle.vy *= 70 / speed;
-        }
-        particle.x += particle.vx;
-        particle.y += particle.vy;
-        if (particle.x < -40 || particle.x > this.width + 40 || particle.y < -40 || particle.y > this.height + 40) continue;
-        const twinkle = particle.tone === "y" ? 1 : particle.alpha * (0.8 + 0.2 * Math.sin(time / 900 + particle.oy));
-        if (speed > 2.5) {
-          context.strokeStyle = particle.tone === "y" ? "rgba(253,212,2,0.4)" : `rgba(237,238,240,${0.22 * particle.alpha})`;
-          context.lineWidth = Math.max(1, particle.radius * 0.8);
-          context.beginPath();
-          context.moveTo(previousX, previousY);
-          context.lineTo(particle.x, particle.y);
-          context.stroke();
-        }
-        context.fillStyle = particle.tone === "y" ? "#FDD402" : `rgba(237,238,240,${twinkle})`;
-        context.beginPath();
-        context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
-        context.fill();
+
+    const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
+    for (const particle of this.particles) {
+      const previousX = particle.x;
+      const previousY = particle.y;
+      let wrapped = false;
+      for (let index = 0; index < steps; index += 1) {
+        wrapped = this.move(particle, anchor.left, anchor.top, time, step) || wrapped;
       }
-    } finally {
-      context.restore();
+      if (particle.x < -40 || particle.x > this.width + 40 || particle.y < -40 || particle.y > this.height + 40) continue;
+      const speed = Math.hypot(particle.vx, particle.vy);
+      if (speed > 2.5 && !wrapped) {
+        context.globalAlpha = particle.tone === "y" ? Math.min(0.4, particle.alpha * 2.5) : 0.22 * particle.alpha;
+        context.strokeStyle = particle.tone === "y" ? YELLOW : WHITE;
+        context.lineWidth = Math.max(1, particle.radius * 0.8);
+        context.beginPath();
+        context.moveTo(previousX, previousY);
+        context.lineTo(particle.x, particle.y);
+        context.stroke();
+      }
+      const twinkle = particle.alpha * (0.8 + 0.2 * Math.sin(time / 900 + particle.oy));
+      this.stamp(context, particle.tone, particle.x, particle.y, particle.radius, particle.has ? twinkle : particle.alpha);
     }
+    context.globalAlpha = 1;
+  }
+
+  /** Moves one dot. Returns true when a free dot leaves one edge and comes back on the other. */
+  private move(particle: Particle, left: number, top: number, time: number, step: number) {
+    let wrapped = false;
+    if (particle.has && time >= particle.wait) {
+      const dx = left + particle.ox - particle.x;
+      const dy = top + particle.oy - particle.y;
+      if (Math.hypot(dx, dy) < 2) particle.settled = true;
+      const spring = (particle.settled ? 0.3 : particle.spring) * step;
+      const damp = (particle.settled ? 0.55 : 0.82) ** step;
+      particle.vx = (particle.vx + dx * spring) * damp;
+      particle.vy = (particle.vy + dy * spring) * damp;
+      const mouseX = particle.x - this.mouse.x;
+      const mouseY = particle.y - this.mouse.y;
+      const mouseDistance = mouseX * mouseX + mouseY * mouseY;
+      if (!this.coarse && mouseDistance < 8100) {
+        const force = (1 - mouseDistance / 8100) * 6 * step;
+        const length = Math.sqrt(mouseDistance) || 1;
+        particle.vx += (mouseX / length) * force;
+        particle.vy += (mouseY / length) * force;
+        particle.settled = false;
+      }
+      const ease = 1 - 0.92 ** step;
+      particle.radius += (particle.targetRadius - particle.radius) * ease;
+      particle.alpha += (particle.targetAlpha - particle.alpha) * ease;
+    } else if (!particle.has) {
+      const damp = 0.985 ** step;
+      const drift = 0.08 * Math.sqrt(step);
+      particle.vx = (particle.vx + (Math.random() - 0.5) * drift) * damp;
+      particle.vy = (particle.vy + (Math.random() - 0.5) * drift - 0.004 * step) * damp;
+      const ease = 1 - 0.95 ** step;
+      particle.radius += (FREE_RADIUS - particle.radius) * ease;
+      particle.alpha += (FREE_ALPHA - particle.alpha) * ease;
+    } else {
+      const damp = 0.96 ** step;
+      particle.vx *= damp;
+      particle.vy *= damp;
+    }
+    const speed = Math.hypot(particle.vx, particle.vy);
+    if (speed > 70) {
+      particle.vx *= 70 / speed;
+      particle.vy *= 70 / speed;
+    }
+    particle.x += particle.vx * step;
+    particle.y += particle.vy * step;
+    if (!particle.has) {
+      const x = particle.x;
+      const y = particle.y;
+      if (x < -20) particle.x = this.width + 10;
+      else if (x > this.width + 20) particle.x = -10;
+      if (y < -20) particle.y = this.height + 10;
+      else if (y > this.height + 20) particle.y = -10;
+      wrapped = particle.x !== x || particle.y !== y;
+    }
+    return wrapped;
   }
 }
