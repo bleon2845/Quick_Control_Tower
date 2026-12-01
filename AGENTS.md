@@ -100,10 +100,13 @@ pytest -q -m integration
 
 ## CI
 
-- GitHub Actions only (`.github/workflows/ci.yml`). There is no Gitea Actions config.
+- Two independent pipelines with the same checks:
+  - GitHub: `.github/workflows/ci.yml` (Actions on `origin`)
+  - Gitea: `.gitea/workflows/ci.yml` (Actions on `smartquick`)
 - Runs on push to `main`, pull requests targeting `main`, and manual `workflow_dispatch`.
 - Checks: Python 3.11 unit tests (`pytest -m "not integration"`) and the Next.js 20 lint + production build.
 - No secrets, no `.env`, no database, and no deploy. `DATABASE_URL` / `QCT_TEST_DATABASE_URL` are not set; `NEXT_PUBLIC_API_URL` is a fictitious build-time value.
+- Gitea: enable **Repository Actions** in the repo settings and keep an `act_runner` registered with label `ubuntu-latest`. The Gitea workflow uses absolute `https://github.com/actions/...` URLs so action downloads do not depend on `DEFAULT_ACTIONS_URL=self`.
 
 ## Key gotchas
 

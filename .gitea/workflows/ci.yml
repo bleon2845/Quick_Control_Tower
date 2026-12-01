@@ -1,0 +1,78 @@
+# Same checks as .github/workflows/ci.yml so each remote validates independently.
+# Absolute GitHub action URLs keep downloads reliable when Gitea DEFAULT_ACTIONS_URL is self.
+# Requires: Actions enabled on the Gitea repo + an act_runner with label ubuntu-latest.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# github.* context is supported on Gitea for Actions compatibility.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Fictitious secret for importing the FastAPI app in unit tests only.
+    # Not a production value. Do not set DATABASE_URL or QCT_TEST_DATABASE_URL.
+    env:
+      QCT_JWT_SECRET: ci-only-not-for-production-use-0123456789abcdef
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+
+      - uses: https://github.com/actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            api/requirements.txt
+
+      - name: Install production Python dependencies
+        run: pip install -r requirements.txt -r api/requirements.txt
+
+      # pytest, httpx and pytest-asyncio are not production dependencies.
+      # httpx is required by FastAPI/Starlette TestClient during collection.
+      # pytest-asyncio runs the @pytest.mark.asyncio upload-limit tests.
+      - name: Install pytest tooling
+        run: pip install pytest httpx pytest-asyncio
+
+      # tests/conftest.py blocks PostgreSQL for unit tests.
+      - name: Run unit tests
+        run: python -m pytest -q -m "not integration"
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+
+      - uses: https://github.com/actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Lint and design check
+        run: npm run lint
+
+      # Fictitious browser API URL for the production Next.js build only.
+      - name: Build Next.js app
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
