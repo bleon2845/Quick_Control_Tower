@@ -4,7 +4,7 @@ Administración de cuentas de la plataforma.
 
 **Ruta:** `/platform/settings/users`  
 **Página:** `web/src/app/platform/settings/users/page.tsx`  
-**Componente:** `web/src/components/settings/UsersAdminPage.tsx`  
+**Componente:** `web/src/features/users/components/UsersDesk.tsx`  
 **API:** `apiListAdminUsers`, `apiCreateAdminUser`, `apiUpdateAdminUser`, `apiResendAdminInvite`, `apiListAdminProfiles`, `apiListActiveClients`  
 **Permiso:** `users`. Sin ese permiso la página no administra cuentas.
 
@@ -16,4 +16,4 @@ Campos del formulario: nombre, apellido, correo (solo en alta), perfil y cliente
 
 ## Diseño
 
-El encabezado es `ModulePageHeader` (Ledger). El botón de alta usa `btn-primary` (fondo tinta, texto claro bajo el tema Ledger). Los avisos de éxito y error siguen con utilidades emerald / amber / red; el spinner de carga sigue en `text-quick-yellow`.
+La página vive en `web/src/features/users/` con piel Cabina. El alta y la edición siguen en el modal. El botón de alta usa `btn-primary`.

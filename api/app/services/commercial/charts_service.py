@@ -10,6 +10,7 @@ from api.app.services.commercial.cache_keys import filters_hash
 from api.app.services.commercial.common import BlockFilterParams, CommercialFilterParams
 from api.app.services.commercial.data_service import get_commercial_refresh_token, load_commercial_analytics
 from api.app.services.commercial.response_cache import with_commercial_cache
+from qct.modules.commercial.api import REP_TARGET, TEAM_TARGET, deals_created_rates
 from services.commercial_kpi_matrix import (
     apply_calendar_filters,
     apply_probability_filter,
@@ -34,9 +35,9 @@ _PALETTE = (
     "#9E480E",
 )
 
-# Monthly targets for Deals Created chart.
-DEALS_CREATED_TARGET_TOTAL = 80
-DEALS_CREATED_TARGET_PER_OWNER = 20
+# Las metas viven en el dominio. Este módulo no tiene un segundo 80 ni un segundo 20.
+DEALS_CREATED_TARGET_TOTAL = TEAM_TARGET
+DEALS_CREATED_TARGET_PER_OWNER = REP_TARGET
 
 
 def _block_df(raw: pd.DataFrame, block: BlockFilterParams, *, mode: str) -> pd.DataFrame:
@@ -71,6 +72,8 @@ def _serialize_deals_created(
         "target": target_total,
         "targetPerOwner": target_per_owner,
         "compliancePct": [],
+        "teamCompliancePct": [],
+        "avgRepCompliancePct": [],
         "wonPct": [],
         "series": [],
     }
@@ -84,9 +87,6 @@ def _serialize_deals_created(
 
     periods = totals_df["period_label"].astype(str).tolist()
     total_deals = [int(v) for v in totals_df["total_deals"].tolist()]
-    compliance = [
-        round((t / target_total) * 100.0, 1) if target_total > 0 else 0.0 for t in total_deals
-    ]
 
     won_by_period: dict[str, int] = {}
     if won_df is not None and not won_df.empty:
@@ -101,9 +101,6 @@ def _serialize_deals_created(
                 }
 
     won_deals = [int(won_by_period.get(p, 0)) for p in periods]
-    won_pct = [
-        round((w / t) * 100.0, 1) if t > 0 else 0.0 for w, t in zip(won_deals, total_deals)
-    ]
 
     series: list[dict[str, Any]] = []
     for i, owner in enumerate(pivot.columns):
@@ -121,8 +118,13 @@ def _serialize_deals_created(
         "wonDeals": won_deals,
         "target": target_total,
         "targetPerOwner": target_per_owner,
-        "compliancePct": compliance,
-        "wonPct": won_pct,
+        **deals_created_rates(
+            total_deals,
+            won_deals,
+            [item["data"] for item in series],
+            team_target=target_total,
+            rep_target=target_per_owner,
+        ),
         "series": series,
     }
 
@@ -144,6 +146,8 @@ def build_commercial_charts(params: CommercialFilterParams) -> dict[str, Any]:
             "target": DEALS_CREATED_TARGET_TOTAL,
             "targetPerOwner": DEALS_CREATED_TARGET_PER_OWNER,
             "compliancePct": [],
+            "teamCompliancePct": [],
+            "avgRepCompliancePct": [],
             "wonPct": [],
             "series": [],
         }

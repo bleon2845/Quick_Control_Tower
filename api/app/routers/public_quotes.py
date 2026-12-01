@@ -12,6 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from api.app.dependencies import require_company_user, require_page_access
 from api.app.rate_limit import PUBLIC_QUOTE_LOOKUP_LIMIT, PUBLIC_QUOTE_SUBMIT_LIMIT, limit_auth
+from qct.modules.quotes.api import submit_client_quote_request
+from qct.modules.quotes.application.commands.submit_client_quote_request import SubmitClientQuoteRequest
+from qct.modules.quotes.interface.schemas import ClientQuoteRequestIn, ClientQuoteRequestOut
 from api.app.schemas.public_quotes import (
     PublicQuoteBdmsResponse,
     PublicQuoteCitiesResponse,
@@ -243,3 +246,17 @@ def submit_public_quote(body: PublicQuoteCreate, request: Request) -> PublicQuot
         issued_at=stored.issued_at,
         valid_until=stored.valid_until,
     )
+
+
+@router.post("/requests", response_model=ClientQuoteRequestOut, status_code=201)
+@limit_auth(PUBLIC_QUOTE_SUBMIT_LIMIT)
+def submit_client_quote(body: ClientQuoteRequestIn, request: Request) -> ClientQuoteRequestOut:
+    """A visitor asks for a quote. The server assigns status, price and date."""
+    try:
+        number = submit_client_quote_request(
+            SubmitClientQuoteRequest(**body.model_dump()),
+            source_ip=_client_ip(request),
+        )
+    except PublicQuoteValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ClientQuoteRequestOut(quote_number=number)

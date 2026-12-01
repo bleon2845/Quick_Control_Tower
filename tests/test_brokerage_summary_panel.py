@@ -136,6 +136,7 @@ def test_summary_totals_growth_and_gp_only_from_primus():
     assert overall["openPipeline"] == 800 and overall["openServices"] == 1
     lines = {row["line"]: row for row in out["lines"]["rows"]}
     assert lines["TRANSFER"]["gpPct"] is None and lines["TRANSFER"]["hasCost"] is False
+    assert lines["TRANSFER"]["gpStatus"] is None
     assert lines["LTL"]["invoiced"] == 2500
     dedicated = next(s for s in out["stages"] if s["line"] == "DEDICATED")
     pending = dedicated["stages"][0]
@@ -170,7 +171,13 @@ def test_tops_and_filters():
     ]
     out = build_summary_from_records(records, year=2026, month=10, today=TODAY)
     assert [c["name"] for c in out["tops"]["clients"]] == ["Big", "Mid", "Small"]
-    assert out["tops"]["lanes"][0] == {"name": "FL-GA", "invoiced": 1000, "services": 2, "gpPct": 0.1}
+    assert out["tops"]["lanes"][0] == {
+        "name": "FL-GA",
+        "invoiced": 1000,
+        "services": 2,
+        "gpPct": 0.1,
+        "gpStatus": "negative",
+    }
     assert {b["name"] for b in out["tops"]["bdms"]} == {"Unassigned", "Ana"}
     assert len(filter_records(records, mode="DRAYAGE")) == 1
     assert len(filter_records(records, client="Big", mode="ALL")) == 1

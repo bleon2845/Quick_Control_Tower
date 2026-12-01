@@ -1,0 +1,22 @@
+{
+  "root": true,
+  "extends": "next/core-web-vitals",
+  "overrides": [
+    {
+      "files": ["src/features/**/*.{ts,tsx}", "src/shared/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/components", "@/components/*"],
+                "message": "src/components was removed. Import from a feature or from shared."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

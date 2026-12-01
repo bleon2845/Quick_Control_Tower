@@ -3,6 +3,7 @@
 Catálogo de **todos** los jobs registrados en APScheduler: activos, encadenados e inactivos. Fuente de verdad del cron: [`services/etl/scheduler/scheduler.py`](../../services/etl/scheduler/scheduler.py).
 
 **Proceso:** contenedor Docker `scheduler` (`python -m services.etl.scheduler.scheduler`).  
+**Página de estado:** `web/src/features/etl-status/` en `/platform/settings/etl-status`.  
 **Registro de ejecuciones:** tabla `etl_sync_run` (`pipeline`, `status`, `triggered_by`, `finished_at`).  
 **Logs:** `logs/scheduler.log` dentro del contenedor (volumen `./scheduler-logs` en producción).
 
@@ -464,6 +465,8 @@ for r in fetch_recent_runs(limit=20):
 
 `triggered_by=scheduler` = cron. `manual` = CLI / `docker compose exec|run`.  
 `finished_at` está en UTC; restar 5 h para Colombia.
+
+`GET /etl/runs` agrega `durationSeconds` (fin − inicio, en segundos). Si el fin es anterior al inicio, o falta una marca, el campo queda vacío. La pantalla sigue mostrando minutos u horas. No hay caché de esa lista.
 
 ---
 

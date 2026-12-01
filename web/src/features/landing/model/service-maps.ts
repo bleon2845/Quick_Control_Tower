@@ -1,9 +1,10 @@
 import type { DotTarget } from "@/features/landing/model/dot-shapes";
+import { US_STATE_RINGS } from "@/features/landing/model/us-outline";
 
 type Ring = ReadonlyArray<readonly [number, number]>;
-type Bounds = readonly number[];
+type Bounds = readonly [number, number, number, number];
 
-export type MapFrameId = "fl" | "us" | "na" | "sfl";
+export type MapFrameId = "fl" | "us" | "na";
 
 export type MapPoint = { x: number; y: number };
 
@@ -13,46 +14,89 @@ export type MapLayout = {
   project: (lon: number, lat: number) => MapPoint;
 };
 
-export type ServiceCity = { nameKey: string; lon: number; lat: number };
+export type LabelOffset = { dx: number; dy: number };
 
-export type ServiceIcon = "package" | "truck" | "route" | "layers";
+/** Por validar con Transporte: ciudades, paradas, puertos y cruces. */
+export type NamedPoint = {
+  nameKey: string;
+  lon: number;
+  lat: number;
+  label?: LabelOffset;
+  /** Solo cuando el nombre en español no cabe en la posición compartida. */
+  labelEs?: LabelOffset;
+};
+
+export type HubCity = NamedPoint & { northeast?: boolean };
+
+export type Port = NamedPoint & { inland?: { lon: number; lat: number } };
+
+export type CrossingLane = NamedPoint & { crossing: { lon: number; lat: number }; bend: number };
+
+export type MapPattern =
+  | { kind: "hub"; cities: HubCity[] }
+  | { kind: "multiStop"; routes: NamedPoint[][] }
+  | { kind: "ports"; ports: Port[]; insetKeys: string[] }
+  | { kind: "crossing"; lanes: CrossingLane[] };
+
+export type ServiceIcon = "pin" | "truck" | "layers" | "ship" | "route";
+
+export type LegendSymbol = "yellowDot" | "yellowLine" | "ring" | "square" | "whiteDot" | "diamond";
+
+export type LegendItem = { symbol: LegendSymbol; labelKey: string };
 
 export type ServiceMap = {
-  id: "local" | "ftl" | "cross" | "dray";
+  id: "local" | "ftl" | "ltl" | "dray" | "cross";
   frame: MapFrameId;
   icon: ServiceIcon;
   nameKey: string;
   textKey: string;
   scopeKey: string;
-  /** En drayage, las rutas pares van del puerto al hub. */
-  inboundEven: boolean;
-  /** Por validar: las ciudades de FTL y cross-border son las del mockup hasta confirmar los carriles. */
-  cities: ServiceCity[];
+  tagKeys: string[];
+  legend: LegendItem[];
+  hubLabel: LabelOffset | null;
+  pattern: MapPattern;
 };
 
 export const MAP_VIEW = { width: 720, height: 470 } as const;
 
 export const MAP_HUB = { lon: -80.336, lat: 25.857, labelKey: "landing.stage.transport.hub" };
 
+const place = "landing.stage.transport.places";
 const base = "landing.stage.transport.services";
+
+const p = (slug: string, lon: number, lat: number, label?: LabelOffset, labelEs?: LabelOffset): NamedPoint => ({
+  nameKey: `${place}.${slug}`,
+  lon,
+  lat,
+  label,
+  labelEs,
+});
 
 export const SERVICE_MAPS: ServiceMap[] = [
   {
     id: "local",
     frame: "fl",
-    icon: "package",
+    icon: "pin",
     nameKey: `${base}.local.name`,
     textKey: `${base}.local.text`,
     scopeKey: `${base}.local.scope`,
-    inboundEven: false,
-    cities: [
-      { nameKey: `${base}.local.cities.orlando`, lon: -81.38, lat: 28.54 },
-      { nameKey: `${base}.local.cities.tampa`, lon: -82.46, lat: 27.95 },
-      { nameKey: `${base}.local.cities.jacksonville`, lon: -81.66, lat: 30.33 },
-      { nameKey: `${base}.local.cities.tallahassee`, lon: -84.28, lat: 30.44 },
-      { nameKey: `${base}.local.cities.fortMyers`, lon: -81.87, lat: 26.64 },
-      { nameKey: `${base}.local.cities.westPalm`, lon: -80.053, lat: 26.715 },
+    tagKeys: ["van", "truck26", "trailer", "flatbed"].map((key) => `${base}.local.tags.${key}`),
+    legend: [
+      { symbol: "yellowDot", labelKey: `${base}.local.legend.motion` },
+      { symbol: "ring", labelKey: `${base}.local.legend.destination` },
     ],
+    hubLabel: { dx: -18, dy: 5 },
+    pattern: {
+      kind: "hub",
+      cities: [
+        p("orlando", -81.38, 28.54, { dx: 10, dy: 5 }),
+        p("tampa", -82.46, 27.95, { dx: -10, dy: 5 }),
+        p("jacksonville", -81.66, 30.33, { dx: 12, dy: -4 }),
+        p("tallahassee", -84.28, 30.44, { dx: 0, dy: 24 }),
+        p("fortMyers", -81.87, 26.64, { dx: -10, dy: 5 }),
+        p("westPalm", -80.053, 26.715, { dx: 10, dy: 5 }),
+      ],
+    },
   },
   {
     id: "ftl",
@@ -61,16 +105,114 @@ export const SERVICE_MAPS: ServiceMap[] = [
     nameKey: `${base}.ftl.name`,
     textKey: `${base}.ftl.text`,
     scopeKey: `${base}.ftl.scope`,
-    inboundEven: false,
-    cities: [
-      { nameKey: `${base}.ftl.cities.atlanta`, lon: -84.39, lat: 33.75 },
-      { nameKey: `${base}.ftl.cities.charlotte`, lon: -80.84, lat: 35.23 },
-      { nameKey: `${base}.ftl.cities.nashville`, lon: -86.78, lat: 36.16 },
-      { nameKey: `${base}.ftl.cities.houston`, lon: -95.37, lat: 29.76 },
-      { nameKey: `${base}.ftl.cities.dallas`, lon: -96.8, lat: 32.78 },
-      { nameKey: `${base}.ftl.cities.chicago`, lon: -87.63, lat: 41.88 },
-      { nameKey: `${base}.ftl.cities.newark`, lon: -74.17, lat: 40.73 },
+    tagKeys: ["dryVan", "reefer", "flatbed", "stepDeck"].map((key) => `${base}.ftl.tags.${key}`),
+    legend: [
+      { symbol: "yellowLine", labelKey: `${base}.ftl.legend.lanes` },
+      { symbol: "ring", labelKey: `${base}.ftl.legend.destination` },
     ],
+    hubLabel: { dx: -18, dy: 14 },
+    pattern: {
+      kind: "hub",
+      cities: [
+        { ...p("boston", -71.06, 42.36, { dx: 28, dy: -22 }), northeast: true },
+        { ...p("hartford", -72.68, 41.77, { dx: 46, dy: 8 }), northeast: true },
+        { ...p("newYorkNewark", -74.1, 40.72, { dx: 26, dy: 18 }), northeast: true },
+        { ...p("philadelphia", -75.16, 39.95, { dx: 32, dy: 30 }), northeast: true },
+        p("charlotte", -80.84, 35.23, { dx: 22, dy: 24 }),
+        p("atlanta", -84.39, 33.75, { dx: -10, dy: 5 }),
+        p("nashville", -86.78, 36.16, { dx: -10, dy: 5 }),
+        p("chicago", -87.63, 41.88, { dx: -10, dy: 5 }),
+        p("dallas", -96.8, 32.78, { dx: -10, dy: 5 }),
+        p("houston", -95.37, 29.76, { dx: -10, dy: 16 }),
+      ],
+    },
+  },
+  {
+    id: "ltl",
+    frame: "us",
+    icon: "layers",
+    nameKey: `${base}.ltl.name`,
+    textKey: `${base}.ltl.text`,
+    scopeKey: `${base}.ltl.scope`,
+    tagKeys: ["pallets", "skids", "crates", "boxes"].map((key) => `${base}.ltl.tags.${key}`),
+    legend: [
+      { symbol: "yellowLine", labelKey: `${base}.ltl.legend.shared` },
+      { symbol: "square", labelKey: `${base}.ltl.legend.stop` },
+    ],
+    hubLabel: { dx: -18, dy: 14 },
+    pattern: {
+      kind: "multiStop",
+      routes: [
+        [
+          p("jacksonville", -81.66, 30.33, { dx: 12, dy: 5 }),
+          p("savannah", -81.1, 32.08, { dx: 12, dy: 5 }),
+          p("charlotte", -80.84, 35.23, { dx: 24, dy: 18 }),
+          p("richmond", -77.44, 37.54, { dx: 26, dy: 12 }),
+          p("philadelphia", -75.16, 39.95, { dx: 30, dy: 16 }),
+          p("newYorkNewark", -74.1, 40.72, { dx: 32, dy: 4 }),
+          p("boston", -71.06, 42.36, { dx: 12, dy: -6 }),
+        ],
+        [
+          p("atlanta", -84.39, 33.75, { dx: -10, dy: 5 }),
+          p("nashville", -86.78, 36.16, { dx: -10, dy: 5 }),
+          p("chicago", -87.63, 41.88, { dx: -10, dy: 5 }),
+        ],
+        [
+          p("mobile", -88.04, 30.69, { dx: -2, dy: -12 }),
+          p("houston", -95.37, 29.76, { dx: -10, dy: 16 }),
+          p("dallas", -96.8, 32.78, { dx: -10, dy: 5 }),
+        ],
+      ],
+    },
+  },
+  {
+    id: "dray",
+    frame: "us",
+    icon: "ship",
+    nameKey: `${base}.dray.name`,
+    textKey: `${base}.dray.text`,
+    scopeKey: `${base}.dray.scope`,
+    tagKeys: ["c20", "c40", "highCube", "flatRack"].map((key) => `${base}.dray.tags.${key}`),
+    legend: [
+      { symbol: "yellowDot", labelKey: `${base}.dray.legend.port` },
+      { symbol: "yellowLine", labelKey: `${base}.dray.legend.move` },
+      { symbol: "whiteDot", labelKey: `${base}.dray.legend.inland` },
+    ],
+    hubLabel: null,
+    pattern: {
+      kind: "ports",
+      insetKeys: [`${place}.anchorage`, `${place}.honolulu`],
+      ports: [
+        { ...p("seattle", -122.4, 47.4, { dx: 10, dy: -6 }), inland: { lon: -119.5, lat: 47.2 } },
+        { ...p("portlandOr", -122.7, 45.6, { dx: 10, dy: 17 }), inland: { lon: -119.7, lat: 45.5 } },
+        { ...p("oakland", -122.3, 37.8, { dx: 10, dy: 17 }), inland: { lon: -119.2, lat: 38.2 } },
+        p("stockton", -121.3, 37.95),
+        { ...p("losAngeles", -118.2, 33.8, { dx: 10, dy: 18 }), inland: { lon: -116.6, lat: 35 } },
+        p("hueneme", -119.2, 34.15),
+        { ...p("houston", -94.98, 29.7, { dx: -12, dy: 5 }), inland: { lon: -96.6, lat: 31.2 } },
+        p("freeport", -95.3, 28.95),
+        { ...p("newOrleans", -90.07, 29.94, { dx: -8, dy: 36 }), inland: { lon: -91, lat: 32 } },
+        p("gulfport", -89.1, 30.36),
+        { ...p("mobile", -88.04, 30.69, { dx: 16, dy: -6 }), inland: { lon: -87.4, lat: 32.4 } },
+        p("panamaCity", -85.7, 30.15),
+        p("tampaBay", -82.45, 27.9, { dx: -10, dy: 5 }),
+        p("portManatee", -82.56, 27.64),
+        p("portMiami", -80.17, 25.77, { dx: 14, dy: 18 }),
+        p("portEverglades", -80.12, 26.09, { dx: 14, dy: 2 }),
+        p("palmBeach", -80.05, 26.77, { dx: 14, dy: -10 }),
+        { ...p("jacksonville", -81.6, 30.35, { dx: 12, dy: 5 }), inland: { lon: -83, lat: 31 } },
+        { ...p("savannah", -81.1, 32.08, { dx: 20, dy: 13 }), inland: { lon: -83, lat: 33.2 } },
+        { ...p("charleston", -79.93, 32.78, { dx: 12, dy: 3 }), inland: { lon: -81.5, lat: 34.3 } },
+        { ...p("wilmingtonNc", -77.95, 34.2, { dx: 12, dy: 5 }), inland: { lon: -79.6, lat: 35.4 } },
+        { ...p("norfolk", -76.3, 36.9, { dx: 12, dy: 5 }), inland: { lon: -78.2, lat: 37.6 } },
+        { ...p("baltimore", -76.55, 39.25, { dx: 24, dy: 20 }), inland: { lon: -78.3, lat: 40 } },
+        p("philadelphia", -75.14, 39.9, { dx: 28, dy: 12 }),
+        p("wilmingtonDe", -75.53, 39.73),
+        { ...p("newYorkNj", -74.1, 40.67, { dx: 26, dy: 4 }, { dx: 15, dy: 4 }), inland: { lon: -75.8, lat: 41.8 } },
+        p("boston", -71.03, 42.34, { dx: 12, dy: 5 }),
+        p("portlandMe", -70.25, 43.65, { dx: 12, dy: 5 }),
+      ],
+    },
   },
   {
     id: "cross",
@@ -79,34 +221,25 @@ export const SERVICE_MAPS: ServiceMap[] = [
     nameKey: `${base}.cross.name`,
     textKey: `${base}.cross.text`,
     scopeKey: `${base}.cross.scope`,
-    inboundEven: false,
-    cities: [
-      { nameKey: `${base}.cross.cities.toronto`, lon: -79.38, lat: 43.65 },
-      { nameKey: `${base}.cross.cities.montreal`, lon: -73.57, lat: 45.5 },
-      { nameKey: `${base}.cross.cities.monterrey`, lon: -100.3, lat: 25.67 },
-      { nameKey: `${base}.cross.cities.mexicoCity`, lon: -99.13, lat: 19.43 },
-      { nameKey: `${base}.cross.cities.guadalajara`, lon: -103.35, lat: 20.67 },
+    tagKeys: ["canada", "unitedStates", "mexico"].map((key) => `${base}.cross.tags.${key}`),
+    legend: [
+      { symbol: "diamond", labelKey: `${base}.cross.legend.crossing` },
+      { symbol: "ring", labelKey: `${base}.cross.legend.destination` },
     ],
-  },
-  {
-    id: "dray",
-    frame: "sfl",
-    icon: "layers",
-    nameKey: `${base}.dray.name`,
-    textKey: `${base}.dray.text`,
-    scopeKey: `${base}.dray.scope`,
-    inboundEven: true,
-    cities: [
-      { nameKey: `${base}.dray.cities.miami`, lon: -80.165, lat: 25.775 },
-      { nameKey: `${base}.dray.cities.everglades`, lon: -80.117, lat: 26.09 },
-      { nameKey: `${base}.dray.cities.palm`, lon: -80.05, lat: 26.77 },
-    ],
+    hubLabel: { dx: 16, dy: 5 },
+    pattern: {
+      kind: "crossing",
+      lanes: [
+        { ...p("toronto", -79.38, 43.65, { dx: -12, dy: -6 }), crossing: { lon: -83.05, lat: 42.33 }, bend: 0.4 },
+        { ...p("montreal", -73.57, 45.5, { dx: 12, dy: 0 }), crossing: { lon: -78.9, lat: 42.9 }, bend: 0.4 },
+        { ...p("monterrey", -100.3, 25.67, { dx: -10, dy: 5 }), crossing: { lon: -99.5, lat: 27.5 }, bend: -0.4 },
+        { ...p("guadalajara", -103.35, 20.67, { dx: -10, dy: 5 }), crossing: { lon: -99.5, lat: 27.5 }, bend: -0.4 },
+        { ...p("mexicoCity", -99.13, 19.43, { dx: 12, dy: 8 }), crossing: { lon: -99.5, lat: 27.5 }, bend: -0.4 },
+      ],
+    },
   },
 ];
 
-const FL: Ring = [[-87.6, 31], [-85, 31], [-84.9, 30.7], [-82.2, 30.57], [-82, 30.75], [-81.45, 30.72], [-81.3, 29.9], [-80.9, 29], [-80.55, 28.4], [-80.35, 27.5], [-80.03, 26.8], [-80.1, 25.8], [-80.4, 25.2], [-81.1, 25.1], [-81.75, 25.95], [-82.1, 26.7], [-82.7, 27.7], [-82.8, 28.2], [-82.7, 28.9], [-83.4, 29.5], [-84, 30.1], [-85, 29.6], [-85.4, 29.7], [-86.2, 30.4], [-87.5, 30.3]];
-const SFL: Ring = [[-80.03, 27.2], [-80.03, 26.7], [-80.06, 26.45], [-80.08, 26.3], [-80.1, 26.1], [-80.12, 25.9], [-80.14, 25.78], [-80.2, 25.7], [-80.28, 25.58], [-80.33, 25.4], [-80.45, 25.23], [-80.65, 25.15], [-80.95, 25.13], [-81.1, 25.14], [-81.2, 25.4], [-81.38, 25.8], [-81.6, 25.9], [-81.75, 25.95], [-81.82, 26.15], [-81.9, 26.45], [-82.05, 26.7], [-82.2, 27.2]];
-const US: Ring = [[-124.7, 48.4], [-124.1, 46.3], [-124, 43], [-124.4, 40.4], [-123.8, 39], [-122.4, 37.2], [-120.6, 34.6], [-118.4, 34], [-117.1, 32.5], [-114.7, 32.7], [-111, 31.3], [-108.2, 31.3], [-106.5, 31.8], [-104.5, 29.6], [-103.1, 29], [-101.4, 29.8], [-99.5, 27.5], [-97.4, 25.9], [-97.4, 27.8], [-94.7, 29.4], [-93.8, 29.7], [-91, 29.2], [-89.4, 29], [-89.6, 30.2], [-88, 30.4], [-86.5, 30.4], [-85, 29.6], [-84, 30.1], [-83, 29], [-82.7, 27.7], [-81.8, 26], [-81, 25.1], [-80.4, 25.2], [-80.1, 26.5], [-80.6, 28.4], [-81.3, 30], [-81.4, 31.3], [-80.9, 32.1], [-79.2, 33.2], [-77.9, 33.9], [-76.5, 34.7], [-75.5, 35.3], [-76, 36.9], [-75.9, 37.9], [-75, 38.8], [-74, 40.3], [-73.9, 40.8], [-71.9, 41.2], [-70, 41.7], [-70.6, 42.6], [-70.7, 43.1], [-69, 44], [-67, 44.8], [-67.8, 47.1], [-69.2, 47.4], [-70.9, 45.3], [-74.7, 45], [-76.5, 44.2], [-79.2, 43.4], [-79, 42.9], [-82.4, 42], [-83, 42.3], [-82.4, 43], [-82.5, 45.3], [-84.6, 46.5], [-88.4, 48.3], [-89.6, 48], [-95.2, 49], [-123, 49], [-122.8, 48.1]];
 const CA: Ring = [[-123, 49], [-95.2, 49], [-89.6, 48], [-88.4, 48.3], [-84.6, 46.5], [-82.5, 45.3], [-82.4, 43], [-83, 42.3], [-82.4, 42], [-79, 42.9], [-79.2, 43.4], [-76.5, 44.2], [-74.7, 45], [-70.9, 45.3], [-69.2, 47.4], [-67.8, 47.1], [-67, 44.8], [-65.5, 43.6], [-63, 44.6], [-60, 45.8], [-60, 49], [-66, 50.2], [-75, 53], [-79, 55], [-95, 57.5], [-131, 57.5], [-131, 54.5], [-125.5, 50], [-123, 49]];
 const MX: Ring = [[-117.1, 32.5], [-114.7, 32.7], [-111, 31.3], [-108.2, 31.3], [-106.5, 31.8], [-104.5, 29.6], [-103.1, 29], [-101.4, 29.8], [-99.5, 27.5], [-97.4, 25.9], [-97.7, 24], [-97.4, 22], [-96, 19.3], [-94.5, 18.2], [-92, 18.6], [-90.5, 19.8], [-90.3, 21], [-87, 21.5], [-87.5, 18.5], [-88.2, 18], [-89.1, 17.8], [-91.4, 17.3], [-92.2, 14.6], [-94.5, 16.2], [-96.5, 15.7], [-98.5, 16.3], [-101.5, 17.6], [-105.5, 20.5], [-105.3, 22.5], [-107.5, 24.5], [-109.4, 25.5], [-110.9, 27.9], [-112.8, 30.2], [-113, 31.2], [-114.8, 31.8], [-114, 30], [-112, 26.5], [-109.9, 22.9], [-110.3, 24.2], [-112.2, 26], [-114.1, 28], [-115.7, 29.8], [-117.1, 32.5]];
 
@@ -120,16 +253,37 @@ function contains(ring: Ring, lon: number, lat: number) {
   return inside;
 }
 
-function layout(bounds: Bounds, inside: (lon: number, lat: number) => boolean, stepLat: number, stepLon: number): MapLayout {
-  const [west, east, south, north] = [bounds[0], bounds[1], bounds[2], bounds[3]];
+const FLORIDA = US_STATE_RINGS.find((ring) => ring.state === "Florida")?.ring ?? [];
+
+function inUnitedStates(lon: number, lat: number) {
+  return US_STATE_RINGS.some((ring) => contains(ring.ring, lon, lat));
+}
+
+function inFlorida(lon: number, lat: number) {
+  return contains(FLORIDA, lon, lat);
+}
+
+function inNorthAmerica(lon: number, lat: number) {
+  return inUnitedStates(lon, lat) || contains(CA, lon, lat) || contains(MX, lon, lat);
+}
+
+function layout(
+  bounds: Bounds,
+  inside: (lon: number, lat: number) => boolean,
+  stepLat: number,
+  stepLon: number,
+  usableWidth: number,
+  originX: number | null,
+): MapLayout {
+  const [west, east, south, north] = bounds;
   const cosine = Math.cos(((south + north) / 2) * (Math.PI / 180));
   const width = (east - west) * cosine;
   const height = north - south;
-  const scale = Math.min(680 / width, 440 / height);
-  const originX = (MAP_VIEW.width - width * scale) / 2;
+  const scale = Math.min(usableWidth / width, 440 / height);
+  const startX = originX ?? (MAP_VIEW.width - width * scale) / 2;
   const originY = (MAP_VIEW.height - height * scale) / 2;
   const project = (lon: number, lat: number): MapPoint => ({
-    x: originX + (lon - west) * cosine * scale,
+    x: startX + (lon - west) * cosine * scale,
     y: originY + (north - lat) * scale,
   });
   const points: DotTarget[] = [];
@@ -137,13 +291,11 @@ function layout(bounds: Bounds, inside: (lon: number, lat: number) => boolean, s
     for (let lon = west + stepLon / 2; lon < east; lon += stepLon) {
       if (!inside(lon, lat)) continue;
       const point = project(lon, lat);
-      points.push({ x: point.x, y: point.y, alpha: 0.5 });
+      points.push({ x: point.x, y: point.y, alpha: 0.36, tone: "w" });
     }
   }
   return { points, radius: Math.min(2.6, stepLat * scale * 0.28), project };
 }
-
-const inNorthAmerica = (lon: number, lat: number) => contains(US, lon, lat) || contains(CA, lon, lat) || contains(MX, lon, lat);
 
 const layouts = new Map<MapFrameId, MapLayout>();
 
@@ -151,22 +303,28 @@ export function mapLayout(frame: MapFrameId): MapLayout {
   const cached = layouts.get(frame);
   if (cached) return cached;
   const next = frame === "fl"
-    ? layout([-87.7, -79.8, 24.4, 31.1], (lon, lat) => contains(FL, lon, lat), 0.1, 0.112)
+    ? layout([-87.7, -79.8, 24.4, 31.1], inFlorida, 0.1, 0.112, 680, null)
     : frame === "us"
-      ? layout([-125, -66.5, 24.3, 49.6], (lon, lat) => contains(US, lon, lat), 0.58, 0.72)
-      : frame === "na"
-        ? layout([-131, -59, 14, 57.5], inNorthAmerica, 0.82, 1.01)
-        : layout([-81.7, -79.6, 25.1, 26.95], (lon, lat) => contains(SFL, lon, lat), 0.036, 0.04);
+      ? layout([-125, -66.5, 24.3, 49.6], inUnitedStates, 0.7, 0.88, 612, 4)
+      : layout([-131, -59, 14, 57.5], inNorthAmerica, 0.98, 1.2, 680, null);
   layouts.set(frame, next);
   return next;
 }
 
-export function routePath(from: MapPoint, to: MapPoint, index: number) {
+/** `factor` controla la dirección y la curvatura. */
+export function curvedSegment(from: MapPoint, to: MapPoint, factor: number) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const length = Math.hypot(dx, dy) || 1;
-  const bend = Math.min(60, length * 0.18) * (index % 2 ? 1 : -1);
+  const bend = Math.min(60, length * 0.18) * factor;
   const cx = (from.x + to.x) / 2 - (dy / length) * bend;
   const cy = (from.y + to.y) / 2 + (dx / length) * bend;
-  return `M${from.x} ${from.y} Q${cx} ${cy} ${to.x} ${to.y}`;
+  return `Q${cx} ${cy} ${to.x} ${to.y}`;
+}
+
+export function servicePlaces(service: ServiceMap): string[] {
+  if (service.pattern.kind === "hub") return service.pattern.cities.map((city) => city.nameKey);
+  if (service.pattern.kind === "multiStop") return service.pattern.routes.flat().map((stop) => stop.nameKey);
+  if (service.pattern.kind === "ports") return [...service.pattern.ports.map((port) => port.nameKey), ...service.pattern.insetKeys];
+  return service.pattern.lanes.map((lane) => lane.nameKey);
 }

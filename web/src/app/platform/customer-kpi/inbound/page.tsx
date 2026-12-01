@@ -1,7 +1,5 @@
-"use client";
+import { InboundDashboardView } from "@/features/customer-kpi";
 
-import InboundDashboardView from "@/components/kpi/InboundDashboard";
-
-export default function InboundKpiPage() {
+export default function InboundKpiRoute() {
   return <InboundDashboardView />;
 }

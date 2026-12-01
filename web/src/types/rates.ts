@@ -29,6 +29,7 @@ export interface RatesPreviewResult {
 export interface RatesProgressEvent {
   done: number;
   total: number;
+  pct?: number | null;
   message?: string;
 }
 

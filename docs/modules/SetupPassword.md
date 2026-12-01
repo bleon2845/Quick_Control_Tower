@@ -5,7 +5,7 @@ Activación de una cuenta invitada. Está fuera de `AppShell`, así que no usa `
 **Ruta:** `/auth/setup-password`  
 **Query:** `email` opcional, precarga el campo.  
 **Página:** `web/src/app/auth/setup-password/page.tsx`  
-**Componente:** `web/src/components/auth/SetupPasswordPage.tsx`  
+**Componente:** `web/src/features/auth/components/SetupPasswordPage.tsx`  
 **API:** `POST /api/auth/setup-password`
 
 ## Flujo

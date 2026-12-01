@@ -202,14 +202,31 @@ export type OperationalHourlyBoardClient = {
   openOrders: number;
   mustShipToday: number;
   mustShipNotStarted: number;
+  mustShipNotStartedFlag?: boolean;
+  mustShipSyncDelta?: number | null;
+  mustShipStatuses?: OperationalHourlyBoardStatus[];
   tiers: OperationalHourlyBoardTier[];
+};
+
+export type OperationalHourlyBoardTotal = {
+  tier: string;
+  stage: string;
+  count: number;
+  syncDelta: number | null;
+  statuses: OperationalHourlyBoardStatus[];
 };
 
 export type OperationalHourlyPriorityBoard = {
   previousCut: string | null;
   mustShipShippedToday: number;
   clients: OperationalHourlyBoardClient[];
+  boardTotals?: {
+    tiers: { key: string; count: number }[];
+    cells: OperationalHourlyBoardTotal[];
+  };
 };
+
+export type OperationalHourlyPeak = { label: string; value: number };
 
 export type OperationalHourlyView = {
   date: string;
@@ -231,6 +248,14 @@ export type OperationalHourlyView = {
   };
   priorityBoard: OperationalHourlyPriorityBoard;
   hours: OperationalHourlyRow[];
+  peaks?: {
+    arrived: OperationalHourlyPeak | null;
+    inPicked: OperationalHourlyPeak | null;
+    despatched: OperationalHourlyPeak | null;
+    pickingFinished: OperationalHourlyPeak | null;
+    packed: OperationalHourlyPeak | null;
+    open: OperationalHourlyPeak | null;
+  };
   mostProductive: {
     hour: string;
     pickingFinished: number;

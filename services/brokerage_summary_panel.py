@@ -155,9 +155,9 @@ def _as_datetime(value: object) -> datetime | None:
 
 
 def _ratio(current: float | None, previous: float | None) -> float | None:
-    if current is None or previous is None or previous == 0:
-        return None
-    return (current - previous) / abs(previous)
+    from qct.modules.transport.api import ratio
+
+    return ratio(current, previous)
 
 
 def _month_key(day: date) -> tuple[int, int]:
@@ -375,6 +375,18 @@ def filter_records(
 # ---------------------------------------------------------------- aggregation
 
 
+def _summary_gp_status(gp_pct: float | None, *, has_cost: bool) -> str | None:
+    from qct.modules.transport.api import gp_status
+
+    return gp_status(gp_pct, has_cost=has_cost)
+
+
+def _summary_share_status(share: float | None) -> str | None:
+    from qct.modules.transport.api import share_status
+
+    return share_status(share)
+
+
 def _gp_pct(records: list[ServiceRecord]) -> tuple[float | None, float | None]:
     """(GP $, GP %) over records that have a known GP; None when there are none."""
     known = [r for r in records if r.gp is not None and r.stage != "canceled"]
@@ -418,7 +430,15 @@ def _rank(
     rows = []
     for name, items in groups.items():
         totals = _totals(items)
-        rows.append({"name": name, "invoiced": totals["invoiced"], "services": totals["services"], "gpPct": totals["gpPct"]})
+        rows.append(
+            {
+                "name": name,
+                "invoiced": totals["invoiced"],
+                "services": totals["services"],
+                "gpPct": totals["gpPct"],
+                "gpStatus": _summary_gp_status(totals["gpPct"], has_cost=totals["gpUsd"] is not None),
+            }
+        )
     rows.sort(key=lambda x: (x["services"], x["invoiced"]) if by_count else (x["invoiced"], x["services"]), reverse=True)
     return rows[:limit]
 
@@ -495,6 +515,9 @@ def build_summary_from_records(
             "gpPct": ytd["gpPct"],
         },
     }
+    from qct.modules.transport.api import status_map, variation_status
+
+    overall["growthStatus"] = status_map(overall["growth"])
 
     # Services By Stage: open = still open any booked month; invoiced / canceled = selected month only.
     stages = []
@@ -575,6 +598,7 @@ def build_summary_from_records(
                 "avgAmount": totals["avgAmount"],
                 "gpUsd": totals["gpUsd"],
                 "gpPct": totals["gpPct"],
+                "gpStatus": _summary_gp_status(totals["gpPct"], has_cost=totals["gpUsd"] is not None),
                 "hasCost": totals["gpUsd"] is not None,
                 "monthGrowth": _ratio(_totals(cur_line)["invoiced"], _totals(prev_line)["invoiced"]),
                 "daily": {
@@ -586,6 +610,9 @@ def build_summary_from_records(
                 },
             }
         )
+        line_rows[-1]["shareStatus"] = _summary_share_status(line_rows[-1]["share"])
+        line_rows[-1]["monthGrowthStatus"] = variation_status(line_rows[-1]["monthGrowth"])
+        line_rows[-1]["daily"]["paceStatus"] = variation_status(line_rows[-1]["daily"]["pace"])
     total_cur = sum(x["daily"]["total"] for x in line_rows)
     total_prev_same = sum(x["daily"]["previousSameDay"] for x in line_rows)
     lines_total = {
@@ -596,9 +623,11 @@ def build_summary_from_records(
         "gpUsd": ytd["gpUsd"],
         "gpPct": ytd["gpPct"],
         "monthGrowth": overall["growth"]["invoiced"],
+        "monthGrowthStatus": variation_status(overall["growth"]["invoiced"]),
         "dailyTotal": total_cur,
         "dailyPace": _ratio(total_cur, total_prev_same),
     }
+    lines_total["dailyPaceStatus"] = variation_status(lines_total["dailyPace"])
 
     # Revenue & GP By Month and Month Over Month.
     monthly_revenue, monthly_services, monthly_gp = [], [], []
@@ -627,6 +656,9 @@ def build_summary_from_records(
     for line in LINES:
         tops_by_line[line] = tops_block([r for r in scope if r.line == line])
 
+    from qct.modules.transport.api import month_over_month_extras, monthly_trend
+
+    mom_extras = month_over_month_extras(mom)
     return {
         "period": {
             "year": year,
@@ -646,10 +678,12 @@ def build_summary_from_records(
             "services": monthly_services,
             "gpPct": monthly_gp,
             "partialLast": is_current,
+            "trendRevenue": monthly_trend(monthly_revenue, month_keys, today=today),
+            "trendServices": monthly_trend([float(value) for value in monthly_services], month_keys, today=today),
         },
         "tops": tops_all,
         "topsByLine": tops_by_line,
-        "monthOverMonth": {"labels": labels, "lines": mom},
+        "monthOverMonth": {"labels": labels, "lines": mom, **mom_extras},
     }
 
 

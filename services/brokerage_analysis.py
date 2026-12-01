@@ -614,11 +614,26 @@ def build_summary(
     }
 
 
+def _row_growth_status(rows: list[dict[str, Any]]) -> list[dict[str, str | None]]:
+    from qct.modules.transport.api import growth_status_rows
+
+    if not rows:
+        return []
+    columns: list[str] = []
+    seen: set[str] = set()
+    for row in rows:
+        for key in row:
+            if key not in seen:
+                seen.add(key)
+                columns.append(key)
+    return growth_status_rows(columns, rows)
+
+
 def _mom_ratio(current: float, previous: float | None) -> float | None:
     """Month-over-month growth ratio (0.12 = +12%). None if prior month missing/zero."""
-    if previous is None or previous == 0:
-        return None
-    return (current - previous) / abs(previous)
+    from qct.modules.transport.api import ratio
+
+    return ratio(current, previous)
 
 
 def _quickapp_monthly_line_metrics(
@@ -865,6 +880,8 @@ def build_charts(
         if month in new_by_month:
             new_by_month[month] += 1
 
+    from qct.modules.transport.api import mode_revenue
+
     return {
         "monthlyServices": {
             "months": months,
@@ -872,6 +889,7 @@ def build_charts(
             "lines": chart_lines,
             "countsByLine": counts_by_line,
             "usdByLine": usd_by_line,
+            "modeRevenue": mode_revenue(usd_by_line, mode=mode),
             "ltlCounts": ltl_c,
             "ftlCounts": ftl_c,
             "ltlUsd": ltl_u,
@@ -950,6 +968,7 @@ def build_booking_rows(
         "usdRisk": float(sum(r["billTo"] or 0 for r in rows)),
         "utilidadPotencial": float(sum((r["marginUsd"] or 0) for r in with_cost)),
         "rows": rows,
+        "growthStatus": _row_growth_status(rows),
     }
 
 
@@ -989,11 +1008,13 @@ def build_transit_rows(
     if transit_status and transit_status != STATUS_ALL:
         data = data[data["track_last_status_internal"] == transit_status]
     data = data.sort_values("delivery_date_estimated", ascending=True, na_position="last")
+    rows = [_row_payload(r) for _, r in data.iterrows()]
     return {
         "statusFilters": status_counts,
         "totalCount": int(len(data)),
         "totalUsd": float(data["bill_to_amount"].sum()) if not data.empty else 0.0,
-        "rows": [_row_payload(r) for _, r in data.iterrows()],
+        "rows": rows,
+        "growthStatus": _row_growth_status(rows),
     }
 
 
@@ -1023,6 +1044,7 @@ def build_clients(
             "top5Pct": 0.0,
             "top10Pct": 0.0,
             "ranking": [],
+            "growthStatus": [],
             "detail": None,
         }
 
@@ -1100,6 +1122,7 @@ def build_clients(
             "antiguedad": first,
             "cumulative": cumulative,
             "byLinea": by_linea,
+            "growthStatus": _row_growth_status(by_linea),
         }
 
     return {
@@ -1107,6 +1130,7 @@ def build_clients(
         "top5Pct": (top5 / total) if total else 0.0,
         "top10Pct": (top10 / total) if total else 0.0,
         "ranking": ranking,
+        "growthStatus": _row_growth_status(ranking),
         "detail": detail,
     }
 
@@ -1131,7 +1155,7 @@ def build_ranking(
         date_to=date_to or None,
     )
     if data.empty:
-        return {"reps": [], "newClients": [], "lastMonthWithData": None}
+        return {"reps": [], "newClients": [], "growthStatus": [], "newClientsGrowthStatus": [], "lastMonthWithData": None}
 
     reps_map: dict[str, dict[str, Any]] = {}
     for _, r in data.iterrows():
@@ -1193,6 +1217,8 @@ def build_ranking(
     return {
         "reps": reps,
         "newClients": new_clients,
+        "growthStatus": _row_growth_status(reps),
+        "newClientsGrowthStatus": _row_growth_status(new_clients),
         "lastMonthWithData": last_month,
     }
 

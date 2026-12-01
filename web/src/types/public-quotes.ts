@@ -114,6 +114,19 @@ export interface FreightQuoteCount {
   key: string;
   count: number;
   sale?: number;
+  pct?: number | null;
+  salePct?: number | null;
+}
+
+export interface FreightQuoteFunnel {
+  created: number;
+  responded: number;
+  open: number;
+  cancelled: number;
+  createdPct?: number | null;
+  respondedPct?: number | null;
+  openPct?: number | null;
+  cancelledPct?: number | null;
 }
 
 export interface FreightQuoteMonthSummary {
@@ -123,6 +136,7 @@ export interface FreightQuoteMonthSummary {
   by_service: FreightQuoteCount[];
   by_preparer: FreightQuoteCount[];
   by_status: FreightQuoteCount[];
+  funnel?: FreightQuoteFunnel | null;
 }
 
 export interface FreightQuoteList {

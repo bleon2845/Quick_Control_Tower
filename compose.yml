@@ -147,6 +147,8 @@ services:
         API_BACKEND_URL: ${API_BACKEND_URL:-http://api:8000}
         NEXT_PUBLIC_FINANCE_API_MODE: ${NEXT_PUBLIC_FINANCE_API_MODE:-snapshot}
         NEXT_PUBLIC_KPI_API_MODE: ${NEXT_PUBLIC_KPI_API_MODE:-snapshot}
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+        NEXT_PUBLIC_PRIVACY_URL: ${NEXT_PUBLIC_PRIVACY_URL:-}
     # Bind loopback only. Next.js 15.1.0 on 0.0.0.0:3000 was RCE'd (React2Shell) via scanners.
     ports:
       - "127.0.0.1:${QCT_WEB_PORT:-3000}:3000"

@@ -1,6 +1,6 @@
 # Finances
 
-Migración a Next.js + FastAPI en `/platform/finances`.
+Migración a Next.js + FastAPI en `/platform/finances`. La interfaz está en `web/src/features/finance/`.
 
 ## Índice
 
@@ -40,7 +40,9 @@ Migración a Next.js + FastAPI en `/platform/finances`.
 
 **Auth:** solo usuarios `company` (`require_company_user`).
 
-**Carga rápida:** el front usa `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` (`GET /snapshot/stream`). Un job diario **05:20 Colombia** (`finance_dashboard_snapshots`) arma las vistas JSON del **mes default (regla día 10)** y del último Analysis, más el snapshot de Not Yet Invoiced. **No** recalcula analytics QBO desde cero ni 18 meses. Corre después del lote ETL y Bigin 05:00, **aunque algún ETL haya fallado**. El stream sirve ese JSON aunque Bigin de la tarde o QBO hayan corrido después (PROSP. 90% queda el de las 05:20). Close Month borra el JSON de ese mes para forzar recálculo. Redis dura 6 h y se calienta al terminar el job. Filtros distintos de All caen a cálculo en vivo. Analysis también refresca el snapshot del mes analizado.
+**Carga rápida:** el front usa `NEXT_PUBLIC_FINANCE_API_MODE=snapshot` (`GET /snapshot/stream`). Un job diario **05:20 Colombia** (`finance_dashboard_snapshots`) arma las vistas JSON del **mes default (regla día 10)** y del último Analysis, más el snapshot de Not Yet Invoiced. **No** recalcula analytics QBO desde cero ni 18 meses. Corre después del lote ETL y Bigin 05:00, **aunque algún ETL haya fallado**. El stream sirve ese JSON aunque Bigin de la tarde o QBO hayan corrido después (PROSP. 90% queda el de las 05:20). Close Month borra el JSON de ese mes para forzar recálculo. Redis dura 6 h y se calienta al terminar el job. La clave de Redis y la de `dashboard_snapshot` llevan la versión `budget-compliance-1` (`FINANCE_PAYLOAD_VERSION`). Los importes de QuickBooks están en USD. Las sumas actuales son correctas. Si una fuente llega después en otra moneda, hay que conservar la moneda antes de sumar.
+
+Un despliegue con campos nuevos deja de leer las respuestas y los snapshots del formato anterior: el stream vuelve al cálculo en vivo hasta el job de las 05:20. Filtros distintos de All caen a cálculo en vivo. Analysis también refresca el snapshot del mes analizado.
 
 ---
 

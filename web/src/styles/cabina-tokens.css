@@ -23,6 +23,7 @@
   --chart-compare: #3a3f47;
   --chart-target: #d23b3b;
   --chart-trend: #5f6b85;
+  /* Table header titles use --th-accent. --th-tx is light text on ink outside tables. */
   --th-bg: #1f232a;
   --th-tx: #e6e8eb;
   --th-icon: #8d9199;
@@ -34,6 +35,10 @@
   --bar-bg: #0e1013;
   --bar-tx: #b3b7be;
   --bar-sep: rgba(255, 255, 255, 0.12);
+  --bar-act: #fdd402;
+  --bar-act-tx: #0b0c0e;
+  --bar-open: rgba(255, 255, 255, 0.09);
+  --sh-primary: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 1px 2px rgba(0, 0, 0, 0.25);
   --menu-bg: #ffffff;
   --menu-border: #e1e4e8;
   --menu-line: #e8eaed;
@@ -42,7 +47,97 @@
   --menu-agent-bg: #fff8d6;
   --menu-agent-border: #f3df77;
   --menu-scrim: rgba(14, 16, 19, 0.22);
+  --menu-box: #f3f4f6;
+  --menu-box-border: #e5e7eb;
   --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.4);
+  /* Inherited series colors. Same values the charts already used. */
+  --chart-ink: #1c1b19;
+  --chart-ink-hover: #34332e;
+  --chart-muted: #8d887d;
+  --chart-label: #5c5850;
+  --chart-gold: #b8860b;
+  --chart-silver: #a5a5a5;
+  --chart-track: #e3ded3;
+  --chart-previous: #bdb8ac;
+  --chart-stripe: #fbfaf7;
+  --chart-stripe-strong: #f4f1ea;
+  --chart-neutral-bg: #f0ede6;
+  --chart-rule: #d9d4c8;
+  --chart-rule-soft: #e8e4da;
+  --chart-surface: #ffffff;
+  --chart-paper: #faf8f4;
+  --series-pos: #1f6f4a;
+  --series-pos-bg: #e6f0e8;
+  --series-mid: #8a6400;
+  --series-mid-bg: #fbf3d0;
+  --series-gold: #d9a800;
+  --series-neutral: #a9a498;
+  --error-ink: #a8332b;
+  --error-wash: #f6e3df;
+  --on-ink: #f4f1e8;
+  --warm-paper: #f4f1ea;
+  --scrim: #141414;
+  --nav-muted: #c9c5bc;
+  --bar-muted: #888888;
+  --bar-panel: #1a1a1a;
+  --series-strong: #111111;
+  --access-label: #b9b5ac;
+  --access-field: #0f0f0f;
+  --signal-pos: #4ade80;
+  --signal-neg: #ff5c5c;
+  --quote-paper: #faf8f4;
+  --quote-surface: #ffffff;
+  --quote-rule: #d9d4c8;
+  --quote-rule-soft: #e8e4da;
+  --quote-ink: #1c1b19;
+  --quote-ink-2: #5c5850;
+  --quote-ink-3: #8d887d;
+  --quote-pos: #1f6f4a;
+  --quote-pos-bg: #e6f0e8;
+  --quote-mid: #8a6400;
+  --quote-mid-bar: #fdd402;
+  --quote-mid-bg: #fbf3d0;
+  --quote-neg: #a8332b;
+  --quote-neg-bg: #f6e3df;
+  --quote-neutral: #a9a498;
+  --quote-neutral-bg: #f0ede6;
+  --inkline: #2a2e35;
+  --ink2: #15181d;
+  --d1: #edeef0;
+  --d2: #a6aab2;
+  --y-light: #fee566;
+  --y-press: #e5c000;
+  --map-0: #ece8df;
+  --map-1: #ddd8cc;
+  --funnel-2: #3d3a34;
+  --series-dust: #c9c3b5;
+  --series-sand: #c98a5a;
+  --series-sand-2: #c9b458;
+  --series-steel: #4c6a8a;
+  --series-blue: #3b6ea8;
+  --series-olive: #6e8b3d;
+  --series-leaf: #4f8f74;
+  --signal-mint: #34d399;
+  --wash-pos: #e7f6ee;
+  --wash-hot: #fdecec;
+  --wash-amber: #f6e9dc;
+  --billing-1: #e7c76a;
+  --billing-2: #8ecae6;
+  --billing-3: #95d5b2;
+  --billing-4: #f2a7a0;
+  --billing-5: #cdb4db;
+  --billing-6: #f6c48a;
+  --billing-7: #a8dadc;
+  --billing-8: #bde0fe;
+  --billing-9: #c9d6b8;
+  --billing-10: #f2b5c8;
+  --table-ink: #2a2925;
+  --table-ink-2: #2a3038;
+  --ops-ink: #8a4b1a;
+  --access-line: #e4e0d6;
+  --access-line-2: #d9d5cb;
+  --access-line-3: #e4e6ea;
+  --access-field-2: #3a3a3a;
 }
 
 [data-theme="grafito"] {
@@ -53,7 +148,7 @@
   --inkline2: #3a3f47;
   --d1: #edeef0;
   --d2: #a6aab2;
-  --d3: #6e737c;
+  --d3: #878c96;
   --focus-ring: 0 0 0 3px rgba(253, 212, 2, 0.18);
 }
 
@@ -77,17 +172,4 @@
   color: var(--neg);
   background: color-mix(in srgb, var(--neg) 6%, transparent);
   border-color: color-mix(in srgb, var(--neg) 30%, transparent);
-}
-
-@keyframes landing-tour-pan {
-  from { object-position: 0% 50%; transform: scale(1.12); }
-  to { object-position: 100% 50%; transform: scale(1); }
-}
-
-.landing-tour-pan {
-  animation: landing-tour-pan 3.8s ease-in-out forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .landing-tour-pan { animation: none; }
 }

@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { ReceivingListPage } from "@/features/warehouse";
 
 export default function WarehouseReceivingPage() {
-  redirect("/platform/warehouse/receiving/dashboard");
+  return <ReceivingListPage />;
 }

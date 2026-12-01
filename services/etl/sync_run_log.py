@@ -90,6 +90,26 @@ def serialize_etl_run(row: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return payload
 
 
+def duration_seconds(started: datetime | None, finished: datetime | None) -> int | None:
+    """Segundos entre fin e inicio. Negativo o incompleto queda vacío."""
+    if not isinstance(started, datetime) or not isinstance(finished, datetime):
+        return None
+    try:
+        seconds = (finished - started).total_seconds()
+    except TypeError:
+        return None
+    if seconds < 0:
+        return None
+    return int(seconds)
+
+
+def with_duration(payload: Mapping[str, Any], started: datetime | None, finished: datetime | None) -> dict[str, Any]:
+    """Copia la corrida y agrega ``durationSeconds``. Las marcas de tiempo se quedan."""
+    enriched = dict(payload)
+    enriched["durationSeconds"] = duration_seconds(started, finished)
+    return enriched
+
+
 def get_pipeline_last_sync(pipeline: str, *, eng: Engine | None = None) -> dict[str, Any] | None:
     """Latest ETL run for a pipeline (date/time for Inbound, Outbound, Commercial)."""
     db = eng or engine

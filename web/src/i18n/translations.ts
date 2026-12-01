@@ -5,9 +5,9 @@ export type TranslationKey = keyof typeof translations.es;
 export const translations = {
   es: {
     meta: {
-      title: "Quick Control Tower | Centro de Análisis de Datos Empresarial",
+      title: "Torre de control logística en Miami | Quick",
       description:
-        "Plataforma empresarial de Quick para centralizar, analizar y visualizar transporte, almacén, finanzas y comercial en un solo lugar.",
+        "Conoce cómo Quick coordina carga local, FTL, LTL, drayage, cross-border y almacén desde Miami. Explora la plataforma y cotiza.",
     },
     nav: {
       home: "Inicio",
@@ -25,112 +25,143 @@ export const translations = {
       chrome: {
         language: "Idioma",
         primaryNav: "Secciones",
-        footerNav: "Pie de página",
-        closeMenu: "Cerrar menú",
-        signIn: "Iniciar Sesión",
-        systemsOk: "Todos los sistemas operan con normalidad",
-        copyright: "© 2026 Quick.us, Miami, Florida",
-        menuTitle: "Módulos de la Plataforma",
-        menuSubtitle: "Seis módulos con un solo acceso",
-        quickLinks: "Accesos Rápidos",
-        tour: "Ver el Recorrido por Módulos",
-        shortcutBefore: "Atajo ",
-        shortcutAfter: " abre este menú desde cualquier página",
-        agentName: "Cotizador Local",
-        agentStatus: "Activo",
-        agentSummary: "Lee las solicitudes por correo y deja un borrador para que una persona lo apruebe.",
+        skip: "Saltar al contenido",
+        pause: "Pausar animaciones",
+        play: "Reanudar animaciones",
+        exploreServices: "Explorar servicios",
+        signIn: "Iniciar sesión",
+        copyright: "© 2026 Quick.us",
+        menuTitle: "Dentro de la plataforma",
+        menuSubtitle: "Explora cada área",
+        quickLinks: "Accesos rápidos",
+        agentName: "Agentes IA",
+        agentSummary: "La IA puede ayudar a preparar el trabajo repetitivo. Una persona lo revisa y toma la decisión.",
         groups: { operate: "Operar", analyze: "Analizar", engage: "Relacionar" },
         nav: {
+          services: "Servicios",
           platform: "Plataforma",
-          modules: "Módulos",
-          transportation: "Transporte",
           agents: "Agentes IA",
           team: "Equipo",
+          faq: "Preguntas",
           quote: "Cotizar",
         },
         quoteWord: "Cotizar",
         quoteTitle: "Solicita una Cotización",
         quoteLead: "Tres pasos: datos generales, ruta y servicio, y especificaciones de la carga.",
-        fabTitle: "¿Necesitas Mover Carga?",
-        quoteContactBody: "El formulario en línea no está disponible temporalmente. Contáctanos y te ayudaremos con tu cotización.",
-        quoteContactCta: "Contáctanos",
-        fabBody: "Contáctanos para solicitar tu cotización.",
+        fabTitle: "¿Necesitas mover o almacenar carga?",
+        fabBody: "Cuéntanos qué servicio buscas.",
         fabClose: "Cerrar mensaje",
         quoteClose: "Cerrar cotización",
         menu: {
-          transportation: { name: "Transporte", summary: "Local, FTL, cross-border y drayage" },
-          warehouse: { name: "Almacén", summary: "Inventario, recibos ASN y muelles" },
-          customerKpis: { name: "KPI Clientes", summary: "Cumplimiento y servicio por cliente" },
-          finance: { name: "Finanzas", summary: "Resultados, margen y cartera" },
-          commercial: { name: "Comercial", summary: "Seguimiento de deals conectado al CRM" },
-          agents: { name: "Agentes IA", summary: "Borradores que una persona aprueba" },
+          transportation: { name: "Transporte", summary: "Local, FTL, LTL, drayage y cross-border" },
+          warehouse: { name: "Almacén", summary: "ASN de entrada, picking, salidas, muelles e inventario" },
+          customerKpis: { name: "KPI de clientes", summary: "On Time e In Full por cliente" },
+          finance: { name: "Finanzas", summary: "Resultados, facturación y proyecciones" },
+          commercial: { name: "Comercial", summary: "Cada negocio y su siguiente paso" },
+          agents: { name: "Agentes IA", summary: "Cómo la IA puede apoyar a las personas" },
         },
         quick: {
-          serviceMap: "Mapa de Servicios",
-          warehouseMap: "Mapa 3D del Almacén",
-          dealTracking: "Seguimiento de Deals",
+          overview: "Vista general de la plataforma",
+          coverage: "Cobertura de servicios",
+          warehouse: "Almacén",
+          how: "Cómo funciona",
         },
+        footer: {
+          blurb: "Transporte y almacén desde Miami, coordinados en una plataforma.",
+          services: "Servicios",
+          warehousing: "Almacenamiento",
+          tower: "Control Tower",
+          how: "Cómo funciona",
+          integrations: "Integraciones",
+          about: "Sobre nosotros",
+          contact: "Contacto",
+          carriers: "Transportistas",
+          terms: "Términos y condiciones",
+          english: "English",
+          spanish: "Español",
+        },
+      },
+      analytics: {
+        choices: "Opciones de medición",
+        body: "¿Podemos usar herramientas de medición para entender cómo se usa esta página y mejorarla? Puedes cambiar tu elección en cualquier momento.",
+        privacy: "Política de privacidad",
+        decline: "Rechazar",
+        accept: "Aceptar",
+        gpc: "La configuración de privacidad de tu navegador está activa, por lo que la medición permanece apagada.",
+        close: "Cerrar",
       },
       stage: {
         example: "Datos de ejemplo",
-        rail: { label: "Secciones de la página", home: "Inicio", platform: "Plataforma", integrations: "Integraciones", benefits: "Beneficios", modules: "Módulos", transportation: "Transporte", agents: "Agentes", team: "Equipo" },
-        words: { platform: "Plataforma", integrations: "Integraciones", benefits: "Beneficios", modules: "Módulos", transportation: "Transporte", agents: "Agentes IA", team: "Equipo" },
+        rail: { label: "Secciones de la página", home: "Inicio", ecosystem: "Ecosistema", transportation: "Transporte", warehouse: "Almacén", benefits: "Beneficios", platform: "Plataforma", agents: "Agentes IA", integrations: "Integraciones", team: "Equipo", faq: "Preguntas" },
+        words: { ecosystem: "Ecosistema", platform: "Plataforma", integrations: "Integraciones", benefits: "Beneficios", transportation: "Transporte", agents: "Agentes IA", team: "Equipo", faq: "Preguntas" },
         hero: {
-          title: "La Torre de Control de Toda la Operación",
-          lead: "Transporte, almacén, finanzas y clientes de Quick en una sola plataforma, con agentes de IA que preparan el trabajo y personas que lo aprueban.",
-          see: "Ver la Plataforma",
-          cue: "Baja para recorrer la plataforma",
+          title: "La torre de control detrás de tu carga",
+          lead: "Transporte terrestre, drayage, cross-border y almacén con un solo equipo desde Miami, coordinados en una plataforma.",
+          services: "Ver servicios",
+          see: "Conocer la plataforma",
+        },
+        ecosystem: {
+          title: "Un solo equipo, del puerto a la entrega final",
+          lead: "Usa un servicio o combínalos. El mismo equipo coordina cada paso, con una sola plataforma detrás.",
+          direct: "Carga directa, sin pasar por almacén",
+          steps: {
+            origin: { name: "Origen", text: "Tu puerto, proveedor o instalación" },
+            drayage: { name: "Drayage", text: "Contenedores desde y hacia puertos de EE. UU." },
+            warehouse: { name: "Almacén", text: "Recibir, almacenar, preparar y alistar para el despacho" },
+            transportation: { name: "Transporte", text: "Local, FTL, LTL y cross-border" },
+            destination: { name: "Destino", text: "Tu tienda, cliente o instalación" },
+          },
+          topics: {
+            operations: { name: "Operación", text: "Equipos de transporte y almacén coordinados" },
+            service: { name: "Servicio", text: "On Time e In Full por cliente" },
+            agents: { name: "Agentes IA", text: "La IA puede ayudar, una persona decide" },
+            finance: { name: "Finanzas", text: "Facturación, resultados y proyecciones" },
+          },
         },
         platform: {
-          title: "Todo el Día de Operación en Una Pantalla",
-          lead: "El Centro de Control reúne lo que pasa en cada módulo. Elige una vista para ver cómo se trabaja dentro.",
-          leadName: "Brayan León",
-          leadRole: "Transformación Digital y Datos",
+          title: "Todos los equipos ven la misma operación",
+          lead: "Quick Control Tower reúne el trabajo diario de nuestros equipos para que detecten un problema y actúen.",
           views: {
-            center: { title: "Centro de Control", text: "Ventas, unidades en ruta, red y agentes" },
-            menu: { title: "Menú de Módulo", text: "Las opciones de cada módulo en el panel blanco" },
-            transport: { title: "Transporte", text: "Cotizaciones con margen, estado y responsable" },
-            warehouse: { title: "Almacén", text: "Ocupación de racks, recibos ASN y muelles" },
-            finance: { title: "Finanzas", text: "Ingreso, costo, margen y cartera" },
+            center: { title: "Centro de control", text: "Lo que necesita atención en la operación" },
+            transport: { title: "Transporte", text: "Solicitudes y cotizaciones por servicio" },
+            warehouse: { title: "Almacén", text: "Recibos, pedidos, muelles e inventario" },
+            kpis: { title: "KPI de clientes", text: "Resultados de On Time e In Full" },
+            finance: { title: "Finanzas", text: "Resultados, facturación y proyecciones" },
           },
-          stats: {
-            sources: { label: "Multifuente" },
-            dashboards: { value: "Tiempo Real", label: "Tableros" },
-            security: { value: "Empresarial", label: "Seguridad" },
-            analysis: { value: "Avanzado", label: "Análisis" },
+          links: {
+            transportation: { name: "Transporte", text: "Cinco servicios, un equipo" },
+            warehouse: { name: "Almacén", text: "De la recepción al despacho" },
+            kpis: { name: "KPI de clientes", text: "On Time e In Full" },
+            finance: { name: "Finanzas", text: "Resultados y proyecciones" },
+            commercial: { name: "Comercial", text: "Cada negocio y su seguimiento" },
+            agents: { name: "Agentes IA", text: "Cómo la IA puede apoyar a las personas" },
           },
         },
         integrations: {
-          title: "Conecta Todos Tus Sistemas",
-          lead: "Quick Control Tower se integra de forma nativa con las plataformas que tu empresa ya usa y elimina los silos de información.",
-          sync: "Sincronización bidireccional",
+          title: "Nuestros sistemas, conectados",
+          lead: "Control Tower conecta la información de transporte, almacén, finanzas y clientes para nuestros equipos.",
+          detail: "Así hay menos copia manual y una vista compartida del trabajo.",
           core: "Control Tower",
           nodes: {
-            mintsoft: { name: "Mintsoft", role: "WMS / Logística" },
-            primus: { name: "Primus", role: "TMS / Transporte" },
+            quickapp: { name: "QuickApp", role: "Local y drayage" },
+            primus: { name: "Primus", role: "TMS, transporte" },
+            mintsoft: { name: "Mintsoft", role: "WMS, almacén" },
             quickbooks: { name: "QuickBooks", role: "Finanzas" },
-            bigin: { name: "Bigin CRM", role: "CRM / Ventas" },
-            apis: { name: "APIs a la Medida", role: "Conectores" },
-            more: { name: "Más Sistemas", role: "Ampliable" },
+            bigin: { name: "Bigin CRM", role: "Clientes y negocios" },
+            apis: { name: "API a la medida", role: "Más conexiones" },
           },
         },
         benefits: {
-          title: "Por Qué Elegir Quick Control Tower",
-          lead: "Impacto medible para los equipos de operaciones, finanzas y ventas.",
+          title: "Menos coordinación para ti",
+          lead: "Qué cambia cuando el transporte, el almacén y el seguimiento trabajan juntos.",
           cards: {
-            faster: { note: "menos tiempo en reportes", title: "Decisiones Más Rápidas", body: "Reduce el tiempo de análisis de horas a minutos con datos consolidados y disponibles al instante." },
-            scale: { note: "fuentes de datos", title: "Escalabilidad Empresarial", body: "Una arquitectura pensada para crecer con tu negocio, de la operación local a varias regiones." },
-            security: { note: "arquitectura preparada", title: "Seguridad de Nivel Corporativo", body: "Cifrado de extremo a extremo, auditoría de accesos y cumplimiento de estándares empresariales." },
-            vision: { note: "visibilidad operativa", title: "Visión 360° del Negocio", body: "Una perspectiva unificada de logística, finanzas y ventas en un solo panel." },
+            handoffs: { metric: "Un equipo", note: "para transporte y almacén", title: "Menos traspasos", body: "Coordina el transporte y el almacén con un solo equipo, sin pasar información entre proveedores." },
+            grow: { metric: "3 países", note: "Estados Unidos, Canadá y México", title: "Espacio para crecer", body: "Empieza con carga local. Suma carga nacional, de puerto o cross-border cuando la necesites." },
+            measure: { metric: "OTIF", note: "On Time e In Full", title: "Servicio que puedes medir", body: "Revisa los resultados de recepción y despacho en tu informe mensual." },
+            people: { metric: "IA + personas", note: "con decisiones humanas", title: "Tecnología que apoya a las personas", body: "La IA puede ayudar a preparar el trabajo repetitivo. Una persona lo revisa y toma la decisión." },
           },
         },
         modules: {
-          title: "Seis Módulos, un Solo Acceso",
-          lead: "Cada módulo es un espacio de trabajo en vivo para un área del negocio. Elige un módulo para recorrer sus vistas principales.",
-          tour: {
-            live: "Seguimiento en línea",
-            steps: { neighborhood: "Vecindario", docks: "Muelles", receiving: "Recepción y Staging", aisle: "Pasillo y Ubicación" },
-          },
           owners: {
             alfonso: { name: "Alfonso Cruz", role: "Gerente de Almacén" },
             yesnery: { name: "Yesnery Herrera", role: "Gerente de Finanzas" },
@@ -138,144 +169,123 @@ export const translations = {
           },
           warehouse: {
             word: "Almacén",
-            lead: "Un mapa 3D del almacén que sigue cada pallet en línea, desde el camión en el muelle hasta su ubicación exacta en el rack.",
+            title: "Del muelle al pedido listo para salir",
+            lead: "Un proceso conectado para recibir, almacenar, preparar y despachar tus productos.",
             views: {
-              map: { title: "Mapa 3D", text: "Sigue cada pallet en línea, del muelle a su ubicación en el rack" },
-              out: { title: "Status Out", text: "Órdenes de salida por estado y prioridad, en hora de Miami" },
-              in: { title: "Status In", text: "Recibos de entrada y avance de ASN por cliente" },
-              replenishment: { title: "Replenishment", text: "Ubicaciones de picking bajo mínimo y los movimientos para llenarlas" },
-              picking: { title: "Picking por Hora", text: "Ritmo de picking y tiempos de espera hora por hora" },
+              inbound: { title: "ASN de entrada", text: "Sigue cada recibo esperado hasta su verificación" },
+              picking: { title: "Picking", text: "Sigue los pedidos desde la asignación hasta el empaque" },
+              outbound: { title: "Salidas", text: "Prepara cada pedido para su salida" },
+              doors: { title: "Muelles", text: "Organiza las entradas y salidas por muelle" },
+              inventory: { title: "Inventario", text: "Encuentra productos por referencia y ubicación" },
             },
           },
           kpis: {
             word: "KPI Clientes",
-            lead: "El nivel de servicio de cada cliente con las mismas cifras que el cliente ve en su reporte mensual.",
+            title: "Resultados que puedes comprobar",
+            lead: "Nuestro equipo revisa las mismas cifras que recibes en tu informe mensual.",
             views: {
-              inbound: { title: "Inbound", text: "On Time e In Full de cada recibo, por cliente" },
-              outbound: { title: "Outbound", text: "On Time e In Full de cada orden despachada" },
-              volume: { title: "Tendencia de Volumen", text: "Órdenes, unidades y pallets mes a mes" },
-              stream: { title: "Flujo de Valor", text: "En qué se va el tiempo, de la orden al despacho" },
+              inbound: { title: "Entradas", text: "On Time e In Full de cada recibo" },
+              outbound: { title: "Salidas", text: "On Time e In Full de cada pedido" },
+              volume: { title: "Tendencia de volumen", text: "Cómo cambia tu actividad cada mes" },
+              stream: { title: "Flujo de valor", text: "En qué se usa el tiempo, del pedido al despacho" },
             },
           },
           finance: {
             word: "Finanzas",
-            lead: "Los resultados del mes en un solo lugar: ingreso, costo, margen por línea de negocio y cartera por antigüedad.",
+            title: "Anticipa cómo cerrará el mes",
+            lead: "Nuestro equipo financiero compara resultados, presupuesto y proyecciones para actuar antes del cierre.",
             views: {
-              dashboard: { title: "Tablero", text: "Ingreso, costo y margen del mes en una sola vista" },
-              budget: { title: "Cumplimiento de Presupuesto", text: "Ingreso contra presupuesto y el pronóstico de cierre" },
-              ytd: { title: "YTD por Línea de Negocio", text: "Lo facturado en el año por cada línea de negocio" },
-              billing: { title: "Facturación", text: "Facturación del almacén por cliente, lista para revisar" },
+              dashboard: { title: "Tablero", text: "Ingreso, costo y margen del mes" },
+              projections: { title: "Proyecciones", text: "Cierre esperado frente al presupuesto" },
+              budget: { title: "Cumplimiento de presupuesto", text: "Ingreso real frente al presupuesto" },
+              ytd: { title: "YTD por línea de negocio", text: "Lo facturado por cada línea de servicio" },
+              billing: { title: "Facturación", text: "Cargos de almacén listos para revisar" },
             },
           },
           commercial: {
             word: "Comercial",
-            lead: "Cada deal seguido desde el primer contacto hasta el cierre, conectado en línea con nuestro CRM para que todo el equipo vea el mismo pipeline.",
+            title: "Cada solicitud tiene un siguiente paso",
+            lead: "Nuestro equipo comercial da seguimiento a cada oportunidad, desde el primer contacto hasta el cierre.",
             views: {
-              funnel: { title: "Embudo de Deals", text: "Deals por etapa y probabilidad de cierre" },
-              pipeline: { title: "Pipeline por Comercial", text: "Deals abiertos y valor de cada ejecutivo" },
-              won: { title: "Ganado vs Facturado", text: "Lo que se cerró y lo que ya se facturó" },
-              priority: { title: "Trabajo Prioritario", text: "Seguimientos pendientes y deals estancados" },
+              funnel: { title: "Embudo de negocios", text: "Negocios abiertos en cada etapa" },
+              pipeline: { title: "Pipeline por comercial", text: "Los negocios de cada ejecutivo" },
+              won: { title: "Ganado y facturado", text: "Del negocio ganado a su factura" },
+              priority: { title: "Trabajo prioritario", text: "Los seguimientos que necesitan atención" },
             },
           },
         },
         transport: {
-          title: "Cuatro Servicios, una Sola Operación",
-          lead: "Local en Florida, FTL nacional, cross-border a Canadá y México, y drayage desde y hacia el puerto.",
+          title: "Cinco formas de mover tu carga",
+          lead: "Florida, todo el país y cruces de frontera. Elige un servicio para ver su cobertura.",
           hub: "Quick, Medley",
           owner: { name: "Santiago Dossman", role: "Gerente de Transporte" },
+          places: {
+            orlando: "Orlando", tampa: "Tampa", jacksonville: "Jacksonville", tallahassee: "Tallahassee", fortMyers: "Fort Myers", westPalm: "West Palm Beach",
+            boston: "Boston", hartford: "Hartford", newYorkNewark: "Nueva York / Newark", philadelphia: "Filadelfia", charlotte: "Charlotte", atlanta: "Atlanta", nashville: "Nashville", chicago: "Chicago", dallas: "Dallas", houston: "Houston",
+            savannah: "Savannah", richmond: "Richmond", mobile: "Mobile", seattle: "Seattle / Tacoma", portlandOr: "Portland, OR", oakland: "Oakland", stockton: "Stockton", losAngeles: "Los Angeles / Long Beach", hueneme: "Port Hueneme", freeport: "Freeport", newOrleans: "Nueva Orleans", gulfport: "Gulfport", panamaCity: "Panama City",
+            tampaBay: "Tampa Bay", portManatee: "Port Manatee", portMiami: "Port Miami", portEverglades: "Port Everglades", palmBeach: "Palm Beach", charleston: "Charleston", wilmingtonNc: "Wilmington, NC", norfolk: "Norfolk", baltimore: "Baltimore", wilmingtonDe: "Wilmington, DE", newYorkNj: "Nueva York / Nueva Jersey", portlandMe: "Portland, ME",
+            anchorage: "Anchorage, AK", honolulu: "Honolulu, HI", toronto: "Toronto", montreal: "Montreal", monterrey: "Monterrey", guadalajara: "Guadalajara", mexicoCity: "Ciudad de México",
+          },
           services: {
             local: {
               name: "Local",
-              text: "Movimientos dentro de Florida: distribución, rutas dedicadas, traslados al aeropuerto y LTL.",
+              text: "Distribución, rutas dedicadas y traslados al aeropuerto en Florida.",
               scope: "Florida",
-              cities: { orlando: "Orlando", tampa: "Tampa", jacksonville: "Jacksonville", tallahassee: "Tallahassee", fortMyers: "Fort Myers", westPalm: "West Palm Beach" },
+              tags: { van: "Van", truck26: "Camión de 26 pies", trailer: "Tráiler", flatbed: "Plataforma" },
+              legend: { motion: "Carga en movimiento", destination: "Destino de ejemplo" },
             },
             ftl: {
               name: "FTL",
-              text: "Camiones completos a cualquier punto de Estados Unidos: caja seca, refrigerado, plataforma y step deck.",
+              text: "Un camión completo para tu carga, con rutas al noreste.",
               scope: "Nacional",
-              cities: { atlanta: "Atlanta", charlotte: "Charlotte", nashville: "Nashville", houston: "Houston", dallas: "Dallas", chicago: "Chicago", newark: "Newark" },
+              tags: { dryVan: "Caja seca", reefer: "Refrigerado", flatbed: "Plataforma", stepDeck: "Step deck" },
+              legend: { lanes: "Rutas al noreste", destination: "Destino de ejemplo" },
             },
-            cross: {
-              name: "Cross-border",
-              text: "Carga desde Estados Unidos hacia Canadá y México, con el cruce de frontera coordinado de principio a fin.",
-              scope: "Canadá y México",
-              cities: { toronto: "Toronto", montreal: "Montreal", monterrey: "Monterrey", mexicoCity: "Ciudad de México", guadalajara: "Guadalajara" },
+            ltl: {
+              name: "LTL",
+              text: "Comparte un camión cuando tu carga no necesita todo el espacio.",
+              scope: "Nacional",
+              tags: { pallets: "Pallets", skids: "Skids", crates: "Cajones", boxes: "Cajas" },
+              legend: { shared: "Ruta compartida", stop: "Parada de ejemplo" },
             },
             dray: {
               name: "Drayage",
-              text: "Contenedores desde y hacia el puerto: Port Miami, Port Everglades y Port of Palm Beach.",
-              scope: "Puertos del Sur de Florida",
-              cities: { miami: "Port Miami", everglades: "Port Everglades", palm: "Port of Palm Beach" },
+              text: "Contenedores desde y hacia puertos en todas las costas de EE. UU.",
+              scope: "Puertos de EE. UU.",
+              tags: { c20: "Contenedor de 20'", c40: "Contenedor de 40'", highCube: "High cube", flatRack: "Flat rack" },
+              legend: { port: "Puerto", move: "Movimiento de contenedor", inland: "Punto interior de ejemplo" },
+            },
+            cross: {
+              name: "Cross-border",
+              text: "Carga entre Estados Unidos, Canadá y México, con el cruce coordinado.",
+              scope: "Canadá y México",
+              tags: { canada: "Canadá", unitedStates: "Estados Unidos", mexico: "México" },
+              legend: { crossing: "Cruce de ejemplo", destination: "Destino de ejemplo" },
             },
           },
         },
         agents: {
-          title: "La IA Propone, una Persona Aprueba",
-          lead: "Los agentes hacen el trabajo repetitivo de leer y capturar. Los precios siempre los calcula el sistema con las tarifas vigentes, y los casos dudosos llegan marcados para revisión.",
-          running: "Trabajando",
-          waiting: "Esperando Aprobación",
-          edit: "Editar",
-          approve: "Aprobar",
+          title: "La IA puede ayudar, las personas deciden",
+          lead: "Los agentes de IA pueden leer información, organizarla y preparar borradores para que una persona los revise.",
+          detail: "El objetivo es reducir el trabajo repetitivo para que las personas tengan más tiempo para decidir y atender a los clientes.",
+          how: "Cómo un agente de IA puede apoyar a las personas",
+          where: "En qué puede ayudar la IA",
           owner: { name: "Brayan León", role: "Líder de Transformación Digital y Datos" },
-          items: {
-            quoting: {
-              name: "Cotizador Local",
-              text: "Convierte las solicitudes de cotización en borradores",
-              input: "Solicitud de cotización recibida",
-              result: { title: "Borrador Listo", text: "Nada sale hasta que una persona lo apruebe." },
-              steps: {
-                read: { title: "Lee la Solicitud de Cotización", detail: "FTL de Doral a Atlanta, recogida el viernes" },
-                extract: { title: "Extrae los Datos del Envío", detail: "Doral, FL a Atlanta, GA, caja seca" },
-                rate: { title: "Busca la Tarifa Vigente", detail: "Carril Miami–Atlanta" },
-                draft: { title: "Prepara el Borrador", detail: "Borrador listo para que una persona lo revise" },
-                send: { title: "Lo Envía a una Persona para Aprobar", detail: "Asignado al equipo de transporte" },
-              },
-            },
-            documents: {
-              name: "Documentos de Importación",
-              text: "Lee los conocimientos de embarque y captura sus datos",
-              input: "Conocimiento de embarque recibido",
-              result: { title: "Orden Creada", text: "Una persona confirma los campos marcados." },
-              steps: {
-                receive: { title: "Recibe el Conocimiento de Embarque", detail: "Documento recibido para captura" },
-                read: { title: "Lee el Documento", detail: "Buque, contenedores, consignatario, puertos y peso" },
-                score: { title: "Separa los Campos Claros", detail: "Los campos claros se quedan y el resto espera revisión" },
-                order: { title: "Crea la Orden de Drayage", detail: "Del puerto al almacén" },
-                flag: { title: "Marca Campos para Revisión", detail: "Dirección del consignatario y peso bruto" },
-              },
-            },
-            invoice: {
-              name: "Pre-factura",
-              text: "Prepara la facturación del mes para revisión",
-              input: "Corrida de cierre del mes",
-              result: { title: "Pre-factura Lista", text: "Los servicios sin tarifa pasan a revisión humana." },
-              steps: {
-                collect: { title: "Reúne los Servicios del Mes", detail: "Servicios de transporte y almacén" },
-                rates: { title: "Aplica las Tarifas Vigentes", detail: "El sistema calcula con las tarifas actuales" },
-                missing: { title: "Revisa las Tarifas Faltantes", detail: "Los servicios sin tarifa quedan para revisión" },
-                build: { title: "Arma la Pre-factura", detail: "Lista para que Finanzas la revise" },
-                finance: { title: "La Envía a Finanzas", detail: "Revisión antes del cierre del mes" },
-              },
-            },
-            asn: {
-              name: "Conciliación de ASN",
-              text: "Compara lo esperado con lo recibido",
-              input: "Recibo de muelle cerrado",
-              result: { title: "Diferencia Encontrada", text: "El equipo del almacén confirma antes de avisar al cliente." },
-              steps: {
-                read: { title: "Lee el Recibo Cerrado", detail: "Aviso de recibo cerrado en el muelle" },
-                compare: { title: "Compara con lo Escaneado", detail: "Lo recibido contra el aviso" },
-                diff: { title: "Encuentra una Línea Distinta", detail: "Una línea no coincide" },
-                notify: { title: "Avisa al Equipo del Almacén", detail: "La diferencia queda para confirmación" },
-                wait: { title: "Espera la Confirmación", detail: "Pendiente de revisión" },
-              },
-            },
+          steps: {
+            read: { name: "Leer", text: "Leer correos y documentos" },
+            organize: { name: "Organizar", text: "Encontrar y agrupar los datos clave" },
+            prepare: { name: "Preparar", text: "Crear un borrador para revisar" },
+            decide: { name: "Decidir", text: "Una persona revisa y decide" },
+          },
+          areas: {
+            quotes: { name: "Cotizaciones", text: "Organizar los datos de la solicitud y preparar un borrador para cualquier servicio." },
+            documents: { name: "Documentos de importación", text: "Leer un conocimiento de embarque y organizar sus datos." },
+            billing: { name: "Facturación", text: "Reunir los datos de los servicios y preparar un borrador de factura." },
+            receiving: { name: "Recepción", text: "Comparar lo esperado con lo recibido y señalar las diferencias." },
           },
         },
         team: {
           title: "Las Personas Detrás de Quick USA",
-          lead: "Conoce al equipo de liderazgo.",
           people: {
             claudia: { name: "Claudia Durán", role: "Gerente de País" },
             brayan: { name: "Brayan León", role: "Líder de Transformación Digital y Datos" },
@@ -286,20 +296,32 @@ export const translations = {
             santiago: { name: "Santiago Dossman", role: "Gerente de Transporte" },
           },
         },
+        faq: {
+          title: "Antes de cotizar",
+          items: {
+            services: { question: "¿Qué servicios puedo pedir?", answer: "Local, FTL, LTL, drayage, cross-border y almacenamiento. Puedes pedir un servicio o combinarlos." },
+            where: { question: "¿Dónde mueven carga?", answer: "Carga local en Florida, FTL y LTL en todo Estados Unidos, y cross-border con Canadá y México." },
+            ports: { question: "¿En qué puertos hacen drayage?", answer: "Coordinamos drayage en puertos de todo Estados Unidos. Elige tu puerto al cotizar." },
+            ftl: { question: "¿Qué diferencia hay entre FTL y LTL?", answer: "FTL usa un camión completo para una carga. LTL combina cargas más pequeñas en un camión y conviene cuando la tuya no lo llena." },
+            account: { question: "¿Necesito una cuenta para cotizar?", answer: "No. Comparte tus datos de contacto, el servicio y los datos de la carga, y nuestro equipo revisará tu solicitud." },
+            who: { question: "¿Quién revisa mi solicitud?", answer: "Nuestro equipo revisa tu solicitud y prepara la cotización. Una persona es responsable del precio que te enviamos." },
+          },
+        },
       },
     },
     login: {
+      headline: "La Torre de Control de Toda la Operación",
       title: "Acceso al Sistema",
       subtitle: "Ingrese sus credenciales para acceder a Quick Control Tower",
       email: "Correo electrónico",
       emailPlaceholder: "usuario@quick.com",
       password: "Contraseña",
-      remember: "Recordarme",
-      forgot: "¿Olvidó su contraseña?",
+      
+      
       submit: "Ingresar",
       verifying: "Verificando...",
       restricted: "Acceso restringido a personal autorizado de Quick",
-      close: "Cerrar",
+      
       showPassword: "Mostrar contraseña",
       hidePassword: "Ocultar contraseña",
       backHome: "Volver al inicio",
@@ -309,7 +331,7 @@ export const translations = {
       otpSubtitle: "Ingrese el código de 6 dígitos enviado a su correo electrónico",
       otpCode: "Código de verificación",
       otpSubmit: "Verificar código",
-      otpResend: "Reenviar código",
+      
       otpChecking: "Verificando código...",
       back: "Volver",
       setupPassword: "¿Tiene un código de acceso? Crear contraseña",
@@ -339,35 +361,27 @@ export const translations = {
       welcome: "Bienvenido",
       profile: "Perfil",
       company: "Compañía",
-      internalUser: "Usuario Quick",
-      clientDashboards: "Dashboards de su compañía",
-      allDashboards: "Dashboards analíticos",
+      
+      
+      
       yourModules: "Módulos disponibles según su perfil",
       noAccess: "No tiene módulos asignados. Contacte al administrador.",
-      modules: {
-        dashboards: { title: "Dashboards", description: "Paneles de control e indicadores en tiempo real" },
-        reports: { title: "Reportes", description: "Informes avanzados y exportación de datos" },
-        integrations: { title: "Integraciones", description: "Gestión de conectores y fuentes de datos" },
-        api: { title: "API", description: "Documentación y claves de acceso a la API" },
-        users: { title: "Usuarios", description: "Administración de usuarios y perfiles" },
-        settings: { title: "Configuración", description: "Ajustes generales del sistema" },
-      },
-    },
-    language: {
-      es: "Español",
-      en: "English",
+      modulesTitle: "Sus Módulos",
+      freshnessTitle: "Frescura de los Datos",
+      freshnessOpen: "Abrir Estado de ETL",
+      
     },
     sidebar: {
       home: "Home",
       customerKpi: "Customer KPI",
-      inbound: "Inbound",
-      outbound: "Outbound",
+      inbound: "Inbound KPI",
+      outbound: "Outbound KPI",
       customerKpiSettings: "Configuración",
       operationalOverview: "Warehouse",
       warehouseOverview: "Resumen",
       warehouseReceiving: "Receiving",
       warehouseStorage: "Storage",
-      containers: "Containers",
+      
       finances: "Finances",
       financesDashboard: "Dashboard",
       financesBilling: "Billing",
@@ -375,21 +389,132 @@ export const translations = {
       statusAutomations: "Estado Automatizaciones",
       financesCustomers: "Clientes",
       rates: "Rates EasyPost",
-      inventory: "Inventory",
+      
       commercial: "Commercial KPIs",
       brokerage: "Transport",
       brokerageDashboard: "Panel",
       brokerageQuotes: "Crear cotización",
       brokerageSettings: "Configuración",
-      brokerageQuoteList: "Listado",
+      
       settings: "Configuración",
       settingsUsers: "Usuarios",
       settingsEtlStatus: "Estado ETL",
-      comingSoon: "Próximamente",
+      
       collapse: "Contraer menú",
       expand: "Expandir menú",
-      hide: "Ocultar menú",
-      show: "Mostrar menú",
+      
+      
+    },
+    platformChrome: {
+      operate: "Operar",
+      analyze: "Analizar",
+      configure: "Configurar",
+      openDashboard: "Abrir Panel",
+      closeMenu: "Cerrar Menú",
+      account: "Cuenta",
+      modules: "Módulos de la Plataforma",
+      shortcut: "+ letra abre este menú desde cualquier página",
+      previous: "Anterior",
+      next: "Siguiente",
+      dataAsOf: "Datos al",
+      desc: {
+        home: "Inicio de la plataforma.",
+        warehouse: "Órdenes, recibos y mapa del almacén.",
+        customerKpi: "Indicadores de entrada y salida del cliente.",
+        commercial: "Tablero comercial.",
+        finance: "Facturación, clientes y ajustes de finanzas.",
+        transport: "Tablero y cotizaciones de transporte.",
+        rates: "Tarifas de la operación.",
+        settings: "Usuarios y estado del ETL.",
+      },
+      item: {
+        warehouseOverview: "Órdenes abiertas por estado.",
+        warehouseReceiving: "Recibos en el muelle.",
+        warehouseStorage: "Mapa de ubicaciones.",
+        inbound: "Entradas del cliente.",
+        outbound: "Salidas del cliente.",
+        customerKpiSettings: "Ajustes de los indicadores.",
+        financesDashboard: "Resumen de finanzas.",
+        financesBilling: "Facturación del periodo.",
+        financesSettings: "Ajustes de finanzas.",
+        statusAutomations: "Automatizaciones de estado.",
+        financesCustomers: "Catálogo de clientes.",
+        brokerageDashboard: "Tablero de transporte.",
+        brokerageQuotes: "Crear una cotización.",
+        brokerageSettings: "Ajustes de transporte.",
+        settingsUsers: "Usuarios de la plataforma.",
+        settingsEtlStatus: "Estado de las cargas.",
+      },
+      gallery: {
+        title: "Sistema de Diseño",
+        subtitle: "Referencia de Cabina clara para la plataforma.",
+        buttons: "Botones",
+        fields: "Campos",
+        selection: "Selección",
+        badges: "Insignias",
+        kpis: "Tarjetas KPI",
+        tables: "Tablas",
+        states: "Estados",
+        charts: "Gráficas",
+        overlays: "Modal y Detalle",
+        openModal: "Abrir Modal",
+        openDetail: "Abrir Detalle",
+        close: "Cerrar",
+        period: "Periodo",
+        today: "Hoy",
+        month: "Mes",
+        year: "Año",
+        export: "Exportar",
+        continue: "Continuar",
+        fieldLabel: "Número de Orden",
+        fieldHint: "Usa el número del cliente.",
+        fieldError: "Este campo es obligatorio.",
+        search: "Buscar",
+        sampleTitle: "Órdenes Abiertas",
+        sampleSubtitle: "Muestra estática para revisar los componentes.",
+        modalTitle: "Nuevo Cliente",
+        detailTitle: "Detalle de la Orden",
+        retry: "Reintentar",
+        emptyTitle: "Sin Resultados",
+        emptyDetail: "No hay filas para este filtro.",
+        errorTitle: "No se Pudo Cargar",
+        errorDetail: "La muestra falló a propósito.",
+        save: "Guardando…",
+        chipYes: "Sí",
+        chipNo: "No",
+        tileBox: "Caja",
+        tilePallet: "Tarima",
+        filterOpen: "Abiertas",
+        viewAll: "Todas",
+        viewOpen: "Abiertas",
+        columns: "Columnas",
+        comfortable: "Cómoda",
+        compact: "Compacta",
+        selected: "seleccionadas",
+        order: "Orden",
+        customer: "Cliente",
+        amount: "Monto",
+        ready: "Lista",
+        loading: "Cargando",
+        empty: "Vacío",
+        error: "Error",
+        current: "Actual",
+        compare: "Comparación",
+        trend: "Tendencia",
+        target: "Meta",
+        badgeWon: "Ganada",
+        badgeLost: "Perdida",
+        badgePending: "Pendiente",
+        badgeSent: "Enviada",
+        badgeReview: "En Revisión",
+        badgeDraft: "Borrador",
+        kpiOpen: "Abiertas",
+        kpiLate: "Atrasadas",
+        kpiDock: "En Muelle",
+        kpiTarget: "Meta 95%",
+        kpiVersus: "contra octubre",
+        kpiToday: "Hoy",
+      },
     },
     apiOffline: {
       title: "API no disponible",
@@ -405,14 +530,14 @@ export const translations = {
     },
     kpi: {
       inbound: {
-        title: "Inbound KPI Dashboard",
+        title: "Inbound KPI",
         subtitle: "Visibilidad por cliente de KPIs inbound, desempeño on-time y tendencias de volumen",
       },
       outbound: {
-        title: "Outbound KPI Dashboard",
+        title: "Outbound KPI",
         subtitle: "Visibilidad por cliente de KPIs outbound, desempeño on-time y tendencias de volumen",
-        detailInFull: "DETAIL IN FULL",
-        reports: "REPORTS",
+        detailInFull: "Detalle In Full",
+        reports: "Reportes",
         lateOnTime: "Late On-Time Orders",
         lateCutoff: "Late Cutoff Orders",
         ordersDetail: "Orders Detail",
@@ -426,7 +551,7 @@ export const translations = {
         inFullFilterType: "TYPE",
         inFullFilterResponsible: "RESPONSIBLE",
         inFullFilterStatus: "STATUS",
-        inFullShareType: "Participación por Type",
+        
         inFullShareResponsible: "Participación por Responsible",
         inFullShareStatus: "Participación por Status",
         inFullMonthly: "Monthly In-Full Issues & In Full %",
@@ -434,7 +559,7 @@ export const translations = {
         inFullIssues: "Issues",
         inFullPctLine: "In Full %",
         inFullTooltipTotal: "Total Orders",
-        inFullChartDetails: "DETAILS",
+        
         inFullChartMonthly: "MONTHLY",
         inFullBlank: "(Blank)",
       },
@@ -459,7 +584,7 @@ export const translations = {
         selectAllFilters: "Seleccione Year, Month y Client para cargar los registros.",
       },
       inFull: {
-        badge: "IN FULL",
+        
         uploadTitle: "Cargar Excel",
         uploadHint:
           "Use un archivo .xlsx con las columnas del reporte IN FULL. Las filas sin ORDER o SKU se omiten.",
@@ -520,8 +645,8 @@ export const translations = {
           order: "Order number",
           responsible: "Responsible",
           reportDate: "Report date",
-          orderDate: "Order date",
-          despatchDate: "Despatch date",
+          
+          
           resolutionDate: "Resolution date (optional)",
           type: "Exception type",
           sku: "SKU",
@@ -555,110 +680,104 @@ export const translations = {
         },
       },
       onTime: {
-        badgeOutbound: "OUTBOUND ON TIME",
-        badgeInbound: "INBOUND ON TIME",
+        
+        
         lateAsns: "Late ASNs",
         modalTitle: "Edit On Time Exception",
         modalHint: "Update the exception, responsible and observation for this late order.",
         selectNovedad: "Select exception",
         saveJustification: "Save Changes",
         justificationSaved: "Justification saved.",
-        uploadTitle: "Cargar Excel",
-        uploadHintOutbound:
-          "Use un archivo .xlsx con las columnas On Time de Outbound. Las filas sin ORDER se omiten.",
-        uploadHintInbound:
-          "Use un archivo .xlsx con las columnas On Time de Inbound. Identifique cada ASN por ASN ID. Las filas sin ASN se omiten.",
-        downloadTemplate: "Descargar plantilla",
-        chooseFile: "Elegir archivo",
-        uploading: "Cargando…",
-        columnsLabel: "Columnas",
-        claimTitle: "ON TIME REGISTER — ORDERS",
-        claimSubtitle: "Form to register late On Time exceptions by order",
-        formTitle: "New exception",
-        formHint: "Complete the order details and the reported delay",
-        autoId: "Auto ID",
-        orderSection: "Order data",
-        exceptionSection: "Exception detail",
-        supportSection: "Support",
-        selectCustomer: "Select customer",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         cancel: "Cancel",
         save: "Save exception",
-        formTitleEdit: "Edit exception",
-        formHintEdit: "Update the selected On Time exception",
-        saveEdit: "Save changes",
-        selectedCount: "{n} selected",
-        selectAll: "Select all",
-        edit: "Edit",
-        editSelected: "Edit selected",
-        applySelected: "Apply to selected",
-        clearSelection: "Clear selection",
-        bulkHint: "Use flags to select multiple rows, or Edit to change one record.",
-        bulkUpdated: "Updated {n} exception(s).",
-        bulkNeedField: "Choose at least one field to apply.",
-        delete: "Eliminar",
-        deleteSelected: "Eliminar seleccionados",
-        deleteConfirmOne: "¿Eliminar esta novedad? Esta acción no se puede deshacer.",
-        deleteConfirmMany: "¿Eliminar {n} novedades? Esta acción no se puede deshacer.",
-        deletedCount: "Se eliminaron {n} novedad(es).",
-        deleteError: "No se pudo eliminar la novedad.",
-        actions: "Acciones",
-        listTitle: "Novedades cargadas",
-        listCount: "Mostrando {shown} de {total}",
-        search: "Buscar orden, ASN o cliente",
-        emptyList: "No hay novedades On Time cargadas.",
-        orderRequired: "ORDER es obligatorio.",
-        insertedOne: "Novedad registrada.",
-        updatedOne: "Novedad actualizada (ORDER ya existía).",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         saveError: "No se pudo guardar la novedad.",
-        uploadError: "No se pudo cargar el Excel.",
-        templateError: "No se pudo descargar la plantilla.",
-        uploadResult: "Carga completada: {inserted} nuevas, {updated} actualizadas.",
-        uploadSkipped: "Filas omitidas: {skipped}.",
-        status: {
-          pending: "Pending",
-          approved: "Approved",
-          denied: "Denied",
-        },
+        
+        
+        
+        
         labels: {
-          customer: "Customer",
-          order: "Order number",
-          asn: "ASN ID",
+          
+          
+          
           responsible: "Responsable",
           novedad: "Novedad",
           observation: "Observación",
-          reportDate: "Report date",
-          resolutionDate: "Resolution date (optional)",
-          type: "Exception type",
-          status: "Status",
-          comments: "Comments",
-          evidence: "Attached evidence (photos, video, invoice — optional)",
+          
+          
+          
+          
+          
+          
         },
         placeholders: {
-          order: "E.g. 26001900",
-          asn: "E.g. 88421",
-          comments: "E.g. Carrier delayed collection until the next cut-off…",
+          
+          
+          
           observation: "Describe the delay and any follow-up…",
-          evidence: "Drag a file here or click to attach",
+          
         },
         fields: {
-          customer: "CUSTOMER",
-          reportDate: "REPORT DATE",
-          orderDate: "ORDER DATE",
-          despatchDate: "DESPATCH DATE",
-          bookedInDate: "BOOKED IN DATE",
-          resolutionDate: "RESOLUTION DATE",
+          
+          
+          
+          
+          
+          
           order: "ORDER",
           asn: "ASN ID",
-          type: "TYPE",
-          responsible: "RESPONSIBLE",
-          status: "STATUS",
-          comments: "COMMENTS",
-          source: "SOURCE",
+          
+          
+          
+          
+          
         },
       },
       migrationNote:
         "Los datos provienen de PostgreSQL (analytics Mintsoft).",
       clientScope: "Datos filtrados para el cliente",
+      dataAsOf: "Datos al",
       lastSync: "Última sincronización ETL",
     },
     storage: {
@@ -674,85 +793,84 @@ export const translations = {
       aisles: "pasillos",
       locations: "ubicaciones",
       captured: "Corte",
-      layoutNote:
-        "El frente de cada pasillo muestra su letra. Al entrar, cada ubicación muestra su código completo. El color es el del cliente.",
-      totalLocations: "Ubicaciones del almacén",
-      occupiedTotal: "Ubicaciones ocupadas",
+      
+      
+      
       clientLocations: "Ocupadas por cliente",
-      colorOnMap: "El recuadro es el color de su mercancía en el mapa.",
-      aislePicker: "Pasillo",
-      aislePlaceholder: "Ej. A o AA",
-      allAisles: "Todos los pasillos",
-      enterAisle: "Entrar",
+      
+      
+      
+      
+      
       tour: "Recorrido",
-      stopTour: "Detener",
+      
       overview: "Vista general",
-      aisleMissing: "Ese pasillo no está en el catálogo.",
-      columns: "columnas",
-      withMaterial: "Con material",
+      
+      
+      
       emptySlot: "Sin material",
-      levels: "Niveles",
+      
       clients: "Clientes",
       units: "uds",
       close: "Cerrar",
       occupancyError: "No se pudo cruzar la ocupación de facturación.",
       canvasLabel: "Mapa 3D del layout de almacenamiento",
-      modeLabel: "Modo",
-      modeOverview: "Vista general",
-      modeAisle: "Pasillo",
-      modeTour: "Recorrido automático",
+      
+      
+      
+      
       tourScopeAll: "Todo el almacén",
       highlightLabel: "Resaltar",
       highlightNone: "Sin resaltar",
       highlightEmpty: "Vacías",
       highlightOccupied: "Ocupadas",
       highlightMulti: "Múltiples SKU",
-      viewsLabel: "Vistas",
-      viewExterior: "Exterior y patio",
+      
+      
       viewOverview: "General elevada",
-      viewDocks: "Muelles y staging",
+      
       viewTop: "Superior",
       colorLabel: "Color",
       colorClient: "Por cliente",
       colorReal: "Realista",
-      locationsButton: "Ubicaciones",
-      selectPosition: "Seleccionar posición",
+      
+      
       position: "Posición",
       of: "de",
       status: "Estado",
       statusOccupied: "Ocupada",
       statusEmpty: "Vacía",
-      contents: "Contenidos",
+      
       totalQuantity: "Cantidad total",
       locationMissing: "Esa ubicación no existe en el catálogo.",
-      locationHint: "Escribe un código (ej. AA-01-A1) o haz clic en una ubicación del mapa.",
+      
       moveLocation: "Mover ubicación",
       moveCamera: "Mover cámara",
-      keyboardHint: "Teclado: flechas para mover · + / − para acercar",
+      
       nudgeLeft: "Izquierda",
       nudgeRight: "Derecha",
       nudgeUp: "Arriba",
       nudgeDown: "Abajo",
       nudgeIn: "Acercar",
       nudgeOut: "Alejar",
-      previousPosition: "Posición anterior",
-      nextPosition: "Posición siguiente",
+      
+      
       captionOverview: "Vista general del depósito",
-      captionOverviewSub: "Vista elevada · Recepción, staging y almacenamiento",
-      captionExterior: "Vista exterior",
-      captionExteriorSub: "Patio de maniobras, muelles y tráfico de camiones",
-      captionDocks: "Muelles y staging",
-      captionDocksSub: "Recepción, despacho y zonas de preparación",
+      
+      
+      
+      
+      
       captionTop: "Vista superior",
-      captionTopSub: "Planta del almacén",
-      captionTour: "Recorrido automático",
-      captionTourSub: "Patio → muelles → staging → pasillos",
+      
+      
+      
       captionAisle: "Pasillo",
       occupancy: "ocupación",
-      column: "Columna",
+      
       level: "Nivel",
-      operational: "Operación en vivo",
-      demoData: "Datos de demostración",
+      
+      
       filterAisle: "Pasillo",
       filterRack: "Rack",
       filterLevel: "Nivel",
@@ -763,10 +881,10 @@ export const translations = {
       ofWarehouse: "del almacén",
       clientFocusHint: "Haz clic en un cliente para resaltar solo su mercancía en el mapa.",
       clientFocusClear: "Mostrar todos",
-      clientFocusActive: "Resaltando",
-      topAisle: "Pasillo con mayor ocupación",
-      topLevel: "Nivel con mayor ocupación",
-      levelOccupancy: "Ocupación por nivel",
+      
+      
+      
+      levelOccupancy: "Ocupación por Nivel",
       fullscreen: "Pantalla completa",
       exitFullscreen: "Salir de pantalla completa",
       exitShort: "Salir",
@@ -813,35 +931,50 @@ export const translations = {
       refreshShort: "Actualizar",
       previousShort: "Anterior",
       nextShort: "Siguiente",
-      viewNeighborhood: "Vecindario (ubicación real)",
-      captionNeighborhood: "8404 NW 90th St · Medley, FL",
-      captionNeighborhoodSub: "Ubicación real del almacén y su vecindario",
+      
+      
+      
+      kpiFree: "Ubicaciones Libres",
+      filtersToggle: "Filtros",
+      tourBrand: "Quick",
+      detailSuite: "Suite",
+      suiteNumber: "100",
+      doorName: "Door 60",
+      stagingTitle: "Staging",
     },
     receiving: {
       title: "Receiving",
       subtitle: "ASN abiertos por estado, con la prioridad calculada desde la entrega estimada.",
-      measure: "Medición",
-      measureLead: "La API no envía la fecha de creación del ASN. El tiempo se mide desde el último cambio de estado.",
-      ruleTime: "Tiempo de ASN: días desde ASNStatus.LastUpdated hasta hoy, en horario de America/New_York.",
-      ruleUrgent: "Si EstimatedDelivery es anterior a hoy y el estado es Awaiting Putaway, Priority = Urgent. Días de espera = hoy menos EstimatedDelivery.",
-      ruleP1: "Si EstimatedDelivery es anterior a hoy y el estado es otro, Priority = P1. Días de espera = hoy menos EstimatedDelivery.",
-      rulePending: "Si EstimatedDelivery es hoy o una fecha futura y el estado no es Awaiting Putaway, Priority = Pending Arrive. Días = los que faltan para esa fecha.",
-      ruleValidate: "Si EstimatedDelivery es hoy o futura y el estado es Awaiting Putaway, Priority = Validate. Los días se calculan igual, de hoy a esa fecha.",
-      ruleMissing: "Si EstimatedDelivery no viene, el ASN queda en P1 y los días de espera son el Tiempo de ASN, para no perder la traza.",
-      statuses: "New, Awaiting Approval, Awaiting Delivery, Shipped, Delivered, Late y Awaiting Putaway siempre aparecen en el flujo.",
-      asns: "ASN",
-      lines: "Líneas",
-      units: "Unidades",
-      time: "Tiempo",
-      days: "días",
-      priorities: "Prioridad",
-      report: "Reporte de ASN abiertos",
-      empty: "No hay ASN abiertos en esta extracción.",
-      loadError: "No se pudo cargar Receiving.",
-      retry: "Reintentar",
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       nav: {
+        label: "Receiving",
+        list: "Lista",
         dashboard: "Dashboard",
         receipts: "Recepciones",
+      },
+      detail: {
+        close: "Cerrar",
+        goodsKind: "Clase",
+        yes: "Sí",
+        no: "No",
       },
       dashboard: {
         title: "Receiving Dashboard",
@@ -904,6 +1037,8 @@ export const translations = {
         emptyNext: "Aparecen aquí después del próximo corte.",
         showing: "Mostrando",
         of: "de",
+        previous: "Anterior",
+        next: "Siguiente",
       },
       columns: {
         client: "Cliente",
@@ -935,7 +1070,7 @@ export const translations = {
       },
     },
     operationalOverview: {
-      title: "Warehouse",
+      title: "Resumen del Almacén",
       subtitle: "Resumen operativo de órdenes por estado desde mintsoft_orders_new",
       totalOrders: "Total órdenes en snapshot",
       units: "UNITS",
@@ -946,7 +1081,7 @@ export const translations = {
       sharePoints: "pp",
       newOrders: "Nuevas",
       cardTime: "Tiempo",
-      pageSpecificationsTitle: "Especificaciones de la página",
+      pageSpecificationsTitle: "Especificaciones de la Página",
       invalidPickingTitle: "Invalid Picking",
       avgPickingPerOrderTitle: "AVERAGE PICKING / ORDER",
       clientFilterLabel: "Cliente",
@@ -1145,17 +1280,17 @@ export const translations = {
         mustShipInvalid: "de estas, Deben Salir Hoy",
         performanceTitle: "Rendimiento",
         performanceSubtitle: "Mejor hora, dónde se acumulan las órdenes y quién no está en picking",
-        mostProductiveTitle: "Hora más productiva",
+        mostProductiveTitle: "Hora Más Productiva",
         mostProductiveBody: "{n} órdenes terminaron picking con {p} pickers ({per} por persona).",
         peakDespatch: "Pico de despacho: {hour} con {n}.",
         finishedByHour: "Órdenes que terminaron picking, por hora",
         noProductive: "Aún no hay picking terminado hoy.",
-        bottleneckTitle: "Cuello de botella",
+        bottleneckTitle: "Cuello de Botella",
         bottleneckBody: "{n} órdenes esperan en {status}, prom. {avg}.",
         bottleneckGrowth: "{delta} desde el corte de las {time}.",
         queueAtSync: "Órdenes en {status} en cada corte horario",
         noBottleneck: "Ninguna cola está reteniendo órdenes ahora.",
-        idleTitle: "Pickers sin actividad de picking",
+        idleTitle: "Pickers Sin Actividad de Picking",
         idleOf: "de {n} trabajando hoy",
         idleBody: "Sin iniciar ni terminar una orden en los últimos {min} min y sin nada en Picking started.",
         idle: "inactivo",
@@ -1191,8 +1326,69 @@ export const translations = {
       billingSubtitle: "Liquidación de warehouse: Receiving, Storage y Outbound por cliente.",
       billingHiddenHint: "Billing Warehouse está disponible con línea de negocio All o WH QUICK.",
       filters: "Filtros",
+      board: {
+        
+        complianceByLine: "Cumplimiento de Presupuesto por Línea",
+        
+        recalculating: "Recalculando el análisis financiero…",
+        refresh: "Actualizar",
+        refreshSection: "Actualizar {title}",
+        updated: "Actualizado {when}",
+        retry: "Reintentar",
+        loadError: "No se pudo cargar el análisis financiero",
+        emptyTitle: "No hay datos de finanzas para este periodo",
+        emptyDetail: "Elige otro mes o línea de negocio.",
+        noAlerts: "No hay alertas en este periodo",
+        noAlertsDetail: "Ningún registro pendiente afecta el cumplimiento.",
+        rows: "{count} filas",
+        show: "Mostrar",
+        hide: "Ocultar",
+        page: "Página {page} de {pages}",
+        prev: "Anterior",
+        next: "Siguiente",
+        tableError: "No se pudo cargar la tabla",
+        tableErrorTitle: "La tabla no cargó",
+        tableEmptyTitle: "Esta tabla no tiene filas",
+        tableEmptyDetail: "Cambia el mes o la línea de negocio.",
+        totalBudget: "Total Budget",
+        totalInvoiced: "Total Invoiced",
+        inProgress: "In Progress",
+        totalExecuted: "Total Executed",
+        closingForecast: "Closing Forecast",
+        complForecast: "% Compl. Forecast",
+        monthlyTitle: "Total Invoiced by Month",
+        
+        legendInvoiced: "Invoiced",
+        legendForecast: "Closing Forecast",
+        legendTrend: "Trend",
+        legendCompliance: "Compliance %",
+        noMonthly: "No hay datos mensuales para este periodo",
+        noMonthlyDetail: "Elige otro mes o línea de negocio.",
+        heatmapTitle: "Invoiced by Business Line",
+        
+        heatmapClientsHint: "Mapa por línea y mes: clientes y promedio por cliente.",
+        summary: "Summary",
+        clients: "Clients",
+        noHeatmap: "No hay mapa por línea de negocio",
+        noHeatmapDetail: "Elige otro mes o línea de negocio.",
+        ytdTable: "YTD Invoiced by Business Line",
+        
+        commercialTable: "Commercial YTD Table",
+        newChart: "New Customers YTD",
+        
+        newTable: "New Customers YTD Table",
+        newDetail: "New Customers Detail",
+        customersChart: "Customers by Business Line",
+        customersHint: "Clientes facturados cada mes según el número de líneas (crecimiento mes a mes).",
+        noCustomers: "No hay mapa de clientes",
+        mom: "Month-over-Month Invoiced Customers",
+        inactive: "Customers Not Yet Invoiced vs Previous Month",
+        customerSummary: "Customer Summary",
+        pendingTable: "Pending Review Transactions",
+        missingBdmTable: "Customers Without BDM Assignment",
+      },
       updateGuide: {
-        title: "Cómo se actualizan los datos",
+        title: "Cómo Se Actualizan Los Datos",
         intro:
           "Cada madrugada (hora Colombia) el scheduler actualiza Finances en este orden, escalonado para no saturar memoria: QuickBooks, Primus y QuickApp. El banner de Filtros muestra la última corrida exitosa o fallida de cada fuente.",
         qboWindow:
@@ -1200,7 +1396,7 @@ export const translations = {
         primusWindow:
           "Embarques abiertos desde la fecha de book más antigua en abiertos (rolling).",
         quickappWindow: "Mes calendario en curso (día 1 hasta hoy).",
-        nextMonthTitle: "Cuándo empieza el mes siguiente",
+        nextMonthTitle: "Cuándo Empieza el Mes Siguiente",
         nextMonthBody:
           "El día 1 del mes nuevo, QuickBooks y QuickApp pasan a cargar ese mes (del 1 al día en curso). QuickBooks sigue reescribiendo el mes que acaba de cerrar hasta el día 10 inclusive, para capturar asientos tardíos. Desde el día 11 solo corre el mes actual. Al abrir Finances, el filtro usa la misma regla: días 1–10 el mes anterior; desde el día 11 el mes actual.",
         emergency:
@@ -1219,26 +1415,26 @@ export const translations = {
       statusHighest: "Alto",
       statusMid: "Medio",
       statusLowest: "Bajo",
-      charts: "Gráficos",
-      chartYtd: "YTD",
-      chartQuotes: "Quotes",
+      
+      
+      
       quotes: "Cotizaciones",
       customers: "Clientes",
-      navDashboard: "Dashboard",
-      navSettings: "Configuración",
+      
+      
       commercialYtd: "Commercial Performance YTD",
       negativeIncomeTitle: "Transacciones de ingreso negativas",
       alerts: {
-        title: "Para revisar antes del cierre",
+        title: "Para Revisar Antes Del Cierre",
         subtitle: "Registros que hoy afectan el cálculo de cumplimiento.",
-        pendingTitle: "Transacciones pendientes de revisión",
+        pendingTitle: "Transacciones Pendientes de Revisión",
         pendingDesc: "Ingresos sin línea de negocio asignada. No suman al cumplimiento de ninguna línea.",
         pendingWhere: "Se corrige en {place} asignando la línea de negocio, y se refleja con la siguiente sincronización.",
-        missingBdmTitle: "Clientes sin BDM asignado",
+        missingBdmTitle: "Clientes Sin BDM Asignado",
         missingBdmDesc: "Sus ventas no cuentan en el desempeño comercial ni en nuevos clientes.",
         missingBdmWhere: "Se actualiza en {place}, campo {field}.",
         customersPlace: "Finanzas › Clientes",
-        negativeTitle: "Transacciones de ingreso negativas",
+        negativeTitle: "Transacciones de Ingreso Negativas",
         negativeDesc: "Notas crédito que reducen lo facturado del año.",
         negativeWhere: "Se valida en {place} con el área de facturación. Si es correcta, no requiere cambio.",
         viewTransactions: "Ver {count} transacciones",
@@ -1288,22 +1484,22 @@ export const translations = {
       warehouseBenecasaSkuAlert:
         "Benecasa: ubicaciones distintas de Quarantine tienen más de 2 SKU.",
       warehouseBenecasaSkuAlertItem: "{warehouse} · {location} ({type}) — {count} SKU",
-      warehouseReceivingPallets: "Pallets receiving",
-      warehouseReceivingBilled: "Receiving facturado",
-      warehouseAsnLines: "Líneas ASN",
-      warehouseMissingSku: "SKU sin PalletSizes",
-      warehouseStoragePallets: "Pallets storage",
-      warehouseStorageBilled: "Storage facturado",
-      warehouseStorageLocations: "Ubicaciones",
-      warehouseStorageMissingSku: "Storage sin PalletSizes",
-      warehouseOutboundPallets: "Pallets outbound",
-      warehouseOutboundBilled: "Outbound facturado",
-      warehouseOutboundOrders: "Líneas de orden",
-      warehouseOutboundMissingParcels: "Órdenes sin NumberOfParcels",
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       warehouseUploadHint:
         "Falta tarifario en Settings. Cárguelo para calcular Receiving, Storage y Outbound.",
       warehouseBillingChart: "Receiving, Storage y Outbound facturados por mes",
-      warehouseReceivingChartHint: "Receiving ASN + Storage ocupación + Outbound NumberOfParcels",
+      
       warehouseBillingEmpty: "Sin ASN/Storage/Outbound o sin PalletSizes/tarifario para este período.",
       warehouseAsnReport: "ASN · Receiving",
       warehouseStorageReport: "Storage · Products in location",
@@ -1313,6 +1509,7 @@ export const translations = {
       warehouseStorageCaptured: "Fecha del reporte Storage: {when}",
       inboundAsn: {
         title: "Inbound",
+        rateNote: "Esta tabla incluye los valores de Receiving e Inbound de la tarifa.",
         empty: "Aún no hay ASN reservados en este mes.",
         columns: {
           id: "ID",
@@ -1381,13 +1578,7 @@ export const translations = {
       generalTariff: {
         title: "Summary",
         empty: "Aún no hay tarifas. Cargue el archivo en Finances → Configuración.",
-        clients: {
-          summary: "Summary",
-          keramer: "Keramer",
-          landers: "Landers",
-          salonin: "Salonin",
-        },
-        monthSummary: "Mes",
+        
         uploadTitle: "Tarifario general",
         uploadHint:
           "Elija el cliente. La plantilla trae sus últimas tarifas. El archivo reemplaza solo las tarifas de ese cliente.",
@@ -1451,11 +1642,23 @@ export const translations = {
       },
     },
     adminUsers: {
-      title: "Administración de usuarios",
+      title: "Administración de Usuarios",
       subtitle: "Cree y gestione cuentas de acceso para el equipo Quick y clientes externos.",
       createUser: "Crear usuario",
       editUser: "Editar usuario",
-      userList: "Usuarios registrados",
+      userList: "Usuarios Registrados",
+      viewAll: "Todos",
+      viewCompany: "Empresa",
+      viewClient: "Cliente",
+      viewInvited: "Invitados",
+      search: "Buscar nombre, correo, perfil o cliente",
+      userType: "Tipo",
+      typeCompany: "Empresa",
+      typeClient: "Cliente",
+      resendTitle: "Reenviar el Código de Acceso",
+      resendBody: "Esta acción envía un correo de acceso a {email}.",
+      emptyNext: "Cree un usuario para agregar una cuenta.",
+      close: "Cerrar",
       firstName: "Nombres",
       lastName: "Apellidos",
       email: "Correo electrónico",
@@ -1465,7 +1668,7 @@ export const translations = {
       selectRole: "Seleccione un rol",
       roleHint:
         "Administrador: acceso total. Analista: marque Ver/Escribir por pantalla. Cliente: solo Customer KPI de su cliente, sin edición.",
-      clientRequired: "Obligatorio para usuarios cliente",
+      
       clientHint: "Solo clientes activos en Mintsoft (short_name).",
       noDashboardsWarning: "Este cliente no tiene dashboards asignados.",
       featureMatrix: "Acceso por pantalla",
@@ -1478,8 +1681,8 @@ export const translations = {
       feature: "Pantalla",
       read: "Ver",
       write: "Escribir",
-      readShort: "V",
-      writeShort: "E",
+      
+      
       access: "Acceso",
       accessFull: "Acceso total",
       accessClientKpi: "Customer KPI (solo lectura)",
@@ -1492,7 +1695,7 @@ export const translations = {
       inactive: "Inactivo",
       status: "Estado",
       lastLogin: "Último acceso",
-      neverLoggedIn: "Sin acceso aún",
+      
       actions: "Acciones",
       edit: "Editar",
       deactivate: "Desactivar",
@@ -1512,7 +1715,7 @@ export const translations = {
       you: "Usted",
     },
     importDocuments: {
-      title: "Documentos de importación",
+      
       subtitle:
         "Correos «DOCUMENTOS IMPORTACIÓN» de Outlook: ASN validados en Mintsoft y datos del BL. Se actualiza cada minuto.",
       period: "Periodo",
@@ -1562,7 +1765,7 @@ export const translations = {
       emptyMails: "No hay correos en este periodo.",
       columns: {
         asn: "ASN",
-        mintsoftId: "ID Mintsoft",
+        
         container: "Contenedor",
         origin: "Origen",
         destination: "Destino",
@@ -1591,9 +1794,13 @@ export const translations = {
       updated: "Actualizado",
       refreshing: "Actualizando",
       loadError: "No se pudo cargar el estado de ETL.",
+      retry: "Reintentar",
       neverRun: "Sin corrida exitosa",
       rows: "filas",
-      runsTitle: "Corridas recientes",
+      runsTitle: "Corridas Recientes",
+      sourcesTitle: "Fuentes",
+      everyHours: "Cada {n} h",
+      
       runsHint: "Últimos 3 días, de la más reciente a la más antigua.",
       emptyRuns: "No hay corridas en los últimos 3 días.",
       health: {
@@ -1601,11 +1808,6 @@ export const translations = {
         stale: "Atrasado",
         error: "Error",
         never_run: "Sin corridas",
-      },
-      runStatus: {
-        success: "OK",
-        error: "Error",
-        running: "En curso",
       },
       triggered: {
         scheduler: "Programado",
@@ -1619,6 +1821,10 @@ export const translations = {
         rows: "Filas",
         triggeredBy: "Disparado por",
         error: "Error",
+        id: "Corrida",
+        duration: "Duración",
+        interval: "Intervalo",
+        lastSuccess: "Última Exitosa",
       },
     },
     rates: {
@@ -1665,6 +1871,42 @@ export const translations = {
       dbError: "No se pudo conectar a la base de datos.",
       actionFailed: "La operación falló.",
       exportFailed: "No se pudo exportar el archivo.",
+      retry: "Reintentar",
+      templateFailed: "No se pudo descargar la plantilla.",
+      connectionLost: "Se cortó la conexión. La acción se detuvo. Inténtelo de nuevo.",
+      progressLabel: "Progreso de la operación",
+      kpiImmediate: "Última Corrida Inmediata",
+      kpiWeekly: "Última Corrida Semanal",
+      kpiNone: "Aún no hay una corrida.",
+      emptyMaster: "La base maestra no tiene filas.",
+      emptyMasterNext: "Descargue la plantilla, complétela y reemplace la base maestra.",
+      emptyRunsNext: "Ejecute una cotización o reemplace la base maestra para crear una corrida.",
+      sections: {
+        master: "Tarifas Maestras",
+        quotes: "Ejecutar Cotizaciones",
+        carrier: "Validación de Transportadora",
+        runs: "Corridas Recientes",
+      },
+      confirmReplaceTitle: "Reemplazar la Base Maestra",
+      confirmReplaceBody: "Esta acción reemplaza la base maestra con {n} filas del archivo. No se puede deshacer.",
+      confirmImmediateTitle: "Ejecutar Cotización Inmediata",
+      confirmImmediateBody: "Esta acción consulta EasyPost y guarda una corrida nueva para {carrier}, con el archivo {file}.",
+      confirmWeeklyTitle: "Ejecutar Cotización Semanal",
+      confirmWeeklyBody: "Esta acción consulta EasyPost sobre la base maestra actual y guarda una corrida nueva para {carrier}.",
+      cancel: "Cancelar",
+      close: "Cerrar",
+      columns: {
+        id: "Corrida",
+        type: "Tipo",
+        carrier: "Transportadora",
+        status: "Estado",
+        inputRows: "Filas de Entrada",
+        quoteRows: "Filas de Tarifa",
+        started: "Inicio",
+        completed: "Fin",
+        error: "Error",
+        export: "Exportar",
+      },
     },
     commercial: {
       title: "Commercial KPIs",
@@ -1682,6 +1924,7 @@ export const translations = {
       freqMonth: "Mes",
       freqYear: "Año",
       refresh: "Actualizar",
+      flipHint: "Clic o Enter para ver cantidad o monto",
       lastSync: "Última sincronización ETL",
       recalculating: "Recalculando analítica comercial…",
       retry: "Reintentar",
@@ -1698,13 +1941,11 @@ export const translations = {
       summaryAvgWonDays: "Promedio días (ganados)",
       summaryAvgWonDaysUnit: "días",
       businessProspecting: "Business Prospecting",
-      businessProspectingHint:
-        "Deals abiertos por probabilidad (50% / 75% / 90%) más Won Deals y Lost Deals. El +N indica entradas desde el último sync ETL.",
-      prospectingChart: "Deals by Win Probability",
-      prospectingChartSubtitle:
-        "50% / 75% / 90% + Won / Lost · vista temporal solo en esta gráfica",
+      
+      
+      
       sinceLastSync: "desde último sync",
-      closedDeals: "Closed Deals",
+      
       wonVsInvoiced: {
         title: "Won Deals · CRM vs Invoiced",
         columns: {
@@ -1719,11 +1960,11 @@ export const translations = {
       showTable: "Ver tabla",
       hideTable: "Ocultar",
       noTableData: "Sin filas",
-      rankingOpen: "Ranking by Amount — Open Deals",
-      rankingClosed: "Ranking by Amount — Closed Deals",
+      
+      
       pipeline: {
         title: "Pipeline por Comercial",
-        subtitle: "",
+        
         totalGenerated: "Pipeline Total Generado",
         totalClosed: "Total Won",
         teamConversion: "Conversión General del Equipo",
@@ -1740,11 +1981,11 @@ export const translations = {
           totalAmount: "Total Amount",
           wonDeals: "Deals Won",
           wonAmount: "Won Amount",
-          openDeals: "Deals abiertos",
-          openAmount: "Monto abierto",
-          closedDeals: "Deals cerrados",
-          closedAmount: "Monto cerrado",
-          conversion: "Conversión (monto)",
+          
+          
+          
+          
+          
           pctAmount: "% Amount",
           pctDeals: "% Deals",
           avgDaysWon: "Avg Days Won",
@@ -1800,33 +2041,35 @@ export const translations = {
       dealsCreatedSubtitle: "Deals creados por mes · target 80 · % cumplimiento y % Won",
       dealsCreatedSummary: "Summary",
       dealsCreatedDetail: "Detail",
-      dealsCreatedClosed: "Won Deals",
+      teamCompliance: "Cumplimiento del equipo",
+      avgRepCompliance: "Cumplimiento promedio del comercial",
+      
       monthlyManagement: {
         title: "Gestión Comercial Mensual",
-        subtitle: "Deals creados vs. deals cerrados por mes, por comercial",
+        
         chartTitle: "Deals creados vs. cerrados por mes",
         commercialFilter: "Comercial",
         created: "Deals creados",
         closed: "Deals cerrados",
         target: "Target 20",
         wonPct: "% Won",
+        annualWonPct: "% Won anual",
         createdShort: "creados",
         closedShort: "cerrados",
         conv: "conv.",
         empty: "No hay datos de gestión mensual con los filtros actuales.",
       },
-      wonAccounts: "Accounts — Closed Deals Won",
-      lostAccounts: "Accounts — Closed Deals Lost",
-      openDetail: "Detalle de deals abiertos",
-      closedDetail: "Detalle de deals cerrados",
+      
+      
+      
+      
       totalDeals: "Total Deals",
       totalAmount: "Total Amount",
-      openDeals: "Open Deals",
-      closedDealsLabel: "Closed Deals",
-      noOpenDeals: "No hay Open Deals con los filtros actuales.",
-      noClosedDeals: "No hay Closed Deals con los filtros actuales.",
-      closedPoolWarning:
-        "Hay deals cerrados que no son Cerrado ganado / Cerrado perdido; no entran en estas tarjetas.",
+      
+      
+      
+      
+      
       emptyData:
         "No hay datos en bigin_deal_analytics. Ejecute el ETL sync_bigin_deals.",
       noChartData: "No hay datos para graficar con los filtros actuales.",
@@ -1848,10 +2091,10 @@ export const translations = {
         search: "Buscar",
         searchPlaceholder: "Asunto, cotización o cliente",
         empty: "No hay cotizaciones en este mes.",
-        newQuote: "Nueva cotización",
+        
         loadError: "No se pudieron cargar las cotizaciones.",
         performance: "Rendimiento Del Mes",
-        total: "Cotizaciones",
+        
         byLine: "Por Línea De Negocio",
         byUser: "Por Usuario",
         byStatus: "Estado",
@@ -1859,12 +2102,14 @@ export const translations = {
         shareMetric: "Participación",
         shareQuotes: "Quotes",
         shareSale: "Sale",
-        clickToFilter: "Clic Para Filtrar",
-        leaderboard: "ranking · clic para filtrar",
-        funnelHint: "Creadas → Ganadas",
+        
+        
+        funnelHint: "Creadas, respondidas, abiertas y canceladas",
         created: "Creadas",
         answered: "Respondidas",
         won: "Ganadas",
+        openStage: "Abiertas",
+        cancelled: "Canceladas",
         topLine: "Línea Principal",
         linesWithQuotes: "Líneas Con Cotizaciones",
         thisMonth: "Este Mes",
@@ -1896,14 +2141,18 @@ export const translations = {
         saved: "Guardado",
         loadError: "No se pudo cargar la configuración.",
         saveError: "No se pudo guardar la configuración.",
+        placeholder: "nombre@quick.us, otro@quick.us",
+        empty: "No hay tipos de servicio configurados.",
+        emptyNext: "Vuelva a cargar la configuración.",
       },
       title: "Panel Transport",
       subtitle:
         "Control operativo Primus: resumen ejecutivo, pendientes de booking, tránsito, concentración de clientes y ranking comercial",
       retry: "Reintentar",
       refresh: "Actualizar",
+      recalculating: "Recalculando el panel de transporte…",
       filtersTitle: "Filters",
-      lastSync: "Last Sync",
+      
       meta: { rows: "Shipments" },
       filters: {
         mode: "Línea",
@@ -1912,8 +2161,8 @@ export const translations = {
         assignedBdm: "BDM Assigned",
         client: "Cliente",
         transitStatus: "Estado Tránsito",
-        dateFrom: "Fecha Desde (Booked)",
-        dateTo: "Fecha Hasta (Booked)",
+        
+        
         month: "Month",
         year: "Year",
         allModes: "Todas Las Líneas",
@@ -1924,30 +2173,23 @@ export const translations = {
         allStatuses: "Todos",
       },
       tables: {
-        monthly: "Monthly Services By Line",
-        funnel: "Operational Funnel",
+        
+        
         booking: "Pending Booking",
         transit: "In Transit T&T",
         clients: "Client Concentration",
         clientByLine: "Client By Line",
         ranking: "Sales Ranking",
-        quotes: "Quotes Vs Booked",
-        topLanes: "Top Lanes",
+        
+        
       },
       charts: {
-        emptyMonthly: "No hay datos mensuales por línea para los filtros actuales.",
+        
         emptyTrend: "No hay tendencia comercial para los filtros actuales.",
         emptyNewClients: "No hay clientes nuevos para graficar.",
         emptyCumulative: "No hay facturación acumulada para este cliente.",
-        emptyUsMap: "No hay datos por estado para el mapa.",
-        emptyTopLanes: "No hay lanes para mostrar.",
-      },
-      funnel: {
-        amount: "Amount",
-        orders: "orders",
-        pctServices: "% Services",
-        pctAmount: "% Amount",
-        newSinceSync: "Last Sync",
+        
+        
       },
       tabs: {
         quotes: "Quotes",
@@ -1958,38 +2200,29 @@ export const translations = {
         comercial: "Sales Ranking",
       },
       quotes: {
-        cardsTitle: "Cotizaciones Por Línea",
-        tableTitle: "Quotes (Primus + QuickApp)",
-        quoteCount: "cotizaciones",
-        avgPriorMonth: "Avg. Prior Month",
+        
+        
+        
+        
         lastSyncPrimus: "Last Sync Primus",
         lastSyncQuickApp: "Last Sync QuickApp",
-        methodologyTitle: "Cómo se mide — Quotes ↔ Shipments / Servicios",
-        methodologyIntroTitle: "Alcance",
-        methodologyIntroBody:
-          "La pestaña Quotes une cotizaciones de Primus (LTL/FTL) y QuickApp (Dedicated/Transfer/Drayage) del mes filtrado. Status y Service Numb. indican si la cotización se convirtió en venta/shipment.",
-        methodologyPrimusTitle: "Primus",
-        methodologyPrimusJoin:
-          "Join: primus_quotes.cost_quote_id = primus_shipments.cost_quote_id (misma llave en primus_shipments_analytics para cliente y comercial).",
-        methodologyPrimusStatus:
-          "Status: Won si existe al menos un shipment con ese cost_quote_id; si no, Quoted. Primus costquote no trae quotation_status nativo.",
-        methodologyPrimusService:
-          "Service Numb.: bol_number del/los shipments Primus vinculados (BOL). Vacío si la quote aún no se bookeó.",
-        methodologyPrimusDuplicates:
-          "Duplicados Primus: misma fecha, origen ZIP, destino ZIP, piezas, peso y valor (redondeado a dólar). Ejemplo: 78619 y 78634. Se deja una sola cotización (prioriza la que tiene Service Numb; si ninguna, la de menor Quote id) y las demás quedan Status = Duplicated.",
-        methodologyPrimusCards:
-          "Tarjetas LTL/FTL: suman y cuentan solo cotizaciones no Duplicated (una por grupo de duplicados).",
-        methodologyQuickAppTitle: "QuickApp",
-        methodologyQuickAppJoin:
-          "Join principal: quickapp_quotes.reference_order_no = bi_smart_services_report_all.«Número de orden». Ids Cotización del tercero suele venir vacío; no es el join primario.",
-        methodologyQuickAppStatus:
-          "Status: quotation_status del API/BI Smart (quoted, pending_rate, won, …), mostrado capitalizado.",
-        methodologyQuickAppService:
-          "Service Numb.: «ID Servicio» del servicio emparejado; si no hay match en services, se muestra reference_order_no como referencia de orden.",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
       },
       services: {
         title: "Services",
-        subtitle: "",
+        
         tableTitle: "Services",
         empty: "No hay servicios abiertos ni Invoiced/Canceled del mes para los filtros seleccionados.",
         scopeNote:
@@ -2025,7 +2258,7 @@ export const translations = {
         vsPrevious: "{month} vs {previous}",
         vsPriorMonth: "Prior Month",
         monthlyAvg: "Monthly Avg {value}",
-        yearAvg: "Year Avg {value}",
+        
         servicesNotInvoiced: "{n} Services Not Invoiced",
         newSinceSync: "{n} New Since Last Sync",
         stagesTitle: "Services By Stage",
@@ -2034,8 +2267,8 @@ export const translations = {
         noteNewSinceSync: "+{n} since sync",
         noteAvgDays: "avg {n} d",
         noteToBeInvoiced: "{n} to be invoiced",
-        waiting: "{n} Services Waiting Over {days} Workdays",
-        nothingWaiting: "Nothing Waiting Over {days} Workdays",
+        
+        
         linesTitle: "Service Lines",
         serviceLine: "Service Line",
         share: "Share",
@@ -2079,28 +2312,6 @@ export const translations = {
         methodologyLinesBody:
           "All five lines always appear: LTL and FTL from Primus, Dedicated, Transfer and Drayage from QuickApp. QuickApp services ETL loads YTD from January of the current year and stores GP $ / GP % (Precio Total − Ganancias). Share uses a colored background by weight (high / mid / low).",
       },
-      resumen: {
-        performance: "Overall Performance",
-        facturado: "Invoiced",
-        promedio: "Monthly Average",
-        margen: "Avg Margin %",
-        monthlyTitle: "Monthly Services QTY",
-        monthlyNote:
-          "Year View By Booked Date. Toggle ALL / LTL / FTL / Dedicated / Transfer / Drayage; Revenue = Bill To / Precio Total.",
-        usMapTitle: "Services By US State",
-        usMapServices: "Services",
-        usMapRevenue: "Revenue",
-        usMapProfit: "Profit",
-        funnel: "Operational Funnel",
-        alerts: "Operational Alerts",
-        pendBooking: "Pending Booking",
-        oldest: "Oldest (Days)",
-        inTransit: "In Transit",
-        canceled: "Canceled",
-        clientConcentration: "Client Concentration",
-        clients: "Active Clients",
-        top5: "Top 5 Revenue %",
-      },
       booking: {
         count: "Pending Services",
         usdRisk: "USD Tariff At Risk",
@@ -2131,9 +2342,9 @@ export const translations = {
   },
   en: {
     meta: {
-      title: "Quick Control Tower | Enterprise Data Analytics Hub",
+      title: "Logistics Control Tower in Miami | Quick",
       description:
-        "Quick's enterprise platform to centralize, analyze, and visualize transportation, warehousing, finance, and commercial operations in one place.",
+        "See how Quick coordinates local, FTL, LTL, drayage, cross-border and warehousing from Miami. Explore the platform and request a quote.",
     },
     nav: {
       home: "Home",
@@ -2151,112 +2362,143 @@ export const translations = {
       chrome: {
         language: "Language",
         primaryNav: "Sections",
-        footerNav: "Footer",
-        closeMenu: "Close menu",
+        skip: "Skip to main content",
+        pause: "Pause animations",
+        play: "Play animations",
+        exploreServices: "Explore services",
         signIn: "Sign In",
-        systemsOk: "All systems operational",
-        copyright: "© 2026 Quick.us, Miami, Florida",
-        menuTitle: "Platform Modules",
-        menuSubtitle: "Six modules, one sign-in",
-        quickLinks: "Quick Links",
-        tour: "Take the Module Tour",
-        shortcutBefore: "Shortcut ",
-        shortcutAfter: " opens this menu from any page",
-        agentName: "Local Quoting Agent",
-        agentStatus: "Active",
-        agentSummary: "Reads quote requests by email and leaves a draft for a person to approve.",
+        copyright: "© 2026 Quick.us",
+        menuTitle: "Inside the Platform",
+        menuSubtitle: "Explore each area",
+        quickLinks: "Quick links",
+        agentName: "AI Agents",
+        agentSummary: "AI can help prepare repetitive work. A person reviews it and makes the decision.",
         groups: { operate: "Operate", analyze: "Analyze", engage: "Engage" },
         nav: {
+          services: "Services",
           platform: "Platform",
-          modules: "Modules",
-          transportation: "Transportation",
           agents: "AI Agents",
           team: "Team",
+          faq: "FAQ",
           quote: "Get a Quote",
         },
         quoteWord: "Get a Quote",
         quoteTitle: "Request a Quote",
         quoteLead: "Three steps: general details, route and service, and cargo specifications.",
-        fabTitle: "Need to Move Freight?",
-        quoteContactBody: "Our online form is temporarily unavailable. Contact us and we’ll help with your quote.",
-        quoteContactCta: "Contact Us",
-        fabBody: "Contact us to request a quote.",
+        fabTitle: "Need to Move or Store Freight?",
+        fabBody: "Tell us which service you need.",
         fabClose: "Close message",
         quoteClose: "Close quote",
         menu: {
-          transportation: { name: "Transportation", summary: "Local, FTL, cross-border and drayage" },
-          warehouse: { name: "Warehouse", summary: "Inventory, ASN receiving and docks" },
-          customerKpis: { name: "Customer KPIs", summary: "On-time performance and service by customer" },
-          finance: { name: "Finance", summary: "Results, margin and receivables" },
-          commercial: { name: "Commercial", summary: "Deal tracking connected to the CRM" },
-          agents: { name: "AI Agents", summary: "Drafts a person approves" },
+          transportation: { name: "Transportation", summary: "Local, FTL, LTL, drayage and cross-border" },
+          warehouse: { name: "Warehouse", summary: "Inbound ASN, picking, outbound, doors and inventory" },
+          customerKpis: { name: "Customer KPIs", summary: "On Time and In Full by customer" },
+          finance: { name: "Finance", summary: "Results, billing and projections" },
+          commercial: { name: "Commercial", summary: "Every deal and its next step" },
+          agents: { name: "AI Agents", summary: "How AI can support people" },
         },
         quick: {
-          serviceMap: "Service Map",
-          warehouseMap: "3D Warehouse Map",
-          dealTracking: "Deal Tracking",
+          overview: "Platform Overview",
+          coverage: "Service Coverage",
+          warehouse: "Warehouse",
+          how: "How It Works",
         },
+        footer: {
+          blurb: "Transportation and warehousing from Miami, coordinated on one platform.",
+          services: "Services",
+          warehousing: "Warehousing",
+          tower: "Control Tower",
+          how: "How It Works",
+          integrations: "Integrations",
+          about: "About Us",
+          contact: "Contact",
+          carriers: "Carriers",
+          terms: "Terms and Conditions",
+          english: "English",
+          spanish: "Español",
+        },
+      },
+      analytics: {
+        choices: "Analytics choices",
+        body: "May we use analytics to understand how this page is used and improve it? You can change your choice at any time.",
+        privacy: "Privacy policy",
+        decline: "Decline",
+        accept: "Accept",
+        gpc: "Your browser’s privacy setting is on, so analytics stays off.",
+        close: "Close",
       },
       stage: {
         example: "Example data",
-        rail: { label: "Page sections", home: "Home", platform: "Platform", integrations: "Integrations", benefits: "Benefits", modules: "Modules", transportation: "Transportation", agents: "Agents", team: "Team" },
-        words: { platform: "Platform", integrations: "Integrations", benefits: "Benefits", modules: "Modules", transportation: "Transportation", agents: "AI Agents", team: "Team" },
+        rail: { label: "Page sections", home: "Home", ecosystem: "Ecosystem", transportation: "Transportation", warehouse: "Warehouse", benefits: "Benefits", platform: "Platform", agents: "AI Agents", integrations: "Integrations", team: "Team", faq: "FAQ" },
+        words: { ecosystem: "Ecosystem", platform: "Platform", integrations: "Integrations", benefits: "Benefits", transportation: "Transportation", agents: "AI Agents", team: "Team", faq: "FAQ" },
         hero: {
-          title: "The Control Tower for the Entire Operation",
-          lead: "Transportation, warehousing, finance and customers at Quick on one platform, with AI agents that prepare the work and people who approve it.",
+          title: "The Control Tower Behind Your Freight",
+          lead: "Trucking, drayage, cross-border and warehousing from one Miami team, coordinated on one platform.",
+          services: "Explore Our Services",
           see: "See the Platform",
-          cue: "Scroll to explore the platform",
+        },
+        ecosystem: {
+          title: "One Team From Port to Final Delivery",
+          lead: "Use one service or connect them all. The same team coordinates each handoff, with one platform behind the work.",
+          direct: "Direct freight, no warehouse stop",
+          steps: {
+            origin: { name: "Origin", text: "Your port, supplier or facility" },
+            drayage: { name: "Drayage", text: "Containers to and from U.S. ports" },
+            warehouse: { name: "Warehouse", text: "Receive, store, pick and prepare to ship" },
+            transportation: { name: "Transportation", text: "Local, FTL, LTL and cross-border" },
+            destination: { name: "Destination", text: "Your store, customer or facility" },
+          },
+          topics: {
+            operations: { name: "Operations", text: "Transportation and warehouse teams in sync" },
+            service: { name: "Service", text: "On Time and In Full by customer" },
+            agents: { name: "AI Agents", text: "AI can help, a person decides" },
+            finance: { name: "Finance", text: "Billing, results and projections" },
+          },
         },
         platform: {
-          title: "Your Whole Operating Day on One Screen",
-          lead: "The Control Center brings together what happens in every module. Pick a view to see how it works inside.",
-          leadName: "Brayan León",
-          leadRole: "Digital Transformation & Data Lead",
+          title: "Every Team Sees the Same Operation",
+          lead: "Quick Control Tower brings our teams’ daily work together, so they can spot an issue and act on it.",
           views: {
-            center: { title: "Control Center", text: "Sales, units on the road, network and agents" },
-            menu: { title: "Module Menu", text: "Each module's options in the white panel" },
-            transport: { title: "Transportation", text: "Quotes with margin, status and owner" },
-            warehouse: { title: "Warehouse", text: "Rack occupancy, ASN receiving and docks" },
-            finance: { title: "Finance", text: "Revenue, cost, margin and receivables" },
+            center: { title: "Control Center", text: "What needs attention across the operation" },
+            transport: { title: "Transportation", text: "Requests and quotes by service" },
+            warehouse: { title: "Warehouse", text: "Receiving, orders, doors and inventory" },
+            kpis: { title: "Customer KPIs", text: "On Time and In Full results" },
+            finance: { title: "Finance", text: "Results, billing and projections" },
           },
-          stats: {
-            sources: { label: "Multi-source" },
-            dashboards: { value: "Real-time", label: "Dashboards" },
-            security: { value: "Enterprise", label: "Security" },
-            analysis: { value: "Advanced", label: "Analysis" },
+          links: {
+            transportation: { name: "Transportation", text: "Five services, one team" },
+            warehouse: { name: "Warehouse", text: "Receiving to shipping" },
+            kpis: { name: "Customer KPIs", text: "On Time and In Full" },
+            finance: { name: "Finance", text: "Results and projections" },
+            commercial: { name: "Commercial", text: "Every deal and follow-up" },
+            agents: { name: "AI Agents", text: "How AI can support people" },
           },
         },
         integrations: {
-          title: "Connect All Your Systems",
-          lead: "Quick Control Tower natively integrates with the platforms your company already uses, eliminating information silos.",
-          sync: "Bidirectional synchronization",
+          title: "Our Systems, Working Together",
+          lead: "Control Tower connects transportation, warehouse, finance and customer information for our teams.",
+          detail: "That means less manual copying and one shared view of the work.",
           core: "Control Tower",
           nodes: {
-            mintsoft: { name: "Mintsoft", role: "WMS / Logistics" },
-            primus: { name: "Primus", role: "TMS / Transport" },
+            quickapp: { name: "QuickApp", role: "Local and drayage" },
+            primus: { name: "Primus", role: "TMS, transportation" },
+            mintsoft: { name: "Mintsoft", role: "WMS, warehouse" },
             quickbooks: { name: "QuickBooks", role: "Finance" },
-            bigin: { name: "Bigin CRM", role: "CRM / Sales" },
-            apis: { name: "Custom APIs", role: "Connectors" },
-            more: { name: "More Systems", role: "Expandable" },
+            bigin: { name: "Bigin CRM", role: "Customers and deals" },
+            apis: { name: "Custom APIs", role: "More connections" },
           },
         },
         benefits: {
-          title: "Why Choose Quick Control Tower",
-          lead: "Measurable impact for operations, finance and sales teams.",
+          title: "Less Coordination on Your Side",
+          lead: "What changes when transportation, warehousing and service follow-up work together.",
           cards: {
-            faster: { note: "less time on reports", title: "Faster Decisions", body: "Reduce analysis time from hours to minutes with consolidated, instantly accessible data." },
-            scale: { note: "data sources", title: "Enterprise Scalability", body: "Architecture designed to grow with your business, from local operations to multi-region." },
-            security: { note: "ready architecture", title: "Corporate-Grade Security", body: "End-to-end encryption, access auditing, and compliance with enterprise standards." },
-            vision: { note: "operational visibility", title: "360° Business Vision", body: "Get a unified perspective of logistics, finance, and sales in a single control panel." },
+            handoffs: { metric: "One team", note: "for freight and storage", title: "Fewer Handoffs", body: "Coordinate transportation and warehousing with one team, instead of passing updates between providers." },
+            grow: { metric: "3 countries", note: "United States, Canada and Mexico", title: "Room to Grow", body: "Start with a local move. Add national, port or cross-border freight when you need it." },
+            measure: { metric: "OTIF", note: "On Time and In Full", title: "Service You Can Measure", body: "Review receiving and shipping results in your monthly service report." },
+            people: { metric: "AI + people", note: "with human decisions", title: "Technology That Supports People", body: "AI can help prepare repetitive work. A person reviews it and makes the decision." },
           },
         },
         modules: {
-          title: "Six Modules, One Sign\u2011In",
-          lead: "Each module is a live workspace for one area of the business. Pick a module to walk through its main views.",
-          tour: {
-            live: "Online tracking",
-            steps: { neighborhood: "Neighborhood", docks: "Docks", receiving: "Receiving and Staging", aisle: "Aisle and Location" },
-          },
           owners: {
             alfonso: { name: "Alfonso Cruz", role: "Warehouse Manager" },
             yesnery: { name: "Yesnery Herrera", role: "Finance Manager" },
@@ -2264,144 +2506,123 @@ export const translations = {
           },
           warehouse: {
             word: "Warehouse",
-            lead: "A 3D map of the warehouse that follows every pallet online, from the truck at the dock to its exact rack location.",
+            title: "From Dock Door to Ready to Ship",
+            lead: "One connected flow for receiving, storing, picking and shipping your products.",
             views: {
-              map: { title: "3D Map", text: "Follow every pallet online, from the dock to its rack location" },
-              out: { title: "Status Out", text: "Outbound orders by status and priority, in Miami time" },
-              in: { title: "Status In", text: "Inbound receipts and ASN progress by client" },
-              replenishment: { title: "Replenishment", text: "Pick faces below minimum and the moves to refill them" },
-              picking: { title: "Picking by Hour", text: "Picking pace and waiting times hour by hour" },
+              inbound: { title: "Inbound ASN", text: "Follow each expected receipt through check-in" },
+              picking: { title: "Picking", text: "See orders move from allocation to packing" },
+              outbound: { title: "Outbound", text: "Prepare each order for its departure" },
+              doors: { title: "Dock Doors", text: "Plan receiving and shipping by door" },
+              inventory: { title: "Inventory", text: "Find stock by product and location" },
             },
           },
           kpis: {
             word: "Customer KPIs",
-            lead: "Each customer's service level, with the same figures the customer sees in their monthly report.",
+            title: "Service Results You Can Verify",
+            lead: "The figures our team reviews match the ones in your monthly report.",
             views: {
-              inbound: { title: "Inbound", text: "On Time and In Full for every receipt, by client" },
-              outbound: { title: "Outbound", text: "On Time and In Full for every order shipped" },
-              volume: { title: "Volume Trends", text: "Orders, units and pallets month by month" },
-              stream: { title: "Value Stream", text: "Where time goes, from order to shipment" },
+              inbound: { title: "Inbound", text: "On Time and In Full for every receipt" },
+              outbound: { title: "Outbound", text: "On Time and In Full for every order" },
+              volume: { title: "Volume Trends", text: "How your activity changes each month" },
+              stream: { title: "Value Stream", text: "Where time is spent from order to shipment" },
             },
           },
           finance: {
             word: "Finance",
-            lead: "Monthly results in one place: revenue, cost, margin by business line and receivables by age.",
+            title: "See Where the Month Is Heading",
+            lead: "Our finance team compares results, budget and projections to act before month end.",
             views: {
-              dashboard: { title: "Dashboard", text: "Revenue, cost and margin for the month in one view" },
-              budget: { title: "Budget Compliance", text: "Revenue against budget and the closing forecast" },
-              ytd: { title: "YTD by Business Line", text: "Invoiced year to date for every line of business" },
-              billing: { title: "Billing", text: "Warehouse billing by customer, ready to review" },
+              dashboard: { title: "Dashboard", text: "Revenue, cost and margin for the month" },
+              projections: { title: "Projections", text: "Expected close compared with the budget" },
+              budget: { title: "Budget Compliance", text: "Actual revenue compared with the budget" },
+              ytd: { title: "YTD by Business Line", text: "Invoiced revenue for each service line" },
+              billing: { title: "Billing", text: "Warehouse charges ready for review" },
             },
           },
           commercial: {
             word: "Commercial",
-            lead: "Every deal followed from first contact to close, connected online to our CRM so the whole team sees the same pipeline.",
+            title: "Every Request Gets a Clear Next Step",
+            lead: "Our commercial team follows each opportunity from first contact to close.",
             views: {
-              funnel: { title: "Deal Funnel", text: "Deals by stage and win probability" },
-              pipeline: { title: "Pipeline by Commercial", text: "Open deals and value for each account executive" },
-              won: { title: "Won vs Invoiced", text: "What was closed and what was already billed" },
-              priority: { title: "Priority Work", text: "Follow-ups due and stalled deals to unblock" },
+              funnel: { title: "Deal Funnel", text: "Open deals at each stage" },
+              pipeline: { title: "Pipeline by Commercial", text: "Each account executive’s deals" },
+              won: { title: "Won vs Invoiced", text: "From a won deal to its invoice" },
+              priority: { title: "Priority Work", text: "The follow-ups that need attention" },
             },
           },
         },
         transport: {
-          title: "Four Services, One Operation",
-          lead: "Local moves across Florida, FTL nationwide, cross-border to Canada and Mexico, and drayage to and from the port.",
+          title: "Five Ways to Move Your Freight",
+          lead: "Florida, nationwide and across borders. Choose a service to see its coverage.",
           hub: "Quick, Medley",
           owner: { name: "Santiago Dossman", role: "Transportation Manager" },
+          places: {
+            orlando: "Orlando", tampa: "Tampa", jacksonville: "Jacksonville", tallahassee: "Tallahassee", fortMyers: "Fort Myers", westPalm: "West Palm Beach",
+            boston: "Boston", hartford: "Hartford", newYorkNewark: "New York / Newark", philadelphia: "Philadelphia", charlotte: "Charlotte", atlanta: "Atlanta", nashville: "Nashville", chicago: "Chicago", dallas: "Dallas", houston: "Houston",
+            savannah: "Savannah", richmond: "Richmond", mobile: "Mobile", seattle: "Seattle / Tacoma", portlandOr: "Portland, OR", oakland: "Oakland", stockton: "Stockton", losAngeles: "Los Angeles / Long Beach", hueneme: "Port Hueneme", freeport: "Freeport", newOrleans: "New Orleans", gulfport: "Gulfport", panamaCity: "Panama City",
+            tampaBay: "Tampa Bay", portManatee: "Port Manatee", portMiami: "Port Miami", portEverglades: "Port Everglades", palmBeach: "Palm Beach", charleston: "Charleston", wilmingtonNc: "Wilmington, NC", norfolk: "Norfolk", baltimore: "Baltimore", wilmingtonDe: "Wilmington, DE", newYorkNj: "New York / New Jersey", portlandMe: "Portland, ME",
+            anchorage: "Anchorage, AK", honolulu: "Honolulu, HI", toronto: "Toronto", montreal: "Montreal", monterrey: "Monterrey", guadalajara: "Guadalajara", mexicoCity: "Mexico City",
+          },
           services: {
             local: {
               name: "Local",
-              text: "Moves within Florida: distribution, dedicated routes, airport transfers and LTL.",
+              text: "Distribution, dedicated routes and airport transfers across Florida.",
               scope: "Florida",
-              cities: { orlando: "Orlando", tampa: "Tampa", jacksonville: "Jacksonville", tallahassee: "Tallahassee", fortMyers: "Fort Myers", westPalm: "West Palm Beach" },
+              tags: { van: "Van", truck26: "26 ft truck", trailer: "Trailer", flatbed: "Flatbed" },
+              legend: { motion: "Freight in motion", destination: "Example destination" },
             },
             ftl: {
               name: "FTL",
-              text: "Full truckloads anywhere in the United States: dry van, reefer, flatbed and step deck.",
-              scope: "National",
-              cities: { atlanta: "Atlanta", charlotte: "Charlotte", nashville: "Nashville", houston: "Houston", dallas: "Dallas", chicago: "Chicago", newark: "Newark" },
+              text: "A full trailer for your freight, including lanes to the Northeast.",
+              scope: "Nationwide",
+              tags: { dryVan: "Dry van", reefer: "Reefer", flatbed: "Flatbed", stepDeck: "Step deck" },
+              legend: { lanes: "Northeast lanes", destination: "Example destination" },
             },
-            cross: {
-              name: "Cross-border",
-              text: "Freight from the United States to Canada and Mexico, with border crossing coordinated end to end.",
-              scope: "Canada and Mexico",
-              cities: { toronto: "Toronto", montreal: "Montreal", monterrey: "Monterrey", mexicoCity: "Mexico City", guadalajara: "Guadalajara" },
+            ltl: {
+              name: "LTL",
+              text: "Share a trailer when your freight does not need all the space.",
+              scope: "Nationwide",
+              tags: { pallets: "Pallets", skids: "Skids", crates: "Crates", boxes: "Boxes" },
+              legend: { shared: "Shared route", stop: "Example stop" },
             },
             dray: {
               name: "Drayage",
-              text: "Containers to and from the port: Port Miami, Port Everglades and Port of Palm Beach.",
-              scope: "South Florida Ports",
-              cities: { miami: "Port Miami", everglades: "Port Everglades", palm: "Port of Palm Beach" },
+              text: "Containers moved to and from ports on every U.S. coast.",
+              scope: "U.S. ports",
+              tags: { c20: "20' container", c40: "40' container", highCube: "High cube", flatRack: "Flat rack" },
+              legend: { port: "Port", move: "Container move", inland: "Example inland point" },
+            },
+            cross: {
+              name: "Cross-border",
+              text: "Freight between the United States, Canada and Mexico, with the crossing coordinated.",
+              scope: "Canada and Mexico",
+              tags: { canada: "Canada", unitedStates: "United States", mexico: "Mexico" },
+              legend: { crossing: "Example border crossing", destination: "Example destination" },
             },
           },
         },
         agents: {
-          title: "AI Proposes, a Person Approves",
-          lead: "Agents do the repetitive work of reading and capturing. Prices are always calculated by the system from current rates, and unclear cases are flagged for review.",
-          running: "Running",
-          waiting: "Waiting for Approval",
-          edit: "Edit",
-          approve: "Approve",
+          title: "AI Can Help, People Decide",
+          lead: "AI agents can read information, organize it and prepare drafts for a person to review.",
+          detail: "The goal is to reduce repetitive work, so people have more time for decisions and customers.",
+          how: "How an AI agent can support people",
+          where: "Where AI can help",
           owner: { name: "Brayan León", role: "Digital Transformation & Data Lead" },
-          items: {
-            quoting: {
-              name: "Local Quoting Agent",
-              text: "Turns quote requests into drafts",
-              input: "Quote request received",
-              result: { title: "Draft Ready", text: "Nothing goes out until a person approves." },
-              steps: {
-                read: { title: "Reads the Quote Request", detail: "FTL from Doral to Atlanta, Friday pickup" },
-                extract: { title: "Extracts the Shipment Data", detail: "Doral, FL to Atlanta, GA, dry van" },
-                rate: { title: "Looks Up the Current Rate", detail: "Miami–Atlanta lane" },
-                draft: { title: "Prepares the Quote Draft", detail: "A draft ready for a person to review" },
-                send: { title: "Sends It to a Person to Approve", detail: "Assigned to the transportation team" },
-              },
-            },
-            documents: {
-              name: "Import Documents",
-              text: "Reads bills of lading and captures their data",
-              input: "Bill of lading received",
-              result: { title: "Order Created", text: "A person confirms the flagged fields." },
-              steps: {
-                receive: { title: "Receives the Bill of Lading", detail: "Document received for capture" },
-                read: { title: "Reads the Document", detail: "Vessel, containers, consignee, ports and weight" },
-                score: { title: "Keeps the Clear Fields", detail: "Clear fields stay and the rest wait for review" },
-                order: { title: "Creates the Drayage Order", detail: "From the port to the warehouse" },
-                flag: { title: "Flags Fields for Review", detail: "Consignee address and gross weight" },
-              },
-            },
-            invoice: {
-              name: "Pre-Invoice",
-              text: "Prepares the month's billing for review",
-              input: "Month-end run",
-              result: { title: "Pre-Invoice Ready", text: "Services without a rate go to human review." },
-              steps: {
-                collect: { title: "Collects the Month's Services", detail: "Transport and warehouse services" },
-                rates: { title: "Applies Current Rates", detail: "The system calculates from current rates" },
-                missing: { title: "Checks for Missing Rates", detail: "Services without a rate wait for review" },
-                build: { title: "Builds the Pre-Invoice", detail: "Ready for Finance to review" },
-                finance: { title: "Sends It to Finance", detail: "Review before month closing" },
-              },
-            },
-            asn: {
-              name: "ASN Reconciliation",
-              text: "Compares expected and received goods",
-              input: "Closed dock receipt",
-              result: { title: "Difference Found", text: "The warehouse team confirms before the client is notified." },
-              steps: {
-                read: { title: "Reads the Closed Receipt", detail: "Closed receiving notice at the dock" },
-                compare: { title: "Compares the Scanned Goods", detail: "What arrived against the notice" },
-                diff: { title: "Finds a Line That Does Not Match", detail: "One line does not match" },
-                notify: { title: "Notifies the Warehouse Team", detail: "The difference waits for confirmation" },
-                wait: { title: "Waits for Confirmation", detail: "Pending review" },
-              },
-            },
+          steps: {
+            read: { name: "Read", text: "Read emails and documents" },
+            organize: { name: "Organize", text: "Find and group key details" },
+            prepare: { name: "Prepare", text: "Create a draft to review" },
+            decide: { name: "Decide", text: "A person reviews and decides" },
+          },
+          areas: {
+            quotes: { name: "Quotes", text: "Organize request details and prepare a draft for any service." },
+            documents: { name: "Import documents", text: "Read a bill of lading and organize its details." },
+            billing: { name: "Billing", text: "Gather service details and prepare a billing draft." },
+            receiving: { name: "Receiving", text: "Compare expected and received goods and point out differences." },
           },
         },
         team: {
           title: "The People Behind Quick USA",
-          lead: "Meet the leadership team.",
           people: {
             claudia: { name: "Claudia Durán", role: "Country Manager" },
             brayan: { name: "Brayan León", role: "Digital Transformation & Data Lead" },
@@ -2412,20 +2633,32 @@ export const translations = {
             santiago: { name: "Santiago Dossman", role: "Transportation Manager" },
           },
         },
+        faq: {
+          title: "Before You Request a Quote",
+          items: {
+            services: { question: "Which services can I request?", answer: "Local, FTL, LTL, drayage, cross-border and warehousing. You can request one service or ask us to combine them." },
+            where: { question: "Where do you move freight?", answer: "Local moves across Florida, FTL and LTL across the United States, and cross-border freight with Canada and Mexico." },
+            ports: { question: "Which ports do you cover for drayage?", answer: "We arrange drayage at ports across the United States. Choose your port when you request a quote." },
+            ftl: { question: "What is the difference between FTL and LTL?", answer: "FTL uses a full trailer for one shipment. LTL combines smaller shipments in one trailer, so it suits freight that does not fill it." },
+            account: { question: "Do I need an account to get a quote?", answer: "No. Share your contact, service and cargo details, and our team will review your request." },
+            who: { question: "Who reviews my quote request?", answer: "Our team reviews your request and prepares the quote. A person is responsible for the price we send you." },
+          },
+        },
       },
     },
     login: {
+      headline: "The Control Tower for the Entire Operation",
       title: "System Access",
       subtitle: "Enter your credentials to access Quick Control Tower",
       email: "Email address",
       emailPlaceholder: "user@quick.com",
       password: "Password",
-      remember: "Remember me",
-      forgot: "Forgot your password?",
+      
+      
       submit: "Sign In",
       verifying: "Verifying...",
       restricted: "Access restricted to authorized Quick personnel",
-      close: "Close",
+      
       showPassword: "Show password",
       hidePassword: "Hide password",
       backHome: "Back to home",
@@ -2435,7 +2668,7 @@ export const translations = {
       otpSubtitle: "Enter the 6-digit code sent to your email",
       otpCode: "Verification code",
       otpSubmit: "Verify code",
-      otpResend: "Resend code",
+      
       otpChecking: "Verifying code...",
       back: "Back",
       setupPassword: "Have an access code? Create your password",
@@ -2465,35 +2698,27 @@ export const translations = {
       welcome: "Welcome",
       profile: "Profile",
       company: "Company",
-      internalUser: "Quick User",
-      clientDashboards: "Your company dashboards",
-      allDashboards: "Analytics dashboards",
+      
+      
+      
       yourModules: "Modules available based on your profile",
       noAccess: "No modules assigned. Contact your administrator.",
-      modules: {
-        dashboards: { title: "Dashboards", description: "Control panels and real-time indicators" },
-        reports: { title: "Reports", description: "Advanced reports and data export" },
-        integrations: { title: "Integrations", description: "Connector and data source management" },
-        api: { title: "API", description: "API documentation and access keys" },
-        users: { title: "Users", description: "User and profile administration" },
-        settings: { title: "Settings", description: "General system settings" },
-      },
-    },
-    language: {
-      es: "Español",
-      en: "English",
+      modulesTitle: "Your Modules",
+      freshnessTitle: "Data Freshness",
+      freshnessOpen: "Open ETL Status",
+      
     },
     sidebar: {
       home: "Home",
       customerKpi: "Customer KPI",
-      inbound: "Inbound",
-      outbound: "Outbound",
+      inbound: "Inbound KPI",
+      outbound: "Outbound KPI",
       customerKpiSettings: "Settings",
       operationalOverview: "Warehouse",
       warehouseOverview: "Overview",
       warehouseReceiving: "Receiving",
       warehouseStorage: "Storage",
-      containers: "Containers",
+      
       finances: "Finances",
       financesDashboard: "Dashboard",
       financesBilling: "Billing",
@@ -2501,21 +2726,132 @@ export const translations = {
       statusAutomations: "Status Automations",
       financesCustomers: "Customers",
       rates: "Rates EasyPost",
-      inventory: "Inventory",
+      
       commercial: "Commercial KPIs",
       brokerage: "Transport",
       brokerageDashboard: "Dashboard",
       brokerageQuotes: "Create Quote",
       brokerageSettings: "Settings",
-      brokerageQuoteList: "Quote list",
+      
       settings: "Settings",
       settingsUsers: "Users",
       settingsEtlStatus: "ETL status",
-      comingSoon: "Coming soon",
+      
       collapse: "Collapse menu",
       expand: "Expand menu",
-      hide: "Hide menu",
-      show: "Show menu",
+      
+      
+    },
+    platformChrome: {
+      operate: "Operate",
+      analyze: "Analyze",
+      configure: "Configure",
+      openDashboard: "Open Dashboard",
+      closeMenu: "Close Menu",
+      account: "Account",
+      modules: "Platform Modules",
+      shortcut: "+ letter opens this menu from any page",
+      previous: "Previous",
+      next: "Next",
+      dataAsOf: "Data as of",
+      desc: {
+        home: "Platform home.",
+        warehouse: "Orders, receipts and the warehouse map.",
+        customerKpi: "Customer inbound and outbound indicators.",
+        commercial: "Commercial board.",
+        finance: "Billing, customers and finance settings.",
+        transport: "Transport board and quotes.",
+        rates: "Operating rates.",
+        settings: "Users and ETL status.",
+      },
+      item: {
+        warehouseOverview: "Open orders by status.",
+        warehouseReceiving: "Receipts at the dock.",
+        warehouseStorage: "Location map.",
+        inbound: "Customer inbound.",
+        outbound: "Customer outbound.",
+        customerKpiSettings: "Indicator settings.",
+        financesDashboard: "Finance summary.",
+        financesBilling: "Billing for the period.",
+        financesSettings: "Finance settings.",
+        statusAutomations: "Status automations.",
+        financesCustomers: "Customer catalog.",
+        brokerageDashboard: "Transport board.",
+        brokerageQuotes: "Create a freight quote.",
+        brokerageSettings: "Transport settings.",
+        settingsUsers: "Platform users.",
+        settingsEtlStatus: "Load status.",
+      },
+      gallery: {
+        title: "Design System",
+        subtitle: "Cabina clara reference for the platform.",
+        buttons: "Buttons",
+        fields: "Fields",
+        selection: "Selection",
+        badges: "Badges",
+        kpis: "KPI Cards",
+        tables: "Tables",
+        states: "States",
+        charts: "Charts",
+        overlays: "Modal and Detail",
+        openModal: "Open Modal",
+        openDetail: "Open Detail",
+        close: "Close",
+        period: "Period",
+        today: "Today",
+        month: "Month",
+        year: "Year",
+        export: "Export",
+        continue: "Continue",
+        fieldLabel: "Order Number",
+        fieldHint: "Use the customer number.",
+        fieldError: "This field is required.",
+        search: "Search",
+        sampleTitle: "Open Orders",
+        sampleSubtitle: "Static sample used to review the components.",
+        modalTitle: "New Customer",
+        detailTitle: "Order Detail",
+        retry: "Retry",
+        emptyTitle: "No Results",
+        emptyDetail: "There are no rows for this filter.",
+        errorTitle: "Could Not Load",
+        errorDetail: "This sample failed on purpose.",
+        save: "Saving…",
+        chipYes: "Yes",
+        chipNo: "No",
+        tileBox: "Box",
+        tilePallet: "Pallet",
+        filterOpen: "Open",
+        viewAll: "All",
+        viewOpen: "Open",
+        columns: "Columns",
+        comfortable: "Comfortable",
+        compact: "Compact",
+        selected: "selected",
+        order: "Order",
+        customer: "Customer",
+        amount: "Amount",
+        ready: "Ready",
+        loading: "Loading",
+        empty: "Empty",
+        error: "Error",
+        current: "Current",
+        compare: "Compare",
+        trend: "Trend",
+        target: "Target",
+        badgeWon: "Won",
+        badgeLost: "Lost",
+        badgePending: "Pending",
+        badgeSent: "Sent",
+        badgeReview: "In Review",
+        badgeDraft: "Draft",
+        kpiOpen: "Open",
+        kpiLate: "Late",
+        kpiDock: "On Dock",
+        kpiTarget: "Target 95%",
+        kpiVersus: "vs October",
+        kpiToday: "Today",
+      },
     },
     apiOffline: {
       title: "Backend API unavailable",
@@ -2531,14 +2867,14 @@ export const translations = {
     },
     kpi: {
       inbound: {
-        title: "Inbound KPI Dashboard",
+        title: "Inbound KPI",
         subtitle: "Client-level visibility of inbound KPIs, on-time performance, and volume trends",
       },
       outbound: {
-        title: "Outbound KPI Dashboard",
+        title: "Outbound KPI",
         subtitle: "Client-level visibility of outbound KPIs, on-time performance, and volume trends",
-        detailInFull: "DETAIL IN FULL",
-        reports: "REPORTS",
+        detailInFull: "Detail In Full",
+        reports: "Reports",
         lateOnTime: "Late On-Time Orders",
         lateCutoff: "Late Cutoff Orders",
         ordersDetail: "Orders Detail",
@@ -2552,7 +2888,7 @@ export const translations = {
         inFullFilterType: "TYPE",
         inFullFilterResponsible: "RESPONSIBLE",
         inFullFilterStatus: "STATUS",
-        inFullShareType: "Participation by Type",
+        
         inFullShareResponsible: "Participation by Responsible",
         inFullShareStatus: "Participation by Status",
         inFullMonthly: "Monthly In-Full Issues & In Full %",
@@ -2560,7 +2896,7 @@ export const translations = {
         inFullIssues: "Issues",
         inFullPctLine: "In Full %",
         inFullTooltipTotal: "Total Orders",
-        inFullChartDetails: "DETAILS",
+        
         inFullChartMonthly: "MONTHLY",
         inFullBlank: "(Blank)",
       },
@@ -2585,7 +2921,7 @@ export const translations = {
         selectAllFilters: "Select Year, Month and Client to load records.",
       },
       inFull: {
-        badge: "IN FULL",
+        
         uploadTitle: "Upload Excel",
         uploadHint:
           "Use an .xlsx file with the IN FULL report columns. Rows without ORDER or SKU are skipped.",
@@ -2646,8 +2982,8 @@ export const translations = {
           order: "Order number",
           responsible: "Responsible",
           reportDate: "Report date",
-          orderDate: "Order date",
-          despatchDate: "Despatch date",
+          
+          
           resolutionDate: "Resolution date (optional)",
           type: "Exception type",
           sku: "SKU",
@@ -2681,110 +3017,104 @@ export const translations = {
         },
       },
       onTime: {
-        badgeOutbound: "OUTBOUND ON TIME",
-        badgeInbound: "INBOUND ON TIME",
+        
+        
         lateAsns: "Late ASNs",
         modalTitle: "Edit On Time Exception",
         modalHint: "Update the exception, responsible and observation for this late order.",
         selectNovedad: "Select exception",
         saveJustification: "Save Changes",
         justificationSaved: "Justification saved.",
-        uploadTitle: "Upload Excel",
-        uploadHintOutbound:
-          "Use an .xlsx file with the Outbound On Time columns. Rows without ORDER are skipped.",
-        uploadHintInbound:
-          "Use an .xlsx file with the Inbound On Time columns. Identify each ASN by ASN ID. Rows without ASN are skipped.",
-        downloadTemplate: "Download template",
-        chooseFile: "Choose file",
-        uploading: "Uploading…",
-        columnsLabel: "Columns",
-        claimTitle: "ON TIME REGISTER — ORDERS",
-        claimSubtitle: "Form to register late On Time exceptions by order",
-        formTitle: "New exception",
-        formHint: "Complete the order details and the reported delay",
-        autoId: "Auto ID",
-        orderSection: "Order data",
-        exceptionSection: "Exception detail",
-        supportSection: "Support",
-        selectCustomer: "Select customer",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         cancel: "Cancel",
         save: "Save exception",
-        formTitleEdit: "Edit exception",
-        formHintEdit: "Update the selected On Time exception",
-        saveEdit: "Save changes",
-        selectedCount: "{n} selected",
-        selectAll: "Select all",
-        edit: "Edit",
-        editSelected: "Edit selected",
-        applySelected: "Apply to selected",
-        clearSelection: "Clear selection",
-        bulkHint: "Use flags to select multiple rows, or Edit to change one record.",
-        bulkUpdated: "Updated {n} exception(s).",
-        bulkNeedField: "Choose at least one field to apply.",
-        delete: "Delete",
-        deleteSelected: "Delete selected",
-        deleteConfirmOne: "Delete this exception? This cannot be undone.",
-        deleteConfirmMany: "Delete {n} exceptions? This cannot be undone.",
-        deletedCount: "Deleted {n} exception(s).",
-        deleteError: "Could not delete the exception.",
-        actions: "Actions",
-        listTitle: "Loaded exceptions",
-        listCount: "Showing {shown} of {total}",
-        search: "Search order, ASN or customer",
-        emptyList: "No On Time exceptions loaded yet.",
-        orderRequired: "ORDER is required.",
-        insertedOne: "Exception saved.",
-        updatedOne: "Exception updated (ORDER already existed).",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         saveError: "Could not save the exception.",
-        uploadError: "Could not upload the Excel file.",
-        templateError: "Could not download the template.",
-        uploadResult: "Upload complete: {inserted} new, {updated} updated.",
-        uploadSkipped: "Skipped rows: {skipped}.",
-        status: {
-          pending: "Pending",
-          approved: "Approved",
-          denied: "Denied",
-        },
+        
+        
+        
+        
         labels: {
-          customer: "Customer",
-          order: "Order number",
-          asn: "ASN ID",
+          
+          
+          
           responsible: "Responsable",
           novedad: "Novedad",
           observation: "Observación",
-          reportDate: "Report date",
-          resolutionDate: "Resolution date (optional)",
-          type: "Exception type",
-          status: "Status",
-          comments: "Comments",
-          evidence: "Attached evidence (photos, video, invoice — optional)",
+          
+          
+          
+          
+          
+          
         },
         placeholders: {
-          order: "E.g. 26001900",
-          asn: "E.g. 88421",
-          comments: "E.g. Carrier delayed collection until the next cut-off…",
+          
+          
+          
           observation: "Describe the delay and any follow-up…",
-          evidence: "Drag a file here or click to attach",
+          
         },
         fields: {
-          customer: "CUSTOMER",
-          reportDate: "REPORT DATE",
-          orderDate: "ORDER DATE",
-          despatchDate: "DESPATCH DATE",
-          bookedInDate: "BOOKED IN DATE",
-          resolutionDate: "RESOLUTION DATE",
+          
+          
+          
+          
+          
+          
           order: "ORDER",
           asn: "ASN ID",
-          type: "TYPE",
-          responsible: "RESPONSIBLE",
-          status: "STATUS",
-          comments: "COMMENTS",
-          source: "SOURCE",
+          
+          
+          
+          
+          
         },
       },
       migrationNote:
         "Data is sourced from PostgreSQL (Mintsoft analytics).",
       clientScope: "Data filtered for client",
+      dataAsOf: "Data as of",
       lastSync: "Last ETL sync",
     },
     storage: {
@@ -2800,85 +3130,84 @@ export const translations = {
       aisles: "aisles",
       locations: "locations",
       captured: "Snapshot",
-      layoutNote:
-        "The front of each aisle shows its letter. Inside, every location shows its full code. The color is the client's.",
-      totalLocations: "Warehouse locations",
-      occupiedTotal: "Occupied locations",
+      
+      
+      
       clientLocations: "Occupied by client",
-      colorOnMap: "The swatch is the color of that client's goods on the map.",
-      aislePicker: "Aisle",
-      aislePlaceholder: "e.g. A or AA",
-      allAisles: "All aisles",
-      enterAisle: "Enter",
+      
+      
+      
+      
+      
       tour: "Tour",
-      stopTour: "Stop",
+      
       overview: "Overview",
-      aisleMissing: "That aisle is not in the catalog.",
-      columns: "columns",
-      withMaterial: "With material",
+      
+      
+      
       emptySlot: "Empty",
-      levels: "Levels",
+      
       clients: "Clients",
       units: "units",
       close: "Close",
       occupancyError: "Billing occupancy could not be joined.",
       canvasLabel: "3D storage layout map",
-      modeLabel: "Mode",
-      modeOverview: "Overview",
-      modeAisle: "Aisle",
-      modeTour: "Auto tour",
+      
+      
+      
+      
       tourScopeAll: "Whole warehouse",
       highlightLabel: "Highlight",
       highlightNone: "No highlight",
       highlightEmpty: "Empty",
       highlightOccupied: "Occupied",
       highlightMulti: "Multiple SKUs",
-      viewsLabel: "Views",
-      viewExterior: "Exterior & yard",
+      
+      
       viewOverview: "Elevated overview",
-      viewDocks: "Docks & staging",
+      
       viewTop: "Top",
       colorLabel: "Color",
       colorClient: "By client",
       colorReal: "Realistic",
-      locationsButton: "Locations",
-      selectPosition: "Select position",
+      
+      
       position: "Position",
       of: "of",
       status: "Status",
       statusOccupied: "Occupied",
       statusEmpty: "Empty",
-      contents: "Contents",
+      
       totalQuantity: "Total quantity",
       locationMissing: "That location is not in the catalog.",
-      locationHint: "Type a code (e.g. AA-01-A1) or click a location on the map.",
+      
       moveLocation: "Move location",
       moveCamera: "Move camera",
-      keyboardHint: "Keyboard: arrows to move · + / − to zoom",
+      
       nudgeLeft: "Left",
       nudgeRight: "Right",
       nudgeUp: "Up",
       nudgeDown: "Down",
       nudgeIn: "Zoom in",
       nudgeOut: "Zoom out",
-      previousPosition: "Previous position",
-      nextPosition: "Next position",
+      
+      
       captionOverview: "Warehouse overview",
-      captionOverviewSub: "Elevated view · Receiving, staging and storage",
-      captionExterior: "Exterior view",
-      captionExteriorSub: "Truck yard, docks and traffic",
-      captionDocks: "Docks & staging",
-      captionDocksSub: "Receiving, shipping and staging lanes",
+      
+      
+      
+      
+      
       captionTop: "Top view",
-      captionTopSub: "Warehouse floor plan",
-      captionTour: "Auto tour",
-      captionTourSub: "Yard → docks → staging → aisles",
+      
+      
+      
       captionAisle: "Aisle",
       occupancy: "occupancy",
-      column: "Column",
+      
       level: "Level",
-      operational: "Live operation",
-      demoData: "Demo data",
+      
+      
       filterAisle: "Aisle",
       filterRack: "Rack",
       filterLevel: "Level",
@@ -2889,10 +3218,10 @@ export const translations = {
       ofWarehouse: "of the warehouse",
       clientFocusHint: "Click a client to highlight only its goods on the map.",
       clientFocusClear: "Show all",
-      clientFocusActive: "Highlighting",
-      topAisle: "Busiest aisle",
-      topLevel: "Busiest level",
-      levelOccupancy: "Occupancy by level",
+      
+      
+      
+      levelOccupancy: "Occupancy by Level",
       fullscreen: "Full screen",
       exitFullscreen: "Exit full screen",
       exitShort: "Exit",
@@ -2939,35 +3268,50 @@ export const translations = {
       refreshShort: "Refresh",
       previousShort: "Previous",
       nextShort: "Next",
-      viewNeighborhood: "Neighborhood (real location)",
-      captionNeighborhood: "8404 NW 90th St · Medley, FL",
-      captionNeighborhoodSub: "The warehouse in its real location and surroundings",
+      
+      
+      
+      kpiFree: "Free Locations",
+      filtersToggle: "Filters",
+      tourBrand: "Quick",
+      detailSuite: "Suite",
+      suiteNumber: "100",
+      doorName: "Door 60",
+      stagingTitle: "Staging",
     },
     receiving: {
       title: "Receiving",
       subtitle: "Open ASNs by status, with priority calculated from the estimated delivery.",
-      measure: "Measurement",
-      measureLead: "The API does not send the ASN creation date. Time is measured from the last status change.",
-      ruleTime: "ASN time: days from ASNStatus.LastUpdated until today, in America/New_York.",
-      ruleUrgent: "If EstimatedDelivery is before today and the status is Awaiting Putaway, Priority = Urgent. Waiting days = today minus EstimatedDelivery.",
-      ruleP1: "If EstimatedDelivery is before today and the status is anything else, Priority = P1. Waiting days = today minus EstimatedDelivery.",
-      rulePending: "If EstimatedDelivery is today or later and the status is not Awaiting Putaway, Priority = Pending Arrive. Days = the days left until that date.",
-      ruleValidate: "If EstimatedDelivery is today or later and the status is Awaiting Putaway, Priority = Validate. Days are calculated the same way, from today to that date.",
-      ruleMissing: "If EstimatedDelivery is missing, the ASN stays on P1 and the waiting days are the ASN time, so the trace is not lost.",
-      statuses: "New, Awaiting Approval, Awaiting Delivery, Shipped, Delivered, Late, and Awaiting Putaway always appear in the flow.",
-      asns: "ASN",
-      lines: "Lines",
-      units: "Units",
-      time: "Time",
-      days: "days",
-      priorities: "Priority",
-      report: "Open ASN report",
-      empty: "There are no open ASNs in this extract.",
-      loadError: "Receiving could not be loaded.",
-      retry: "Try Again",
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       nav: {
+        label: "Receiving",
+        list: "List",
         dashboard: "Dashboard",
         receipts: "Receipts",
+      },
+      detail: {
+        close: "Close",
+        goodsKind: "Kind",
+        yes: "Yes",
+        no: "No",
       },
       dashboard: {
         title: "Receiving Dashboard",
@@ -3030,6 +3374,8 @@ export const translations = {
         emptyNext: "They appear here after the next sync.",
         showing: "Showing",
         of: "of",
+        previous: "Previous",
+        next: "Next",
       },
       columns: {
         client: "Client",
@@ -3061,7 +3407,7 @@ export const translations = {
       },
     },
     operationalOverview: {
-      title: "Warehouse",
+      title: "Warehouse Overview",
       subtitle: "Operational order summary by status from mintsoft_orders_new",
       totalOrders: "Total orders in snapshot",
       units: "UNITS",
@@ -3271,7 +3617,7 @@ export const translations = {
         mustShipInvalid: "of these, Must Ship Today",
         performanceTitle: "Performance",
         performanceSubtitle: "Best hour, where orders pile up and who is not picking",
-        mostProductiveTitle: "Most productive hour",
+        mostProductiveTitle: "Most Productive Hour",
         mostProductiveBody: "{n} orders finished picking with {p} pickers ({per} each).",
         peakDespatch: "Peak despatch: {hour} with {n}.",
         finishedByHour: "Orders that finished picking, by hour",
@@ -3281,7 +3627,7 @@ export const translations = {
         bottleneckGrowth: "{delta} since the {time} sync.",
         queueAtSync: "Orders in {status} at each hourly sync",
         noBottleneck: "No queue is holding orders right now.",
-        idleTitle: "Pickers with no picking activity",
+        idleTitle: "Pickers With No Picking Activity",
         idleOf: "of {n} working today",
         idleBody: "No order started or finished in the last {min} min and nothing in Picking started.",
         idle: "idle",
@@ -3317,8 +3663,69 @@ export const translations = {
       billingSubtitle: "Warehouse settlement: Receiving, Storage, and Outbound by client.",
       billingHiddenHint: "Warehouse billing is available for business line All or WH QUICK.",
       filters: "Filters",
+      board: {
+        
+        complianceByLine: "Budget Compliance by Business Line",
+        
+        recalculating: "Recalculating finance analytics…",
+        refresh: "Refresh",
+        refreshSection: "Refresh {title}",
+        updated: "Updated {when}",
+        retry: "Retry",
+        loadError: "Could not load financial analysis",
+        emptyTitle: "No finance data for this period",
+        emptyDetail: "Choose another month or business line.",
+        noAlerts: "No alerts for this period",
+        noAlertsDetail: "No pending records affect compliance.",
+        rows: "{count} rows",
+        show: "Show",
+        hide: "Hide",
+        page: "Page {page} of {pages}",
+        prev: "Prev",
+        next: "Next",
+        tableError: "Failed to load table",
+        tableErrorTitle: "The table did not load",
+        tableEmptyTitle: "This table has no rows",
+        tableEmptyDetail: "Choose another month or business line.",
+        totalBudget: "Total Budget",
+        totalInvoiced: "Total Invoiced",
+        inProgress: "In Progress",
+        totalExecuted: "Total Executed",
+        closingForecast: "Closing Forecast",
+        complForecast: "% Compl. Forecast",
+        monthlyTitle: "Total Invoiced by Month",
+        
+        legendInvoiced: "Invoiced",
+        legendForecast: "Closing Forecast",
+        legendTrend: "Trend",
+        legendCompliance: "Compliance %",
+        noMonthly: "No YTD monthly data for this period",
+        noMonthlyDetail: "Choose another month or business line.",
+        heatmapTitle: "Invoiced by Business Line",
+        
+        heatmapClientsHint: "Heatmap by business line and month — customer count and average revenue per customer.",
+        summary: "Summary",
+        clients: "Clients",
+        noHeatmap: "No business line heatmap data",
+        noHeatmapDetail: "Choose another month or business line.",
+        ytdTable: "YTD Invoiced by Business Line",
+        
+        commercialTable: "Commercial YTD Table",
+        newChart: "New Customers YTD",
+        
+        newTable: "New Customers YTD Table",
+        newDetail: "New Customers Detail",
+        customersChart: "Customers by Business Line",
+        customersHint: "Customers invoiced each month by number of business lines (MoM growth %).",
+        noCustomers: "No customer heatmap data",
+        mom: "Month-over-Month Invoiced Customers",
+        inactive: "Customers Not Yet Invoiced vs Previous Month",
+        customerSummary: "Customer Summary",
+        pendingTable: "Pending Review Transactions",
+        missingBdmTable: "Customers Without BDM Assignment",
+      },
       updateGuide: {
-        title: "How data is updated",
+        title: "How Data Is Updated",
         intro:
           "Every morning (Colombia time) the scheduler refreshes Finances in this order, staggered to limit RAM: QuickBooks, Primus, then QuickApp. The Filters banner shows the latest success or failure for each source.",
         qboWindow:
@@ -3326,7 +3733,7 @@ export const translations = {
         primusWindow:
           "Open shipments from the oldest open book date (rolling window).",
         quickappWindow: "Current calendar month (day 1 through today).",
-        nextMonthTitle: "When the next month starts",
+        nextMonthTitle: "When the Next Month Starts",
         nextMonthBody:
           "On day 1 of the new month, QuickBooks and QuickApp begin loading that month (day 1 through today). QuickBooks keeps rewriting the month that just closed through day 10 inclusive, so late postings still land. From day 11 only the current month runs. Opening Finances uses the same rule for the default filter: days 1–10 the previous month; from day 11 the current month.",
         emergency:
@@ -3345,26 +3752,26 @@ export const translations = {
       statusHighest: "Highest",
       statusMid: "Mid",
       statusLowest: "Lowest",
-      charts: "Charts",
-      chartYtd: "YTD",
-      chartQuotes: "Quotes",
+      
+      
+      
       quotes: "Quotes",
       customers: "Customers",
-      navDashboard: "Dashboard",
-      navSettings: "Settings",
+      
+      
       commercialYtd: "Commercial Performance YTD",
       negativeIncomeTitle: "Negative income transactions",
       alerts: {
-        title: "To review before closing",
+        title: "To Review Before Closing",
         subtitle: "Records currently affecting the compliance calculation.",
-        pendingTitle: "Transactions pending review",
+        pendingTitle: "Transactions Pending Review",
         pendingDesc: "Income without a business line. It doesn't count toward any line's compliance.",
         pendingWhere: "Fix it in {place} by assigning the business line; it shows up after the next sync.",
-        missingBdmTitle: "Customers without a BDM",
+        missingBdmTitle: "Customers Without a BDM",
         missingBdmDesc: "Their sales don't count toward commercial performance or new customers.",
         missingBdmWhere: "Update it in {place}, field {field}.",
         customersPlace: "Finances › Customers",
-        negativeTitle: "Negative income transactions",
+        negativeTitle: "Negative Income Transactions",
         negativeDesc: "Credit memos that reduce this year's invoiced amount.",
         negativeWhere: "Validate it in {place} with the billing team. If it's correct, no change is needed.",
         viewTransactions: "View {count} transactions",
@@ -3414,22 +3821,22 @@ export const translations = {
       warehouseBenecasaSkuAlert:
         "Benecasa: locations other than Quarantine have more than 2 SKUs.",
       warehouseBenecasaSkuAlertItem: "{warehouse} · {location} ({type}) — {count} SKUs",
-      warehouseReceivingPallets: "Receiving pallets",
-      warehouseReceivingBilled: "Receiving billed",
-      warehouseAsnLines: "ASN lines",
-      warehouseMissingSku: "SKUs missing PalletSizes",
-      warehouseStoragePallets: "Storage pallets",
-      warehouseStorageBilled: "Storage billed",
-      warehouseStorageLocations: "Locations",
-      warehouseStorageMissingSku: "Storage missing PalletSizes",
-      warehouseOutboundPallets: "Outbound pallets",
-      warehouseOutboundBilled: "Outbound billed",
-      warehouseOutboundOrders: "Order lines",
-      warehouseOutboundMissingParcels: "Orders missing NumberOfParcels",
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       warehouseUploadHint:
         "Tariff is missing in Settings. Upload it to calculate Receiving, Storage, and Outbound.",
       warehouseBillingChart: "Receiving, Storage, and Outbound billed by month",
-      warehouseReceivingChartHint: "Receiving ASN + Storage occupancy + Outbound NumberOfParcels",
+      
       warehouseBillingEmpty: "No ASN/Storage/Outbound rows or missing PalletSizes/tariff for this period.",
       warehouseAsnReport: "ASN · Receiving",
       warehouseStorageReport: "Storage · Products in location",
@@ -3439,6 +3846,7 @@ export const translations = {
       warehouseStorageCaptured: "Storage report date: {when}",
       inboundAsn: {
         title: "Inbound",
+        rateNote: "This table includes the Receiving and Inbound values from the rate card.",
         empty: "No ASNs were booked in this month.",
         columns: {
           id: "ID",
@@ -3507,13 +3915,7 @@ export const translations = {
       generalTariff: {
         title: "Summary",
         empty: "No rates yet. Upload the file in Finances → Settings.",
-        clients: {
-          summary: "Summary",
-          keramer: "Keramer",
-          landers: "Landers",
-          salonin: "Salonin",
-        },
-        monthSummary: "Month",
+        
         uploadTitle: "General Rate Card",
         uploadHint:
           "Choose the client. The template includes that client's latest rates. The file replaces only that client's rates.",
@@ -3577,11 +3979,23 @@ export const translations = {
       },
     },
     adminUsers: {
-      title: "User administration",
+      title: "User Administration",
       subtitle: "Create and manage access accounts for Quick staff and external clients.",
       createUser: "Create user",
       editUser: "Edit user",
-      userList: "Registered users",
+      userList: "Registered Users",
+      viewAll: "All",
+      viewCompany: "Company",
+      viewClient: "Client",
+      viewInvited: "Invited",
+      search: "Search name, email, profile, or client",
+      userType: "Type",
+      typeCompany: "Company",
+      typeClient: "Client",
+      resendTitle: "Resend Access Code",
+      resendBody: "This sends an access email to {email}.",
+      emptyNext: "Create a user to add an account.",
+      close: "Close",
       firstName: "First name",
       lastName: "Last name",
       email: "Email",
@@ -3591,7 +4005,7 @@ export const translations = {
       selectRole: "Select a role",
       roleHint:
         "Administrator: full access. Analyst: assign Read/Write per screen. Client: Customer KPI for their client only, read-only.",
-      clientRequired: "Required for client users",
+      
       clientHint: "Active Mintsoft clients only (short_name).",
       noDashboardsWarning: "This client has no dashboards assigned.",
       featureMatrix: "Screen access",
@@ -3604,8 +4018,8 @@ export const translations = {
       feature: "Screen",
       read: "Read",
       write: "Write",
-      readShort: "R",
-      writeShort: "W",
+      
+      
       access: "Access",
       accessFull: "Full access",
       accessClientKpi: "Customer KPI (read-only)",
@@ -3618,7 +4032,7 @@ export const translations = {
       inactive: "Inactive",
       status: "Status",
       lastLogin: "Last login",
-      neverLoggedIn: "Never logged in",
+      
       actions: "Actions",
       edit: "Edit",
       deactivate: "Deactivate",
@@ -3638,7 +4052,7 @@ export const translations = {
       you: "You",
     },
     importDocuments: {
-      title: "Import documents",
+      
       subtitle:
         "Outlook «DOCUMENTOS IMPORTACIÓN» emails: ASNs validated in Mintsoft and BL data. Refreshes every minute.",
       period: "Period",
@@ -3688,7 +4102,7 @@ export const translations = {
       emptyMails: "No emails in this period.",
       columns: {
         asn: "ASN",
-        mintsoftId: "Mintsoft ID",
+        
         container: "Container",
         origin: "Origin",
         destination: "Destination",
@@ -3712,14 +4126,18 @@ export const translations = {
       },
     },
     etlStatus: {
-      title: "ETL status",
+      title: "ETL Status",
       subtitle: "Health of scheduled jobs and runs from the last 3 days. Refreshes on its own every minute.",
       updated: "Updated",
       refreshing: "Refreshing",
       loadError: "Could not load ETL status.",
+      retry: "Try Again",
       neverRun: "No successful run",
       rows: "rows",
-      runsTitle: "Recent runs",
+      runsTitle: "Recent Runs",
+      sourcesTitle: "Sources",
+      everyHours: "Every {n} h",
+      
       runsHint: "Last 3 days, newest first.",
       emptyRuns: "No runs in the last 3 days.",
       health: {
@@ -3727,11 +4145,6 @@ export const translations = {
         stale: "Stale",
         error: "Error",
         never_run: "Never run",
-      },
-      runStatus: {
-        success: "OK",
-        error: "Error",
-        running: "Running",
       },
       triggered: {
         scheduler: "Scheduler",
@@ -3745,6 +4158,10 @@ export const translations = {
         rows: "Rows",
         triggeredBy: "Triggered by",
         error: "Error",
+        id: "Run",
+        duration: "Duration",
+        interval: "Interval",
+        lastSuccess: "Last Success",
       },
     },
     rates: {
@@ -3789,6 +4206,42 @@ export const translations = {
       dbError: "Could not connect to the database.",
       actionFailed: "Operation failed.",
       exportFailed: "Could not export the file.",
+      retry: "Try Again",
+      templateFailed: "Could not download the template.",
+      connectionLost: "The connection was interrupted. The action stopped. Try again.",
+      progressLabel: "Operation progress",
+      kpiImmediate: "Last Immediate Run",
+      kpiWeekly: "Last Weekly Run",
+      kpiNone: "No run yet.",
+      emptyMaster: "The master base has no rows.",
+      emptyMasterNext: "Download the template, fill it in, and replace the master base.",
+      emptyRunsNext: "Run a quote or replace the master base to create a run.",
+      sections: {
+        master: "Master Rates",
+        quotes: "Run Quotes",
+        carrier: "Carrier Validation",
+        runs: "Recent Runs",
+      },
+      confirmReplaceTitle: "Replace Master Base",
+      confirmReplaceBody: "This replaces the master base with {n} rows from the file. It cannot be undone.",
+      confirmImmediateTitle: "Run Immediate Quote",
+      confirmImmediateBody: "This asks EasyPost for rates and saves a new run for {carrier}, using {file}.",
+      confirmWeeklyTitle: "Run Weekly Quote",
+      confirmWeeklyBody: "This asks EasyPost for rates on the current master base and saves a new run for {carrier}.",
+      cancel: "Cancel",
+      close: "Close",
+      columns: {
+        id: "Run",
+        type: "Type",
+        carrier: "Carrier",
+        status: "Status",
+        inputRows: "Input Rows",
+        quoteRows: "Quote Rows",
+        started: "Started",
+        completed: "Completed",
+        error: "Error",
+        export: "Export",
+      },
     },
     commercial: {
       title: "Commercial KPIs",
@@ -3806,6 +4259,7 @@ export const translations = {
       freqMonth: "Month",
       freqYear: "Year",
       refresh: "Refresh",
+      flipHint: "Click or Enter to switch between count and amount",
       lastSync: "Last ETL sync",
       recalculating: "Recalculating commercial analytics…",
       retry: "Retry",
@@ -3822,13 +4276,11 @@ export const translations = {
       summaryAvgWonDays: "Avg days (won)",
       summaryAvgWonDaysUnit: "days",
       businessProspecting: "Business Prospecting",
-      businessProspectingHint:
-        "Open deals by win probability (50% / 75% / 90%) plus Won Deals and Lost Deals. +N shows entries since the last ETL sync.",
-      prospectingChart: "Deals by Win Probability",
-      prospectingChartSubtitle:
-        "50% / 75% / 90% + Won / Lost · temporal view applies only to this chart",
+      
+      
+      
       sinceLastSync: "since last sync",
-      closedDeals: "Closed Deals",
+      
       wonVsInvoiced: {
         title: "Won Deals · CRM vs Invoiced",
         columns: {
@@ -3843,11 +4295,11 @@ export const translations = {
       showTable: "Show table",
       hideTable: "Hide",
       noTableData: "No rows",
-      rankingOpen: "Ranking by Amount — Open Deals",
-      rankingClosed: "Ranking by Amount — Closed Deals",
+      
+      
       pipeline: {
         title: "Pipeline by Commercial",
-        subtitle: "",
+        
         totalGenerated: "Total Generated Pipeline",
         totalClosed: "Total Won",
         teamConversion: "Team Conversion",
@@ -3864,11 +4316,11 @@ export const translations = {
           totalAmount: "Total Amount",
           wonDeals: "Won deals",
           wonAmount: "Won Amount",
-          openDeals: "Open deals",
-          openAmount: "Open amount",
-          closedDeals: "Closed deals",
-          closedAmount: "Closed amount",
-          conversion: "Conversion (amount)",
+          
+          
+          
+          
+          
           pctAmount: "% Amount",
           pctDeals: "% Deals",
           avgDaysWon: "Avg Days Won",
@@ -3924,33 +4376,35 @@ export const translations = {
       dealsCreatedSubtitle: "Monthly created deals · target 80 · % compliance and % Won",
       dealsCreatedSummary: "Summary",
       dealsCreatedDetail: "Detail",
-      dealsCreatedClosed: "Won Deals",
+      teamCompliance: "Team Compliance",
+      avgRepCompliance: "Avg. Rep Compliance",
+      
       monthlyManagement: {
         title: "Monthly Commercial Management",
-        subtitle: "Deals created vs. deals closed by month, by commercial",
+        
         chartTitle: "Deals created vs. closed by month",
         commercialFilter: "Commercial",
         created: "Deals created",
         closed: "Deals closed",
         target: "Target 20",
         wonPct: "% Won",
+        annualWonPct: "Annual % Won",
         createdShort: "created",
         closedShort: "closed",
         conv: "conv.",
         empty: "No monthly management data for the current filters.",
       },
-      wonAccounts: "Accounts — Closed Deals Won",
-      lostAccounts: "Accounts — Closed Deals Lost",
-      openDetail: "Open deals details",
-      closedDetail: "Closed deals details",
+      
+      
+      
+      
       totalDeals: "Total Deals",
       totalAmount: "Total Amount",
-      openDeals: "Open Deals",
-      closedDealsLabel: "Closed Deals",
-      noOpenDeals: "No Open Deals with the current filters.",
-      noClosedDeals: "No Closed Deals with the current filters.",
-      closedPoolWarning:
-        "There are closed deals that are not Cerrado ganado / Cerrado perdido; they do not enter these cards.",
+      
+      
+      
+      
+      
       emptyData: "No data in bigin_deal_analytics. Run sync_bigin_deals ETL.",
       noChartData: "No data to plot with the current filters.",
     },
@@ -3971,10 +4425,10 @@ export const translations = {
         search: "Search",
         searchPlaceholder: "Subject, quote or customer",
         empty: "No quotes in this month.",
-        newQuote: "New quote",
+        
         loadError: "Quotes could not be loaded.",
         performance: "Month Performance",
-        total: "Quotes",
+        
         byLine: "By Business Line",
         byUser: "By User",
         byStatus: "By Status",
@@ -3982,12 +4436,14 @@ export const translations = {
         shareMetric: "Share",
         shareQuotes: "Quotes",
         shareSale: "Sale",
-        clickToFilter: "Click To Filter",
-        leaderboard: "leaderboard · click to filter",
-        funnelHint: "Created → Won",
+        
+        
+        funnelHint: "Created, answered, open, and cancelled",
         created: "Created",
         answered: "Answered",
         won: "Won",
+        openStage: "Open",
+        cancelled: "Cancelled",
         topLine: "Top Line",
         linesWithQuotes: "Lines With Quotes",
         thisMonth: "This Month",
@@ -4019,14 +4475,18 @@ export const translations = {
         saved: "Saved",
         loadError: "Settings could not be loaded.",
         saveError: "Settings could not be saved.",
+        placeholder: "name@quick.us, other@quick.us",
+        empty: "No service types are configured.",
+        emptyNext: "Reload the settings.",
       },
       title: "Transport Panel",
       subtitle:
         "Primus operational control: executive summary, pending booking, in transit, client concentration, and sales ranking",
       retry: "Retry",
       refresh: "Refresh",
+      recalculating: "Recalculating the transport panel…",
       filtersTitle: "Filters",
-      lastSync: "Last Sync",
+      
       meta: { rows: "Shipments" },
       filters: {
         mode: "Mode",
@@ -4035,8 +4495,8 @@ export const translations = {
         assignedBdm: "Assigned BDM",
         client: "Client",
         transitStatus: "Transit Status",
-        dateFrom: "From Date (Booked)",
-        dateTo: "To Date (Booked)",
+        
+        
         month: "Month",
         year: "Year",
         allModes: "All Modes",
@@ -4047,30 +4507,23 @@ export const translations = {
         allStatuses: "All",
       },
       tables: {
-        monthly: "Monthly Services By Line",
-        funnel: "Operational Funnel",
+        
+        
         booking: "Pending Booking",
         transit: "In Transit T&T",
         clients: "Client Concentration",
         clientByLine: "Client By Mode",
         ranking: "Sales Ranking",
-        quotes: "Quotes Vs Booked",
-        topLanes: "Top Lanes",
+        
+        
       },
       charts: {
-        emptyMonthly: "No monthly services data for the selected filters.",
+        
         emptyTrend: "No sales-rep trend for the selected filters.",
         emptyNewClients: "No new clients to plot.",
         emptyCumulative: "No cumulative billing for this client.",
-        emptyUsMap: "No state-level data for the map.",
-        emptyTopLanes: "No lanes to display.",
-      },
-      funnel: {
-        amount: "Amount",
-        orders: "orders",
-        pctServices: "% Services",
-        pctAmount: "% Amount",
-        newSinceSync: "Last Sync",
+        
+        
       },
       tabs: {
         quotes: "Quotes",
@@ -4081,38 +4534,29 @@ export const translations = {
         comercial: "Sales Ranking",
       },
       quotes: {
-        cardsTitle: "Quotes By Line",
-        tableTitle: "Quotes (Primus + QuickApp)",
-        quoteCount: "quotes",
-        avgPriorMonth: "Avg. Prior Month",
+        
+        
+        
+        
         lastSyncPrimus: "Last Sync Primus",
         lastSyncQuickApp: "Last Sync QuickApp",
-        methodologyTitle: "How it is measured — Quotes ↔ Shipments / Services",
-        methodologyIntroTitle: "Scope",
-        methodologyIntroBody:
-          "The Quotes tab unifies Primus (LTL/FTL) and QuickApp (Dedicated/Transfer/Drayage) quotes for the filtered month. Status and Service Numb. show whether the quote became a sale/shipment.",
-        methodologyPrimusTitle: "Primus",
-        methodologyPrimusJoin:
-          "Join: primus_quotes.cost_quote_id = primus_shipments.cost_quote_id (same key in primus_shipments_analytics for client and sales rep).",
-        methodologyPrimusStatus:
-          "Status: Won when at least one shipment exists for that cost_quote_id; otherwise Quoted. Primus costquote has no native quotation_status.",
-        methodologyPrimusService:
-          "Service Numb.: bol_number from linked Primus shipment(s) (BOL). Empty if the quote was not booked yet.",
-        methodologyPrimusDuplicates:
-          "Primus duplicates: same date, origin ZIP, destination ZIP, pieces, weight, and value (rounded to the nearest dollar). Example: 78619 and 78634. Keep one quote (prefer the one with Service Numb; otherwise lowest Quote id) and mark the rest Status = Duplicated.",
-        methodologyPrimusCards:
-          "LTL/FTL cards: sum and count only non-Duplicated quotes (one per duplicate group).",
-        methodologyQuickAppTitle: "QuickApp",
-        methodologyQuickAppJoin:
-          "Primary join: quickapp_quotes.reference_order_no = bi_smart_services_report_all.«Número de orden». «Ids Cotización del tercero» is usually empty and is not the primary join.",
-        methodologyQuickAppStatus:
-          "Status: quotation_status from the QuickApp/BI Smart API (quoted, pending_rate, won, …), displayed capitalized.",
-        methodologyQuickAppService:
-          "Service Numb.: «ID Servicio» from the matched service row; if no services match, reference_order_no is shown as the order reference.",
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
       },
       services: {
         title: "Services",
-        subtitle: "",
+        
         tableTitle: "Services",
         empty: "No open services or Invoiced/Canceled for the selected month and filters.",
         scopeNote:
@@ -4147,7 +4591,7 @@ export const translations = {
         vsPrevious: "{month} vs {previous}",
         vsPriorMonth: "Prior Month",
         monthlyAvg: "Monthly Avg {value}",
-        yearAvg: "Year Avg {value}",
+        
         servicesNotInvoiced: "{n} Services Not Invoiced",
         newSinceSync: "{n} New Since Last Sync",
         stagesTitle: "Services By Stage",
@@ -4156,8 +4600,8 @@ export const translations = {
         noteNewSinceSync: "+{n} since sync",
         noteAvgDays: "avg {n} d",
         noteToBeInvoiced: "{n} to be invoiced",
-        waiting: "{n} Services Waiting Over {days} Workdays",
-        nothingWaiting: "Nothing Waiting Over {days} Workdays",
+        
+        
         linesTitle: "Service Lines",
         serviceLine: "Service Line",
         share: "Share",
@@ -4200,28 +4644,6 @@ export const translations = {
         methodologyLinesTitle: "Service Lines Table",
         methodologyLinesBody:
           "All five lines always appear: LTL and FTL from Primus, Dedicated, Transfer and Drayage from QuickApp. QuickApp services ETL loads YTD from January of the current year and stores GP $ / GP % (Precio Total − Ganancias). Share uses a colored background by weight (high / mid / low).",
-      },
-      resumen: {
-        performance: "Overall Performance",
-        facturado: "Invoiced",
-        promedio: "Monthly Average",
-        margen: "Avg Margin %",
-        monthlyTitle: "Monthly Services QTY",
-        monthlyNote:
-          "Year View By Booked Date. Toggle ALL / LTL / FTL / Dedicated / Transfer / Drayage; Revenue = Bill To / Precio Total.",
-        usMapTitle: "Services By US State",
-        usMapServices: "Services",
-        usMapRevenue: "Revenue",
-        usMapProfit: "Profit",
-        funnel: "Operational Funnel",
-        alerts: "Operational Alerts",
-        pendBooking: "Pending Booking",
-        oldest: "Oldest (Days)",
-        inTransit: "In Transit",
-        canceled: "Canceled",
-        clientConcentration: "Client Concentration",
-        clients: "Active Clients",
-        top5: "Top 5 Revenue %",
       },
       booking: {
         count: "Pending Services",

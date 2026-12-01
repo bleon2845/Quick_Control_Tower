@@ -480,3 +480,61 @@ def test_weight_and_quantity_must_be_positive() -> None:
         normalize_public_quote(_quote(sale_amount=Decimal("-1")), now=issued)
     with pytest.raises(PublicQuoteValidationError, match="quantity"):
         normalize_public_quote(_quote(packaging_quantity=0), now=issued)
+
+
+def test_client_submission_is_quoted_without_price_or_a_known_preparer() -> None:
+    issued = datetime(2026, 10, 1, 16, 7, tzinfo=UTC)
+    quote = normalize_public_quote(
+        _quote(
+            client_submitted=True,
+            client_company_name="  Typed Company  ",
+            preparer_email="Buyer@Customer.com",
+            customer_not_in_catalog=False,
+            assigned_bdm=None,
+            cost_amount=Decimal("10"),
+            sale_amount=Decimal("20"),
+            quote_status="Won",
+        ),
+        now=issued,
+    )
+    assert quote.client_company_name == "Typed Company"
+    assert quote.preparer_email == "buyer@customer.com"
+    assert quote.customer_not_in_catalog is True
+    assert quote.assigned_bdm is None
+    assert quote.cost_amount is None
+    assert quote.sale_amount is None
+    assert quote.quote_status == "Quoted"
+    assert quote.price_confirmed is None
+    assert quote.client_submitted is True
+
+    drayage = normalize_public_quote(
+        _quote(
+            client_submitted=True,
+            service_type="Drayage",
+            equipment_type="Container 40'",
+            commodity=None,
+            weight_lb=None,
+            price_confirmed=False,
+            sale_amount=None,
+            cost_amount=None,
+            quote_status="Working On The Price",
+            preparer_email="buyer@customer.com",
+            origin_state="AK",
+            origin_city="Anchorage",
+            origin_zip="99501",
+            origin_country="UNITED STATES",
+            origin_location_name="Port of Anchorage",
+            origin_address="2000 Anchorage Port Road",
+            destination_state="AK",
+            destination_city="Whittier",
+            destination_zip="99693",
+            destination_country="UNITED STATES",
+            destination_location_name=None,
+            destination_address="100 Harbor Road",
+            drayage_port_side="pickup",
+        ),
+        now=issued,
+    )
+    assert drayage.quote_status == "Quoted"
+    assert drayage.sale_amount is None
+    assert drayage.price_confirmed is None

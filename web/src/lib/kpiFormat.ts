@@ -16,17 +16,13 @@ export function formatPct(value: number | null | undefined): string {
   return `${formatDecimal(value, 1)}%`;
 }
 
-export function inFullComplianceAccent(pct: number | null | undefined): "green" | "yellow" | "red" {
-  const value = Number(pct);
-  if (!Number.isFinite(value) || value < 95) return "red";
-  if (value >= 99) return "green";
-  return "yellow";
-}
-
-export function lateComplianceAccent(pct: number | null | undefined): "green" | "yellow" | "red" {
-  const value = Number(pct);
-  if (!Number.isFinite(value)) return "red";
-  return inFullComplianceAccent(100 - value);
+export function kpiStatusAccent(
+  status: string | null | undefined,
+): "green" | "warn" | "red" | "neutral" {
+  if (status === "positive") return "green";
+  if (status === "warning") return "warn";
+  if (status === "negative") return "red";
+  return "neutral";
 }
 
 export const MONTHS = [

@@ -6,6 +6,7 @@ import calendar
 
 import pandas as pd
 
+from qct.modules.finance.api import month_growth_pct
 from services.finance_bl_lines import INCOME_ROWS, normalize_bl_name
 from services.finance_budget import load_budget_for_period, load_budget_ytd_by_bl
 from services.finance_quickbooks_analytics import load_facturado_analytics_long
@@ -469,11 +470,7 @@ def ytd_executed_long_for_chart(ytd: pd.DataFrame) -> pd.DataFrame:
 
 
 def _pct_change(current: float, previous: float) -> float | None:
-    if previous == 0:
-        if current == 0:
-            return 0.0
-        return None
-    return (current - previous) / previous * 100.0
+    return month_growth_pct(current, previous)
 
 
 def _format_pct(value: float | None) -> str:

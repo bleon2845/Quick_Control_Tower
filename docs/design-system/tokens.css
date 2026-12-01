@@ -37,7 +37,7 @@
   --chart-target: #d23b3b;
   --chart-trend: #5f6b85;
 
-  /* Encabezado de tabla: tinta + amarillo corporativo */
+  /* Encabezado de tabla: fondo tinta, títulos en --th-tx. --th-accent es solo la línea inferior. */
   --th-bg: #1f232a;
   --th-tx: #e6e8eb;
   --th-icon: #8d9199;
@@ -95,6 +95,23 @@
   --z-menu: 49;
   --z-bar: 50;
   --z-modal: 100;
+
+  /* Heredados. El valor no cambia; el nombre ya no dice ledger. */
+  --chart-ink: #1c1b19;
+  --chart-muted: #8d887d;
+  --chart-gold: #b8860b;
+  --chart-silver: #a5a5a5;
+  --error-ink: #a8332b;
+  --error-wash: #f6e3df;
+  --on-ink: #f4f1e8;
+  --warm-paper: #f4f1ea;
+  --quote-ink: #1c1b19;
+  --quote-ink-2: #5c5850;
+  --quote-ink-3: #8d887d;
+  --quote-rule: #d9d4c8;
+  --quote-surface: #ffffff;
+  --quote-neg: #a8332b;
+  --quote-neg-bg: #f6e3df;
 }
 
 /* Grafito oscuro */

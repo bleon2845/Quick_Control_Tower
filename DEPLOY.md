@@ -192,6 +192,16 @@ IT suele: construir imagen → registry → desplegar en Kubernetes/VM → inyec
 
 **Cabeceras de seguridad (QCT-2026-10):** Next.js (`web/next.config.js`) envía HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy` y `Permissions-Policy`. Conviene **replicar el mismo conjunto** en el ingress/reverse proxy. Ajuste `connect-src` de la CSP si la API pública no coincide con `NEXT_PUBLIC_API_URL`.
 
+`/platform`, `/auth`, `/dashboard`, `/quotes`, `/qct-api` y sus subrutas también envían `X-Robots-Tag: noindex, nofollow`. `/` y `/es` no. `robots.txt` permite `/`, bloquea solo `/qct-api/` e indica `https://tower.quick.us/sitemap.xml`. El sitemap incluye únicamente `/` y `/es`.
+
+`NEXT_PUBLIC_GA_MEASUREMENT_ID` y `NEXT_PUBLIC_PRIVACY_URL` se hornean al **compilar** la web. Cambiarlas exige volver a construir la imagen (`web/Dockerfile` las declara como `ARG` y `ENV` de la etapa de compilación; `compose.yml` las pasa como argumentos). Vacías, o inválidas, la medición no existe: no hay aviso ni dominios de Google en la CSP. Solo se activa si el identificador cumple `G-` más letras y números, y la privacidad es `https` de `quick.us` o de un subdominio. No usar el identificador de quick.us sin decisión del responsable.
+
+Si alguien carga otra página y después pasa a la landing sin recargar, esa visita no se mide. Es intencional: las demás páginas no permiten Google en su CSP y el navegador conserva esa política. Con Atrás y Adelante, el navegador cambia la URL antes de avisar a la página, así que `ga-disable` se activa al recibir `popstate`. Con `pushState` y `replaceState`, se activa antes de cambiar la URL.
+
+En el flujo de datos de Google Analytics hay que **desactivar todas las opciones de «Enhanced measurement»**, en especial formularios y cambios del historial. También hay que desactivar los datos proporcionados por usuarios, las señales de Google y los anuncios. Así no aparecen eventos fuera de la lista de la landing. Crear como dimensiones personalizadas `language`, `placement`, `service`, `destination`, `metric_name`, `metric_rating` y `metric_update`, y `metric_value` como métrica. LCP, INP y CLS se evalúan con el percentil 75 y al menos 28 días. Los informes normales de Google Analytics pueden no mostrar ese percentil: usar BigQuery o el informe Core Web Vitals de Search Console. Con pocas visitas, no hay datos suficientes.
+
+`tower.quick.us` explica la torre de control. `quick.us` tiene las páginas completas de servicios. No se copia el contenido de un sitio en el otro. Después de publicar, una persona de Quick confirma el dominio en Search Console, envía el sitemap y valida la página. Esos pasos no se ejecutan desde el repositorio.
+
 **Credenciales:** PostgreSQL, Mintsoft, Bigin y EasyPost son las del **entorno actual**; IT las configura en el servidor según `.env.example` (recibir por vault/ticket, no por Git).
 
 ---

@@ -1,4 +1,4 @@
-import CommercialDashboard from "@/components/commercial/CommercialDashboard";
+import { CommercialDashboard } from "@/features/commercial";
 
 export default function CommercialDashboardPage() {
   return <CommercialDashboard />;

@@ -1,7 +1,7 @@
 "use client";
 
-import FinancesBillingPage from "@/components/finance/FinancesBillingPage";
+import { FinancesBilling } from "@/features/finance";
 
 export default function FinancesBillingRoute() {
-  return <FinancesBillingPage />;
+  return <FinancesBilling />;
 }

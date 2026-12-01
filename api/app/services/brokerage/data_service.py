@@ -13,6 +13,8 @@ from services.secrets_env import get_database_url
 
 logger = logging.getLogger("qct.brokerage.data")
 
+# El marco de Primus no guarda el JSON del panel. La versión del contrato
+# (TRANSPORT_PAYLOAD_VERSION) no cambia esta clave.
 DATASET_KEY = "brokerage"
 
 _ANALYTICS_SQL = """

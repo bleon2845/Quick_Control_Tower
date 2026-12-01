@@ -6,6 +6,13 @@ from typing import Any
 
 import pandas as pd
 
+from qct.modules.finance.api import (
+    budget_compliance_status,
+    compliance_ranks,
+    compliance_status_rows,
+    growth_status,
+    growth_status_rows,
+)
 from api.app.services.finance.cache_keys import filters_hash
 from api.app.services.finance.common import FinanceFilterParams
 from api.app.services.finance.response_cache import with_finance_cache
@@ -37,6 +44,23 @@ from services.finance_quickbooks_commercial_ytd import (
 from services.finance_view_context import get_finance_refresh_token
 
 
+def _optional_float(value: object) -> float | None:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except TypeError:
+        pass
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if pd.isna(number):
+        return None
+    return number
+
+
 def _ytd_cards(year: int, month: int) -> dict[str, Any]:
     ytd = build_ytd_executed_by_bl(year, month)
     if ytd.empty:
@@ -45,49 +69,44 @@ def _ytd_cards(year: int, month: int) -> dict[str, Any]:
     bl_metrics = ytd_bl_card_metrics(ytd, through_month=month, year=year)
     total_metrics = ytd_total_card_metrics(ytd, year=year, through_month=month)
     rank_source = (
-        pd.to_numeric(bl_metrics["budget_compliance_pct"], errors="coerce")
-        if not bl_metrics.empty and "budget_compliance_pct" in bl_metrics.columns
+        pd.to_numeric(bl_metrics["accum_through_prev"], errors="coerce")
+        if not bl_metrics.empty and "accum_through_prev" in bl_metrics.columns
         else pd.Series(dtype=float)
     )
     colors = card_ranking_colors(rank_source) if not rank_source.empty else {}
+    compliance_values = [
+        _optional_float(row.get("budget_compliance_pct")) for _, row in bl_metrics.iterrows()
+    ]
+    labels = [str(bl) for bl in bl_metrics.index]
+    ranks = compliance_ranks(labels, compliance_values)
 
     cards = []
     for bl, row in bl_metrics.iterrows():
-        compliance = row.get("budget_compliance_pct")
+        compliance = _optional_float(row.get("budget_compliance_pct"))
+        label = str(bl)
         cards.append(
             {
-                "bl": str(bl),
+                "bl": label,
                 "amount": float(row["accum_through_prev"]),
                 "sharePct": float(row["participation_pct"]),
-                "avgGrowthPct": (
-                    float(row["avg_growth_pct"])
-                    if row.get("avg_growth_pct") is not None and not pd.isna(row["avg_growth_pct"])
-                    else None
-                ),
-                "budgetCompliancePct": (
-                    float(compliance)
-                    if compliance is not None and not pd.isna(compliance)
-                    else None
-                ),
-                "accentColor": colors.get(str(bl), "#FDD402"),
+                "avgGrowthPct": _optional_float(row.get("avg_growth_pct")),
+                "avgGrowthStatus": growth_status(_optional_float(row.get("avg_growth_pct"))),
+                "budgetCompliancePct": compliance,
+                "budgetComplianceStatus": budget_compliance_status(compliance),
+                "complianceRank": ranks.get(label),
+                "accentColor": colors.get(label, "#FDD402"),
             }
         )
 
-    total_compliance = total_metrics.get("budget_compliance_pct")
+    total_compliance = _optional_float(total_metrics.get("budget_compliance_pct"))
     return {
         "ytdBlCards": cards,
         "ytdTotal": {
             "amount": float(total_metrics["accum_through_prev"]),
-            "avgGrowthPct": (
-                float(total_metrics["avg_growth_pct"])
-                if total_metrics.get("avg_growth_pct") is not None
-                else None
-            ),
-            "budgetCompliancePct": (
-                float(total_compliance)
-                if total_compliance is not None
-                else None
-            ),
+            "avgGrowthPct": _optional_float(total_metrics.get("avg_growth_pct")),
+            "avgGrowthStatus": growth_status(_optional_float(total_metrics.get("avg_growth_pct"))),
+            "budgetCompliancePct": total_compliance,
+            "budgetComplianceStatus": budget_compliance_status(total_compliance),
         },
     }
 
@@ -158,15 +177,18 @@ def _compliance_bl_table_payload(
         month=month,
     )
     if display.empty:
-        return {"columns": [], "rows": []}
+        return {"columns": [], "rows": [], "growthStatus": [], "complianceStatus": []}
 
+    columns = [str(c) for c in display.columns]
     rows: list[dict[str, str]] = []
     for _, row in display.iterrows():
         rows.append({str(k): "" if pd.isna(v) else str(v) for k, v in row.items()})
 
     return {
-        "columns": [str(c) for c in display.columns],
+        "columns": columns,
         "rows": rows,
+        "growthStatus": growth_status_rows(columns, rows),
+        "complianceStatus": compliance_status_rows(columns, rows),
     }
 
 
@@ -236,11 +258,8 @@ def _commercial_bdm_cards(year: int, month: int) -> list[dict[str, Any]]:
                 "label": str(bdm),
                 "amount": float(row["ytd_total"]),
                 "avgMonthly": float(row["avg_monthly"]),
-                "avgGrowthPct": (
-                    float(row["avg_growth_pct"])
-                    if row.get("avg_growth_pct") is not None and not pd.isna(row["avg_growth_pct"])
-                    else None
-                ),
+                "avgGrowthPct": _optional_float(row.get("avg_growth_pct")),
+                "avgGrowthStatus": growth_status(_optional_float(row.get("avg_growth_pct"))),
                 "accentColor": colors.get(str(bdm), "#FDD402"),
             }
         )

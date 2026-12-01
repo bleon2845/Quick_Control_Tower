@@ -19,6 +19,7 @@ from services.finance_newcustomer_bl_distribution import (
     COL_BUSINESS_LINES,
     COL_NAME_CUSTOMER,
 )
+from qct.modules.finance.api import column_totals, month_growth_pct, total_growth
 from services.finance_quickbooks_customer_bl_analytics import (
     ensure_customer_bl_analytics_populated,
     load_customer_bl_analytics_long,
@@ -101,12 +102,6 @@ def business_line_filter_options(df: pd.DataFrame) -> list[str]:
     return ["All", *sorted(values)]
 
 
-def _month_growth_pct(current: float, previous: float) -> float | None:
-    if previous == 0:
-        return 0.0 if current == 0 else None
-    return (current - previous) / previous * 100.0
-
-
 def build_customer_count_heatmap(
     df: pd.DataFrame,
     *,
@@ -154,7 +149,7 @@ def build_customer_count_heatmap(
             if previous is None:
                 row_growth.append(None)
             else:
-                row_growth.append(_month_growth_pct(float(value), float(previous)))
+                row_growth.append(month_growth_pct(float(value), float(previous)))
             previous = value
         counts.append(row_counts)
         growth.append(row_growth)
@@ -396,26 +391,15 @@ def build_customer_bl_count_heatmap(
             if previous is None:
                 row_growth.append(None)
             else:
-                row_growth.append(_month_growth_pct(float(value), float(previous)))
+                row_growth.append(month_growth_pct(float(value), float(previous)))
             previous = value
         counts.append(row_counts)
         growth.append(row_growth)
     if counts:
-        col_totals = [
-            int(sum(row[month_idx] for row in counts))
-            for month_idx in range(len(months))
-        ]
-        total_growth: list[float | None] = []
-        previous_total: int | None = None
-        for value in col_totals:
-            if previous_total is None:
-                total_growth.append(None)
-            else:
-                total_growth.append(_month_growth_pct(float(value), float(previous_total)))
-            previous_total = value
+        col_totals = column_totals(counts)
         labels.append("Total")
         counts.append(col_totals)
-        growth.append(total_growth)
+        growth.append(total_growth(col_totals))
     return labels, months, counts, growth
 
 

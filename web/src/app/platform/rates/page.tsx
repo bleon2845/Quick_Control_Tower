@@ -1,6 +1,4 @@
-"use client";
-
-import RatesPage from "@/components/rates/RatesPage";
+import { RatesPage } from "@/features/rates";
 
 export default function RatesRoute() {
   return <RatesPage />;

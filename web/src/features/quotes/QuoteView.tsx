@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { QuoteContactNotice } from "@/features/quotes/components/QuoteContactNotice";
+import { GrafitoQuoteRequest } from "@/features/quotes/components/QuoteRequestForm";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 type QuoteViewProps = {
@@ -54,7 +54,7 @@ export function QuoteView({ open, onClose }: QuoteViewProps) {
 
   return createPortal(
     <>
-    <div className="fixed inset-0 z-[80] bg-[#0e1013]" aria-hidden />
+    <div className="fixed inset-0 z-[80] bg-cabina-t1" aria-hidden />
     <div
       ref={dialogRef}
       id="quote"
@@ -63,17 +63,17 @@ export function QuoteView({ open, onClose }: QuoteViewProps) {
       aria-labelledby="quote-title"
       data-scene-hold
       data-landing-scene="word"
-      className="fixed inset-0 z-[100] overflow-y-auto bg-transparent font-plex text-[#edeef0]"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-transparent font-plex text-grafito-d1"
     >
       <button
         type="button"
         onClick={onClose}
         aria-label={t("landing.chrome.quoteClose")}
-        className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-[10px] text-[#edeef0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
+        className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-[10px] text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
       >
         <X className="h-5 w-5" aria-hidden />
       </button>
-      <QuoteContactNotice embedded />
+      <GrafitoQuoteRequest embedded />
     </div>
     </>,
     document.body,

@@ -97,6 +97,7 @@ _SQL_PATHS = (
     Path(__file__).resolve().parents[1] / "scripts" / "107_public_freight_quotes_service_number.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "110_public_freight_quotes_email_subject.sql",
     Path(__file__).resolve().parents[1] / "scripts" / "111_freight_quote_notification_settings.sql",
+    Path(__file__).resolve().parents[1] / "scripts" / "116_public_freight_quotes_client_submission.sql",
 )
 
 _schema_ready = False
@@ -150,6 +151,7 @@ class PublicQuoteInput:
     service_number: str | None = None
     price_confirmed: bool | None = None
     email_subject: str | None = None
+    client_submitted: bool = False
 
 
 @dataclass(frozen=True)
@@ -192,6 +194,7 @@ class NormalizedPublicQuote:
     service_number: str | None = None
     price_confirmed: bool | None = None
     email_subject: str | None = None
+    client_submitted: bool = False
 
 
 @dataclass(frozen=True)
@@ -223,12 +226,17 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
     special = _optional_text(payload.special_requirements, field="Special requirements", max_len=2000)
     service_type = _choice(payload.service_type, SERVICE_TYPES, field="Service type")
     weight_lb = _weight(payload.weight_lb, required=service_type != "Drayage")
-    sale_amount, quote_status, price_confirmed = _confirmed_price(service_type, payload)
-    cost_amount = _money(
-        payload.cost_amount,
-        field="Cost",
-        required=service_type != "Local" and price_confirmed is not False,
-    )
+    client_submitted = bool(payload.client_submitted)
+    if client_submitted:
+        sale_amount, quote_status, price_confirmed = None, "Quoted", None
+        cost_amount = None
+    else:
+        sale_amount, quote_status, price_confirmed = _confirmed_price(service_type, payload)
+        cost_amount = _money(
+            payload.cost_amount,
+            field="Cost",
+            required=service_type != "Local" and price_confirmed is not False,
+        )
     service_number = _service_number(payload.service_number, quote_status=quote_status)
     email_subject = _optional_text(payload.email_subject, field="Subject", max_len=180)
 
@@ -240,11 +248,19 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         ),
         client_email=_clean_email(payload.client_email, field="Customer email"),
         client_phone=_optional_phone(payload.client_phone, field="Customer phone"),
-        preparer_email=_preparer_email(payload.preparer_email),
-        customer_not_in_catalog=bool(payload.customer_not_in_catalog),
-        assigned_bdm=_assigned_bdm(
-            payload.assigned_bdm,
-            required=bool(payload.customer_not_in_catalog),
+        preparer_email=(
+            _clean_email(payload.preparer_email, field="Your email")
+            if client_submitted
+            else _preparer_email(payload.preparer_email)
+        ),
+        customer_not_in_catalog=True if client_submitted else bool(payload.customer_not_in_catalog),
+        assigned_bdm=(
+            None
+            if client_submitted
+            else _assigned_bdm(
+                payload.assigned_bdm,
+                required=bool(payload.customer_not_in_catalog),
+            )
         ),
         origin_state=_clean_state(payload.origin_state, field="Origin state"),
         origin_city=_clean_text(payload.origin_city, field="Origin city", min_len=1, max_len=80),
@@ -280,6 +296,7 @@ def normalize_public_quote(payload: PublicQuoteInput, *, now: datetime) -> Norma
         service_number=service_number,
         price_confirmed=price_confirmed,
         email_subject=email_subject,
+        client_submitted=client_submitted,
     )
     if quote.service_type == "Drayage" and quote.drayage_port_side == "pickup":
         quote = replace(
@@ -612,7 +629,8 @@ def create_public_freight_quote(
             service_type, equipment_type, rate_type, commodity, weight_lb,
             length_in, width_in, height_in,
             packaging_type, packaging_quantity, special_requirements,
-            cost_amount, sale_amount, quote_status, service_number, price_confirmed, email_subject, source_ip
+            cost_amount, sale_amount, quote_status, service_number, price_confirmed, email_subject,
+            client_submitted, source_ip
         ) VALUES (
             :quote_number, :issued_at, :valid_until,
             :client_company_name, :client_email, :preparer_email, :client_phone,
@@ -625,7 +643,8 @@ def create_public_freight_quote(
             :service_type, :equipment_type, :rate_type, :commodity, :weight_lb,
             :length_in, :width_in, :height_in,
             :packaging_type, :packaging_quantity, :special_requirements,
-            :cost_amount, :sale_amount, :quote_status, :service_number, :price_confirmed, :email_subject, :source_ip
+            :cost_amount, :sale_amount, :quote_status, :service_number, :price_confirmed, :email_subject,
+            :client_submitted, :source_ip
         )
         RETURNING quote_number, issued_at, valid_until
         """
@@ -677,6 +696,7 @@ def create_public_freight_quote(
                 "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
                 "email_subject": quote.email_subject,
+                "client_submitted": quote.client_submitted,
                 "source_ip": (source_ip or "").strip() or None,
             },
         ).mappings().one()
@@ -794,14 +814,18 @@ def freight_quote_month_summary(rows: list[dict[str, object]]) -> dict[str, obje
             }
         )
 
-    return {
-        "total": len(rows),
-        "total_sale": round(total_sale, 2),
-        "open": open_count,
-        "by_service": by_service,
-        "by_preparer": packed(preparers, _LIST_PREPARERS),
-        "by_status": packed(statuses, _STATUS_SUMMARY),
-    }
+    from qct.modules.quotes.api import annotate_month_summary
+
+    return annotate_month_summary(
+        {
+            "total": len(rows),
+            "total_sale": round(total_sale, 2),
+            "open": open_count,
+            "by_service": by_service,
+            "by_preparer": packed(preparers, _LIST_PREPARERS),
+            "by_status": packed(statuses, _STATUS_SUMMARY),
+        }
+    )
 
 
 def list_freight_quotes(
@@ -928,7 +952,8 @@ def update_public_freight_quote(
             quote_status = :quote_status,
             service_number = :service_number,
             price_confirmed = :price_confirmed,
-            email_subject = :email_subject
+            email_subject = :email_subject,
+            client_submitted = :client_submitted
         WHERE quote_number = :quote_number
         RETURNING quote_number, issued_at, valid_until
         """
@@ -990,6 +1015,7 @@ def update_public_freight_quote(
                 "service_number": quote.service_number,
                 "price_confirmed": quote.price_confirmed,
                 "email_subject": quote.email_subject,
+                "client_submitted": quote.client_submitted,
             },
         ).mappings().one()
     logger.info("public freight quote updated quote_number=%s", number)
@@ -1001,7 +1027,9 @@ def update_public_freight_quote(
 
 
 def _checked_quote(conn, quote: NormalizedPublicQuote) -> NormalizedPublicQuote:
-    if quote.customer_not_in_catalog:
+    if quote.client_submitted:
+        quote = replace(quote, customer_not_in_catalog=True, assigned_bdm=None)
+    elif quote.customer_not_in_catalog:
         allowed = set(list_commercial_bdms())
         if quote.assigned_bdm not in allowed:
             raise PublicQuoteValidationError("Select a commercial BDM.")

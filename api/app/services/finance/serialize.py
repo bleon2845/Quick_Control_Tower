@@ -6,6 +6,8 @@ from typing import Any
 
 import pandas as pd
 
+from qct.modules.finance.api import compliance_status_rows, growth_status_rows
+
 
 def _safe_float(value: object) -> float | None:
     if value is None or (isinstance(value, float) and pd.isna(value)):
@@ -21,11 +23,14 @@ def df_page_payload(
     *,
     page: int,
     page_size: int,
+    numeric_df: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
     if df is None or df.empty:
         return {
             "columns": [],
             "rows": [],
+            "growthStatus": [],
+            "complianceStatus": [],
             "totalRows": 0,
             "page": page,
             "pageSize": page_size,
@@ -46,9 +51,19 @@ def df_page_payload(
             payload[col] = bool(raw) and str(raw).strip().lower() not in {"", "false", "0", "nan"}
         rows.append(payload)
 
+    numeric_rows = None
+    if numeric_df is not None and not numeric_df.empty:
+        numeric_slice = numeric_df.iloc[start:end]
+        numeric_rows = [
+            {str(col): row[col] for col in numeric_slice.columns}
+            for _, row in numeric_slice.iterrows()
+        ]
+
     return {
         "columns": display_cols,
         "rows": rows,
+        "growthStatus": growth_status_rows(display_cols, rows, numeric_rows=numeric_rows),
+        "complianceStatus": compliance_status_rows(display_cols, rows, numeric_rows=numeric_rows),
         "totalRows": total,
         "page": page,
         "pageSize": page_size,

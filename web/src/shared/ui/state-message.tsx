@@ -13,7 +13,7 @@ export function EmptyState({ title, detail }: EmptyStateProps) {
         ·
       </span>
       <p className="mt-3 text-[13.5px] font-semibold text-cabina-t1">{title}</p>
-      <p className="mt-1 max-w-sm text-[12.5px] text-cabina-t3">{detail}</p>
+      <p className="mt-1 max-w-sm text-[12.5px] text-cabina-t2">{detail}</p>
     </div>
   );
 }

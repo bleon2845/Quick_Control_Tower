@@ -1,32 +1,3 @@
-/** Semantic tone for finance table cells (maps to .fin-pos / .fin-neg / .fin-neutral in globals.css). */
-export type FinanceCellTone = "pos" | "neg" | "neutral";
-
-/** Parse display percentages (European `98,50%` or US `98.50%`). */
-export function parseDisplayPct(value: string): number | null {
-  const text = value.trim().replace(/%$/, "").trim();
-  if (!text || text === "—" || text === "-") return null;
-
-  const normalized = text.includes(",")
-    ? text.replace(/\./g, "").replace(",", ".")
-    : text;
-  const num = parseFloat(normalized);
-  return Number.isNaN(num) ? null : num;
-}
-
-export function isComplianceForecastColumn(column: string): boolean {
-  const upper = column.toUpperCase();
-  return upper.includes("COMPL") && column.includes("%");
-}
-
-export function complianceCellTone(value: string, column: string): FinanceCellTone | null {
-  if (!isComplianceForecastColumn(column)) return null;
-  const pct = parseDisplayPct(value);
-  if (pct == null) return null;
-  if (pct < 90) return "neg";
-  if (pct < 98) return "neutral";
-  return "pos";
-}
-
 export function isGrowthColumn(column: string): boolean {
   if (column === "Avg Growth %") return true;
   if (column.includes("Δ%") || column.endsWith("Δ%")) return true;
@@ -36,19 +7,28 @@ export function isGrowthColumn(column: string): boolean {
   return false;
 }
 
-export function growthCellTone(value: unknown): FinanceCellTone | null {
-  const text = String(value ?? "").trim();
-  if (!text || text === "—") return null;
-  const num = parseDisplayPct(text);
-  if (num == null) return null;
-  if (num < 0) return "neg";
-  if (num > 0) return "pos";
-  return "neutral";
+export function isComplianceColumn(column: string): boolean {
+  const upper = column.toUpperCase();
+  return upper.includes("COMPL") && column.includes("%");
 }
 
-export function toneClassName(tone: FinanceCellTone | null): string {
-  if (!tone) return "";
-  return `fin-${tone}`;
+export function parseDisplayPct(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (value == null) return null;
+  let text = String(value).trim().replace(/\s/g, "");
+  if (!text || text === "—" || text === "-" || text === "–") return null;
+  text = text.replace(/%/g, "").replace(/\+/g, "");
+  if (!text || text === "—" || text === "-" || text === "–") return null;
+  if (text.includes(",") && text.includes(".")) {
+    text =
+      text.lastIndexOf(",") > text.lastIndexOf(".")
+        ? text.replace(/\./g, "").replace(",", ".")
+        : text.replace(/,/g, "");
+  } else if (text.includes(",")) {
+    text = text.replace(",", ".");
+  }
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function isLabelColumn(column: string, columns?: string[]): boolean {

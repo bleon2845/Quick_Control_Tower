@@ -1,7 +1,7 @@
 "use client";
 
-import FinancesCustomersPage from "@/components/finance/FinancesCustomersPage";
+import { FinancesCustomersDesk } from "@/features/finance";
 
 export default function FinancesCustomersRoute() {
-  return <FinancesCustomersPage />;
+  return <FinancesCustomersDesk />;
 }

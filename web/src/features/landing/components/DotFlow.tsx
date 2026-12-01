@@ -5,12 +5,11 @@ import { useDotScenes } from "@/features/landing/hooks/useDotScenes";
 
 type DotFlowProps = {
   onScene: (id: string) => void;
-  onHeroReady: () => void;
 };
 
-export function DotFlow({ onScene, onHeroReady }: DotFlowProps) {
+export function DotFlow({ onScene }: DotFlowProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  useDotScenes(canvasRef, { onScene, onHeroReady });
+  useDotScenes(canvasRef, { onScene });
 
   return <canvas ref={canvasRef} className="qct-dot-canvas pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden />;
 }

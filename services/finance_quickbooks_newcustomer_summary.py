@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
+from qct.modules.finance.api import month_growth_pct
 from services.database import engine
 from services.finance_analytics_persist import (
     bulk_upsert_records,
@@ -59,11 +60,7 @@ def _prior_period(year: int, month: int) -> tuple[int, int]:
 
 
 def _pct_change(current: float, previous: float) -> float | None:
-    if previous == 0:
-        if current == 0:
-            return 0.0
-        return None
-    return (current - previous) / previous * 100.0
+    return month_growth_pct(current, previous)
 
 
 def _aggregate_detail(detail: pd.DataFrame) -> dict[str, dict[str, float | int]]:

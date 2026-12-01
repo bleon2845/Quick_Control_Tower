@@ -41,6 +41,12 @@ def notify_freight_quote_created(quote: NormalizedPublicQuote, stored: StoredPub
         )
         return
     notice = quote_created_message(quote, stored, load_quote_notification(quote.service_type))
+    if quote.client_submitted and not notice.recipients:
+        logger.warning(
+            "Freight quote %s stored without a team notice because no recipients are configured",
+            stored.quote_number,
+        )
+        return
     try:
         deliver_quote_email(
             recipients=notice.recipients,
@@ -82,6 +88,13 @@ def quote_created_message(
 ) -> QuoteEmail:
     """Recipients, subject, plain text, and corporate HTML when the service is not Drayage."""
     notice = setting or QuoteNoticeSetting()
+    if quote.client_submitted:
+        return QuoteEmail(
+            _team_recipients(quote, notice),
+            f"New quote request {stored.quote_number}",
+            _client_request_text(quote, stored),
+            None,
+        )
     recipients = _recipients(quote, notice)
     if quote.service_type == "Drayage" and quote.sale_amount is not None:
         subject = (quote.email_subject or "").strip() or f"Quick Control Tower — quote {stored.quote_number}"
@@ -92,6 +105,52 @@ def quote_created_message(
     subject = _standard_subject(quote, stored)
     body = _standard_text(quote, stored)
     return QuoteEmail(recipients, subject, body, _standard_html(quote, stored))
+
+
+def _team_recipients(quote: NormalizedPublicQuote, setting: QuoteNoticeSetting) -> tuple[str, ...]:
+    """Configured team copies only. The visitor is never a recipient."""
+    visitor = {quote.client_email.strip().lower(), quote.preparer_email.strip().lower()}
+    return tuple(email for email in setting.recipients if email not in visitor)
+
+
+def _client_request_text(quote: NormalizedPublicQuote, stored: StoredPublicQuote) -> str:
+    """Plain notice for the team. It does not confirm a rate."""
+    lines = [
+        f"New quote request {stored.quote_number}",
+        "",
+        "Contact",
+        f"Company: {quote.client_company_name}",
+        f"Company email: {quote.client_email}",
+        f"Your email: {quote.preparer_email}",
+        f"Phone: {quote.client_phone or '—'}",
+        "",
+        "Route",
+        f"Pickup: {_request_place(quote, 'origin')}",
+        f"Delivery: {_request_place(quote, 'destination')}",
+        "",
+        "Cargo",
+        f"Service: {quote.service_type}",
+        f"Equipment: {quote.equipment_type}",
+        f"Commodity: {quote.commodity or '—'}",
+        f"Packaging: {quote.packaging_quantity} {quote.packaging_type}",
+        f"Weight: {_weight_label(quote.weight_lb)}",
+        f"Dimensions: {_dimensions(quote)}",
+        f"Special requirements: {quote.special_requirements or '—'}",
+    ]
+    if quote.drayage_port_side:
+        lines.insert(8, f"Port side: {quote.drayage_port_side}")
+    return "\n".join(lines) + "\n"
+
+
+def _request_place(quote: NormalizedPublicQuote, side: str) -> str:
+    city = getattr(quote, f"{side}_city")
+    state = getattr(quote, f"{side}_state")
+    zip_code = str(getattr(quote, f"{side}_zip") or "").strip()
+    name = str(getattr(quote, f"{side}_location_name") or "").strip()
+    address = str(getattr(quote, f"{side}_address") or "").strip()
+    place = f"{city}, {state} {zip_code}".strip()
+    extra = ", ".join(part for part in (name, address) if part)
+    return f"{place} ({extra})" if extra else place
 
 
 def _recipients(quote: NormalizedPublicQuote, setting: QuoteNoticeSetting) -> tuple[str, ...]:

@@ -25,14 +25,16 @@
 | `--ink-chart` | `#3A3F47` | Serie de comparación en gráficas, barras secundarias |
 | `--slate` | `#5F6B85` | Líneas de tendencia secundarias (sparklines) |
 
-**Encabezado de tabla (tinta + amarillo corporativo).** Lámina: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg).
+**Encabezado de tabla (tinta, título claro y línea amarilla).** Lámina: [02-tablas-fijas.jpg](img/02-tablas-fijas.jpg).
 
 | Token | Valor | Uso |
 |---|---|---|
 | `--th-bg` | `#1F232A` | Fondo del encabezado de toda tabla |
-| `--th-tx` | `#E6E8EB` | Texto del encabezado (contraste 13:1) |
+| `--th-tx` | `#E6E8EB` | Título de cada columna y texto claro sobre tinta |
 | `--th-icon` | `#8D9199` | Ícono de orden inactivo |
-| `--th-accent` | `#FDD402` | Borde inferior de 2 px y columna ordenada |
+| `--th-accent` | `#FDD402` | Solo la línea inferior de 2 px y la flecha de la columna ordenada |
+
+El título de columna es `#E6E8EB` (`--th-tx`) sobre `#1F232A`, en una sola fila. El amarillo `#FDD402` no se usa como color de ese título: es únicamente la línea bajo el encabezado.
 
 ### 1.2 Barra superior (igual en las dos variantes)
 
@@ -72,6 +74,24 @@ Fondo de página oscuro: retícula de puntos `radial-gradient(rgba(255,255,255,.
 - Las gráficas usan amarillo para la serie principal o el periodo actual, y `#3A3F47` para la comparación (ver [03-componentes.md](03-componentes.md#9-gráficas)).
 - Contraste mínimo 4.5:1 para texto normal. `--t3` sobre `--s1` solo para texto de 12 px o más que no sea esencial.
 
+### 1.5 Colores heredados
+
+Estos valores ya estaban en las gráficas, el acceso y la cotización. No son `--t1`, `--t3` ni `--neg`: esos tokens de Cabina tienen otro hex. El nombre nuevo conserva el valor.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--chart-ink` | `#1C1B19` | Tinta de serie, título de sección y botón primario sobre Cabina |
+| `--chart-muted` | `#8D887D` | Serie secundaria y texto terciario de gráfica |
+| `--chart-gold` | `#B8860B` | Oro de compliance y de la serie FTL |
+| `--chart-silver` | `#A5A5A5` | Barra plata |
+| `--error-ink` | `#A8332B` | Texto de error ya aprobado |
+| `--error-wash` | `#F6E3DF` | Fondo de ese error |
+| `--on-ink` | `#F4F1E8` | Texto crema sobre tinta |
+| `--warm-paper` | `#F4F1EA` | Papel del acceso y trama clara |
+| `--quote-ink` | `#1C1B19` o `#EDEEF0` | Texto del formulario. La piel pública lo pasa a Grafito; la de plataforma, a Cabina |
+
+El resto de las series (mapa, facturación, estados) está en `web/src/styles/cabina-tokens.css` con el mismo hex de antes. Una opción de ECharts puede repetir ese hex porque el canvas no acepta `var()`. Un hex que no esté en ese archivo hace fallar `check:design`.
+
 ## 2. Tipografía
 
 **Familias:** IBM Plex Sans (400, 500, 600 y 700) para todo el texto. IBM Plex Mono (400 y 500) solo para identificadores: números de cotización, SKU, ubicaciones, atajos de teclado y código. En Next.js se cargan con `next/font/google`.
@@ -90,7 +110,7 @@ Ajustes globales: `-webkit-font-smoothing: antialiased`, `font-feature-settings:
 | `body` | 13 / 1.45 | 400 | 0 | Texto base, celdas de tabla |
 | `label` | 12.5 / 1.4 | 500, `--t2` | 0 | Etiquetas, tabs, segmentos |
 | `caption` | 11.5 / 1.4 | 400, `--t3` | 0 | Ayudas, notas bajo KPI, ejes |
-| `table-head` | 12 / 1 | 600, `--th-tx` sobre `--th-bg` | 0 | Encabezado de tabla |
+| `table-head` | 12 / 1 | 600, `#FDD402` sobre `--th-bg` | 0 | Encabezado de tabla |
 | `mono` | 12 / 1.4 | 400–500 | −0.01em | Identificadores |
 
 ### 2.2 Escala de la página pública (Grafito oscuro)

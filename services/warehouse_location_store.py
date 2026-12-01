@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -11,10 +10,10 @@ from psycopg2.extras import execute_values
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from qct.modules.warehouse.api import rack_match
 from services.database import engine
 
 WAREHOUSE_ID = 3
-_RACK_LOCATION = re.compile(r"^([A-Z]+)-(\d{2})-([A-Z]\d+)$")
 _SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "089_warehouse_location.sql"
 _INSERT_SQL = """
 INSERT INTO warehouse_location (
@@ -51,11 +50,12 @@ def summarize_rack_aisles(names: list[str]) -> list[dict[str, Any]]:
     levels: dict[str, set[str]] = {}
     counts: dict[str, int] = {}
     for raw in names:
-        match = _RACK_LOCATION.match(raw.strip().upper())
-        if match is None:
+        parsed = rack_match(raw)
+        if parsed is None:
             continue
-        aisle_id, rack_text, level = match.groups()
-        racks.setdefault(aisle_id, set()).add(int(rack_text))
+        aisle_id, column, letter, digit = parsed
+        level = f"{letter}{digit}"
+        racks.setdefault(aisle_id, set()).add(column)
         levels.setdefault(aisle_id, set()).add(level)
         counts[aisle_id] = counts.get(aisle_id, 0) + 1
 

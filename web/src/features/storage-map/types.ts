@@ -13,6 +13,8 @@ export type OccupiedSlot = {
   column: number;
   level: string;
   lines: OccupancyLine[];
+  dominantClient?: string;
+  multiSku?: boolean;
 };
 
 export type AisleClientShare = {
@@ -40,6 +42,11 @@ export type AisleOccupancy = {
 export type WarehouseOccupancy = {
   etlDate: string | null;
   occupiedCount: number;
+  occupancyPct?: number | null;
+  freeCount?: number | null;
+  rackCount?: number | null;
+  multiSkuCount?: number | null;
+  clients?: Array<{ client: string; locations: number }>;
   aisles: AisleOccupancy[];
   slots: OccupiedSlot[];
 };

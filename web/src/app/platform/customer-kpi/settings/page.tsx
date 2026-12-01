@@ -1,6 +1,4 @@
-"use client";
-
-import CustomerKpiSettingsPage from "@/components/kpi/CustomerKpiSettingsPage";
+import { CustomerKpiSettingsPage } from "@/features/customer-kpi";
 
 export default function CustomerKpiSettingsRoute() {
   return <CustomerKpiSettingsPage />;

@@ -1,6 +1,4 @@
-"use client";
-
-import TransportQuoteNotifications from "@/components/brokerage/TransportQuoteNotifications";
+import { TransportQuoteNotifications } from "@/features/transport";
 
 export default function TransportSettingsPage() {
   return <TransportQuoteNotifications />;

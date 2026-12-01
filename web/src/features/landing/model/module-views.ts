@@ -1,22 +1,9 @@
 /**
- * Por validar: las imágenes de views/ son capturas de ejemplo.
- * Hay que reemplazarlas por capturas reales sin datos internos:
- * - views/wh_out.jpg — salida de almacén
- * - views/wh_in.jpg — entrada de almacén
- * - views/wh_rep.jpg — reposición
- * - views/wh_pick.jpg — picking
- * - views/kpi_in.jpg — KPI inbound
- * - views/kpi_out.jpg — KPI outbound
- * - views/kpi_vol.jpg — volumen
- * - views/kpi_vsm.jpg — value stream
- * - views/fin_budget.jpg — presupuesto
- * - views/fin_ytd.jpg — año a la fecha
- * - views/fin_bill.jpg — facturación
- * - views/com_funnel.jpg — embudo comercial
- * - views/com_pipe.jpg — pipeline
- * - views/com_won.jpg — ganados
- * - views/com_prio.jpg — prioridad
- * El tablero de Finanzas usa /images/landing/finanzas.jpg, fuera de views/.
+ * Por validar: las 20 imágenes son ilustraciones con datos ficticios,
+ * en inglés para ambos idiomas. Hay que reemplazarlas por capturas reales:
+ * plat_center, plat_transport, wh_inbound_asn, wh_picking, wh_outbound, wh_doors,
+ * wh_inventory, kpi_in, kpi_out, kpi_vol, kpi_vsm, fin_dashboard, fin_projections,
+ * fin_budget, fin_ytd, fin_bill, com_funnel, com_pipe, com_won, com_prio.
  */
 export type ModuleOwnerId = "alfonso" | "yesnery" | "mauricio";
 
@@ -25,13 +12,12 @@ export type ModuleViewDef = {
   textKey: string;
   url: string;
   image?: string;
-  durationMs?: number;
-  tour?: boolean;
 };
 
 export type ModuleSectionDef = {
   id: string;
   wordKey: string;
+  titleKey: string;
   leadKey: string;
   owner: ModuleOwnerId;
   views: ModuleViewDef[];
@@ -64,19 +50,21 @@ export const MODULE_SECTIONS: ModuleSectionDef[] = [
   {
     id: "m-wh",
     wordKey: "landing.stage.modules.warehouse.word",
+    titleKey: "landing.stage.modules.warehouse.title",
     leadKey: "landing.stage.modules.warehouse.lead",
     owner: "alfonso",
     views: [
-      { titleKey: `${warehouse}.map.title`, textKey: `${warehouse}.map.text`, url: "warehouse/storage", durationMs: 15200, tour: true },
-      { titleKey: `${warehouse}.out.title`, textKey: `${warehouse}.out.text`, url: "operational-overview?view=out", image: "/images/landing/views/wh_out.jpg" },
-      { titleKey: `${warehouse}.in.title`, textKey: `${warehouse}.in.text`, url: "operational-overview?view=in", image: "/images/landing/views/wh_in.jpg" },
-      { titleKey: `${warehouse}.replenishment.title`, textKey: `${warehouse}.replenishment.text`, url: "operational-overview?view=replenishment", image: "/images/landing/views/wh_rep.jpg" },
-      { titleKey: `${warehouse}.picking.title`, textKey: `${warehouse}.picking.text`, url: "operational-overview?view=picking", image: "/images/landing/views/wh_pick.jpg" },
+      { titleKey: `${warehouse}.inbound.title`, textKey: `${warehouse}.inbound.text`, url: "warehouse/receiving", image: "/images/landing/views/wh_inbound_asn.jpg" },
+      { titleKey: `${warehouse}.picking.title`, textKey: `${warehouse}.picking.text`, url: "operational-overview?view=picking", image: "/images/landing/views/wh_picking.jpg" },
+      { titleKey: `${warehouse}.outbound.title`, textKey: `${warehouse}.outbound.text`, url: "operational-overview?view=out", image: "/images/landing/views/wh_outbound.jpg" },
+      { titleKey: `${warehouse}.doors.title`, textKey: `${warehouse}.doors.text`, url: "warehouse/receiving/dashboard", image: "/images/landing/views/wh_doors.jpg" },
+      { titleKey: `${warehouse}.inventory.title`, textKey: `${warehouse}.inventory.text`, url: "warehouse/storage", image: "/images/landing/views/wh_inventory.jpg" },
     ],
   },
   {
     id: "m-kpi",
     wordKey: "landing.stage.modules.kpis.word",
+    titleKey: "landing.stage.modules.kpis.title",
     leadKey: "landing.stage.modules.kpis.lead",
     owner: "alfonso",
     views: [
@@ -89,10 +77,12 @@ export const MODULE_SECTIONS: ModuleSectionDef[] = [
   {
     id: "m-fin",
     wordKey: "landing.stage.modules.finance.word",
+    titleKey: "landing.stage.modules.finance.title",
     leadKey: "landing.stage.modules.finance.lead",
     owner: "yesnery",
     views: [
-      { titleKey: `${finance}.dashboard.title`, textKey: `${finance}.dashboard.text`, url: "finances/dashboard", image: "/images/landing/finanzas.jpg" },
+      { titleKey: `${finance}.dashboard.title`, textKey: `${finance}.dashboard.text`, url: "finances/dashboard", image: "/images/landing/views/fin_dashboard.jpg" },
+      { titleKey: `${finance}.projections.title`, textKey: `${finance}.projections.text`, url: "finances/dashboard?tab=projections", image: "/images/landing/views/fin_projections.jpg" },
       { titleKey: `${finance}.budget.title`, textKey: `${finance}.budget.text`, url: "finances/dashboard?tab=budget", image: "/images/landing/views/fin_budget.jpg" },
       { titleKey: `${finance}.ytd.title`, textKey: `${finance}.ytd.text`, url: "finances/dashboard?tab=ytd", image: "/images/landing/views/fin_ytd.jpg" },
       { titleKey: `${finance}.billing.title`, textKey: `${finance}.billing.text`, url: "finances/billing", image: "/images/landing/views/fin_bill.jpg" },
@@ -101,6 +91,7 @@ export const MODULE_SECTIONS: ModuleSectionDef[] = [
   {
     id: "m-com",
     wordKey: "landing.stage.modules.commercial.word",
+    titleKey: "landing.stage.modules.commercial.title",
     leadKey: "landing.stage.modules.commercial.lead",
     owner: "mauricio",
     views: [

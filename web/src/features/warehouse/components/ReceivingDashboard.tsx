@@ -1,19 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ClipboardList, PackageOpen, RotateCcw, TriangleAlert } from "lucide-react";
+import { ClipboardList, Download, PackageOpen, RotateCcw, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { ReceivingChrome } from "@/features/warehouse/components/ReceivingChrome";
+import { priorityTone, statusTone } from "@/features/warehouse/components/receiving-tones";
 import { useReceivingDashboard } from "@/features/warehouse/hooks/useReceiving";
 import { formatCount, formatDockHour, formatOperationalDate, formatUnits } from "@/features/warehouse/model/format";
-import type { DashboardTableRow, DockHour, ReceivingDashboard, StatusSlice } from "@/features/warehouse/model/dashboard";
-import { ReceivingFrame } from "@/features/warehouse/components/ReceivingFrame";
-import { KpiCard, KpiCardSkeleton } from "@/shared/ui/kpi-card";
-import { SectionTitle } from "@/shared/ui/section-title";
-import { PanelCard } from "@/shared/ui/panel-card";
-import { StatusBadge, type BadgeTone } from "@/shared/ui/status-badge";
-import { EmptyState, ErrorState } from "@/shared/ui/state-message";
+import type { DashboardTableRow, ReceivingDashboard, StatusSlice } from "@/features/warehouse/model/dashboard";
+import { Button } from "@/shared/ui/button";
+import { ChartCard } from "@/shared/ui/chart-card";
 import { FixedTable, type FixedColumn } from "@/shared/ui/fixed-table";
+import { KpiCard, KpiCardSkeleton } from "@/shared/ui/kpi-card";
+import { PanelCard } from "@/shared/ui/panel-card";
+import { SectionTitle } from "@/shared/ui/section-title";
+import { SegmentedControl } from "@/shared/ui/segmented-control";
+import { StatusBadge } from "@/shared/ui/status-badge";
+import { BlockSkeleton, EmptyState, ErrorState } from "@/shared/ui/state-message";
 
 const RECEIPTS = "/platform/warehouse/receiving/receipts";
 const TONE_CLASS: Record<StatusSlice["tone"], string> = {
@@ -22,7 +26,7 @@ const TONE_CLASS: Record<StatusSlice["tone"], string> = {
   neg: "bg-cabina-neg",
   info: "bg-cabina-info",
   warn: "bg-cabina-warn",
-  compare: "bg-cabina-chart",
+  compare: "bg-cabina-chart-compare",
 };
 
 export function ReceivingDashboardPage() {
@@ -38,14 +42,34 @@ export function ReceivingDashboardPage() {
 
   const data = board.data;
   return (
-    <ReceivingFrame
+    <ReceivingChrome
       title={t("receiving.dashboard.title")}
       subtitle={t("receiving.dashboard.subtitle")}
-      dataAsOf={data ? `${t("receiving.dashboard.dataAsOf")} ${formatOperationalDate(data.measured_on, locale)}` : undefined}
-      onExport={data ? () => exportWaiting(data.waiting) : undefined}
+      dataAsOfLabel={data ? t("receiving.dashboard.dataAsOf") : undefined}
+      dataAsOf={data ? formatOperationalDate(data.measured_on, locale) : undefined}
+      actions={
+        <>
+          <SegmentedControl
+            label={t("receiving.dashboard.today")}
+            value="today"
+            disabledIds={["month", "year"]}
+            options={[
+              { id: "today", label: t("receiving.dashboard.today") },
+              { id: "month", label: t("receiving.dashboard.month") },
+              { id: "year", label: t("receiving.dashboard.year") },
+            ]}
+            onChange={() => undefined}
+          />
+          {data ? (
+            <Button variant="secondary" icon={<Download className="h-3.5 w-3.5" aria-hidden />} onClick={() => exportWaiting(data.waiting)}>
+              {t("receiving.dashboard.export")}
+            </Button>
+          ) : null}
+        </>
+      }
     >
-      {board.isLoading ? <DashboardSkeleton /> : null}
-      {board.error ? (
+      {board.isLoading && !data ? <DashboardSkeleton /> : null}
+      {board.error && !data ? (
         <ErrorState
           title={t("receiving.dashboard.loadError")}
           detail={t("receiving.dashboard.emptyNext")}
@@ -54,7 +78,7 @@ export function ReceivingDashboardPage() {
         />
       ) : null}
       {data ? <DashboardBody data={data} /> : null}
-    </ReceivingFrame>
+    </ReceivingChrome>
   );
 }
 
@@ -79,12 +103,17 @@ function DashboardBody({ data }: { data: ReceivingDashboard }) {
             <PanelCard title={t("receiving.dashboard.statusDistribution")} aside={<span>{formatCount(total, locale)} {t("receiving.dashboard.orders")}</span>}>
               {total === 0 ? <EmptyState title={t("receiving.dashboard.emptyReceipts")} detail={t("receiving.dashboard.emptyNext")} /> : <StatusDistribution items={data.statuses} total={total} />}
             </PanelCard>
-            <PanelCard
+            <ChartCard
               title={t("receiving.dashboard.dockByHour")}
-              aside={<ChartLegend expected={t("receiving.dashboard.expected")} booked={t("receiving.dashboard.booked")} />}
-            >
-              {dockEmpty ? <EmptyState title={t("receiving.dashboard.emptyChart")} detail={t("receiving.dashboard.emptyNext")} /> : <DockChart hours={data.hours} locale={locale} />}
-            </PanelCard>
+              categories={data.hours.map((hour) => formatDockHour(hour.hour, locale))}
+              series={[
+                { name: t("receiving.dashboard.expected"), kind: "bar", role: "primary", data: data.hours.map((hour) => hour.expected) },
+                { name: t("receiving.dashboard.booked"), kind: "bar", role: "compare", data: data.hours.map((hour) => hour.booked) },
+              ]}
+              state={dockEmpty ? "empty" : "ready"}
+              emptyTitle={t("receiving.dashboard.emptyChart")}
+              emptyDetail={t("receiving.dashboard.emptyNext")}
+            />
           </div>
         </div>
         <div>
@@ -103,7 +132,11 @@ function DashboardBody({ data }: { data: ReceivingDashboard }) {
         <div>
           <SectionTitle title={t("receiving.dashboard.returns")} count={`${formatCount(data.returns, locale)} ASN`} href={RECEIPTS} linkLabel={t("receiving.dashboard.openLink")} />
           <PanelCard title={t("receiving.dashboard.asnAndReturns")}>
-            {data.open_receipts === 0 ? <EmptyState title={t("receiving.dashboard.emptyReceipts")} detail={t("receiving.dashboard.emptyNext")} /> : <KindDonut asn={data.asn_count} returns={data.returns} />}
+            {data.open_receipts === 0 ? (
+              <EmptyState title={t("receiving.dashboard.emptyReceipts")} detail={t("receiving.dashboard.emptyNext")} />
+            ) : (
+              <KindDonut asn={data.asn_count} returns={data.returns} asnLabel={t("receiving.dashboard.asn")} returnsLabel={t("receiving.dashboard.returns")} />
+            )}
           </PanelCard>
         </div>
         <div>
@@ -121,9 +154,9 @@ function StatusDistribution({ items, total }: { items: StatusSlice[]; total: num
   const { locale } = useTranslation();
   return (
     <div className="px-4 py-4">
-      <div className="flex h-3.5 overflow-hidden rounded-full bg-cabina-s3">
+      <div className="flex h-3.5 overflow-hidden rounded-full bg-cabina-s3" role="img" aria-label={items.map((item) => `${item.label} ${item.asn_count}`).join(", ")}>
         {items.map((item) => (
-          <span key={item.status_key} className={TONE_CLASS[item.tone]} style={{ width: `${(item.asn_count / total) * 100}%` }} title={item.label} />
+          <span key={item.status_key} className={TONE_CLASS[item.tone]} style={{ width: `${(item.asn_count / total) * 100}%` }} />
         ))}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -141,60 +174,42 @@ function StatusDistribution({ items, total }: { items: StatusSlice[]; total: num
   );
 }
 
-function DockChart({ hours, locale }: { hours: DockHour[]; locale: string }) {
-  const peak = Math.max(1, ...hours.flatMap((hour) => [hour.expected, hour.booked]));
-  return (
-    <div className="px-4 py-4">
-      <div className="flex h-40 items-end gap-2 border-b border-cabina-b1">
-        {hours.map((hour) => (
-          <div key={hour.hour} className="flex h-full flex-1 items-end justify-center gap-0.5">
-            <span className="w-1.5 rounded-t-sm bg-cabina-y" style={{ height: `${(hour.expected / peak) * 100}%` }} />
-            <span className="w-1.5 rounded-t-sm bg-cabina-chart" style={{ height: `${(hour.booked / peak) * 100}%` }} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1 flex gap-2">
-        {hours.map((hour) => (
-          <span key={hour.hour} className="flex-1 text-center text-[10.5px] text-cabina-t3">{formatDockHour(hour.hour, locale)}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function KindDonut({ asn, returns }: { asn: number; returns: number }) {
+function KindDonut({ asn, returns, asnLabel, returnsLabel }: { asn: number; returns: number; asnLabel: string; returnsLabel: string }) {
   const { locale } = useTranslation();
   const total = Math.max(asn + returns, 1);
   const returnsShare = returns / total;
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   return (
-    <div className="flex items-center justify-center gap-8 px-4 py-6">
-      <svg viewBox="0 0 120 120" className="h-36 w-36" role="img">
+    <div className="flex flex-wrap items-center justify-center gap-8 px-4 py-6">
+      <svg viewBox="0 0 120 120" className="h-36 w-36" role="img" aria-label={`${asnLabel} ${formatCount(asn, locale)}, ${returnsLabel} ${formatCount(returns, locale)}`}>
         <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--chart-compare)" strokeWidth="16" />
         <circle
           cx="60"
           cy="60"
           r={radius}
           fill="none"
-          stroke="var(--y)"
+          stroke="var(--chart-primary)"
           strokeWidth="16"
           strokeDasharray={`${circumference * returnsShare} ${circumference}`}
           strokeLinecap="butt"
           transform="rotate(-90 60 60)"
         />
-        <text x="60" y="64" textAnchor="middle" className="fill-cabina-t1 text-[24px] font-semibold">{formatCount(asn + returns, locale)}</text>
+        <text x="60" y="64" textAnchor="middle" fill="var(--t1)" className="text-[24px] font-semibold">
+          {formatCount(asn + returns, locale)}
+        </text>
       </svg>
+      <ul className="grid gap-2 text-[13px] text-cabina-t1">
+        <li className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-[2px] bg-cabina-chart-compare" aria-hidden />
+          {asnLabel} <span className="font-semibold tabular-nums">{formatCount(asn, locale)}</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-[2px] bg-cabina-chart-primary" aria-hidden />
+          {returnsLabel} <span className="font-semibold tabular-nums">{formatCount(returns, locale)}</span>
+        </li>
+      </ul>
     </div>
-  );
-}
-
-function ChartLegend({ expected, booked }: { expected: string; booked: string }) {
-  return (
-    <>
-      <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-[2px] bg-cabina-y" aria-hidden />{expected}</span>
-      <span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-[2px] bg-cabina-chart" aria-hidden />{booked}</span>
-    </>
   );
 }
 
@@ -203,26 +218,28 @@ function tableColumns(t: (key: string) => string, locale: string): FixedColumn<D
     { id: "asn", header: t("receiving.dashboard.asn"), mono: true, render: (row) => String(row.asn_id) },
     { id: "client", header: t("receiving.dashboard.client"), render: (row) => row.client_short_name ?? "" },
     { id: "priority", header: t("receiving.dashboard.priority"), render: (row) => <StatusBadge label={row.priority} tone={priorityTone(row.priority)} /> },
-    { id: "status", header: t("receiving.dashboard.status"), render: (row) => <StatusBadge label={row.status_name} tone="n" /> },
+    { id: "status", header: t("receiving.dashboard.status"), render: (row) => <StatusBadge label={row.status_name} tone={statusTone(row.status_name)} /> },
     { id: "waiting", header: t("receiving.dashboard.waiting"), numeric: true, render: (row) => row.waiting_days == null ? "" : `${formatCount(row.waiting_days, locale)} ${t("receiving.dashboard.days")}` },
   ];
 }
 
-function priorityTone(priority: string): BadgeTone {
-  if (priority === "Urgent") return "neg";
-  if (priority === "P1") return "warn";
-  if (priority === "Validate") return "y";
-  if (priority === "Pending Arrive") return "info";
-  return "n";
-}
-
 function DashboardSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-hidden>
-      <KpiCardSkeleton />
-      <KpiCardSkeleton />
-      <KpiCardSkeleton />
-      <KpiCardSkeleton />
+    <div aria-hidden>
+      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCardSkeleton />
+        <KpiCardSkeleton />
+        <KpiCardSkeleton />
+        <KpiCardSkeleton />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_520px]">
+        <BlockSkeleton />
+        <BlockSkeleton />
+      </div>
+      <div className="mt-[26px] grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_520px]">
+        <BlockSkeleton />
+        <BlockSkeleton />
+      </div>
     </div>
   );
 }

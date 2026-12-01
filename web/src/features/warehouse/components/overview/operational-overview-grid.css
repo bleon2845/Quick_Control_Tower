@@ -1,0 +1,208 @@
+.ops-table-panel-body,
+.ops-overview-grid-scroll,
+.ops-overview-grid .ag-root-wrapper,
+.ops-overview-grid .ag-body-horizontal-scroll,
+.ops-overview-grid .ag-body-vertical-scroll,
+.ops-overview-grid .ag-horizontal-left-spacer,
+.ops-overview-grid .ag-horizontal-right-spacer {
+  background: var(--s1);
+  background-color: var(--s1);
+}
+
+.ops-overview-grid-scroll,
+.ops-overview-grid .ag-body-horizontal-scroll,
+.ops-overview-grid .ag-body-vertical-scroll {
+  scrollbar-color: var(--b2) var(--s1);
+}
+
+.ops-table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--b1);
+  border-radius: 6px;
+  background: var(--s1);
+}
+
+.ops-status-group + .ops-status-group {
+  border-top: 1px solid var(--b1);
+}
+
+.ops-table-group-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  background: var(--s2);
+  border-bottom: 1px solid var(--b1);
+  transition: background-color 0.15s ease;
+}
+
+.ops-table-group-button:hover {
+  background: var(--s3);
+}
+
+.ops-table-group-label {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--t1);
+}
+
+.ops-table-group-meta {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--t2);
+}
+
+.ops-overview-grid-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.ops-overview-grid.ag-theme-alpine {
+  --ag-background-color: var(--s1);
+  --ag-header-background-color: var(--th-bg);
+  --ag-header-foreground-color: var(--th-tx);
+  --ag-odd-row-background-color: var(--s1);
+  --ag-row-hover-color: var(--s3);
+  --ag-border-color: var(--b1);
+  --ag-foreground-color: var(--t1);
+  --ag-secondary-foreground-color: var(--t2);
+  --ag-font-size: 0.75rem;
+  --ag-font-family: var(--font-inter), system-ui, sans-serif;
+  --ag-grid-size: 6px;
+  --ag-selected-row-background-color: var(--y-soft);
+  --ag-input-focus-border-color: var(--t1);
+  background-color: var(--s1);
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.ops-overview-grid .ag-root-wrapper {
+  border-radius: 0;
+}
+
+.ops-overview-grid .ag-header {
+  background-color: var(--th-bg) !important;
+  border-bottom: 2px solid var(--th-accent) !important;
+}
+
+.ops-overview-grid .ag-header-row {
+  background-color: var(--th-bg) !important;
+}
+
+.ops-overview-grid .ag-header-cell {
+  background-color: var(--th-bg) !important;
+  color: var(--th-tx) !important;
+  border-right: 1px solid var(--chart-compare) !important;
+}
+
+.ops-overview-grid .ag-header-cell-label,
+.ops-overview-grid .ag-header-cell-text {
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: var(--th-tx) !important;
+}
+
+.ops-overview-grid .ag-header-cell-menu-button,
+.ops-overview-grid .ag-header-icon,
+.ops-overview-grid .ag-icon {
+  color: var(--th-tx) !important;
+}
+
+.ops-overview-grid .ag-header-cell:hover,
+.ops-overview-grid .ag-header-active {
+  background-color: var(--chart-compare) !important;
+  color: var(--th-tx) !important;
+}
+
+.ops-overview-grid .ag-header-cell:hover .ag-header-cell-label,
+.ops-overview-grid .ag-header-cell:hover .ag-header-cell-text,
+.ops-overview-grid .ag-header-active .ag-header-cell-label,
+.ops-overview-grid .ag-header-active .ag-header-cell-text,
+.ops-overview-grid .ag-header-cell:hover .ag-header-icon,
+.ops-overview-grid .ag-header-cell:hover .ag-icon,
+.ops-overview-grid .ag-header-active .ag-header-icon,
+.ops-overview-grid .ag-header-active .ag-icon {
+  color: var(--th-tx) !important;
+}
+
+.ops-overview-grid .ag-body-viewport,
+.ops-overview-grid .ag-center-cols-viewport,
+.ops-overview-grid .ag-body-horizontal-scroll-viewport {
+  background-color: var(--s1) !important;
+}
+
+.ops-overview-grid .ag-row,
+.ops-overview-grid .ag-row-odd {
+  background-color: var(--s1);
+  border-bottom: 1px solid var(--b1);
+}
+
+.ops-overview-grid .ag-row-hover {
+  background-color: var(--s3) !important;
+}
+
+.ops-overview-grid .ag-row-selected {
+  background-color: var(--y-soft) !important;
+}
+
+.ops-overview-grid .ag-cell {
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+  border-right: 1px solid var(--s3);
+  color: var(--t1);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+
+.ops-overview-grid .ag-cell.ops-grid-cell-danger,
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-red,
+.ops-grid-cell-danger,
+.ops-grid-cell-priority-red {
+  background-color: color-mix(in srgb, var(--neg) 14%, white) !important;
+  color: var(--neg) !important;
+  font-weight: 600;
+}
+
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-yellow,
+.ops-grid-cell-priority-yellow {
+  background-color: var(--y-soft) !important;
+  color: var(--y-ink) !important;
+  font-weight: 600;
+}
+
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-green,
+.ops-grid-cell-priority-green {
+  background-color: color-mix(in srgb, var(--pos) 14%, white) !important;
+  color: var(--pos) !important;
+  font-weight: 600;
+}
+
+.ops-overview-grid .ag-cell.ops-grid-cell-priority-orange,
+.ops-grid-cell-priority-orange {
+  background-color: color-mix(in srgb, var(--warn) 16%, white) !important;
+  color: var(--warn) !important;
+  font-weight: 600;
+}
+
+.ops-grid-empty {
+  color: var(--t2);
+  font-size: 0.875rem;
+  padding: 1.5rem;
+  background: var(--s1);
+}

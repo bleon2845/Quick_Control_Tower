@@ -39,9 +39,15 @@ Job semanal: `services/etl/sync_easypost_weekly_rates.py` → cotiza toda la mae
 ## Frontend
 
 - Ruta: `web/src/app/platform/rates/page.tsx`
-- Componente: `web/src/components/rates/RatesPage.tsx`
+- Componente: `web/src/features/rates/`
 - Cliente API: `web/src/lib/api.ts`, SSE: `web/src/lib/ratesStream.ts`
 
 ## Diseño
 
-La página vive dentro de `AppShell` (`data-theme="ledger"`). Encabezado `ModulePageHeader`. El marco de `RatesModuleFrame` sigue el chrome de [page-ui.md](../platform/page-ui.md).
+La página vive en `web/src/features/rates/` dentro de `AppShell` (`data-theme="cabina"`).
+
+## Avance de la corrida
+
+El evento SSE `progress` trae `done`, `total` y `pct`. El porcentaje es `min(100, redondeo(hechos / total × 100))`. Si el total es 0, `pct` es 0. La regla está en `qct/modules/rates/`.
+
+El stream responde `Cache-Control: no-cache`. `RATES_PAYLOAD_VERSION` es `progress-1` (`qct/modules/rates/api.py`). Una caché de respuesta futura debe incluir esa versión.

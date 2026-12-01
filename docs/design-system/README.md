@@ -23,9 +23,10 @@ En las dos variantes, el amarillo Quick `#FDD402` se reserva para la acción pri
 | [PROMPT-MIGRACION-PLATAFORMA.md](PROMPT-MIGRACION-PLATAFORMA.md) | Fases y prompts para migrar las páginas de `/platform/*` a Cabina clara, página por página |
 
 **Cambios recientes**
+- Migración a Cabina clara terminada el 2026-11-27. La plataforma usa `data-theme="cabina"`. Grafito sigue en la página pública, el acceso y la cotización pública.
+- 2026-11-26: al revisar Finanzas, el título de columna pasa a `#E6E8EB` (`--th-tx`) sobre `#1F232A`. El amarillo queda solo en la línea de 2 px. El orden de la página, las columnas, las etiquetas y los colores de serie de una pantalla existente se conservan. El detalle está en [PROMPT-MIGRACION-PLATAFORMA.md](PROMPT-MIGRACION-PLATAFORMA.md).
 - 2026-11-24: el encabezado de tabla pasa a tinta + amarillo corporativo (`--th-*`). Se reemplaza el encabezado gris claro anterior.
 - 2026-11-24: se aprueba la división en secciones con título (Titled Sections) para las páginas de módulo: `h2` de 17 px con marca amarilla, línea y enlace a la página de detalle.
-- Las vistas de `web/img/views/*.jpg` sirven como referencia de estructura. Sus títulos de tarjeta y encabezados de tabla son anteriores a estas reglas; en caso de diferencia, mandan las láminas de `img/`.
 
 ## Láminas de componentes (estándar visual)
 
@@ -60,4 +61,4 @@ Las imágenes están en `design-proposals/ct-cabina-2026-11/`:
 
 - Los tokens viven en `tokens.css` y se exponen a Tailwind en `web/tailwind.config.js` (ver la sección 9 de [01-fundamentos.md](01-fundamentos.md)).
 - Los componentes sin lógica de negocio van en `web/src/shared/ui/`. Los de un módulo, en `web/src/features/<modulo>/components/`, como indica `docs/architecture/target-architecture.md`.
-- Este sistema reemplaza progresivamente al tema Ledger (`[data-theme="ledger"]`). Mientras convivan, una página usa un solo tema, sin mezclar.
+- Migración a Cabina clara terminada el 2026-11-27. `/platform/*` usa `data-theme="cabina"`. `web/src/components/` ya no existe. El formulario de cotización usa tokens `--quote-*`: Grafito en la piel pública y Cabina en la de plataforma. Grafito no cambia.

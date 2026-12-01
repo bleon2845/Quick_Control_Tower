@@ -971,6 +971,7 @@ export type GeneralTariffSummary = {
   weeks: { start: string; end: string; label: string }[];
   items: { service: string; item: string; fee: number | null; weeks: GeneralTariffWeekCell[] }[];
   cards: { label: string; lines: { item: string; cost: number | null }[] }[];
+  monthCard?: { label: string; lines: { item: string; cost: number | null }[] };
 };
 
 export async function apiGetGeneralTariff(

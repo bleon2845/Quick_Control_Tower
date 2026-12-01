@@ -65,7 +65,8 @@ export const PUBLIC_MENU: PublicMenuItem[] = [
 ];
 
 export const PUBLIC_QUICK_LINKS = [
-  { href: "#red", labelKey: "landing.chrome.quick.serviceMap", contextKey: "landing.chrome.menu.transportation.name" },
-  { href: "#m-wh", labelKey: "landing.chrome.quick.warehouseMap", contextKey: "landing.chrome.menu.warehouse.name" },
-  { href: "#m-com", labelKey: "landing.chrome.quick.dealTracking", contextKey: "landing.chrome.menu.commercial.name" },
+  { href: "#plataforma", labelKey: "landing.chrome.quick.overview" },
+  { href: "#red", labelKey: "landing.chrome.quick.coverage" },
+  { href: "#m-wh", labelKey: "landing.chrome.quick.warehouse" },
+  { href: "#ecosistema", labelKey: "landing.chrome.quick.how" },
 ] as const;

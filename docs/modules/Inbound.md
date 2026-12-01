@@ -1,5 +1,7 @@
 # Inbound
 
+La interfaz está en `web/src/features/customer-kpi/`. Las rutas `web/src/components/` citadas abajo son el código anterior y ya no existen.
+
 ## Índice
 
 1. [Introducción](#1-introducción)
@@ -191,7 +193,7 @@ flowchart TB
 | **Pandas** | Transformaciones, filtros, agregaciones | Análisis tabular eficiente |
 | **SQLAlchemy** | Acceso PostgreSQL en ETL y servicios | ORM/query layer estándar |
 | **PostgreSQL** | Tablas list, analytics, layers, MVs, snapshots | Base de datos operacional |
-| **Redis** | Caché JSON de respuestas KPI (`response_cache.py`) | TTL 300s; fallback a memoria local |
+| **Redis** | Caché JSON de respuestas KPI (`response_cache.py`) | TTL 300s; fallback a memoria local. La clave y el snapshot llevan `KPI_PAYLOAD_VERSION` (`in-full-received-1`): un despliegue con estados de cumplimiento deja de leer el JSON anterior |
 | **SSE** | `GET /api/kpi/inbound/stream` | Entrega progresiva sin bloquear UI |
 | **Node.js** | Runtime build/dev Next.js | Toolchain frontend |
 | **Mintsoft REST API** | Fuente de ASNs (`/api/ASN/List`) | Sistema WMS autoritativo |
