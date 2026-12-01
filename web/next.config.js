@@ -1,4 +1,10 @@
 /** @type {import('next').NextConfig} */
+const { readMeasurement } = require("./src/shared/config/measurement");
+const measurement = readMeasurement(
+  process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
+  process.env.NEXT_PUBLIC_PRIVACY_URL,
+);
+
 const apiBackend = (
   process.env.API_BACKEND_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
@@ -7,7 +13,7 @@ const apiBackend = (
 
 const isProd = process.env.NODE_ENV === "production";
 
-function buildContentSecurityPolicy() {
+function buildContentSecurityPolicy(allowGoogle) {
   const connect = new Set(["'self'", apiBackend]);
   const publicApi = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
   if (publicApi) connect.add(publicApi);
@@ -21,15 +27,21 @@ function buildContentSecurityPolicy() {
   }
 
   // Next.js hydration needs 'unsafe-inline' for scripts; 'unsafe-eval' only in dev (HMR).
-  const scriptSrc = isProd
-    ? "'self' 'unsafe-inline'"
-    : "'self' 'unsafe-inline' 'unsafe-eval'";
+  const scriptSrc = [isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'"];
+  const imgSrc = ["'self'", "data:", "blob:"];
+  if (allowGoogle) {
+    scriptSrc.push("https://www.googletagmanager.com");
+    connect.add("https://*.google-analytics.com");
+    connect.add("https://*.analytics.google.com");
+    connect.add("https://www.googletagmanager.com");
+    imgSrc.push("https://*.google-analytics.com", "https://www.googletagmanager.com");
+  }
 
   return [
     "default-src 'self'",
-    `script-src ${scriptSrc}`,
+    `script-src ${scriptSrc.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src ${imgSrc.join(" ")}`,
     "font-src 'self' data:",
     `connect-src ${[...connect].join(" ")}`,
     "frame-ancestors 'none'",
@@ -51,8 +63,18 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "geolocation=(), camera=(), microphone=()",
   },
-  { key: "Content-Security-Policy", value: buildContentSecurityPolicy() },
 ];
+
+const strictCsp = { key: "Content-Security-Policy", value: buildContentSecurityPolicy(false) };
+const publicCsp = {
+  key: "Content-Security-Policy",
+  value: buildContentSecurityPolicy(measurement !== null),
+};
+const robotsTag = { key: "X-Robots-Tag", value: "noindex, nofollow" };
+
+function privateHeaders(source) {
+  return { source, headers: [robotsTag, strictCsp] };
+}
 
 const nextConfig = {
   reactStrictMode: true,
@@ -75,10 +97,19 @@ const nextConfig = {
   },
   async headers() {
     return [
-      {
-        source: "/:path*",
-        headers: securityHeaders,
-      },
+      { source: "/:path*", headers: [...securityHeaders, strictCsp] },
+      { source: "/", headers: [publicCsp] },
+      { source: "/es", headers: [publicCsp] },
+      privateHeaders("/platform"),
+      privateHeaders("/platform/:path*"),
+      privateHeaders("/auth"),
+      privateHeaders("/auth/:path*"),
+      privateHeaders("/dashboard"),
+      privateHeaders("/dashboard/:path*"),
+      privateHeaders("/quotes"),
+      privateHeaders("/quotes/:path*"),
+      privateHeaders("/qct-api"),
+      privateHeaders("/qct-api/:path*"),
     ];
   },
   // Solo para build Docker (DOCKER_BUILD=1); en local evita conflictos con .next/OneDrive

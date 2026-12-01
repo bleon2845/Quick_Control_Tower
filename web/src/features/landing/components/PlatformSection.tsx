@@ -34,7 +34,7 @@ export function PlatformSection() {
         intro={
           <>
             <div data-dot-anchor data-word={t("landing.stage.words.platform")} aria-hidden className="h-[clamp(72px,8vw,96px)] w-full" />
-            <h2 className="mt-3 text-balance text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.stage.platform.title")}</h2>
+            <h2 className="mt-2.5 text-balance text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.15] tracking-[-0.02em]">{t("landing.stage.platform.title")}</h2>
             <p className="mt-3 text-[16.5px] text-grafito-d2">{t("landing.stage.platform.lead")}</p>
           </>
         }

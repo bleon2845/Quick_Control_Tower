@@ -11,7 +11,7 @@ Página principal en `/`. Presenta los servicios, la plataforma y el equipo, y a
 | `components/` | Secciones, barra, pie, menú, riel, lienzo de puntos, cotización flotante y metadatos del documento |
 | `hooks/` | `useDotScenes.ts` (escenas del lienzo), `useAutoAdvance.ts` (avance de vistas) y `useMaxWidth.ts` |
 | `model/` | Mapas de transporte, nombres cortos del mapa en celular, evento para elegir servicio, vistas de módulo, formas de puntos, logo y menú |
-| `index.ts` | Exporta las secciones que compone `page.tsx` |
+| `index.ts` | Exporta las secciones que compone `LandingPage.tsx` |
 
 `web/src/features/quotes/`
 
@@ -24,7 +24,7 @@ El formulario público está en `web/src/features/quotes/components/QuoteRequest
 
 ## Secciones, en orden
 
-`web/src/app/page.tsx` solo compone:
+`web/src/features/landing/LandingPage.tsx` compone la página. `app/page.tsx` (`/`) y `app/es/page.tsx` (`/es`) usan ese mismo componente:
 
 | # | Sección | Componente | Ancla |
 |---|---------|------------|-------|
@@ -53,7 +53,7 @@ Hasta 1023 px la barra muestra el logo, Cotizar y el botón del menú. El mismo 
 ## Cómo agregar una sección
 
 1. Crear el componente en `features/landing/components/` con `id`. Si los puntos deben formar una palabra, agregar `data-landing-scene="word"` y un hijo `[data-dot-anchor]` con `data-word`.
-2. Componerlo dentro de `LandingFrame` en `page.tsx`, dentro de `<main id="contenido">`.
+2. Componerlo dentro de `LandingFrame` en `LandingPage.tsx`, dentro de `<main id="contenido">`.
 3. Agregar la parada en `STOPS` de `SectionRail.tsx`. KPI, Finanzas y Comercial activan la parada de Plataforma. Almacén tiene su propia parada. El enlace usa `href="#id"` y el navegador actualiza el hash.
 4. Registrar la palabra y la etiqueta del riel en `landing.stage.words` y `landing.stage.rail`, en español y en inglés, dentro de `web/src/i18n/translations.ts`. El lienzo descubre la escena por `data-landing-scene`; no hay una lista aparte de escenas.
 
@@ -127,10 +127,23 @@ Agentes IA es una explicación fija. No simula un agente, no cambia de ejemplo y
 - Un solo canvas. En la portada forma el logo; en cada sección, la palabra corta; en Transporte, también el mapa. Los puntos solo se dibujan dentro del logo, del título o del mapa. No se dibujan puntos sin destino. Con `prefers-reduced-motion` no hay animación: el lienzo dibuja un solo cuadro al iniciar, al cambiar de sección o de mapa, al desplazar, al cambiar el tamaño y al volver a la pestaña. Si el título sale de la pantalla, el lienzo se limpia. El logo solo queda en la portada.
 - En un teléfono o con puntero grueso, el lienzo deja de animar cuando todos los puntos llegaron, y como máximo 4 segundos después del último cambio. Antes de parar dibuja la forma final. Vuelve a dibujar al cambiar de sección, de mapa, de idioma o de tamaño, al desplazar y al volver a la pestaña. En escritorio los puntos siguen reaccionando al puntero.
 - La página se desplaza como una página normal: rueda, trackpad, flechas, espacio, Av Pág, Re Pág, Inicio y Fin. La barra lateral y los enlaces saltan a la sección y actualizan el hash. Atrás y Adelante usan ese hash. `#modulos` tiene 96 px de margen de desplazamiento para que la barra no tape el destino. Con `prefers-reduced-motion` el desplazamiento es instantáneo.
-- El control Pausar animaciones / Reanudar animaciones está en la portada, en Transporte, en Integraciones y junto a «Datos de ejemplo». No se guarda. Pausa el avance, las barras, los puntos del mapa, los de Integraciones y el lienzo. Las rutas, los lugares, el logo, los títulos y los mapas siguen visibles. Al reanudar no vuelve a la primera vista. Si el puntero o el foco están dentro de un grupo, ese grupo no avanza y la barra conserva el tiempo. Con `prefers-reduced-motion` el control no se muestra. El título, el texto y los botones de la portada se ven en el primer pintado, sin esperar al logo.
+- El control Pausar animaciones / Reanudar animaciones está en la portada, en Transporte, en Integraciones y junto a «Datos de ejemplo». No se guarda. Pausa el avance, las barras, los puntos del mapa, los de Integraciones y el lienzo. Las rutas, los lugares, el logo, los títulos y los mapas siguen visibles. Al reanudar no vuelve a la primera vista. El mouse y el foco se controlan por separado: un grupo solo sigue avanzando cuando ninguno de los dos está dentro. Si se reanuda con el botón dentro de ese grupo, ese grupo espera y los demás continúan. Con `prefers-reduced-motion` el control no se muestra. El título, el texto y los botones de la portada se ven en el primer pintado, sin esperar al logo. Desde 1241 px la portada reserva espacio a la derecha del botón de pausa. Los nombres del riel aparecen con el mouse y el teclado, pero no reciben clics ni ensanchan el enlace.
+- Sobre fondos claros, el foco de la pausa en «Datos de ejemplo» y el de los enlaces del menú de Plataforma usan `#0e1013`. Sobre fondos oscuros el foco sigue en `#fdd402`. El contorno externo de un panel claro se ve sobre el fondo oscuro y permanece en amarillo. La regla general de foco no cambia, porque también cubre el cotizador y el acceso.
 - Las listas de vistas y de servicios son pestañas. Las flechas, Inicio y Fin eligen la opción y no mueven la página. El avance automático no mueve el foco ni se anuncia. Las imágenes de las vistas usan `next/image`: solo la seleccionada, la anterior hasta que carga la nueva, y la siguiente solo si el grupo está cerca, la pestaña está visible y no hay ahorro de datos. El logo de la barra es la única imagen prioritaria. El objetivo de laboratorio, que no reemplaza la medición con visitantes reales de la fase 4, es LCP de 2,5 s o menos en un teléfono lento, 1 s o menos en escritorio, CLS de 0,1 o menos y 150 KB o menos de imágenes al abrir.
-- El idioma del documento lo escribe `LanguageProvider`. En `/`, título, descripción y Open Graph salen de `meta.*` (inglés en el HTML inicial; español al cambiar el idioma).
+- En `/` y `/es` el idioma sale de la ruta de Next (`usePathname`). No se guarda en otro estado ni se intercepta `popstate`, para que Next y la página sigan en la misma URL. El HTML inicial ya sale en ese idioma y `LanguageProvider` no cambia `qct-locale` solo por visitarlas. Elegir idioma guarda la preferencia y usa `history.pushState`, así que se conservan la posición, la pausa, el servicio, los diálogos y lo escrito. Atrás y Adelante hacen coincidir el idioma con la URL. En el resto de rutas sigue valiendo el idioma guardado y la URL no cambia. `/es` corrige `document.documentElement.lang` con un script fijo antes de pintar. Un enlace con `#` crea una entrada de historial con `history.state === null`, y Next la ignora al volver. Después de cada `hashchange` en `/` o `/es`, si el estado es `null`, se registra esa entrada con `replaceState` para que Atrás y Adelante puedan regresar.
 
 ## Acceso
 
-`PublicTopBar` monta `LoginModal` desde `web/src/features/auth/` y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), definido en `features/landing/model/open-login.ts`. El acceso usa su propio título, `login.headline`: «The Control Tower for the Entire Operation» / «La Torre de Control de Toda la Operación». La portada conserva `landing.stage.hero.title`. `/quotes` usa `QuotePageHeader` en `features/quotes/components/`. La creación de contraseña es `SetupPasswordPage` en `features/auth/`. El idioma de la barra oscura es `web/src/shared/ui/language-switcher.tsx`.
+`PublicTopBar` monta `LoginModal` desde `web/src/features/auth/` y escucha `OPEN_LOGIN_EVENT` (`qct:open-login`), definido en `features/landing/model/open-login.ts`. El acceso usa su propio título, `login.headline`: «The Control Tower for the Entire Operation» / «La Torre de Control de Toda la Operación». La portada conserva `landing.stage.hero.title`. `/quotes` usa `QuotePageHeader` en `features/quotes/components/`. La creación de contraseña es `SetupPasswordPage` en `features/auth/`. El idioma de la barra oscura es `web/src/shared/ui/language-switcher.tsx`. En `/` y `/es`, los controles de idioma de la barra, el menú, el pie y el acceso son enlaces a `/` y `/es`. En otras rutas, `PublicLanguageSwitcher` sigue siendo botones.
+
+## Buscadores
+
+El origen canónico es `https://tower.quick.us` (`web/src/shared/config/site.ts`). `/` y `/es` tienen título, descripción, canónica, `hreflang` (`en`, `es`, `x-default`), Open Graph y Twitter en el HTML inicial. Las imágenes para compartir son `og-en.jpg` y `og-es.jpg` (1200 × 630) en `web/public/images/landing/`. `app/icon.png` (192 × 192) y `app/apple-icon.png` (180 × 180) reemplazan el logo horizontal como icono. `logo-claro.png` sigue en la página. El JSON-LD es solo `Organization` y `WebSite`. `robots.ts` y `sitemap.ts` viven en `web/src/app/`. Una ruta que no existe, incluida `/es/otra-pagina`, responde 404. `/es/` redirige a `/es`.
+
+`tower.quick.us` explica la torre de control. `quick.us` tiene las páginas completas de servicios. No se copia el contenido de un sitio en el otro. Después de publicar, hay que confirmar el dominio en Search Console, enviar el sitemap y validar la página. Esos pasos no se ejecutan desde aquí.
+
+## Medición
+
+La medición está apagada hasta que existan un identificador `G-` válido y una página de privacidad `https` de `quick.us` o de un subdominio. El código está en `features/landing/analytics/`. No carga scripts de Google ni crea cookies de Google antes de aceptar. La respuesta se guarda solo como `granted` o `denied` en `qct-analytics-consent-v1`. Global Privacy Control deja la medición apagada. Los eventos permitidos son `page_view`, `quote_open`, `service_select`, `language_change`, `outbound_click` y `web_vital`. No se miden la plataforma, el acceso, `/auth`, `/dashboard`, `/quotes` ni el formulario. Si el documento se abrió fuera de `/` o `/es`, Google no se carga y no se envían eventos hasta la próxima carga completa: la CSP de las demás páginas no permite Google y se conserva al cambiar de ruta sin recargar. Al salir de la landing, al rechazar o al perder el permiso, las medidas `web_vital` se detienen hasta esa próxima carga. Los demás eventos pueden seguir si hay permiso y la carga original fue en `/` o `/es`. Un valor que no cambió no se vuelve a enviar. Al salir de `/` o `/es` sin recargar, `ga-disable-` queda en true antes de que `pushState` o `replaceState` cambien la URL. Con Atrás y Adelante se activa al recibir `popstate`, porque el navegador ya cambió la URL. Cómo activarla y qué desactivar en Google está en `DEPLOY.md`.
+
+La fase 5 todavía tiene que proteger el cotizador, traducirlo, crear `/es/quotes`, quitar el `noindex` de las páginas públicas de cotización y medir el formulario sin datos personales.

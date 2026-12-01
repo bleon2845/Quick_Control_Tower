@@ -63,7 +63,6 @@ export class DotEngine {
   private readonly cache = new Map<string, { points: DotTarget[]; radius: number }>();
   private scene: LiveScene | null = null;
   private released = false;
-  private formed = false;
   private userPaused = false;
   private hidden = false;
   private frame = 0;
@@ -83,7 +82,6 @@ export class DotEngine {
   private reduceMotion: boolean;
   private coarse: boolean;
   private readonly coarseMedia: MediaQueryList | null;
-  private onFormed: ((scene: LiveScene) => void) | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -118,10 +116,6 @@ export class DotEngine {
   setFontFamily(family: string) {
     this.fontFamily = family;
     this.cache.clear();
-  }
-
-  setFormedListener(listener: (scene: LiveScene) => void) {
-    this.onFormed = listener;
   }
 
   setPointer(x: number, y: number) {
@@ -223,7 +217,6 @@ export class DotEngine {
   assign(scene: LiveScene, first: boolean) {
     this.released = false;
     this.scene = scene;
-    this.formed = false;
     this.lastChange = performance.now();
     const shape = this.build(scene);
     const total = shape.points.length;
@@ -329,8 +322,6 @@ export class DotEngine {
       particle.vx = 0;
       particle.vy = 0;
     }
-    this.formed = true;
-    this.onFormed?.(this.scene);
   }
 
   private build(scene: LiveScene) {
@@ -396,8 +387,6 @@ export class DotEngine {
     this.limit(context);
     try {
       const anchor = this.scene?.anchor.getBoundingClientRect() ?? { left: 0, top: 0 };
-      let near = 0;
-      let held = 0;
       for (const particle of this.particles) {
         if (!particle.has) continue;
         const previousX = particle.x;
@@ -408,11 +397,7 @@ export class DotEngine {
           const dx = targetX - particle.x;
           const dy = targetY - particle.y;
           const distance = Math.hypot(dx, dy);
-          held += 1;
-          if (distance < 2) {
-            particle.settled = true;
-            near += 1;
-          }
+          if (distance < 2) particle.settled = true;
           const spring = particle.settled ? 0.3 : particle.spring;
           const damp = particle.settled ? 0.55 : 0.82;
           particle.vx = (particle.vx + dx * spring) * damp;
@@ -454,10 +439,6 @@ export class DotEngine {
         context.beginPath();
         context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
         context.fill();
-      }
-      if (!this.formed && held > 0 && near > held * 0.85 && this.scene) {
-        this.formed = true;
-        this.onFormed?.(this.scene);
       }
     } finally {
       context.restore();

@@ -2,6 +2,7 @@
 
 import { Layers, MapPin, Route, Ship, Truck, Warehouse } from "lucide-react";
 import { MotionToggle } from "@/features/landing/components/MotionToggle";
+import { activeLanguage, trackServiceSelect } from "@/features/landing/analytics/events";
 import { selectService, type ServiceChoice } from "@/features/landing/model/select-service";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
@@ -19,7 +20,7 @@ export function Hero() {
 
   return (
     <section id="inicio" data-landing-scene="hero" className="relative flex min-h-[100svh] flex-col justify-start overflow-hidden px-6 pt-[calc(30svh+min(13svh,7.82vw,145px)+28px)]">
-      <MotionToggle className="absolute right-6 top-[calc(30svh+min(13svh,7.82vw,145px)-4px)] z-[2] -translate-y-full" />
+      <MotionToggle className="absolute right-6 top-[calc(30svh+min(13svh,7.82vw,145px)-4px)] z-[2] -translate-y-full min-[1241px]:right-[176px]" />
       <div className="pointer-events-none absolute left-1/2 top-[28%] h-[560px] w-[min(1000px,92vw)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(253,212,2,0.14),transparent)]" aria-hidden />
       <div className="relative mx-auto mb-8 max-w-4xl text-center">
         <h1 className="mx-auto max-w-[18ch] text-balance text-[clamp(34px,4.6vw,60px)] font-semibold leading-[1.06] tracking-[-0.025em]">
@@ -49,6 +50,7 @@ export function Hero() {
               key={item.id}
               href={item.href}
               onClick={() => {
+                trackServiceSelect(item.id, "hero", activeLanguage());
                 if (item.id !== "warehouse") selectService(item.id);
               }}
               className="inline-flex min-h-11 items-center justify-center gap-2 text-sm font-medium text-grafito-d1 hover:text-cabina-y focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"

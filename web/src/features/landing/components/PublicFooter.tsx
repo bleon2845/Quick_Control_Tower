@@ -1,7 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { localizedPath } from "@/i18n/public-routes";
+import type { Locale } from "@/i18n/translations";
+import { useAnalyticsNotice } from "@/features/landing/analytics/AnalyticsProvider";
+import { activeLanguage, trackOutbound, trackServiceSelect } from "@/features/landing/analytics/events";
 import { selectService, type ServiceChoice } from "@/features/landing/model/select-service";
 
 const SERVICES: Array<{ id: ServiceChoice | "warehouse"; href: string; labelKey: string }> = [
@@ -22,19 +27,36 @@ const TOWER = [
 ] as const;
 
 export function PublicFooter() {
-  const { t, locale, setLocale } = useTranslation();
+  const { t, locale, setLocale, onPublicRoute } = useTranslation();
+  const { configured, openNotice } = useAnalyticsNotice();
+  const [suffix, setSuffix] = useState("");
+  useEffect(() => {
+    const sync = () => setSuffix(window.location.search + window.location.hash);
+    sync();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
+  const choose = (event: React.MouseEvent<HTMLAnchorElement>, lang: Locale) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    setLocale(lang);
+  };
   const quick = locale === "es"
     ? [
-        { href: "https://quick.us/es/sobre-nosotros/", labelKey: "landing.chrome.footer.about" },
-        { href: "https://quick.us/es/contactanos/", labelKey: "landing.chrome.footer.contact" },
-        { href: "https://quick.us/es/transportistas/", labelKey: "landing.chrome.footer.carriers" },
-        { href: "https://quick.us/es/terminos-y-condiciones/", labelKey: "landing.chrome.footer.terms" },
+        { href: "https://quick.us/es/sobre-nosotros/", labelKey: "landing.chrome.footer.about", destination: "about" as const },
+        { href: "https://quick.us/es/contactanos/", labelKey: "landing.chrome.footer.contact", destination: "contact" as const },
+        { href: "https://quick.us/es/transportistas/", labelKey: "landing.chrome.footer.carriers", destination: "carriers" as const },
+        { href: "https://quick.us/es/terminos-y-condiciones/", labelKey: "landing.chrome.footer.terms", destination: "terms" as const },
       ]
     : [
-        { href: "https://quick.us/about-us/", labelKey: "landing.chrome.footer.about" },
-        { href: "https://quick.us/contact-us/", labelKey: "landing.chrome.footer.contact" },
-        { href: "https://quick.us/carriers/", labelKey: "landing.chrome.footer.carriers" },
-        { href: "https://quick.us/terms-and-conditions/", labelKey: "landing.chrome.footer.terms" },
+        { href: "https://quick.us/about-us/", labelKey: "landing.chrome.footer.about", destination: "about" as const },
+        { href: "https://quick.us/contact-us/", labelKey: "landing.chrome.footer.contact", destination: "contact" as const },
+        { href: "https://quick.us/carriers/", labelKey: "landing.chrome.footer.carriers", destination: "carriers" as const },
+        { href: "https://quick.us/terms-and-conditions/", labelKey: "landing.chrome.footer.terms", destination: "terms" as const },
       ];
 
   return (
@@ -48,7 +70,7 @@ export function PublicFooter() {
             <br />
             Medley, Florida
             <br />
-            <a href="mailto:contact@quick.us" className="underline-offset-2 hover:text-grafito-d1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y max-[560px]:inline-flex max-[560px]:min-h-11 max-[560px]:items-center">contact@quick.us</a>
+            <a href="mailto:contact@quick.us" className="underline-offset-2 hover:text-grafito-d1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y max-[1023px]:inline-flex max-[1023px]:min-h-11 max-[1023px]:items-center">contact@quick.us</a>
           </p>
         </div>
         <nav aria-label={t("landing.chrome.footer.services")}>
@@ -59,6 +81,7 @@ export function PublicFooter() {
                 <a
                   href={item.href}
                   onClick={() => {
+                    trackServiceSelect(item.id, "footer", activeLanguage());
                     if (item.id !== "warehouse") selectService(item.id);
                   }}
                   className="inline-flex min-h-8 items-center max-[1023px]:min-h-11 hover:text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
@@ -86,7 +109,7 @@ export function PublicFooter() {
           <ul className="mt-2">
             {quick.map((item) => (
               <li key={item.href}>
-                <a href={item.href} className="inline-flex min-h-8 items-center max-[1023px]:min-h-11 hover:text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y">
+                <a href={item.href} onClick={() => trackOutbound(item.destination, activeLanguage())} className="inline-flex min-h-8 items-center max-[1023px]:min-h-11 hover:text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y">
                   {t(item.labelKey)}
                 </a>
               </li>
@@ -96,13 +119,28 @@ export function PublicFooter() {
       </div>
       <div className="mx-auto mt-8 flex max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-grafito-line pt-4 min-[561px]:pr-44">
         <span>{t("landing.chrome.copyright")}</span>
-        <div className="flex gap-2">
-          <button type="button" aria-pressed={locale === "en"} onClick={() => setLocale("en")} className={`inline-flex h-11 items-center rounded-[10px] px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y ${locale === "en" ? "text-grafito-d1" : "text-grafito-d3"}`}>
-            {t("landing.chrome.footer.english")}
-          </button>
-          <button type="button" aria-pressed={locale === "es"} onClick={() => setLocale("es")} className={`inline-flex h-11 items-center rounded-[10px] px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y ${locale === "es" ? "text-grafito-d1" : "text-grafito-d3"}`}>
-            {t("landing.chrome.footer.spanish")}
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {configured ? (
+            <button type="button" id="qct-analytics-choices" onClick={openNotice} className="inline-flex h-11 items-center rounded-[10px] px-3 text-sm font-semibold text-grafito-d1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y">
+              {t("landing.analytics.choices")}
+            </button>
+          ) : null}
+          {(["en", "es"] as const).map((lang) => {
+            const className = `inline-flex h-11 items-center rounded-[10px] px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y ${locale === lang ? "text-grafito-d1" : "text-grafito-d3"}`;
+            const label = t(lang === "en" ? "landing.chrome.footer.english" : "landing.chrome.footer.spanish");
+            if (!onPublicRoute) {
+              return (
+                <button key={lang} type="button" aria-pressed={locale === lang} onClick={() => setLocale(lang)} className={className}>
+                  {label}
+                </button>
+              );
+            }
+            return (
+              <a key={lang} href={`${localizedPath(lang)}${suffix}`} hrefLang={lang} lang={lang} aria-current={locale === lang ? true : undefined} onClick={(event) => choose(event, lang)} className={className}>
+                {label}
+              </a>
+            );
+          })}
         </div>
       </div>
     </footer>

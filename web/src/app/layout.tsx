@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
+import { SITE_URL } from "@/shared/config/site";
 import { AuthProvider } from "@/context/AuthContext";
 import QueryProvider from "@/providers/QueryProvider";
 import "./globals.css";
@@ -47,10 +48,8 @@ const plexMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Quick Control Tower | Enterprise Data Analytics Hub",
-  description:
-    "Quick's enterprise platform to centralize, analyze, and visualize transportation, warehousing, finance, and commercial operations in one place.",
-  icons: { icon: "/images/landing/logo-claro.png" },
+  metadataBase: new URL(SITE_URL),
+  title: "Quick Control Tower",
 };
 
 export default function RootLayout({

@@ -24,6 +24,7 @@ import {
   servicePlaces,
 } from "@/features/landing/model/service-maps";
 import { MOBILE_FONT, MOBILE_INSET, MOBILE_STROKE, mobileHub, mobileLabel, mobileName } from "@/features/landing/model/mobile-maps";
+import { activeLanguage, trackServiceSelect } from "@/features/landing/analytics/events";
 import { SELECT_SERVICE_EVENT, type ServiceChoice } from "@/features/landing/model/select-service";
 
 const ICONS: Record<ServiceIcon, LucideIcon> = {
@@ -441,6 +442,7 @@ export function TransportationSection() {
     pinnedRef.current = true;
     indexRef.current = next;
     setIndex(next);
+    trackServiceSelect(SERVICE_MAPS[next].id, "map", activeLanguage());
     if (!fromKeyboard) return;
     document.getElementById(`transport-tab-${SERVICE_MAPS[next].id}`)?.focus();
   };

@@ -206,6 +206,10 @@ body[data-overlay-open] :focus-visible {
   outline-offset: 3px;
 }
 
+[data-theme="grafito"] .landing-focus-on-light:focus-visible {
+  outline-color: #0e1013;
+}
+
 body[data-overlay-open] .landing-rail {
   display: none;
 }

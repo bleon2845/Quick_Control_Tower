@@ -35,14 +35,16 @@ export function useAutoAdvance({
     const root = rootRef.current;
     if (!root) return;
     let visible = false;
-    let held = false;
+    const coarseMedia = window.matchMedia("(pointer: coarse)");
+    let hovered = !coarseMedia.matches && root.matches(":hover");
+    let focused = root.contains(document.activeElement);
     let elapsed = 0;
     let runningSince = 0;
     let frame = 0;
     const reduceMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduce = reduceMedia.matches;
 
-    const blocked = () => document.hidden || pinnedRef.current || !visible || reduce || pausedRef.current || held;
+    const blocked = () => document.hidden || pinnedRef.current || !visible || reduce || pausedRef.current || hovered || focused;
 
     const stop = () => {
       if (!frame) return;
@@ -77,17 +79,23 @@ export function useAutoAdvance({
 
     controlsRef.current = { start, stop };
 
-    const onHold = (event: Event) => {
-      const entering = event.type === "pointerenter" || event.type === "focusin";
-      if (entering) {
-        if (!held) stop();
-        held = true;
-        return;
-      }
-      const next = event instanceof FocusEvent ? event.relatedTarget : null;
-      if (event.type === "focusout" && next instanceof Node && root.contains(next)) return;
-      if (event.type === "pointerleave" && root.matches(":hover")) return;
-      held = false;
+    const onPointerEnter = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      hovered = true;
+      stop();
+    };
+    const onPointerLeave = () => {
+      hovered = false;
+      start();
+    };
+    const onFocusIn = () => {
+      focused = true;
+      stop();
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && root.contains(next)) return;
+      focused = false;
       start();
     };
 
@@ -100,10 +108,10 @@ export function useAutoAdvance({
     }, { threshold: 0.35 });
 
     observer.observe(root);
-    root.addEventListener("pointerenter", onHold);
-    root.addEventListener("pointerleave", onHold);
-    root.addEventListener("focusin", onHold);
-    root.addEventListener("focusout", onHold);
+    root.addEventListener("pointerenter", onPointerEnter);
+    root.addEventListener("pointerleave", onPointerLeave);
+    root.addEventListener("focusin", onFocusIn);
+    root.addEventListener("focusout", onFocusOut);
     const onVisibility = () => {
       if (document.hidden) stop();
       else start();
@@ -120,10 +128,10 @@ export function useAutoAdvance({
       stop();
       controlsRef.current = { start: () => {}, stop: () => {} };
       observer.disconnect();
-      root.removeEventListener("pointerenter", onHold);
-      root.removeEventListener("pointerleave", onHold);
-      root.removeEventListener("focusin", onHold);
-      root.removeEventListener("focusout", onHold);
+      root.removeEventListener("pointerenter", onPointerEnter);
+      root.removeEventListener("pointerleave", onPointerLeave);
+      root.removeEventListener("focusin", onFocusIn);
+      root.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", onVisibility);
       reduceMedia.removeEventListener("change", onReduce);
     };

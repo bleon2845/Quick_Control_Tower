@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { ModulesMenu } from "@/features/landing/components/ModulesMenu";
 import { PublicLanguageSwitcher } from "@/features/landing/components/PublicLanguageSwitcher";
+import { activeLanguage, trackQuoteOpen } from "@/features/landing/analytics/events";
 import { useQuoteSession } from "@/features/quotes";
 
 const LINKS = [
@@ -22,7 +23,7 @@ const LINKS = [
 export function PublicTopBar() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { openQuote } = useQuoteSession();
+  const { openQuote, quoteOpen } = useQuoteSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -129,6 +130,7 @@ export function PublicTopBar() {
   const requestQuote = () => {
     setMobileOpen(false);
     setMenuOpen(false);
+    if (!quoteOpen) trackQuoteOpen("header", activeLanguage());
     openQuote();
   };
 

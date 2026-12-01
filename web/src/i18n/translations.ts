@@ -5,9 +5,9 @@ export type TranslationKey = keyof typeof translations.es;
 export const translations = {
   es: {
     meta: {
-      title: "Quick Control Tower | Centro de Análisis de Datos Empresarial",
+      title: "Torre de control logística en Miami | Quick",
       description:
-        "Plataforma empresarial de Quick para centralizar, analizar y visualizar transporte, almacén, finanzas y comercial en un solo lugar.",
+        "Conoce cómo Quick coordina carga local, FTL, LTL, drayage, cross-border y almacén desde Miami. Explora la plataforma y cotiza.",
     },
     nav: {
       home: "Inicio",
@@ -29,7 +29,6 @@ export const translations = {
         pause: "Pausar animaciones",
         play: "Reanudar animaciones",
         exploreServices: "Explorar servicios",
-        closeMenu: "Cerrar menú",
         signIn: "Iniciar sesión",
         copyright: "© 2026 Quick.us",
         menuTitle: "Dentro de la plataforma",
@@ -81,6 +80,15 @@ export const translations = {
           english: "English",
           spanish: "Español",
         },
+      },
+      analytics: {
+        choices: "Opciones de medición",
+        body: "¿Podemos usar herramientas de medición para entender cómo se usa esta página y mejorarla? Puedes cambiar tu elección en cualquier momento.",
+        privacy: "Política de privacidad",
+        decline: "Rechazar",
+        accept: "Aceptar",
+        gpc: "La configuración de privacidad de tu navegador está activa, por lo que la medición permanece apagada.",
+        close: "Cerrar",
       },
       stage: {
         example: "Datos de ejemplo",
@@ -2334,9 +2342,9 @@ export const translations = {
   },
   en: {
     meta: {
-      title: "Quick Control Tower | Enterprise Data Analytics Hub",
+      title: "Logistics Control Tower in Miami | Quick",
       description:
-        "Quick's enterprise platform to centralize, analyze, and visualize transportation, warehousing, finance, and commercial operations in one place.",
+        "See how Quick coordinates local, FTL, LTL, drayage, cross-border and warehousing from Miami. Explore the platform and request a quote.",
     },
     nav: {
       home: "Home",
@@ -2358,7 +2366,6 @@ export const translations = {
         pause: "Pause animations",
         play: "Play animations",
         exploreServices: "Explore services",
-        closeMenu: "Close menu",
         signIn: "Sign In",
         copyright: "© 2026 Quick.us",
         menuTitle: "Inside the Platform",
@@ -2410,6 +2417,15 @@ export const translations = {
           english: "English",
           spanish: "Español",
         },
+      },
+      analytics: {
+        choices: "Analytics choices",
+        body: "May we use analytics to understand how this page is used and improve it? You can change your choice at any time.",
+        privacy: "Privacy policy",
+        decline: "Decline",
+        accept: "Accept",
+        gpc: "Your browser’s privacy setting is on, so analytics stays off.",
+        close: "Close",
       },
       stage: {
         example: "Example data",

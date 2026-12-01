@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Truck, X } from "lucide-react";
 import { useLandingMotion } from "@/features/landing/hooks/useDotScenes";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { useAnalyticsNotice } from "@/features/landing/analytics/AnalyticsProvider";
+import { activeLanguage, trackQuoteOpen } from "@/features/landing/analytics/events";
 import { useQuoteSession } from "@/features/quotes";
 
 const SEEN_KEY = "qct-bub";
@@ -12,9 +14,10 @@ export function QuoteFab() {
   const { t } = useTranslation();
   const { activeId } = useLandingMotion();
   const { openQuote, quoteOpen } = useQuoteSession();
+  const { noticeOpen } = useAnalyticsNotice();
   const [wide, setWide] = useState(false);
   const [bubble, setBubble] = useState(false);
-  const shown = wide && activeId !== "inicio" && activeId !== "plataforma" && !quoteOpen;
+  const shown = wide && activeId !== "inicio" && activeId !== "plataforma" && !quoteOpen && !noticeOpen;
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 561px)");
@@ -74,7 +77,7 @@ export function QuoteFab() {
           >
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>
-          <button type="button" onClick={openQuote} className="block text-left">
+          <button type="button" onClick={() => { if (!quoteOpen) trackQuoteOpen("floating", activeLanguage()); openQuote(); }} className="block text-left">
             <b className="block text-sm font-semibold">{t("landing.chrome.fabTitle")}</b>
             <span className="mt-1 block text-[13px] text-grafito-d2">{t("landing.chrome.fabBody")}</span>
           </button>
@@ -82,7 +85,7 @@ export function QuoteFab() {
       ) : null}
       <button
         type="button"
-        onClick={openQuote}
+        onClick={() => { if (!quoteOpen) trackQuoteOpen("floating", activeLanguage()); openQuote(); }}
         className="inline-flex h-12 items-center gap-2 rounded-full bg-cabina-y px-4 text-sm font-semibold text-cabina-on-y shadow-pop hover:bg-cabina-y-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y"
       >
         <Truck className="h-5 w-5" aria-hidden />

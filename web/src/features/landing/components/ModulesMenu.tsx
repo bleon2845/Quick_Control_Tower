@@ -65,7 +65,7 @@ export function ModulesMenu({ open, caretLeft, onNavigate }: ModulesMenuProps) {
                     key={item.id}
                     href={item.href}
                     onClick={() => onNavigate(item.href)}
-                    className="group flex items-start gap-3 rounded-[10px] p-2.5 hover:bg-menu-hover focus-visible:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y max-[1023px]:min-h-11"
+                    className="landing-focus-on-light group flex items-start gap-3 rounded-[10px] p-2.5 hover:bg-menu-hover focus-visible:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-t1 max-[1023px]:min-h-11"
                   >
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-menu-border bg-menu-bg group-hover:border-cabina-y group-hover:bg-cabina-y group-focus-visible:border-cabina-y group-focus-visible:bg-cabina-y">
                       <Icon className="h-[18px] w-[18px]" aria-hidden />
@@ -98,7 +98,7 @@ export function ModulesMenu({ open, caretLeft, onNavigate }: ModulesMenuProps) {
               key={link.href}
               href={link.href}
               onClick={() => onNavigate(link.href)}
-              className="flex items-center border-b border-menu-line py-2 text-[13.5px] last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-y max-[1023px]:min-h-11"
+              className="landing-focus-on-light flex items-center border-b border-menu-line py-2 text-[13.5px] last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cabina-t1 max-[1023px]:min-h-11"
             >
               <span>{t(link.labelKey)}</span>
             </a>
