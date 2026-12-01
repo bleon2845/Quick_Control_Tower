@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import PublicQuotePage from "@/components/quotes/PublicQuotePage";
+import { QuoteContactNotice } from "@/features/quotes/components/QuoteContactNotice";
 import { useTranslation } from "@/i18n/LanguageProvider";
 
 type QuoteViewProps = {
@@ -73,7 +73,7 @@ export function QuoteView({ open, onClose }: QuoteViewProps) {
       >
         <X className="h-5 w-5" aria-hidden />
       </button>
-      <PublicQuotePage embedded />
+      <QuoteContactNotice embedded />
     </div>
     </>,
     document.body,

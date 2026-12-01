@@ -1,11 +1,16 @@
-"""Public freight quote routes. No authentication."""
+"""Freight quote routes.
+
+Location and port lookups are public. Customer names, BDM names and quote
+creation require a signed-in company user with Transportation access.
+"""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from api.app.dependencies import require_company_user, require_page_access
 from api.app.rate_limit import PUBLIC_QUOTE_LOOKUP_LIMIT, PUBLIC_QUOTE_SUBMIT_LIMIT, limit_auth
 from api.app.schemas.public_quotes import (
     PublicQuoteBdmsResponse,
@@ -43,6 +48,8 @@ from services.public_freight_quotes import (
 )
 
 router = APIRouter(prefix="/public-quotes", tags=["public-quotes"])
+
+_STAFF_ONLY = [Depends(require_company_user), Depends(require_page_access("brokerage"))]
 
 
 def _client_ip(request: Request) -> str | None:
@@ -199,7 +206,7 @@ def quote_ports_by_zip(
     return PublicQuotePortsResponse(ports=[PublicQuotePort(**item) for item in ports])
 
 
-@router.get("/customers", response_model=PublicQuoteCustomersResponse)
+@router.get("/customers", response_model=PublicQuoteCustomersResponse, dependencies=_STAFF_ONLY)
 @limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
 def quote_customers(
     request: Request,
@@ -214,7 +221,7 @@ def quote_customers(
     )
 
 
-@router.get("/bdms", response_model=PublicQuoteBdmsResponse)
+@router.get("/bdms", response_model=PublicQuoteBdmsResponse, dependencies=_STAFF_ONLY)
 @limit_auth(PUBLIC_QUOTE_LOOKUP_LIMIT)
 def quote_bdms(request: Request) -> PublicQuoteBdmsResponse:
     try:
@@ -224,7 +231,7 @@ def quote_bdms(request: Request) -> PublicQuoteBdmsResponse:
     return PublicQuoteBdmsResponse(bdms=bdms)
 
 
-@router.post("", response_model=PublicQuoteCreated, status_code=201)
+@router.post("", response_model=PublicQuoteCreated, status_code=201, dependencies=_STAFF_ONLY)
 @limit_auth(PUBLIC_QUOTE_SUBMIT_LIMIT)
 def submit_public_quote(body: PublicQuoteCreate, request: Request) -> PublicQuoteCreated:
     try:

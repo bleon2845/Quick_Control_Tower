@@ -52,7 +52,9 @@ export const translations = {
         quoteTitle: "Solicita una Cotización",
         quoteLead: "Tres pasos: datos generales, ruta y servicio, y especificaciones de la carga.",
         fabTitle: "¿Necesitas Mover Carga?",
-        fabBody: "Cotiza en tres pasos. Respondemos el mismo día hábil.",
+        quoteContactBody: "El formulario en línea no está disponible temporalmente. Contáctanos y te ayudaremos con tu cotización.",
+        quoteContactCta: "Contáctanos",
+        fabBody: "Contáctanos para solicitar tu cotización.",
         fabClose: "Cerrar mensaje",
         quoteClose: "Cerrar cotización",
         menu: {
@@ -2176,7 +2178,9 @@ export const translations = {
         quoteTitle: "Request a Quote",
         quoteLead: "Three steps: general details, route and service, and cargo specifications.",
         fabTitle: "Need to Move Freight?",
-        fabBody: "Get a quote in three steps. We reply the same business day.",
+        quoteContactBody: "Our online form is temporarily unavailable. Contact us and we’ll help with your quote.",
+        quoteContactCta: "Contact Us",
+        fabBody: "Contact us to request a quote.",
         fabClose: "Close message",
         quoteClose: "Close quote",
         menu: {

@@ -1,5 +1,7 @@
 # Quotes (cotización pública de flete)
 
+> **Cierre temporal:** los visitantes ya no ven el formulario. `/quotes` y la ventana de la landing muestran un aviso de contacto (`QuoteContactNotice.tsx`) hasta que exista un formulario solo para clientes. El equipo crea cotizaciones en `/platform/brokerage/quotes` con su sesión. Lo que sigue sobre el formulario público describe cómo funcionaba antes.
+
 Formulario público en `/quotes`: cualquier visitante solicita una cotización de flete en tres pasos, sin cuenta. UI en **Next.js** y API en **FastAPI** (`/api/public-quotes/*`). La cotización queda vigente 72 horas.
 
 ## Archivos
@@ -20,9 +22,11 @@ Formulario público en `/quotes`: cualquier visitante solicita una cotización d
 | `GET` | `/api/public-quotes/locations/states` | Estados disponibles |
 | `GET` | `/api/public-quotes/locations/cities` | Ciudades del estado elegido |
 | `GET` | `/api/public-quotes/locations/zips` | Códigos postales de la ciudad elegida |
-| `POST` | `/api/public-quotes` | Crea la cotización y devuelve número y vigencia |
+| `GET` | `/api/public-quotes/customers` | Busca clientes. **Requiere sesión** |
+| `GET` | `/api/public-quotes/bdms` | Lista los BDM. **Requiere sesión** |
+| `POST` | `/api/public-quotes` | Crea la cotización y devuelve número y vigencia. **Requiere sesión** |
 
-Son públicos: no requieren sesión.
+Las consultas de ubicaciones y puertos son públicas. Las rutas que requieren sesión solo aceptan usuarios de tipo `company` con acceso a la página `brokerage`. Responden 401 sin sesión, 403 sin acceso y 503 si la autenticación está apagada. `tests/test_public_quotes_access.py` lo comprueba.
 
 ## Flujo
 
