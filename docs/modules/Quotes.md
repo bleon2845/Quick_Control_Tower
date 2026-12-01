@@ -71,6 +71,8 @@ El panel de cotizaciones de flete calcula participación y embudo en `qct/module
 
 Separar `QuoteRequestForm.tsx` en un hook de estado y dos presentaciones (pública y de plataforma) no entra en el cierre. El archivo sigue siendo una sola pieza a propósito.
 
+Los enlaces del encabezado de `/quotes` apuntan a `/#integ`, `/#benef` y `/#contacto`. Siguen en inglés. La fase 5 creará `/es/quotes`, traducirá el formulario, quitará el `noindex` de las páginas públicas de cotización y definirá su medición sin datos personales. Hasta entonces `/quotes` y sus subrutas responden `X-Robots-Tag: noindex, nofollow`. Ese encabezado no protege los datos.
+
 ## Pendientes conocidos
 
 - Los textos del formulario están fijos en inglés dentro de `PublicQuotePage.tsx`; no pasan por `translations.ts`.

@@ -29,8 +29,8 @@ export default function QuotePageHeader() {
   const navLinks = [
     { href: "/#inicio", label: t("nav.home") },
     { href: "/#plataforma", label: t("nav.platform") },
-    { href: "/#integraciones", label: t("nav.integrations") },
-    { href: "/#beneficios", label: t("nav.benefits") },
+    { href: "/#integ", label: t("nav.integrations") },
+    { href: "/#benef", label: t("nav.benefits") },
     { href: "/#contacto", label: t("nav.contact") },
     { href: "/quotes", label: t("nav.quotes") },
   ];
