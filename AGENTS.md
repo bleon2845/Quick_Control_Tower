@@ -97,7 +97,13 @@ pytest -q -m integration
 
 - Most tests are unit tests with inline `pd.DataFrame` fixtures. Tests import `services.*` directly.
 - A test that needs a real database must be marked `integration` and must use a local `QCT_TEST_DATABASE_URL`.
-- No CI/CD config in the repo.
+
+## CI
+
+- GitHub Actions only (`.github/workflows/ci.yml`). There is no Gitea Actions config.
+- Runs on push to `main`, pull requests targeting `main`, and manual `workflow_dispatch`.
+- Checks: Python 3.11 unit tests (`pytest -m "not integration"`) and the Next.js 20 lint + production build.
+- No secrets, no `.env`, no database, and no deploy. `DATABASE_URL` / `QCT_TEST_DATABASE_URL` are not set; `NEXT_PUBLIC_API_URL` is a fictitious build-time value.
 
 ## Key gotchas
 
