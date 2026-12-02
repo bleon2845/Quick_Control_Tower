@@ -327,7 +327,14 @@ Pasos para llevar a producción lo que está en `main`. No ejecutar ETL ni la AP
    - lote Finances de madrugada (**06:00–06:35 UTC**),
    - franja de orders Mintsoft (**11:00–23:00 UTC**),
    - slots Bigin (**06:30 / 10:00 / 18:30 / 23:30 UTC**).
-6. **Pruebas después de publicar**
+6. **Recargar el proxy** — el contenedor `nginx` (fuera de este compose, puertos 80/443) guarda la IP interna de `api` y `web` al arrancar. Si se recrean (`docker compose up -d api …`), cambian de IP y nginx responde **502** hasta recargarlo:
+
+   ```bash
+   docker exec nginx nginx -t && docker exec nginx nginx -s reload
+   ```
+
+   Arreglo permanente (IT, en la configuración de nginx): `resolver 127.0.0.11 valid=10s;` y `proxy_pass` con variable (`set $api http://api:8000;`) para que resuelva el nombre en cada petición.
+7. **Pruebas después de publicar**
    - Login con 2FA (correo real).
    - Tableros por módulo (Finances, Commercial, Warehouse/KPI, Transport, Rates).
    - Cotización pública (formulario cliente).
