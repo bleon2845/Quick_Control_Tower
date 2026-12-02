@@ -2,7 +2,7 @@
 
 Guía para **IT / plataforma** y checklist de variables. La aplicación es **Next.js + FastAPI** con **ETL en proceso separado** (contenedor `scheduler`).
 
-**Acceso web:** URL de la plataforma Next.js (`web`, puerto 3000). Login con **2FA por email** vía API (`QCT_AUTH_DISABLED=false` en producción recomendado).
+**Acceso web:** URL de la plataforma Next.js (`web`, puerto 3000). En producción el login está **activo**: `QCT_AUTH_DISABLED=false`, usuarios en PostgreSQL y **2FA por correo**. `QCT_AUTH_DEV_SHOW_CODE` debe quedar apagado.
 
 ---
 
@@ -28,15 +28,17 @@ No ejecutar el scheduler dentro del mismo proceso que la API en producción.
 
 ## Checklist de variables (obligatorias según uso)
 
-### Acceso a la aplicación (sin login)
+### Acceso a la aplicación (login + 2FA)
 
-| Variable | Valor en producción (actual) |
-|----------|------------------------------|
-| `QCT_AUTH_DISABLED` | **`true`** — acceso abierto con la URL |
-| `QCT_AUTH_USERNAME` / `QCT_AUTH_PASSWORD` | **No requeridos** si `QCT_AUTH_DISABLED=true` |
-| `QCT_AUTH_USERS` | **No requerido** |
+| Variable | Valor en producción |
+|----------|---------------------|
+| `QCT_AUTH_DISABLED` | **`false`** — login obligatorio (también es el default si la variable no está definida: API y `compose.yml`) |
+| `QCT_AUTH_DEV_SHOW_CODE` | **apagado** / `false` — nunca mostrar el código 2FA en pantalla |
+| `DATABASE_URL` | Base con tablas `app_users` / `app_auth_codes` |
+| `SMTP_*` | Correo real para códigos 2FA (no Mailpit expuesto a internet) |
+| `QCT_JWT_SECRET` | Secreto aleatorio fuerte (mín. 32 caracteres; ver `.env.example`) |
 
-Si en el futuro se requiere login en la app, poner `QCT_AUTH_DISABLED=false` y definir `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` (o `QCT_AUTH_USERS`). Ver sección [Autenticación opcional](#autenticación-opcional).
+Alta de usuarios: `scripts/create_app_user.py`. Detalle en [Autenticación (login + 2FA por email)](#autenticación-login--2fa-por-email).
 
 ### Base de datos (casi todas las páginas)
 
@@ -86,21 +88,30 @@ El destino del snapshot es **`DATABASE_URL`** (p. ej. `usa_operation`), tabla `b
 
 Ver `docs/reference/external-apis-backend.md` (`ETL_ORDERS_*`, `BIGIN_ACTIVITY_MODULES`, etc.).
 
-### Límites de subida (API)
+### Límites de subida (API) — trabajo reciente
 
 | Variable | Default | Uso |
 |----------|---------|-----|
 | `QCT_MAX_UPLOAD_MB` | `25` | Tope para Finance `/uploads/*` y Rates master/quote (1–100). Middleware + lectura por chunks; HTTP 413 si se excede. |
 
-### Cookies de sesión (API)
+### JWT y cookies de sesión (API) — trabajo reciente
 
 | Variable | Default | Uso |
 |----------|---------|-----|
-| *(ninguna)* | Secure **on** | Cookie `__Host-qct_access_token` (Secure, Path=/, sin Domain). En HTTP local (`QCT_COOKIE_INSECURE_DEV`) se usa `qct_access_token`. |
+| `QCT_JWT_SECRET` | *(obligatorio)* | Firma del JWT. Alias legado `JWT_SECRET` solo si `QCT_JWT_SECRET` falta. |
+| `QCT_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | TTL del JWT de acceso (5–1440). |
+| *(cookie)* | Secure **on** | Cookie `__Host-qct_access_token` (Secure, Path=/, sin Domain). En HTTP local (`QCT_COOKIE_INSECURE_DEV`) se usa `qct_access_token`. |
 | `QCT_COOKIE_INSECURE_DEV` | unset | `true` solo en HTTP local (dev). Nunca en producción. |
 | `QCT_COOKIE_SECURE` | *(opcional)* | Override explícito si hace falta; el default ya es seguro. |
 | `QCT_COOKIE_NAME` | *(auto)* | Override del nombre; por defecto `__Host-…` si Secure. |
-| `QCT_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | TTL del JWT de acceso (5–1440). |
+
+### Transporte — umbrales (trabajo reciente)
+
+| Variable | Default | Uso |
+|----------|---------|-----|
+| `QCT_TRANSPORT_GP_HEALTHY_PCT` | `0.15` | GP sano desde este valor (escala 0–1 del panel). |
+| `QCT_TRANSPORT_SHARE_POSITIVE_PCT` | `0.25` | Participación `positive` desde este valor. |
+| `QCT_TRANSPORT_SHARE_NEUTRAL_PCT` | `0.10` | Participación `neutral` desde este valor. |
 
 ---
 
@@ -123,7 +134,7 @@ Si Mintsoft restringe por IP, registrar la IP pública del servidor de despliegu
 ```bash
 cp .env.example .env
 # Editar .env con valores reales (no commitear)
-# Confirmar: QCT_AUTH_DISABLED=true
+# Producción: QCT_AUTH_DISABLED=false y QCT_AUTH_DEV_SHOW_CODE sin activar
 
 docker compose build
 docker compose up -d
@@ -206,49 +217,46 @@ En el flujo de datos de Google Analytics hay que **desactivar todas las opciones
 
 ---
 
-## Go-live para IT: URL pública sin login
+## Go-live para IT: URL pública con login
 
-Con la configuración prevista, al abrir la URL los usuarios acceden a **http://host:3000/platform** (login según `QCT_AUTH_DISABLED`).
+Al abrir la URL, los usuarios deben ver la **pantalla de login** (no el dashboard a pelo). Tras email + contraseña reciben un código 2FA por correo.
 
 Antes de comunicar la URL al negocio, IT debe:
 
-1. Confirmar **`QCT_AUTH_DISABLED=true`** (valor por defecto en `docker-compose.yml` y `.env.example`).
-2. Configurar **`DATABASE_URL`** y APIs (Mintsoft, Bigin, EasyPost) — mismas que el entorno actual salvo que IT provisione otra BD.
-3. Publicar detrás de **HTTPS** si la URL es accesible desde internet.
-4. Ejecutar el **ETL inicial** para que los dashboards no salgan vacíos.
-5. Comunicar solo la **URL** a los usuarios (no hay credenciales de app que repartir).
+1. Confirmar **`QCT_AUTH_DISABLED=false`** y **`QCT_AUTH_DEV_SHOW_CODE` apagado** (default de la API y de `compose.yml` para `QCT_AUTH_DISABLED`: login activo si la variable no está definida).
+2. Configurar **`DATABASE_URL`**, **`QCT_JWT_SECRET`**, **SMTP** corporativo y APIs (Mintsoft, Bigin, EasyPost).
+3. Crear usuarios en `app_users` (`scripts/create_app_user.py`).
+4. Publicar detrás de **HTTPS**.
+5. Ejecutar el **ETL inicial** para que los dashboards no salgan vacíos.
+6. Comunicar **URL + credenciales de cada usuario** (o el flujo de invitación) y el contacto de soporte IT.
 
 ### Checklist rápido antes de abrir la URL
 
 | Paso | Verificación |
 |------|----------------|
-| 1 | `QCT_AUTH_DISABLED=true` en el entorno de despliegue |
-| 2 | `DATABASE_URL` y APIs configuradas (mismas credenciales acordadas con negocio) |
-| 3 | Prueba en ventana privada: abrir URL → **debe verse el dashboard**, no login |
-| 4 | HTTPS activo si la URL es pública en internet |
-| 5 | ETL Mintsoft (y Bigin si aplica) ejecutado al menos una vez |
-| 6 | Comunicar URL a usuarios + contacto de soporte IT |
-
-### Riesgo de acceso abierto
-
-Cualquier persona con el enlace puede ver KPIs y datos mostrados en la app. Si el negocio requiere restricción, usar VPN/IP allowlist en el proxy o activar login (sección siguiente).
+| 1 | `QCT_AUTH_DISABLED=false` y `QCT_AUTH_DEV_SHOW_CODE` apagado |
+| 2 | `DATABASE_URL`, `QCT_JWT_SECRET`, SMTP y APIs configuradas |
+| 3 | Usuarios de prueba creados en `app_users` |
+| 4 | Prueba en ventana privada: abrir URL → **debe verse el login**; completar 2FA con correo real |
+| 5 | HTTPS activo en el dominio público |
+| 6 | ETL Mintsoft (y Bigin si aplica) ejecutado al menos una vez |
+| 7 | Comunicar URL y acceso a usuarios + contacto de soporte IT |
 
 ---
 
 ## Autenticación (login + 2FA por email)
 
-Todas las páginas llaman `require_login()`. Con **`QCT_AUTH_DISABLED=true`** (default) no hay pantalla de login.
+La API exige sesión en las rutas protegidas. Con **`QCT_AUTH_DISABLED=false`** (producción y default si la variable no está definida) hay pantalla de login. Solo desarrollo local puede poner `QCT_AUTH_DISABLED=true` para omitir login.
 
-### Modo recomendado: `database` + 2FA
+### Producción: PostgreSQL + 2FA por correo
 
 | Variable | Uso |
 |----------|-----|
 | `QCT_AUTH_DISABLED` | `false` |
-| `QCT_AUTH_MODE` | `database` (si hay `DATABASE_URL`, es el default) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS`, `SMTP_USE_SSL` | Envío de códigos 2FA y recuperación de contraseña |
 | `SMTP_FROM` | Remitente mostrado en el correo |
 | `SMTP_USER`, `SMTP_PASSWORD` | Solo si el servidor SMTP lo exige (no necesario con Mailpit por defecto) |
-| `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT` | Puertos expuestos del contenedor Mailpit en `docker-compose.yml` |
+| `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT` | Puertos expuestos del contenedor Mailpit en Compose (solo entornos de prueba) |
 
 **No usar en producción:** `QCT_AUTH_DEV_SHOW_CODE=true` (muestra el código en pantalla).
 
@@ -285,33 +293,50 @@ Usuarios en PostgreSQL (`app_users`); alta manual con `scripts/create_app_user.p
 
 Flujo: email + contraseña → código de 6 dígitos por correo (10 min) → sesión.
 
-### Modo legacy (sin 2FA)
-
-| Variable | Uso |
-|----------|-----|
-| `QCT_AUTH_MODE` | `env` |
-| `QCT_AUTH_USERNAME` + `QCT_AUTH_PASSWORD` | Un usuario |
-| o `QCT_AUTH_USERS` | `user1:pass1,user2:pass2` |
-
-Sin usuarios configurados y con auth activada, la app muestra error y no carga contenido.
+Sin usuarios en `app_users` y con auth activada, el login no puede completarse.
 
 ### Checklist login 2FA en producción
 
 | Paso | Verificación |
 |------|----------------|
-| 1 | `QCT_AUTH_DISABLED=false`, `QCT_AUTH_MODE=database` |
-| 2 | `SMTP_*` configurado (Mailpit en compose o SMTP corporativo); prueba con `scripts/test_smtp.py` |
+| 1 | `QCT_AUTH_DISABLED=false`, `QCT_AUTH_DEV_SHOW_CODE` apagado |
+| 2 | `SMTP_*` corporativo; prueba con `scripts/test_smtp.py` |
 | 3 | Usuarios creados en `app_users` (`create_app_user.py`) |
 | 4 | `DATABASE_URL` apunta a la base correcta (p. ej. `usa_operation`) |
-| 5 | HTTPS en el dominio público |
-
-Recomendaciones si se expone en internet **sin** login de app:
-
-1. **HTTPS** obligatorio en el dominio.
-2. Valorar **VPN** o allowlist de IP en el balanceador.
-3. No depender de que la URL sea “secreta”.
+| 5 | `QCT_JWT_SECRET` fuerte y distinto del de otros entornos |
+| 6 | HTTPS en el dominio público |
 
 SSO corporativo puede añadirse después vía reverse proxy (OAuth2/OIDC).
+
+---
+
+## Publicar una versión
+
+Pasos para llevar a producción lo que está en `main`. No ejecutar ETL ni la API desde un puesto de desarrollo cuyo `.env` apunte a producción.
+
+1. **CI en verde** — pipelines de GitHub/Gitea OK (tests unitarios + lint/build de Next.js) en el commit a publicar.
+2. **Anotar la versión actual** — imagen/tag o commit desplegado hoy, para poder volver atrás.
+3. **Snapshot de RDS** — tomar respaldo y **probar** que se puede restaurar (no basta con crearlo).
+4. **Revisar el `.env` del servidor** — sobre todo:
+   - `QCT_AUTH_DISABLED=false`
+   - `QCT_AUTH_DEV_SHOW_CODE` apagado
+   - `QCT_JWT_SECRET`, `QCT_ACCESS_TOKEN_EXPIRE_MINUTES`, `QCT_MAX_UPLOAD_MB`
+   - `QCT_TRANSPORT_*` si se quieren umbrales distintos del default
+   - SMTP, `DATABASE_URL`, APIs y `NEXT_PUBLIC_*` de build
+5. **Publicar fuera de las ventanas de ETL** — ver horarios en [`docs/modules/ETLScheduler.md`](docs/modules/ETLScheduler.md). Evitar en especial:
+   - lote Finances de madrugada (**06:00–06:35 UTC**),
+   - franja de orders Mintsoft (**11:00–23:00 UTC**),
+   - slots Bigin (**06:30 / 10:00 / 18:30 / 23:30 UTC**).
+6. **Pruebas después de publicar**
+   - Login con 2FA (correo real).
+   - Tableros por módulo (Finances, Commercial, Warehouse/KPI, Transport, Rates).
+   - Cotización pública (formulario cliente).
+   - Envío de correo (2FA o prueba SMTP).
+   - Confirmar que el **siguiente ETL** programado corre bien (Estado ETL).
+
+### Advertencia al volver atrás (cotizaciones)
+
+La API, al arrancar, ejecuta de nuevo scripts de cotizaciones, entre ellos `scripts/100_public_freight_quotes_drayage_price_pending.sql` y `scripts/116_public_freight_quotes_client_submission.sql` (ver [`docs/modules/Quotes.md`](docs/modules/Quotes.md)). **Volver a una versión anterior de la API puede fallar** si ya existen solicitudes de Drayage creadas con la regla nueva: el script 100 viejo intentaría un `UPDATE` incompatible. Antes de un rollback a esa versión, hay que alinear también el script 100.
 
 ---
 
@@ -336,7 +361,6 @@ Para **probar login 2FA** localmente (con Mailpit, SMTP corporativo o modo dev):
 docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit
 
 $env:QCT_AUTH_DISABLED="false"
-$env:QCT_AUTH_MODE="database"
 $env:SMTP_HOST="localhost"
 $env:SMTP_PORT="1025"
 $env:SMTP_USE_TLS="false"
@@ -356,9 +380,10 @@ uvicorn api.app.main:app --reload --port 8000
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| Pide login / error de auth | `QCT_AUTH_DISABLED` no está en `true`, o faltan usuarios/SMTP con auth activada |
-| Pantalla roja “no hay usuarios configurados” | `QCT_AUTH_DISABLED=false` en modo `env` sin `QCT_AUTH_*`, o modo `database` sin filas en `app_users` |
+| Pide login / error de auth | Esperado en producción (`QCT_AUTH_DISABLED=false`). Si no debería pedir login solo en **dev local**, poner `QCT_AUTH_DISABLED=true` |
+| No se puede completar el login | Faltan filas en `app_users`, SMTP mal configurado, o `QCT_JWT_SECRET` inválido |
 | Login falla tras contraseña | SMTP no configurado (o activar solo en dev `QCT_AUTH_DEV_SHOW_CODE`) |
+| Dashboard visible sin login en producción | `QCT_AUTH_DISABLED=true` por error; corregir a `false` y reiniciar API |
 | Usuarios ven dashboards vacíos | ETL no ejecutado o `DATABASE_URL` incorrecta |
 | KPIs PG vacíos | ETL Mintsoft no ejecutado |
 | Error al abrir Rates / Inventory online | `DATABASE_URL` incorrecta o DDL no aplicado |

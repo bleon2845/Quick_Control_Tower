@@ -14,22 +14,19 @@ web/.next/
 web/out/
 web/tsconfig.tsbuildinfo
 
-# Informes de seguridad / SAST / ethical hacking (no versionar)
-reports/eh-*
-reports/*.sarif
-reports/**/*sast*
-reports/**/*security*
-reports/**/*bandit*
-reports/**/*semgrep*
-
-# Reportes locales opcionales de validación Mintsoft Orders
-reports/mintsoft_orders_validation/*.json
+# Reportes, presentaciones e informes locales (no versionar; pueden tener datos reales)
+reports/*
+!reports/mintsoft_orders_validation/
+reports/mintsoft_orders_validation/*
+!reports/mintsoft_orders_validation/.gitkeep
 *.log
 
-# Datos locales / exportaciones (no versionar)
+# Datos locales / exportaciones (no versionar; pueden tener datos reales)
+# Excepción: us_zip_codes.csv lo usa el formulario de cotizaciones.
+data/*
+!data/us_zip_codes.csv
 *.xlsx
 *.xls
-data/qbo-extract-review/
 
 # Volúmenes Docker locales (runtime; no versionar)
 mailpit-data/
