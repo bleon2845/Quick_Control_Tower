@@ -86,13 +86,26 @@ cd web && npm run build
 
 ```powershell
 pytest -q
+# or explicitly:
+python -m pytest -q -m "not integration"
 ```
 
-- Integration tests carry the `integration` marker. They connect only through `QCT_TEST_DATABASE_URL`, and only when the host is `localhost`, `127.0.0.1`, or `db`. Any other host stops the run.
+- Integration tests carry the `integration` marker. They connect only through `QCT_TEST_DATABASE_URL`, and only when the host is `localhost`, `127.0.0.1`, or `db`. Any other host stops the run. The database name must end in `_test` (for example `qct_test`), because the fixtures drop every schema before each test; a local dev database such as `qct` is rejected. If the variable is missing, those tests are **skipped** locally (they do not use another database); with `QCT_REQUIRE_INTEGRATION=1`, as in CI, they **fail** instead.
+- Local disposable DB: `compose.test.yml` service `db-test` on **127.0.0.1:5433** (avoids whatever already listens on 5432). Image `postgres:16-alpine` — same major as `docs/architecture/c4/02-containers.md`. **IT must confirm the major version of production RDS.**
+- Helper (does not read `.env`; tears down `db-test` even if pytest fails):
 
 ```powershell
-$env:QCT_TEST_DATABASE_URL = "postgresql+psycopg2://qct:qct@127.0.0.1:5432/qct"
-pytest -q -m integration
+.\scripts\test-db.ps1 test
+# also: .\scripts\test-db.ps1 up | down
+```
+
+- Manual equivalent:
+
+```powershell
+docker compose -f compose.test.yml up -d
+$env:QCT_TEST_DATABASE_URL = "postgresql+psycopg2://qct:qct@127.0.0.1:5433/qct_test"
+python -m pytest -q -m integration
+docker compose -f compose.test.yml down
 ```
 
 - Most tests are unit tests with inline `pd.DataFrame` fixtures. Tests import `services.*` directly.
@@ -104,8 +117,11 @@ pytest -q -m integration
   - GitHub: `.github/workflows/ci.yml` (Actions on `origin`)
   - Gitea: `.gitea/workflows/ci.yml` (Actions on `smartquick`)
 - Runs on push to `main`, pull requests targeting `main`, and manual `workflow_dispatch`.
-- Checks: Python 3.11 unit tests (`pytest -m "not integration"`) and the Next.js 20 lint + production build.
-- No secrets, no `.env`, no database, and no deploy. `DATABASE_URL` / `QCT_TEST_DATABASE_URL` are not set; `NEXT_PUBLIC_API_URL` is a fictitious build-time value.
+- Checks:
+  - Python 3.11 unit tests (`pytest -m "not integration"`) — no database.
+  - Python 3.11 integration job with a `postgres:16-alpine` service (`qct` / `qct` / `qct_test`) and `QCT_TEST_DATABASE_URL` to `127.0.0.1:5432` — runs `pytest -m integration`.
+  - Next.js 20 lint + production build.
+- No secrets, no `.env`, no RDS, and no deploy. Unit job does not set `DATABASE_URL` / `QCT_TEST_DATABASE_URL`. `NEXT_PUBLIC_API_URL` is a fictitious build-time value.
 - Gitea: enable **Repository Actions** in the repo settings and keep an `act_runner` registered with label `ubuntu-latest`. The Gitea workflow uses absolute `https://github.com/actions/...` URLs so action downloads do not depend on `DEFAULT_ACTIONS_URL=self`.
 
 ## Key gotchas

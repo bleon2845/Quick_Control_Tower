@@ -651,16 +651,16 @@ Hecho:
 - Si `ops.schema_migration` no existe, el estado lo dice y aplicar puede crear la tabla. Cualquier otro error de lectura detiene el comando sin aplicar nada.
 - Un checksum distinto en una migración ya registrada detiene `--status` y `--apply`. El SQL se envía con `%` escapado, para que no se lea como parámetro.
 - `pytest tests/architecture` vigila las fronteras. `qct/` no agrega excepciones.
-- No hubo prueba contra una base real: `QCT_TEST_DATABASE_URL` no está definida. Hay un oyente en `127.0.0.1:5432`, pero no se usó ni se simuló.
+- CI (GitHub y Gitea) ejecuta unitarias sin base y un job `integration` con PostgreSQL 16 de servicio. Sin secrets, sin `.env` y sin RDS.
+- Prueba `integration` de `scripts/112_ops_schema_migration.sql` (dos veces) y de `LIKE '%x%'` vía `migrate.execute_literal`, con `compose.test.yml` / `scripts/test-db.ps1` en local.
 
 Pendiente:
 
-- CI que ejecute la prueba de fronteras y la suite, sin usar RDS.
+- **A2 — esquema real de producción:** IT exporta solo la estructura de RDS (sin datos) a una base local de revisión. Aún no hay volcado ni carga automática en las pruebas.
 - Alta histórica del registro: ver la propuesta de abajo. No está hecha.
 - Retirar el DDL del arranque y de los ETL.
 - Roles `qct_migrator`, `qct_api` y `qct_worker`.
 - Mover el engine legado de `services/database.py` cuando sus llamadores pasen a `qct`.
-- Prueba `integration` que aplique 112 dos veces y ejecute `LIKE '%x%'` cuando exista `QCT_TEST_DATABASE_URL` en un host local.
 
 **Alta histórica, sin ejecutar**
 

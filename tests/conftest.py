@@ -12,21 +12,27 @@ from collections.abc import Iterator
 import psycopg2
 import pytest
 
-from tests.postgres_guard import BLOCKED_CONNECT_MESSAGE, assert_local_test_database
+from tests.postgres_guard import (
+    BLOCKED_CONNECT_MESSAGE,
+    assert_local_test_database,
+    missing_test_database,
+    postgres_is_allowed,
+    set_allow_postgres,
+)
 
 # Sustituye cualquier DATABASE_URL ya presente (shell o .env) antes de importar la app.
 _UNIT_DATABASE_URL = "postgresql+psycopg2://blocked:blocked@127.0.0.1:1/blocked"
 _ISOLATED_ABSENT = ("QCT_COOKIE_INSECURE_DEV", "QCT_COOKIE_SECURE")
-_ALLOW_POSTGRES = False
 _REAL_CONNECT = psycopg2.connect
 
 os.environ["DATABASE_URL"] = _UNIT_DATABASE_URL
 for _name in _ISOLATED_ABSENT:
     os.environ.pop(_name, None)
+set_allow_postgres(False)
 
 
 def _guarded_connect(*args: object, **kwargs: object):
-    if _ALLOW_POSTGRES:
+    if postgres_is_allowed():
         return _REAL_CONNECT(*args, **kwargs)
     raise psycopg2.OperationalError(BLOCKED_CONNECT_MESSAGE)
 
@@ -85,6 +91,12 @@ def _reset_database_clients() -> None:
         database._engine = None
         database._engine_url = None
     try:
+        from qct.core.db.engine import reset_engine_cache
+    except Exception:
+        reset_engine_cache = None
+    if reset_engine_cache is not None:
+        reset_engine_cache()
+    try:
         from api.app.config import get_settings
     except Exception:
         return
@@ -104,26 +116,25 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture(autouse=True)
 def postgres_policy(request: pytest.FixtureRequest) -> Iterator[None]:
     """Bloquea PostgreSQL salvo en pruebas marcadas integration."""
-    global _ALLOW_POSTGRES
     if request.node.get_closest_marker("integration") is None:
         os.environ["DATABASE_URL"] = _UNIT_DATABASE_URL
-        _ALLOW_POSTGRES = False
+        set_allow_postgres(False)
         yield
         return
 
     test_url = os.environ.get("QCT_TEST_DATABASE_URL", "").strip()
     if not test_url:
-        pytest.fail(
-            "Esta prueba está marcada integration y necesita QCT_TEST_DATABASE_URL "
-            "con host localhost, 127.0.0.1 o db."
+        missing_test_database(
+            "QCT_TEST_DATABASE_URL no está definida; se omiten las pruebas de integración. "
+            "Usa scripts/test-db.ps1 test (host local 127.0.0.1:5433)."
         )
     assert_local_test_database(test_url)
     os.environ["DATABASE_URL"] = test_url
-    _ALLOW_POSTGRES = True
+    set_allow_postgres(True)
     _reset_database_clients()
     try:
         yield
     finally:
-        _ALLOW_POSTGRES = False
+        set_allow_postgres(False)
         os.environ["DATABASE_URL"] = _UNIT_DATABASE_URL
         _reset_database_clients()
