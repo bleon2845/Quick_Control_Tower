@@ -208,7 +208,7 @@ def test_apply_without_confirmation_does_not_open_the_engine(
     assert "confirm-host" in capsys.readouterr().err
 
 
-def test_baseline_does_not_mark_history(
+def test_baseline_requires_confirm_host(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -218,8 +218,25 @@ def test_baseline_does_not_mark_history(
         "get_engine",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("engine")),
     )
-    assert migrate.main(["--baseline", "--confirm-host", "127.0.0.1"]) == 2
-    assert "no está implementada" in capsys.readouterr().err
+    assert migrate.main(["--baseline"]) == 2
+    assert "confirm-host" in capsys.readouterr().err
+
+
+def test_duplicate_managed_numbers_stop_apply(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_sql(tmp_path, "112_one.sql", "SELECT 1;\n")
+    _write_sql(tmp_path, "112_two.sql", "SELECT 2;\n")
+    engine = _MigEngine()
+    migrate = _migrate()
+    _use_scripts(migrate, monkeypatch, engine, tmp_path)
+    assert migrate.apply_pending() == 1
+    err = capsys.readouterr().err
+    assert "112 repetido" in err
+    assert "No se aplica nada." in err
+    assert engine.begins == 0
 
 
 def test_confirm_host_must_match_before_apply(
@@ -312,9 +329,10 @@ def test_migrator_has_no_statement_timeout(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 class _RegistryRow:
-    def __init__(self, number: int, checksum: str) -> None:
+    def __init__(self, number: int, checksum: str, filename: str | None = None) -> None:
         self.number = number
         self.checksum = checksum
+        self.filename = filename or f"{number:03d}_stored.sql"
 
 
 class _MissingTable(Exception):
@@ -583,7 +601,7 @@ def test_changed_checksum_stops_status_and_apply(
 ) -> None:
     path = _write_sql(tmp_path, "112_one.sql", "SELECT 1;\n")
     migrate = _migrate()
-    engine = _MigEngine(rows=[_RegistryRow(112, "0" * 64)])
+    engine = _MigEngine(rows=[_RegistryRow(112, "0" * 64, "112_one.sql")])
     _use_scripts(migrate, monkeypatch, engine, tmp_path)
     assert path.read_text(encoding="utf-8")
     assert migrate.main(["--status"]) == 1
@@ -601,7 +619,9 @@ def test_matching_checksum_is_not_applied_again(
 ) -> None:
     path = _write_sql(tmp_path, "112_one.sql", "SELECT 1;\n")
     migrate = _migrate()
-    engine = _MigEngine(rows=[_RegistryRow(112, migrate.file_checksum(path))])
+    engine = _MigEngine(
+        rows=[_RegistryRow(112, migrate.file_checksum(path), "112_one.sql")]
+    )
     _use_scripts(migrate, monkeypatch, engine, tmp_path)
     assert migrate.apply_pending() == 0
     assert engine.begins == 0
@@ -718,5 +738,5 @@ def test_script_and_module_entry_points_do_not_connect() -> None:
     )
     assert script.returncode == 2, script.stderr
     assert module.returncode == 2, module.stderr
-    assert "no está implementada" in script.stderr
-    assert "no está implementada" in module.stderr
+    assert "confirm-host" in script.stderr
+    assert "confirm-host" in module.stderr

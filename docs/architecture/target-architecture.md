@@ -411,13 +411,13 @@ Los dashboards nunca leen de `raw`.
 
 ### 8.4 Migraciones
 
-1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 116.**
-2. Antes de crear una, revisar el último número. No reutilizar números.
+1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 123.**
+2. Antes de crear una, revisar el último número. No reutilizar números (desde 112 el comando `migrate.py` exige número único).
 3. Las migraciones ya aplicadas **no se editan**. Se corrige con una nueva.
 4. Deben ser idempotentes y llevar encabezado con propósito, riesgo y reversa.
 5. **Prohibido DDL en código de aplicación**, ETL o arranque de contenedores. Lo existente se retira en la Fase 0.
 6. Se aplican primero en Dev/Test, luego en producción, con respaldo verificado.
-7. El registro vive en `ops.schema_migration` (número, archivo, checksum, fecha y usuario).
+7. El registro vive en `ops.schema_migration` (número, archivo, checksum, fecha y usuario). La clave es `filename` (script 117); el número puede repetirse solo en el legado &lt;112.
 
 **Cambios sin parar la operación (Expand / Contract):**
 
@@ -653,24 +653,28 @@ Hecho:
 - `pytest tests/architecture` vigila las fronteras. `qct/` no agrega excepciones.
 - CI (GitHub y Gitea) ejecuta unitarias sin base y un job `integration` con PostgreSQL 16 de servicio. Sin secrets, sin `.env` y sin RDS.
 - Prueba `integration` de `scripts/112_ops_schema_migration.sql` (dos veces) y de `LIKE '%x%'` vía `migrate.execute_literal`, con `compose.test.yml` / `scripts/test-db.ps1` en local.
+- Inventario de DDL runtime: `docs/architecture/runtime-ddl-inventory.md`. Migraciones **117–122** escriben lo que el código hacía solo en memoria (PK del registro, quickbooks, storage, BI Smart, columnas Bigin default, DROP legado QuickApp). **No se retiró DDL del código** (paso B2 pendiente).
+- `migrate.py --baseline --confirm-host` registra scripts &lt;112 sin ejecutar SQL (`applied_by=baseline`).
+- `migrate.py --check --confirm-host` compara CREATE del repo con la base en solo lectura (no revisa ALTER de columnas).
+- Guía IT: `docs/operations/migraciones-produccion.md`.
 
 Pendiente:
 
 - **A2 — esquema real de producción:** IT exporta solo la estructura de RDS (sin datos) a una base local de revisión. Aún no hay volcado ni carga automática en las pruebas.
-- Alta histórica del registro: ver la propuesta de abajo. No está hecha.
-- Retirar el DDL del arranque y de los ETL.
+- **B2 — retirar el DDL del arranque y de los ETL** cuando `--check` no muestre faltantes.
 - Roles `qct_migrator`, `qct_api` y `qct_worker`.
 - Mover el engine legado de `services/database.py` cuando sus llamadores pasen a `qct`.
 
-**Alta histórica, sin ejecutar**
+**Alta histórica**
 
-La base ya tiene el esquema de los scripts 001 a 111. Esos archivos no se vuelven a correr y
-`migrate.py` no los marca como aplicados. Cuando 112 esté aplicada en una base local revisada:
+La base ya tiene el esquema de los scripts 001 a 111. Esos archivos no se vuelven a ejecutar.
+Con 112 y 117 aplicadas:
 
-1. Comprobar que el esquema real coincide con esos archivos.
-2. Calcular el checksum de cada archivo.
-3. Insertar una fila en `ops.schema_migration` por cada archivo anterior a 112, sin ejecutar su SQL.
-4. Hacerlo con un comando futuro `--baseline --confirm-host <host>`, primero en local. Hoy ese comando se niega y no escribe nada.
+```bash
+python scripts/migrate.py --baseline --confirm-host <host>
+```
+
+Inserta una fila por archivo &lt;112 (checksum, `applied_by=baseline`) sin correr el SQL. Segunda ejecución no duplica. Checksum distinto detiene el comando.
 
 **Cómo migrar un caso de uso**
 
