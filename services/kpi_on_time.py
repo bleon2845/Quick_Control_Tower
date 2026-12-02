@@ -168,7 +168,7 @@ _INBOUND_DATES_SQL = text(
         UPPER(BTRIM(client_shortname)) AS customer,
         BTRIM(CAST(asn_id AS text)) AS order_number,
         (booked_in_date)::date AS event_date
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE (
         :has_customers = 0
         OR UPPER(BTRIM(client_shortname)) IN :customers

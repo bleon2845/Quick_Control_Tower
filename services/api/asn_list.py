@@ -593,7 +593,7 @@ def get_asn_dataframes(
 
 def get_asn_dataframes_from_db() -> Dict[str, pd.DataFrame]:
 
-    """Lee ``mintsoft_asn_list`` con columnas ya normalizadas en ``row_payload``."""
+    """Lee ``staging.mintsoft_asn_line`` con columnas ya normalizadas en ``row_payload``."""
 
     from sqlalchemy import text
 
@@ -613,7 +613,7 @@ def get_asn_dataframes_from_db() -> Dict[str, pd.DataFrame]:
 
                 SELECT row_payload
 
-                FROM mintsoft_asn_list
+                FROM staging.mintsoft_asn_line
 
                 ORDER BY client_id, asn_id, asn_item_id
 

@@ -1,5 +1,5 @@
 """
-Sincroniza ``GET /api/ASN/List`` por cliente → ``mintsoft_asn_list``.
+Sincroniza ``GET /api/ASN/List`` por cliente → ``raw.mintsoft_asn`` + ``staging.mintsoft_asn_line``.
 
 Solo clientes con ``mintsoft_client.active = 'Y'``.
 Filtro API por defecto: ``BookedInStartInterval`` / ``BookedInEndInterval`` (5 días, 00:00 UTC → ahora).
@@ -92,12 +92,34 @@ _DATA_COLS = [c[0] for c in _PAYLOAD_COLUMN_SPECS]
 _UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ASN_UPSERT_CHUNK", "250"))
 _UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ASN_UPSERT_RETRIES", "3"))
 
+_RAW_UPSERT_SQL = text(
+    """
+    INSERT INTO raw.mintsoft_asn (source, external_id, client_id, payload)
+    VALUES (
+        'mintsoft',
+        :external_id,
+        :client_id,
+        CAST(:payload AS jsonb)
+    )
+    ON CONFLICT (source, external_id)
+    DO UPDATE SET
+        client_id = EXCLUDED.client_id,
+        payload = EXCLUDED.payload,
+        ingested_at = now()
+    """
+)
+
+class RawStoreError(RuntimeError):
+    """Falló el guardado en ``raw.mintsoft_asn``. Aborta la corrida (no se ignora)."""
+
+
 _ASN_TIMING_PHASES: tuple[tuple[str, str], ...] = (
-    ("schema", "Esquema DDL"),
+    ("schema", "Esquema"),
     ("api", "Extracción API (suma clientes)"),
+    ("raw", "Upsert raw.mintsoft_asn"),
     ("transform", "Transform DataFrames"),
-    ("list_upsert", "Upsert mintsoft_asn_list"),
-    ("analytics", "Refresh mintsoft_asn_analytics"),
+    ("list_upsert", "Upsert staging.mintsoft_asn_line"),
+    ("analytics", "Refresh analytics.asn_line"),
     ("pallets", "PalletSizes / qty_pallets"),
     ("materialized_views", "Refresh MVs / capas mensuales"),
     ("warm_cache", "Warm cache inbound"),
@@ -243,7 +265,7 @@ def _build_upsert_sql() -> text:
     updates = ",\n        ".join(f"{c} = EXCLUDED.{c}" for c in _DATA_COLS)
     return text(
         f"""
-    INSERT INTO mintsoft_asn_list (
+    INSERT INTO staging.mintsoft_asn_line (
         {insert_cols_sql},
         api_last_seen_at, db_updated_at
     )
@@ -313,7 +335,7 @@ def _load_existing_asn_statuses(
             text(
                 """
                 SELECT asn_id, asn_item_id, asn_status_name
-                FROM mintsoft_asn_list
+                FROM staging.mintsoft_asn_line
                 WHERE client_id = :cid
                   AND asn_id = ANY(:asn_ids)
                 """
@@ -407,18 +429,56 @@ def upsert_asn_detail_rows(
     return upserted, skipped
 
 
+def upsert_raw_mintsoft_asn(
+    asns: list[dict[str, Any]],
+    *,
+    client_id: int,
+) -> int:
+    """Guarda la última versión del payload ASN en ``raw.mintsoft_asn``. Falla la corrida si falla."""
+    params_list: list[dict[str, Any]] = []
+    for asn in asns:
+        row = dict(asn)
+        asn_id = row.get("ID")
+        if asn_id is None:
+            asn_id = row.get("Id") or row.get("id")
+        if asn_id is None:
+            continue
+        params_list.append(
+            {
+                "external_id": str(asn_id),
+                "client_id": client_id,
+                "payload": dumps_jsonb(row),
+            }
+        )
+    if not params_list:
+        return 0
+    try:
+        with engine.begin() as conn:
+            conn.execute(_RAW_UPSERT_SQL, params_list)
+    except Exception as exc:
+        raise RawStoreError(
+            f"raw.mintsoft_asn: no se pudo guardar el cliente {client_id}: {exc}"
+        ) from exc
+    return len(params_list)
+
+
 def sync_asn_for_client(
     client_id: int,
     *,
     api_params: dict[str, Any] | None = None,
-) -> tuple[int, int, int, int, float, float, float]:
+) -> tuple[int, int, int, int, float, float, float, float]:
     """
     Returns:
-        api_count, lines_with_items, upserted, skipped, api_elapsed, transform_elapsed, db_elapsed
+        api_count, lines_with_items, upserted, skipped,
+        api_elapsed, raw_elapsed, transform_elapsed, db_elapsed
     """
     t_api = time.perf_counter()
     raw = fetch_asn_list_for_client(client_id, params=api_params)
     api_elapsed = time.perf_counter() - t_api
+
+    t_raw = time.perf_counter()
+    upsert_raw_mintsoft_asn(raw, client_id=client_id)
+    raw_elapsed = time.perf_counter() - t_raw
 
     t_transform = time.perf_counter()
     tagged = [{**dict(a), "_requested_client_id": client_id} for a in raw]
@@ -427,7 +487,7 @@ def sync_asn_for_client(
     transform_elapsed = time.perf_counter() - t_transform
 
     if df_detail.empty:
-        return len(raw), 0, 0, 0, api_elapsed, transform_elapsed, 0.0
+        return len(raw), 0, 0, 0, api_elapsed, raw_elapsed, transform_elapsed, 0.0
 
     if "REQUESTED_CLIENT_ID" not in df_detail.columns:
         df_detail = df_detail.copy()
@@ -441,7 +501,16 @@ def sync_asn_for_client(
     t_db = time.perf_counter()
     upserted, skipped = upsert_asn_detail_rows(records, client_id=client_id)
     db_elapsed = time.perf_counter() - t_db
-    return len(raw), with_items, upserted, skipped, api_elapsed, transform_elapsed, db_elapsed
+    return (
+        len(raw),
+        with_items,
+        upserted,
+        skipped,
+        api_elapsed,
+        raw_elapsed,
+        transform_elapsed,
+        db_elapsed,
+    )
 
 
 def run_sync(*, triggered_by: str = "manual") -> int:
@@ -486,6 +555,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(f"Clientes: {client_ids}\n")
 
         total_api_elapsed = 0.0
+        total_raw_elapsed = 0.0
         total_transform_elapsed = 0.0
         total_db_elapsed = 0.0
 
@@ -497,12 +567,14 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                     upserted,
                     skipped,
                     api_elapsed,
+                    raw_elapsed,
                     transform_elapsed,
                     db_elapsed,
                 ) = sync_asn_for_client(client_id, api_params=api_params or None)
                 total_upserted += upserted
                 total_skipped += skipped
                 total_api_elapsed += api_elapsed
+                total_raw_elapsed += raw_elapsed
                 total_transform_elapsed += transform_elapsed
                 total_db_elapsed += db_elapsed
                 _log(
@@ -510,13 +582,19 @@ def run_sync(*, triggered_by: str = "manual") -> int:
                     f"{lines_with_items} lineas con ITEM_ID -> {upserted} upsert, "
                     f"{skipped} sin cambio; "
                     f"API {format_seconds(api_elapsed)} | "
+                    f"raw {format_seconds(raw_elapsed)} | "
                     f"transform {format_seconds(transform_elapsed)} | "
                     f"BD {format_seconds(db_elapsed)}"
                 )
+            except RawStoreError:
+                _log(f"  [{idx}/{n_clients}] Cliente {client_id}: ERROR guardando raw")
+                raise
             except Exception as exc:
+                # Error de API u otro fallo de un cliente: se registra y sigue con los demás.
                 _log(f"  [{idx}/{n_clients}] Cliente {client_id}: ERROR — {exc}")
 
         timings["api"] = total_api_elapsed
+        timings["raw"] = total_raw_elapsed
         timings["transform"] = total_transform_elapsed
         timings["list_upsert"] = total_db_elapsed
 
@@ -546,7 +624,9 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
-            n_table = conn.execute(text("SELECT count(*) FROM public.mintsoft_asn_list")).scalar()
+            n_table = conn.execute(
+                text("SELECT count(*) FROM staging.mintsoft_asn_line")
+            ).scalar()
 
         t_phase = time.perf_counter()
         try:
@@ -569,8 +649,8 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         timings["total"] = time.perf_counter() - t0
         _log(
             f"\nSYNC ASN OK — upsert filas: {total_upserted}; omitidas: {total_skipped}; "
-            f"total mintsoft_asn_list: {n_table}; "
-            f"mintsoft_asn_analytics: {n_analytics} "
+            f"total staging.mintsoft_asn_line: {n_table}; "
+            f"analytics.asn_line: {n_analytics} "
             f"(base={db_name!r})"
         )
         print_timing_breakdown("sync_mintsoft_asn", timings, _ASN_TIMING_PHASES)

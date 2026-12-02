@@ -310,7 +310,6 @@ Cada captura exitosa (ubicación + SKU validados).
 | `ensure_mintsoft_orders_schema` | 016–019 |
 | `ensure_easypost_schema` | 020–022 |
 | `ensure_inventory_schema` | 023 |
-| `ensure_mintsoft_asn_analytics_only` | Solo 015 si falta tabla |
 | `ensure_mintsoft_orders_analytics_only` | Solo 019 si falta tabla |
 
 ---

@@ -70,6 +70,20 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
+# Tablas movidas a capas (script 126). Los CREATE de 012/015 siguen anunciando
+# TABLE en public; --check espera la tabla en el esquema nuevo y VIEW en public.
+# (origen_schema, origen_name, destino_schema, destino_name, vista_public)
+_MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("public", "mintsoft_asn_list", "staging", "mintsoft_asn_line", "mintsoft_asn_list"),
+    (
+        "public",
+        "mintsoft_asn_analytics",
+        "analytics",
+        "asn_line",
+        "mintsoft_asn_analytics",
+    ),
+)
+
 
 class RegistryMissing(Exception):
     """La tabla del registro todavía no existe."""
@@ -399,6 +413,10 @@ def expected_check_relations() -> set[tuple[str, str, str]]:
     expected |= _INVENTORY_EXTRA_RELATIONS
     expected |= _ALWAYS_EXPECTED_RELATIONS
     expected -= _RETIRED_RELATIONS
+    for old_schema, old_name, new_schema, new_name, view_name in _MOVED_LAYER_RELATIONS:
+        expected.discard((old_schema, old_name, "TABLE"))
+        expected.add((new_schema, new_name, "TABLE"))
+        expected.add(("public", view_name, "VIEW"))
     return expected
 
 

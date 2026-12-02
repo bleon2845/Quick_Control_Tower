@@ -259,30 +259,3 @@ def ensure_quickbooks_oauth_token_schema(engine: Engine) -> None:
     with engine.begin() as conn:
         for stmt in _sql_statements(body):
             conn.execute(text(stmt))
-
-
-def ensure_mintsoft_asn_analytics_only(engine: Engine) -> None:
-    """Solo crea ``mintsoft_asn_analytics`` si no existe (evita DDL pesado en cada refresh)."""
-    ensure_etl_log_schema(engine)
-    with engine.connect() as conn:
-        exists = conn.execute(
-            text(
-                """
-                SELECT 1
-                FROM information_schema.tables
-                WHERE table_schema = 'public'
-                  AND table_name = 'mintsoft_asn_analytics'
-                """
-            )
-        ).scalar()
-    if exists:
-        return
-    scripts_dir = _project_root() / "scripts"
-    path = scripts_dir / "015_mintsoft_asn_analytics.sql"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing DDL file: {path}")
-    body = path.read_text(encoding="utf-8")
-    with engine.begin() as conn:
-        conn.execute(text("SET lock_timeout = '90s'"))
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))

@@ -785,6 +785,16 @@ def test_check_expects_public_schema_and_drops_retired_mvs(
     )
     _write_sql(
         tmp_path,
+        "012_mintsoft_asn_list.sql",
+        "CREATE TABLE IF NOT EXISTS public.mintsoft_asn_list (id INT);\n",
+    )
+    _write_sql(
+        tmp_path,
+        "015_mintsoft_asn_analytics.sql",
+        "CREATE TABLE IF NOT EXISTS public.mintsoft_asn_analytics (id INT);\n",
+    )
+    _write_sql(
+        tmp_path,
         "112_probe.sql",
         "CREATE TABLE IF NOT EXISTS public.check_probe (id INT);\n",
     )
@@ -797,3 +807,9 @@ def test_check_expects_public_schema_and_drops_retired_mvs(
     assert ("public", "mv_inbound_monthly_ontime", "MATERIALIZED VIEW") not in expected
     assert ("public", "mv_outbound_monthly_kpi", "MATERIALIZED VIEW") not in expected
     assert ("public", "mv_outbound_monthly_ontime", "MATERIALIZED VIEW") not in expected
+    assert ("public", "mintsoft_asn_list", "TABLE") not in expected
+    assert ("public", "mintsoft_asn_analytics", "TABLE") not in expected
+    assert ("staging", "mintsoft_asn_line", "TABLE") in expected
+    assert ("analytics", "asn_line", "TABLE") in expected
+    assert ("public", "mintsoft_asn_list", "VIEW") in expected
+    assert ("public", "mintsoft_asn_analytics", "VIEW") in expected

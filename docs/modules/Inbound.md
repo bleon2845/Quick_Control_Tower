@@ -90,7 +90,9 @@ Inbound forma parte del módulo **Customer KPI** (`/platform/customer-kpi/inboun
 | **ETL** | Extract, Transform, Load — sincronización Mintsoft → PostgreSQL |
 | **MV (Materialized View)** | Vista materializada legacy (`mv_inbound_monthly_kpi`, `mv_inbound_monthly_ontime`) |
 | **Warm Table / Layer** | Tablas incrementales de agregados mensuales (`inbound_monthly_*_archive/recent`) |
-| **Analytics Table** | Tabla `mintsoft_asn_analytics` con datos transformados listos para KPIs |
+| **Analytics Table** | `analytics.asn_line` (antes `public.mintsoft_asn_analytics`; vista de compatibilidad en `public`) |
+| **Staging ASN** | `staging.mintsoft_asn_line` (antes `public.mintsoft_asn_list`) |
+| **Raw ASN** | `raw.mintsoft_asn` — última versión del payload Mintsoft (JSONB) |
 | **SSE (Server-Sent Events)** | Protocolo HTTP de streaming progresivo al frontend |
 | **API / Endpoint** | Punto de acceso HTTP del backend FastAPI |
 | **Pipeline** | Secuencia de transformaciones (`inbound_asn_pipeline.py`) |
@@ -123,8 +125,9 @@ flowchart TB
     end
 
     subgraph DB["PostgreSQL"]
-        LIST["mintsoft_asn_list"]
-        ANA["mintsoft_asn_analytics"]
+        RAW["raw.mintsoft_asn"]
+        LIST["staging.mintsoft_asn_line"]
+        ANA["analytics.asn_line"]
         ARCH["inbound_monthly_*_archive"]
         REC["inbound_monthly_*_recent"]
         MV["mv_inbound_monthly_*"]
@@ -144,6 +147,7 @@ flowchart TB
     end
 
     MS --> SYNC
+    SYNC --> RAW
     SYNC --> LIST
     LIST --> TRANS
     TRANS --> PIPE
@@ -169,8 +173,8 @@ flowchart TB
 
 ## Explicación del flujo
 
-1. **Extracción:** El ETL consulta la API de Mintsoft por cada cliente activo y persiste ASNs en `mintsoft_asn_list` (upsert incremental).
-2. **Transformación:** Filas nuevas con estado elegible se transforman con reglas de negocio (TYPE, ON_TIME, días hábiles, porcentaje recibido) y se insertan en `mintsoft_asn_analytics` (solo INSERT, sin UPDATE).
+1. **Extracción:** El ETL consulta la API de Mintsoft por cada cliente activo, guarda el payload en `raw.mintsoft_asn` (upsert por ASN) y persiste líneas en `staging.mintsoft_asn_line` (antes `mintsoft_asn_list`).
+2. **Transformación:** Filas nuevas con estado elegible se transforman con reglas de negocio (TYPE, ON_TIME, días hábiles, porcentaje recibido) y se insertan en `analytics.asn_line` (antes `mintsoft_asn_analytics`; solo INSERT, sin UPDATE de negocio).
 3. **Pre-agregación:** Tras cada ETL, las capas mensuales (`inbound_monthly_*`) congelan meses cerrados y refrescan meses recientes. Si no existen, se refrescan las Materialized Views legacy.
 4. **Backend:** FastAPI carga el DataFrame analítico (caché en memoria), aplica filtros del usuario y calcula summary, charts y metadatos de tablas.
 5. **Entrega progresiva:** El frontend recibe primero KPIs (SSE `summary`), luego gráficos por tab (`charts`) y metadatos de tablas (`tables_meta`). Las tablas completas se cargan bajo demanda con paginación.

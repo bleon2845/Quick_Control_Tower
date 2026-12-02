@@ -146,7 +146,7 @@ def prepare_analytics_dataframe_for_inbound(
 
 
 def load_asn_detail_from_mintsoft_list(eng: Engine | None = None) -> pd.DataFrame:
-    """``asn_detail`` crudo (payload normalizado) desde ``mintsoft_asn_list``."""
+    """``asn_detail`` crudo (payload normalizado) desde ``staging.mintsoft_asn_line``."""
     from services.database import engine as default_engine
 
     db = eng or default_engine
@@ -155,7 +155,7 @@ def load_asn_detail_from_mintsoft_list(eng: Engine | None = None) -> pd.DataFram
             text(
                 """
                 SELECT client_id, asn_id, asn_item_id, row_payload
-                FROM mintsoft_asn_list
+                FROM staging.mintsoft_asn_line
                 ORDER BY client_id, asn_id, asn_item_id
                 """
             )

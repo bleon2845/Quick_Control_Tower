@@ -6,7 +6,7 @@ Recent: live months; recalculated each ETL run.
 
 Calendar rules: ``services.kpi_monthly_calendar`` (``ETL_KPI_MONTHLY_BOUNDARY_DAY``, default 5).
 
-Aggregates from ``mintsoft_asn_analytics``:
+Aggregates from ``analytics.asn_line``:
 - Quantities use ``quantity_booked`` as received (matches dashboard KPI cards).
 - Order counts use ``asn_id`` (matches ``calculate_poreference_on_time_summary``).
 """
@@ -51,7 +51,7 @@ _INSERT_KPI_ARCHIVE_SQL = text(
         sum(coalesce(quantity_expected, 0)) AS quantity_expected,
         sum(coalesce(quantity_booked, 0)) AS quantity_received,
         now()
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE booked_in_date IS NOT NULL
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -77,7 +77,7 @@ _INSERT_ONTIME_ARCHIVE_SQL = text(
             WHERE upper(coalesce(on_time, '')) = 'LATE'
         ) AS late_orders,
         now()
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE booked_in_date IS NOT NULL
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -105,7 +105,7 @@ _INSERT_KPI_RECENT_SQL = text(
         sum(coalesce(quantity_expected, 0)) AS quantity_expected,
         sum(coalesce(quantity_booked, 0)) AS quantity_received,
         now()
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE booked_in_date IS NOT NULL
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -130,7 +130,7 @@ _INSERT_ONTIME_RECENT_SQL = text(
             WHERE upper(coalesce(on_time, '')) = 'LATE'
         ) AS late_orders,
         now()
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE booked_in_date IS NOT NULL
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -141,7 +141,7 @@ _INSERT_ONTIME_RECENT_SQL = text(
 _MISSING_ARCHIVE_MONTHS_SQL = text(
     """
     SELECT DISTINCT date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date AS month_start
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     WHERE booked_in_date IS NOT NULL
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date < :cutoff
       AND NOT EXISTS (

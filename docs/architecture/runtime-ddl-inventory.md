@@ -10,7 +10,7 @@ Alcance: `api/`, `services/`, `qct/`. Actualizado: 2026-12-02.
 |---|---|
 | `qct/` | Sin DDL. Añadido `schema_guard` (solo lectura). |
 | Warehouse (ronda 1) | **Retirado** del runtime (ver tabla). |
-| Resto (Finance, Commercial, Quotes, Auth, Transport/Primus, EasyPost, snapshot dashboard, `ensure_etl_log`, `finance_warehouse_schema`, `ensure_mintsoft_asn_analytics_only`) | **Pendiente** B2 |
+| Resto (Finance, Commercial, Quotes, Auth, Transport/Primus, EasyPost, snapshot dashboard, `ensure_etl_log`, `finance_warehouse_schema`) | **Pendiente** B2 |
 
 Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051, 059, 070, 071, 072, 074**. Clave del registro: `filename` (script **117**).
 
@@ -53,7 +53,7 @@ Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051
 | `public_freight_quotes._apply_schema` | quotes | pendiente | 083…116 |
 | `api/.../snapshot/schema.ensure_dashboard_snapshot_schema` | warehouse/finance | pendiente | 050_dashboard |
 | `finance_*` ensures (incl. `finance_warehouse_schema`) | finance | pendiente | 025…119 |
-| `schema_bootstrap.ensure_mintsoft_asn_analytics_only` | warehouse | pendiente (fuera de ronda 1) | 015 |
+| `schema_bootstrap.ensure_mintsoft_asn_analytics_only` | warehouse | **eliminado** (capas ASN; tabla en `analytics.asn_line`) | 015, 126 |
 | `kpi_mv.refresh_kpi_materialized_views` | warehouse | n/a (REFRESH, no CREATE) | 045 |
 
 Constantes de relaciones: `services/warehouse_schema_requirements.py`. Helper: `qct.core.db.schema_guard.require_relations`.
@@ -64,4 +64,4 @@ Automations **093/103/104**, tarifario **105/106**, ops/warehouse ASN **112–11
 
 ## Siguiente paso
 
-Rondas B2 siguientes: Finance, Commercial, Quotes, Auth, Transport, EasyPost, dashboard snapshot, `ensure_etl_log`, `ensure_mintsoft_asn_analytics_only`.
+Rondas B2 siguientes: Finance, Commercial, Quotes, Auth, Transport, EasyPost, dashboard snapshot, `ensure_etl_log`.

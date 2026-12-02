@@ -1,8 +1,8 @@
 """
-Refresco incremental de ``mintsoft_asn_analytics`` desde ``mintsoft_asn_list``.
+Refresco incremental de ``analytics.asn_line`` desde ``staging.mintsoft_asn_line``.
 
 Solo **INSERT** de filas que:
-- no existen aún en ``mintsoft_asn_analytics``, y
+- no existen aún en ``analytics.asn_line``, y
 - tienen ``asn_status_name`` en BOOKEDIN, BOOKEDIN-PARTIAL o PARTIALLYBOOKED.
 """
 
@@ -37,10 +37,10 @@ _STATUS_FILTER_SQL = """
 _COUNT_PENDING_SQL = text(
     f"""
     SELECT count(*)
-    FROM mintsoft_asn_list AS s
+    FROM staging.mintsoft_asn_line AS s
     WHERE NOT EXISTS (
         SELECT 1
-        FROM mintsoft_asn_analytics AS a
+        FROM analytics.asn_line AS a
         WHERE a.client_id = s.client_id
           AND a.asn_id = s.asn_id
           AND a.asn_item_id = s.asn_item_id
@@ -52,10 +52,10 @@ _COUNT_PENDING_SQL = text(
 _LOAD_PENDING_BATCH_SQL = text(
     f"""
     SELECT s.client_id, s.asn_id, s.asn_item_id, s.row_payload
-    FROM mintsoft_asn_list AS s
+    FROM staging.mintsoft_asn_line AS s
     WHERE NOT EXISTS (
         SELECT 1
-        FROM mintsoft_asn_analytics AS a
+        FROM analytics.asn_line AS a
         WHERE a.client_id = s.client_id
           AND a.asn_id = s.asn_id
           AND a.asn_item_id = s.asn_item_id
@@ -189,7 +189,7 @@ def _dataframe_to_analytics_records(
 
 _INSERT_SQL = text(
     """
-    INSERT INTO mintsoft_asn_analytics (
+    INSERT INTO analytics.asn_line (
         client_id, asn_id, asn_item_id,
         client_shortname, po_reference, asn_status,
         booked_in_date, estimated_delivery, estimated_time_to_dock,
@@ -211,10 +211,10 @@ _INSERT_SQL = text(
 
 _DELETE_ORPHANS_SQL = text(
     """
-    DELETE FROM mintsoft_asn_analytics AS a
+    DELETE FROM analytics.asn_line AS a
     WHERE NOT EXISTS (
         SELECT 1
-        FROM mintsoft_asn_list AS s
+        FROM staging.mintsoft_asn_line AS s
         WHERE s.client_id = a.client_id
           AND s.asn_id = a.asn_id
           AND s.asn_item_id = a.asn_item_id
@@ -243,13 +243,13 @@ def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> i
     allowed_label = ", ".join(ANALYTICS_ALLOWED_ASN_STATUS_LABELS)
 
     with engine.connect() as conn:
-        total_list = conn.execute(text("SELECT count(*) FROM mintsoft_asn_list")).scalar() or 0
-        total_analytics = conn.execute(text("SELECT count(*) FROM mintsoft_asn_analytics")).scalar() or 0
+        total_list = conn.execute(text("SELECT count(*) FROM staging.mintsoft_asn_line")).scalar() or 0
+        total_analytics = conn.execute(text("SELECT count(*) FROM analytics.asn_line")).scalar() or 0
         pending = conn.execute(_COUNT_PENDING_SQL).scalar() or 0
 
     if verbose:
-        _log(f"  Filas en mintsoft_asn_list: {total_list}")
-        _log(f"  Filas en mintsoft_asn_analytics: {total_analytics}")
+        _log(f"  Filas en staging.mintsoft_asn_line: {total_list}")
+        _log(f"  Filas en analytics.asn_line: {total_analytics}")
         _log(f"  Pendientes insert (nuevas + estado permitido): {pending}")
         _log(f"  Estados permitidos: {allowed_label}")
 
@@ -293,7 +293,7 @@ def refresh_mintsoft_asn_analytics(engine: Engine, *, verbose: bool = True) -> i
 
     if verbose:
         _log(
-            f"  mintsoft_asn_analytics listo: {total_inserted} filas insertadas; "
+            f"  analytics.asn_line listo: {total_inserted} filas insertadas; "
             f"huérfanas eliminadas: {deleted or 0}"
         )
     return total_inserted
@@ -338,7 +338,7 @@ _LOAD_ANALYTICS_SQL = text(
         quantity_received,
         received_pct,
         analytics_row
-    FROM mintsoft_asn_analytics
+    FROM analytics.asn_line
     ORDER BY client_id, asn_id, asn_item_id
     """
 )
@@ -372,7 +372,7 @@ def get_analytics_refresh_token(engine: Engine | None = None) -> str:
                 SELECT
                     COALESCE(MAX(refreshed_at)::text, '0'),
                     COUNT(*)::bigint
-                FROM mintsoft_asn_analytics
+                FROM analytics.asn_line
                 """
             )
         ).one()
@@ -389,7 +389,7 @@ def get_analytics_client_options(engine: Engine | None = None) -> list[str]:
             text(
                 """
                 SELECT DISTINCT client_shortname
-                FROM mintsoft_asn_analytics
+                FROM analytics.asn_line
                 WHERE client_shortname IS NOT NULL
                   AND TRIM(client_shortname) <> ''
                 ORDER BY client_shortname
@@ -425,15 +425,17 @@ if __name__ == "__main__":
     except ImportError:
         pass
 
+    from qct.modules.warehouse.infrastructure.schema_requirements import (
+        MINTSOFT_ASN,
+        require_warehouse_relations,
+    )
     from services.database import engine
-    from services.etl.schema_bootstrap import ensure_mintsoft_asn_analytics_only
 
-    _log("Asegurando tabla mintsoft_asn_analytics (si falta)...")
-    ensure_mintsoft_asn_analytics_only(engine)
-    _log("Refrescando mintsoft_asn_analytics...")
+    require_warehouse_relations(engine, MINTSOFT_ASN)
+    _log("Refrescando analytics.asn_line...")
     try:
         n = refresh_mintsoft_asn_analytics(engine, verbose=True)
-        _log(f"OK - mintsoft_asn_analytics: {n} filas")
+        _log(f"OK - analytics.asn_line: {n} filas")
     except Exception as exc:
         _log(f"ERROR: {type(exc).__name__}: {exc}")
         raise

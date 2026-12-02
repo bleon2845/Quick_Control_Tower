@@ -52,6 +52,33 @@ Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). H
 - **Ronda 1 (hecha en código):** Warehouse deja de crear tablas en runtime; si falta un objeto responde con *Falta … Aplica las migraciones con scripts/migrate.py --apply.*
 - **Siguientes rondas:** Finance, Auth, Quotes, etc. Solo después de que `--check` no muestre faltantes relevantes.
 
+## Capas ASN (scripts 124–126)
+
+Desplegar **código + migraciones en el mismo cambio**. Ventana **fuera** del ETL de ASN (ver `ETLScheduler.md`).
+
+1. Respaldo puntual de las dos tablas:
+   ```bash
+   pg_dump "$DATABASE_URL" -t public.mintsoft_asn_list -t public.mintsoft_asn_analytics \
+     -f asn-before-layers-$(date +%Y%m%d).sql
+   ```
+2. `--check --confirm-host <host>` y guardar salida.
+3. `--apply --confirm-host <host>` (debe aplicar 124, 125 y 126; cada una imprime `aplicada`).
+4. `--check` de nuevo: no deben faltar `staging.mintsoft_asn_line` ni `analytics.asn_line`; en `public` deben aparecer como **VIEW**.
+
+**Rollback (si hace falta revertir solo el movimiento):**
+
+```sql
+DROP VIEW IF EXISTS public.mintsoft_asn_list;
+ALTER TABLE staging.mintsoft_asn_line RENAME TO mintsoft_asn_list;
+ALTER TABLE staging.mintsoft_asn_list SET SCHEMA public;
+
+DROP VIEW IF EXISTS public.mintsoft_asn_analytics;
+ALTER TABLE analytics.asn_line RENAME TO mintsoft_asn_analytics;
+ALTER TABLE analytics.mintsoft_asn_analytics SET SCHEMA public;
+```
+
+Luego redeploy del código anterior a las capas. `raw.mintsoft_asn` se puede dejar o `DROP TABLE` si no se usa.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

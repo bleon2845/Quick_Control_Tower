@@ -1,7 +1,7 @@
 """Stamp Mintsoft PalletSizes and qty_pallets onto ASN analytics.
 
 Uses ``GET /api/Product/List`` (one call per client). Does not persist the catalog.
-Join key: Product.ID ↔ mintsoft_asn_list.item_productid, with SKU fallback.
+Join key: Product.ID ↔ staging.mintsoft_asn_line.item_productid, with SKU fallback.
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def _client_ids_to_enrich(
     sql = text(
         f"""
         SELECT DISTINCT a.client_id
-        FROM mintsoft_asn_analytics AS a
+        FROM analytics.asn_line AS a
         JOIN mintsoft_client AS c
           ON c.mintsoft_id = a.client_id
          AND upper(trim(coalesce(c.active, ''))) = 'Y'
@@ -165,8 +165,8 @@ def _load_asn_rows(
             a.sku,
             s.item_productid,
             s.item_sku
-        FROM mintsoft_asn_analytics AS a
-        LEFT JOIN mintsoft_asn_list AS s
+        FROM analytics.asn_line AS a
+        LEFT JOIN staging.mintsoft_asn_line AS s
           ON s.client_id = a.client_id
          AND s.asn_id = a.asn_id
          AND s.asn_item_id = a.asn_item_id
@@ -194,7 +194,7 @@ def _apply_updates(db: Engine, records: list[dict[str, Any]]) -> int:
         return 0
     sql = text(
         """
-        UPDATE mintsoft_asn_analytics
+        UPDATE analytics.asn_line
         SET product_id = :product_id,
             pallet_sizes = :pallet_sizes,
             qty_pallets = :qty_pallets

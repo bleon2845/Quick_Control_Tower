@@ -411,7 +411,7 @@ Los dashboards nunca leen de `raw`.
 
 ### 8.4 Migraciones
 
-1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 124.**
+1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 127.**
 2. Antes de crear una, revisar el último número. No reutilizar números (desde 112 el comando `migrate.py` exige número único).
 3. Las migraciones ya aplicadas **no se editan**. Se corrige con una nueva.
 4. Deben ser idempotentes y llevar encabezado con propósito, riesgo y reversa.
@@ -655,13 +655,14 @@ Hecho:
 - Prueba `integration` de `scripts/112_ops_schema_migration.sql` (dos veces) y de `LIKE '%x%'` vía `migrate.execute_literal`, con `compose.test.yml` / `scripts/test-db.ps1` en local.
 - Inventario de DDL runtime: `docs/architecture/runtime-ddl-inventory.md`. Migraciones **117–122** (y **123** DROP tablas Mintsoft sin uso).
 - `migrate.py --baseline` / `--check` / `--apply` (con log por archivo). `--check` ignora las 4 `mv_*` retiradas (045) y no marca `public` como sobrante.
-- **B2 ronda 1 (Warehouse):** `ensure_*` Mintsoft/OO/KPI/location sustituidos por `qct.core.db.schema_guard.require_relations`. Sin scripts 124+ (todo ya estaba en 009…109).
+- **B2 ronda 1 (Warehouse):** `ensure_*` Mintsoft/OO/KPI/location sustituidos por `qct.core.db.schema_guard.require_relations`.
+- **Capas ASN (piloto):** scripts **124–126** (`raw` / `staging.mintsoft_asn_line` / `analytics.asn_line` + vistas `public.*`). Inventario: `docs/architecture/warehouse-layers-asn.md`.
 - Guía IT: `docs/operations/migraciones-produccion.md`.
 
 Pendiente:
 
 - **A2 — esquema real de producción:** IT exporta solo la estructura de RDS (sin datos) a una base local de revisión. Aún no hay volcado ni carga automática en las pruebas.
-- **B2 rondas siguientes:** Finance, Commercial, Quotes, Auth, Transport, EasyPost, dashboard snapshot, `ensure_etl_log`, `ensure_mintsoft_asn_analytics_only`.
+- **B2 rondas siguientes:** Finance, Commercial, Quotes, Auth, Transport, EasyPost, dashboard snapshot, `ensure_etl_log`.
 - Roles `qct_migrator`, `qct_api` y `qct_worker`.
 - Mover el engine legado de `services/database.py` cuando sus llamadores pasen a `qct`.
 
