@@ -50,6 +50,9 @@ _CREATE_OBJECT_RE = re.compile(
     r"\s+(?P<name>[a-zA-Z_][\w.]*)",
     re.IGNORECASE,
 )
+# Comentarios SQL: se quitan antes de buscar CREATE (un "CREATE SCHEMA IF NOT EXISTS"
+# dentro de un comentario no anuncia ningún objeto).
+_SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\n]*", re.DOTALL)
 # Objetos permanentes del inventario sin CREATE en scripts (schema, name, kind).
 _INVENTORY_EXTRA_RELATIONS: frozenset[tuple[str, str, str]] = frozenset()
 
@@ -496,7 +499,7 @@ def expected_relations_from_scripts() -> set[tuple[str, str, str]]:
     """Tuplas (schema, name, kind) anunciadas por CREATE en scripts/."""
     found: set[tuple[str, str, str]] = set()
     for path in _SCRIPTS.glob("[0-9][0-9][0-9]_*.sql"):
-        body = path.read_text(encoding="utf-8")
+        body = _SQL_COMMENT_RE.sub(" ", path.read_text(encoding="utf-8"))
         for match in _CREATE_OBJECT_RE.finditer(body):
             kind = re.sub(r"\s+", " ", match.group("kind").upper())
             raw_name = match.group("name")

@@ -813,3 +813,20 @@ def test_check_expects_public_schema_and_drops_retired_mvs(
     assert ("analytics", "asn_line", "TABLE") in expected
     assert ("public", "mintsoft_asn_list", "VIEW") in expected
     assert ("public", "mintsoft_asn_analytics", "VIEW") in expected
+
+
+def test_check_ignores_create_inside_sql_comments(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _write_sql(
+        tmp_path,
+        "124_layers.sql",
+        "-- Riesgo: bajo. Solo CREATE SCHEMA IF NOT EXISTS; no toca tablas.\n"
+        "/* CREATE TABLE ghost (id INT); */\n"
+        "CREATE SCHEMA IF NOT EXISTS analytics;\n",
+    )
+    migrate = _migrate()
+    monkeypatch.setattr(migrate, "_SCRIPTS", tmp_path)
+    expected = migrate.expected_relations_from_scripts()
+    assert expected == {("analytics", "analytics", "SCHEMA")}

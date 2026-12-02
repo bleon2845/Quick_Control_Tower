@@ -650,7 +650,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(
             f"\nSYNC ASN OK — upsert filas: {total_upserted}; omitidas: {total_skipped}; "
             f"total staging.mintsoft_asn_line: {n_table}; "
-            f"analytics.asn_line: {n_analytics} "
+            f"insertadas en analytics.asn_line: {n_analytics} "
             f"(base={db_name!r})"
         )
         print_timing_breakdown("sync_mintsoft_asn", timings, _ASN_TIMING_PHASES)
