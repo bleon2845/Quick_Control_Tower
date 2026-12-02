@@ -626,7 +626,6 @@ Las capas alinean con la UI, que cuenta por `ID` (ASN) e incluye ASNs sin PO.
 |-------|-----------|----------------------|
 | `mintsoft_asn_list` | UPSERT incremental | `mintsoft_asn_analytics_transform` |
 | `mintsoft_asn_analytics` | INSERT nuevas + DELETE orphans | API inbound, layers, snapshots |
-| `mintsoft_analysis_container` | Refresh post-analytics | Otros módulos analíticos |
 | `inbound_monthly_*` | INSERT archive / DELETE+INSERT recent | `kpi_mv.fetch_inbound_*` |
 | `mv_inbound_monthly_*` | REFRESH solo si layers ausentes | Fallback charts |
 | `dashboard_snapshot` | Refresh vía `snapshot/builder.py` | `/inbound/snapshot/stream` |
