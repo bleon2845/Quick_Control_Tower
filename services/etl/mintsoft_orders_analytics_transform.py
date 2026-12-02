@@ -886,14 +886,17 @@ if __name__ == "__main__":
         pass
 
     from services.database import engine
-    from services.etl.schema_bootstrap import ensure_mintsoft_orders_analytics_only
     from services.etl.sync_run_log import (
         PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
         register_etl_sync,
     )
+    from services.warehouse_schema_requirements import (
+        MINTSOFT_ORDERS_ANALYTICS,
+        require_warehouse_relations,
+    )
 
-    _log("Asegurando tabla mintsoft_orders_analytics (si falta)...")
-    ensure_mintsoft_orders_analytics_only(engine)
+    _log("Comprobando tabla mintsoft_orders_analytics...")
+    require_warehouse_relations(engine, MINTSOFT_ORDERS_ANALYTICS)
     _log("Refrescando mintsoft_orders_analytics...")
     try:
         n = refresh_mintsoft_orders_analytics(engine, verbose=True)

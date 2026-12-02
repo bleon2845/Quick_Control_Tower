@@ -8,11 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import ProgrammingError
 
 from api.app.dependencies import AuthContext, require_company_user, require_page_access
+from qct.core.db.schema_guard import SchemaMissingError
 from services.database import engine
-from services.etl.schema_bootstrap import ensure_mintsoft_orders_new_schema
 from services.operational_overview_dashboard import build_operational_overview_dashboard
 from services.operational_overview_hourly import build_operational_overview_hourly
 from services.operational_overview_summary import build_operational_overview_summary
+from services.warehouse_schema_requirements import (
+    MINTSOFT_ORDERS_NEW,
+    require_warehouse_relations,
+)
 
 router = APIRouter(
     prefix="/operational-overview",
@@ -22,12 +26,14 @@ router = APIRouter(
 
 
 def _handle_operational_error(exc: Exception) -> None:
+    if isinstance(exc, SchemaMissingError):
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if isinstance(exc, ProgrammingError):
         raise HTTPException(
             status_code=503,
             detail=(
                 "La tabla mintsoft_orders_new no está lista. "
-                "Ejecute: python -m services.etl.sync_mintsoft_orders_new"
+                "Aplica las migraciones con scripts/migrate.py --apply."
             ),
         ) from exc
     raise HTTPException(
@@ -42,7 +48,7 @@ def operational_overview_summary(
 ) -> dict:
     del auth
     try:
-        ensure_mintsoft_orders_new_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
         return build_operational_overview_summary()
     except HTTPException:
         raise
@@ -57,7 +63,7 @@ def operational_overview_hourly(
 ) -> dict:
     del auth
     try:
-        ensure_mintsoft_orders_new_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
         return build_operational_overview_hourly(client=client)
     except HTTPException:
         raise
@@ -72,7 +78,7 @@ def operational_overview_dashboard(
 ) -> dict:
     del auth
     try:
-        ensure_mintsoft_orders_new_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
         return build_operational_overview_dashboard(client=client)
     except HTTPException:
         raise

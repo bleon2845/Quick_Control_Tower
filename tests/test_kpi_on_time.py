@@ -9,7 +9,6 @@ import pandas as pd
 
 from services.kpi_on_time import (
     EXCEL_COLUMNS,
-    _sql_statements,
     apply_on_time_net,
     attach_justifications,
     delete_on_time_records,
@@ -249,20 +248,6 @@ def test_attach_justifications_appends_edit_columns() -> None:
     assert attached[0]["RESPONSIBLE"] == "Customer"
     assert attached[0]["OBSERVATION"] == "Delay noted"
     assert attached[0]["ORDERNUMBER"] == "O-1"
-
-
-def test_sql_statements_keep_create_table_after_leading_comment() -> None:
-    body = """
--- comment
-CREATE TABLE IF NOT EXISTS kpi_on_time_novedad (id int);
-
-CREATE INDEX IF NOT EXISTS idx_kpi_on_time_novedad_customer
-    ON kpi_on_time_novedad (stream, customer);
-"""
-    statements = _sql_statements(body)
-    assert statements[0].startswith("CREATE TABLE")
-    assert "kpi_on_time_novedad" in statements[0]
-    assert statements[1].startswith("CREATE INDEX")
 
 
 def test_sanitize_maps_novedad_and_observation() -> None:

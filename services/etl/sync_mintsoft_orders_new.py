@@ -47,9 +47,10 @@ from services.etl.mintsoft_client_shortname_lookup import (
     load_mintsoft_client_shortname_lookup,
     resolve_client_short_name,
 )
-from services.etl.schema_bootstrap import (
-    ensure_mintsoft_orders_new_schema,
-    ensure_mintsoft_orders_schema,
+from services.warehouse_schema_requirements import (
+    MINTSOFT_ORDERS,
+    MINTSOFT_ORDERS_NEW,
+    require_warehouse_relations,
 )
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS_NEW,
@@ -799,9 +800,9 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         t0 = time.perf_counter()
 
         t_phase = time.perf_counter()
-        _log("Asegurando esquema mintsoft_orders_new + mintsoft_orders_list…")
-        ensure_mintsoft_orders_new_schema(engine)
-        ensure_mintsoft_orders_schema(engine)
+        _log("Comprobando esquema mintsoft_orders_new + mintsoft_orders_list…")
+        require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
+        require_warehouse_relations(engine, MINTSOFT_ORDERS)
         timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_operational_overview_client_ids()

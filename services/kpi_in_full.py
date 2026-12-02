@@ -6,7 +6,6 @@ import io
 import math
 import re
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -14,8 +13,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
-
-_SCHEMA_READY = False
+from services.warehouse_schema_requirements import KPI_IN_FULL, require_warehouse_relations
 
 EXCEL_COLUMNS: tuple[str, ...] = (
     "CUSTOMER",
@@ -216,23 +214,8 @@ _REFRESH_TOKEN_SQL = text(
 )
 
 
-def ensure_kpi_in_full_schema(eng: Engine | None = None) -> None:
-    global _SCHEMA_READY
-    if _SCHEMA_READY:
-        return
-    db = eng or engine
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
-    with db.begin() as conn:
-        for name in ("077_kpi_in_full.sql", "078_kpi_in_full_order.sql", "079_kpi_in_full_despatch_date.sql"):
-            body = (scripts / name).read_text(encoding="utf-8")
-            statements = [
-                s.strip()
-                for s in body.split(";")
-                if s.strip() and not s.strip().startswith("--")
-            ]
-            for stmt in statements:
-                conn.execute(text(stmt))
-    _SCHEMA_READY = True
+def _require_kpi_in_full_schema(eng: Engine | None = None) -> None:
+    require_warehouse_relations(eng or engine, KPI_IN_FULL)
 
 
 def _norm_header(value: object) -> str:
@@ -589,7 +572,7 @@ def upsert_in_full_records(
     if source not in {"excel", "manual"}:
         raise ValueError("Invalid source")
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     if not records:
         return {"inserted": 0, "updated": 0, "rows": []}
 
@@ -667,7 +650,7 @@ def patch_in_full_records(
     if not fields:
         raise ValueError("No fields to update")
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     assignments = [f"{column} = :{column}" for column in fields]
     assignments.append("updated_at = NOW()")
     assignments.append("updated_by = :updated_by")
@@ -703,7 +686,7 @@ def delete_in_full_records(
     if not unique_keys:
         return {"deleted": 0}
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     sql = text(
         """
         DELETE FROM kpi_in_full_novedad
@@ -729,7 +712,7 @@ def normalize_customer_filter(customer: str | None) -> str:
 def in_full_refresh_token(*, eng: Engine | None = None) -> str:
     """Cache-bust token when IN FULL novedades change."""
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     with db.connect() as conn:
         value = conn.execute(_REFRESH_TOKEN_SQL).scalar()
     return str(value or "0")
@@ -784,7 +767,7 @@ def load_in_full_order_keys(
 ) -> set[tuple[str, str]]:
     """Distinct (CUSTOMER, ORDER) pairs. Multiple SKUs on one order count once."""
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     customer_filter = normalize_customer_filter(customer)
     with db.connect() as conn:
         rows = conn.execute(
@@ -808,7 +791,7 @@ def load_in_full_order_keys(
 
 def load_in_full_novedad_records(*, customer: str = "", eng: Engine | None = None) -> list[dict[str, Any]]:
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     customer_filter = normalize_customer_filter(customer)
     with db.connect() as conn:
         rows = conn.execute(_LOAD_RECORDS_SQL, {"customer": customer_filter}).mappings().all()
@@ -826,7 +809,7 @@ def list_in_full_novedades(
     eng: Engine | None = None,
 ) -> dict[str, Any]:
     db = eng or engine
-    ensure_kpi_in_full_schema(db)
+    _require_kpi_in_full_schema(db)
     limit = max(1, min(int(limit), 2000))
     offset = max(0, int(offset))
     query = (q or "").strip()

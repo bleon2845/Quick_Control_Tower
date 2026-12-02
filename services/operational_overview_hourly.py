@@ -853,13 +853,16 @@ def load_hourly_inputs(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Read orders, today's status cuts and last week's arrivals for one client (or all)."""
-    from services.operational_overview_snapshot import ensure_operational_overview_snapshot_schema
+    from services.warehouse_schema_requirements import (
+        OPERATIONAL_OVERVIEW_SNAPSHOT,
+        require_warehouse_relations,
+    )
 
     db = eng or engine
     client_key = (client or "").strip().upper()
     if client_key == "ALL":
         client_key = ""
-    ensure_operational_overview_snapshot_schema(db)
+    require_warehouse_relations(db, OPERATIONAL_OVERVIEW_SNAPSHOT)
 
     with db.connect() as conn:
         raw_rows = [dict(row) for row in conn.execute(_ORDERS_SQL).mappings().all()]

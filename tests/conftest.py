@@ -97,6 +97,12 @@ def _reset_database_clients() -> None:
     if reset_engine_cache is not None:
         reset_engine_cache()
     try:
+        from qct.core.db.schema_guard import reset_schema_guard_cache
+    except Exception:
+        reset_schema_guard_cache = None
+    if reset_schema_guard_cache is not None:
+        reset_schema_guard_cache()
+    try:
         from api.app.config import get_settings
     except Exception:
         return

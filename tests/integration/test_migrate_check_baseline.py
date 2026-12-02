@@ -111,6 +111,8 @@ def test_baseline_registers_without_running_sql(
     _point_migrate_at(migrate, monkeypatch, tmp_path)
 
     assert migrate.main(["--apply", "--confirm-host", "127.0.0.1"]) == 0
+    apply_out = capsys.readouterr().out
+    assert "aplicada" in apply_out
     assert migrate.main(["--baseline", "--confirm-host", "127.0.0.1"]) == 0
     out1 = capsys.readouterr().out
     assert "001_should_not_create.sql baseline" in out1

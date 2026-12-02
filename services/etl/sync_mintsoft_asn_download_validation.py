@@ -52,7 +52,10 @@ from services.etl.mintsoft_client_shortname_lookup import (
     load_mintsoft_client_shortname_lookup,
     resolve_client_short_name,
 )
-from services.etl.schema_bootstrap import ensure_mintsoft_asn_download_validation_schema
+from services.warehouse_schema_requirements import (
+    MINTSOFT_ASN_DOWNLOAD_VALIDATION,
+    require_warehouse_relations,
+)
 from services.etl.etl_timing import print_timing_breakdown
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ASN_DOWNLOAD_VALIDATION,
@@ -426,7 +429,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         t_phase = time.perf_counter()
         _log("Asegurando esquema mintsoft_asn_download_validation…")
-        ensure_mintsoft_asn_download_validation_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ASN_DOWNLOAD_VALIDATION)
         timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_etl_asn_client_ids()

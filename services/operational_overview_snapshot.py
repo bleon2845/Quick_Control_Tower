@@ -9,6 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from services.database import engine
+from services.warehouse_schema_requirements import (
+    OPERATIONAL_OVERVIEW_SNAPSHOT,
+    require_warehouse_relations,
+)
 
 SectionKey = Literal["unprocessed", "in_process", "finished"]
 
@@ -131,24 +135,6 @@ _PREVIOUS_CAPTURED_AT_SQL = text(
 )
 
 
-def ensure_operational_overview_snapshot_schema(eng: Engine | None = None) -> None:
-    db = eng or engine
-    from services.etl.schema_bootstrap import _project_root, _sql_statements
-
-    scripts_dir = _project_root() / "scripts"
-    for name in (
-        "061_operational_overview_snapshots.sql",
-        "102_operational_overview_snapshot_status.sql",
-    ):
-        path = scripts_dir / name
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing DDL file: {path}")
-        body = path.read_text(encoding="utf-8")
-        with db.begin() as conn:
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
-
-
 def build_status_counts(
     raw_rows: list[dict[str, Any]],
 ) -> dict[tuple[str, str], int]:
@@ -223,7 +209,7 @@ def capture_operational_overview_snapshot(
 ) -> int | None:
     """Persist current section counts and order keys after a successful ETL cut."""
     db = eng or engine
-    ensure_operational_overview_snapshot_schema(db)
+    require_warehouse_relations(db, OPERATIONAL_OVERVIEW_SNAPSHOT)
 
     with db.connect() as conn:
         raw_rows = [dict(row) for row in conn.execute(_ORDERS_BY_SECTION_SQL).mappings().all()]
@@ -291,7 +277,7 @@ def build_overview_section_deltas(
 ) -> tuple[list[dict[str, Any]], datetime | None]:
     """Compare live overview totals against the previous ETL snapshot cut."""
     db = eng or engine
-    ensure_operational_overview_snapshot_schema(db)
+    require_warehouse_relations(db, OPERATIONAL_OVERVIEW_SNAPSHOT)
 
     with db.connect() as conn:
         previous_rows = conn.execute(_PREVIOUS_SECTIONS_SQL).mappings().all()

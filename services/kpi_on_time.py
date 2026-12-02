@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import math
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any, Literal
 
 import pandas as pd
@@ -20,10 +19,9 @@ from services.kpi_in_full import (
     normalize_customer_filter,
     normalize_in_full_order_number,
 )
+from services.warehouse_schema_requirements import KPI_ON_TIME, require_warehouse_relations
 
 OnTimeStream = Literal["outbound", "inbound"]
-
-_SCHEMA_READY = False
 
 STREAMS: tuple[str, ...] = ("outbound", "inbound")
 
@@ -191,31 +189,8 @@ _REFRESH_TOKEN_SQL = text(
 )
 
 
-def _sql_statements(body: str) -> list[str]:
-    statements: list[str] = []
-    for raw in body.split(";"):
-        lines = [
-            line
-            for line in raw.splitlines()
-            if line.strip() and not line.strip().startswith("--")
-        ]
-        stmt = "\n".join(lines).strip()
-        if stmt:
-            statements.append(stmt)
-    return statements
-
-
-def ensure_kpi_on_time_schema(eng: Engine | None = None) -> None:
-    global _SCHEMA_READY
-    if _SCHEMA_READY:
-        return
-    db = eng or engine
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
-    body = (scripts / "109_kpi_on_time.sql").read_text(encoding="utf-8")
-    with db.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
-    _SCHEMA_READY = True
+def _require_kpi_on_time_schema(eng: Engine | None = None) -> None:
+    require_warehouse_relations(eng or engine, KPI_ON_TIME)
 
 
 def normalize_stream(value: object) -> OnTimeStream:
@@ -377,7 +352,7 @@ def list_on_time_novedades(
 ) -> dict[str, Any]:
     stream_value = normalize_stream(stream)
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     params = {
         "stream": stream_value,
         "limit": max(1, min(limit, 2000)),
@@ -402,7 +377,7 @@ def load_existing_on_time_keys(
     if not unique:
         return set()
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     with db.connect() as conn:
         rows = conn.execute(
             _EXISTING_KEYS_SQL,
@@ -488,7 +463,7 @@ def upsert_on_time_records(
         raise ValueError("Invalid source")
     stream_value = normalize_stream(stream)
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     if not records:
         return {"inserted": 0, "updated": 0}
 
@@ -551,7 +526,7 @@ def patch_on_time_records(
     if not fields:
         raise ValueError("No fields to update")
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     stream_value = normalize_stream(stream)
     assignments = [f"{column} = :{column}" for column in fields]
     assignments.append("updated_at = NOW()")
@@ -584,7 +559,7 @@ def delete_on_time_records(
     if not unique_keys:
         return {"deleted": 0}
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     stream_value = normalize_stream(stream)
     sql = text(
         """
@@ -602,7 +577,7 @@ def delete_on_time_records(
 
 def on_time_refresh_token(*, stream: str, eng: Engine | None = None) -> str:
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     with db.connect() as conn:
         value = conn.execute(_REFRESH_TOKEN_SQL, {"stream": normalize_stream(stream)}).scalar()
     return str(value or "0")
@@ -624,7 +599,7 @@ def load_customer_responsible_orders(
     eng: Engine | None = None,
 ) -> set[str]:
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     with db.connect() as conn:
         rows = conn.execute(
             _CUSTOMER_RESPONSIBLE_SQL,
@@ -664,7 +639,7 @@ def load_justification_map(
     if not unique:
         return {}
     db = eng or engine
-    ensure_kpi_on_time_schema(db)
+    _require_kpi_on_time_schema(db)
     with db.connect() as conn:
         rows = conn.execute(
             _JUSTIFICATIONS_SQL,

@@ -50,10 +50,25 @@ _CREATE_OBJECT_RE = re.compile(
     r"\s+(?P<name>[a-zA-Z_][\w.]*)",
     re.IGNORECASE,
 )
-# Objetos permanentes del inventario runtime que no salen de un CREATE en scripts
-# (el staging BI Smart es efímero y no se exige aquí).
 # Objetos permanentes del inventario sin CREATE en scripts (schema, name, kind).
 _INVENTORY_EXTRA_RELATIONS: frozenset[tuple[str, str, str]] = frozenset()
+
+# PostgreSQL siempre tiene el esquema public; ningún script hace CREATE SCHEMA public.
+_ALWAYS_EXPECTED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
+    {("public", "public", "SCHEMA")}
+)
+
+# Retirados a propósito: método viejo del script 045, reemplazado por las capas
+# 051_outbound / 053_inbound. services/kpi_mv.py solo usa las mv_* si faltan esas
+# capas; no deben crearse ni exigirse en --check.
+_RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
+    {
+        ("public", "mv_inbound_monthly_kpi", "MATERIALIZED VIEW"),
+        ("public", "mv_inbound_monthly_ontime", "MATERIALIZED VIEW"),
+        ("public", "mv_outbound_monthly_kpi", "MATERIALIZED VIEW"),
+        ("public", "mv_outbound_monthly_ontime", "MATERIALIZED VIEW"),
+    }
+)
 
 
 class RegistryMissing(Exception):
@@ -302,6 +317,7 @@ def apply_pending() -> int:
         for entry in registry.values()
         if entry.number >= _FIRST_MANAGED_NUMBER
     }
+    applied = 0
     for item in files:
         if item.number < _FIRST_MANAGED_NUMBER:
             continue
@@ -316,6 +332,12 @@ def apply_pending() -> int:
             )
             return 1
         registered_numbers.add(item.number)
+        applied += 1
+        print(f"{item.number:03d} {item.filename} aplicada")
+    if applied:
+        print(f"Aplicadas: {applied}.")
+    else:
+        print("No había migraciones pendientes.")
     return 0
 
 
@@ -371,11 +393,19 @@ def run_baseline() -> int:
     return 0
 
 
+def expected_check_relations() -> set[tuple[str, str, str]]:
+    """Objetos que --check exige: CREATE del repo + extras − retirados + public."""
+    expected = expected_relations_from_scripts()
+    expected |= _INVENTORY_EXTRA_RELATIONS
+    expected |= _ALWAYS_EXPECTED_RELATIONS
+    expected -= _RETIRED_RELATIONS
+    return expected
+
+
 def run_check() -> int:
     """Compara objetos CREATE del repo con la base. No escribe."""
     engine = get_engine(process="migrator")
-    expected = expected_relations_from_scripts()
-    expected |= _INVENTORY_EXTRA_RELATIONS
+    expected = expected_check_relations()
 
     print(
         "Nota: --check no revisa columnas agregadas con ALTER ni índices sueltos; "

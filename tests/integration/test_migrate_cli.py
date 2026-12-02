@@ -69,6 +69,9 @@ def test_apply_confirm_host_second_run_and_checksum(
     _point_migrate_at(migrate, monkeypatch, tmp_path)
 
     assert migrate.main(["--apply", "--confirm-host", "127.0.0.1"]) == 0
+    first_out = capsys.readouterr().out
+    assert f"112 {_SCRIPT_112.name} aplicada" in first_out
+    assert "Aplicadas: 1." in first_out
 
     with fresh_db.connect() as connection:
         count_after_first = connection.execute(
@@ -77,6 +80,8 @@ def test_apply_confirm_host_second_run_and_checksum(
     assert count_after_first == 1
 
     assert migrate.main(["--apply", "--confirm-host", "127.0.0.1"]) == 0
+    second_out = capsys.readouterr().out
+    assert "No había migraciones pendientes." in second_out
     with fresh_db.connect() as connection:
         count_after_second = connection.execute(
             text("SELECT COUNT(*) FROM ops.schema_migration")

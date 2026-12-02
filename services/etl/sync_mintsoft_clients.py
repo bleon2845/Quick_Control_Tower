@@ -14,8 +14,8 @@ from sqlalchemy.engine import Engine
 from services.api.client_list import fetch_all_clients
 from services.database import engine
 from services.etl.json_safe import dumps_jsonb
-from services.etl.schema_bootstrap import ensure_mintsoft_schema
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_CLIENTS, register_etl_sync
+from services.warehouse_schema_requirements import MINTSOFT_CLIENT, require_warehouse_relations
 
 
 def _sql_value(val: object) -> object:
@@ -243,8 +243,8 @@ def get_active_client_ids_from_db(eng: Engine | None = None) -> list[int]:
 def run_sync(*, triggered_by: str = "manual") -> int:
     try:
         t0 = time.perf_counter()
-        print("\nAsegurando esquema PostgreSQL (mintsoft_client)…\n")
-        ensure_mintsoft_schema(engine)
+        print("\nComprobando esquema PostgreSQL (mintsoft_client)…\n")
+        require_warehouse_relations(engine, MINTSOFT_CLIENT)
 
         print("\nEXTRAYENDO CLIENTES (GET /api/Client)…\n")
         t_api = time.perf_counter()

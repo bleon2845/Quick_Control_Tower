@@ -32,7 +32,7 @@ from services.database import engine
 from services.etl.etl_timing import format_seconds, print_timing_breakdown
 from services.etl.json_safe import dumps_jsonb
 from services.etl.mintsoft_asn_analytics_transform import refresh_mintsoft_asn_analytics
-from services.etl.schema_bootstrap import ensure_mintsoft_asn_schema
+from services.warehouse_schema_requirements import MINTSOFT_ASN, require_warehouse_relations
 from services.etl.sync_run_log import PIPELINE_MINTSOFT_ASN, register_etl_sync
 
 ColType = Literal["text", "bool", "int", "numeric", "ts"]
@@ -454,7 +454,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         t_phase = time.perf_counter()
         _log("\nAsegurando esquema PostgreSQL (mintsoft_asn_list)…\n")
-        ensure_mintsoft_asn_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ASN)
         timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_etl_asn_client_ids()

@@ -740,3 +740,60 @@ def test_script_and_module_entry_points_do_not_connect() -> None:
     assert module.returncode == 2, module.stderr
     assert "confirm-host" in script.stderr
     assert "confirm-host" in module.stderr
+
+
+def test_apply_prints_each_migration_and_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    one = _write_sql(tmp_path, "112_one.sql", "SELECT 1;\n")
+    two = _write_sql(tmp_path, "113_two.sql", "SELECT 2;\n")
+    engine = _MigEngine()
+    migrate = _migrate()
+    _use_scripts(migrate, monkeypatch, engine, tmp_path)
+    assert migrate.apply_pending() == 0
+    out = capsys.readouterr().out
+    assert "112 112_one.sql aplicada" in out
+    assert "113 113_two.sql aplicada" in out
+    assert "Aplicadas: 2." in out
+
+    already = _MigEngine(
+        rows=[
+            _RegistryRow(112, migrate.file_checksum(one), "112_one.sql"),
+            _RegistryRow(113, migrate.file_checksum(two), "113_two.sql"),
+        ]
+    )
+    _use_scripts(migrate, monkeypatch, already, tmp_path)
+    assert migrate.apply_pending() == 0
+    out2 = capsys.readouterr().out
+    assert "No había migraciones pendientes." in out2
+    assert "aplicada" not in out2
+
+
+def test_check_expects_public_schema_and_drops_retired_mvs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _write_sql(
+        tmp_path,
+        "045_kpi_analytics_perf.sql",
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_inbound_monthly_kpi AS SELECT 1;\n"
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_inbound_monthly_ontime AS SELECT 1;\n"
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_outbound_monthly_kpi AS SELECT 1;\n"
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_outbound_monthly_ontime AS SELECT 1;\n",
+    )
+    _write_sql(
+        tmp_path,
+        "112_probe.sql",
+        "CREATE TABLE IF NOT EXISTS public.check_probe (id INT);\n",
+    )
+    migrate = _migrate()
+    monkeypatch.setattr(migrate, "_SCRIPTS", tmp_path)
+    expected = migrate.expected_check_relations()
+    assert ("public", "public", "SCHEMA") in expected
+    assert ("public", "check_probe", "TABLE") in expected
+    assert ("public", "mv_inbound_monthly_kpi", "MATERIALIZED VIEW") not in expected
+    assert ("public", "mv_inbound_monthly_ontime", "MATERIALIZED VIEW") not in expected
+    assert ("public", "mv_outbound_monthly_kpi", "MATERIALIZED VIEW") not in expected
+    assert ("public", "mv_outbound_monthly_ontime", "MATERIALIZED VIEW") not in expected

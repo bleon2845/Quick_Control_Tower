@@ -411,7 +411,7 @@ Los dashboards nunca leen de `raw`.
 
 ### 8.4 Migraciones
 
-1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 123.**
+1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 124.**
 2. Antes de crear una, revisar el último número. No reutilizar números (desde 112 el comando `migrate.py` exige número único).
 3. Las migraciones ya aplicadas **no se editan**. Se corrige con una nueva.
 4. Deben ser idempotentes y llevar encabezado con propósito, riesgo y reversa.
@@ -653,15 +653,15 @@ Hecho:
 - `pytest tests/architecture` vigila las fronteras. `qct/` no agrega excepciones.
 - CI (GitHub y Gitea) ejecuta unitarias sin base y un job `integration` con PostgreSQL 16 de servicio. Sin secrets, sin `.env` y sin RDS.
 - Prueba `integration` de `scripts/112_ops_schema_migration.sql` (dos veces) y de `LIKE '%x%'` vía `migrate.execute_literal`, con `compose.test.yml` / `scripts/test-db.ps1` en local.
-- Inventario de DDL runtime: `docs/architecture/runtime-ddl-inventory.md`. Migraciones **117–122** escriben lo que el código hacía solo en memoria (PK del registro, quickbooks, storage, BI Smart, columnas Bigin default, DROP legado QuickApp). **No se retiró DDL del código** (paso B2 pendiente).
-- `migrate.py --baseline --confirm-host` registra scripts &lt;112 sin ejecutar SQL (`applied_by=baseline`).
-- `migrate.py --check --confirm-host` compara CREATE del repo con la base en solo lectura (no revisa ALTER de columnas).
+- Inventario de DDL runtime: `docs/architecture/runtime-ddl-inventory.md`. Migraciones **117–122** (y **123** DROP tablas Mintsoft sin uso).
+- `migrate.py --baseline` / `--check` / `--apply` (con log por archivo). `--check` ignora las 4 `mv_*` retiradas (045) y no marca `public` como sobrante.
+- **B2 ronda 1 (Warehouse):** `ensure_*` Mintsoft/OO/KPI/location sustituidos por `qct.core.db.schema_guard.require_relations`. Sin scripts 124+ (todo ya estaba en 009…109).
 - Guía IT: `docs/operations/migraciones-produccion.md`.
 
 Pendiente:
 
 - **A2 — esquema real de producción:** IT exporta solo la estructura de RDS (sin datos) a una base local de revisión. Aún no hay volcado ni carga automática en las pruebas.
-- **B2 — retirar el DDL del arranque y de los ETL** cuando `--check` no muestre faltantes.
+- **B2 rondas siguientes:** Finance, Commercial, Quotes, Auth, Transport, EasyPost, dashboard snapshot, `ensure_etl_log`, `ensure_mintsoft_asn_analytics_only`.
 - Roles `qct_migrator`, `qct_api` y `qct_worker`.
 - Mover el engine legado de `services/database.py` cuando sus llamadores pasen a `qct`.
 

@@ -1,6 +1,6 @@
-# Migraciones en producción (paso B1)
+# Migraciones en producción
 
-Guía corta para IT. No retira el DDL automático de la API ni de los ETL: eso es el paso B2, solo cuando la comparación diga que no falta nada.
+Guía corta para IT. El DDL automático de Warehouse (Mintsoft, Operational Overview, KPI, locations) ya no corre en la API/ETL; el resto de módulos aún puede crear tablas al arrancar hasta las siguientes rondas B2.
 
 Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). Hacer este trabajo **fuera** del lote de madrugada (06:00–06:35 UTC), de la franja de orders (11:00–23:00 UTC) y de los slots Bigin (06:30 / 10:00 / 18:30 / 23:30 UTC).
 
@@ -16,18 +16,16 @@ Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). H
    python scripts/migrate.py --check --confirm-host <host-real-de-rds> | tee migrate-check-antes-$(date +%Y%m%d).txt
    ```
 
-   Las migraciones pendientes deben ser 112 a 122. Si aparece otro archivo, detenerse y consultar. Luego aplicar:
+   Luego aplicar (imprime una línea por archivo y un resumen al final):
 
    ```bash
    python scripts/migrate.py --apply --confirm-host <host-real-de-rds>
    ```
 
-   Aplica todas las pendientes desde 112, cada una en su propia transacción:
-   - `112` crea el registro `ops.schema_migration` y `117` cambia su clave al nombre de archivo, para admitir los números repetidos del legado.
-   - `113`–`116` (ASN abiertos y cotizaciones) y `118`–`122` repiten lo que la API y los ETL ya hacen hoy al arrancar o correr. Si el cambio ya está hecho, no hacen nada. Las pruebas de integración aplican cada una dos veces, con la base vacía y con las tablas existentes.
-   - `119` borra duplicados de `warehouse_storage_location` (se queda la captura más reciente del día), igual que hoy hace el código. `122` borra `quotes_quickapp` y `quotes_consolidated`, que el código ya borra y nadie lee.
-
-   Si una migración falla, las anteriores quedan aplicadas y registradas. Corregir y volver a ejecutar `--apply`: solo aplica lo que falta.
+   Aplica todas las pendientes desde 112, cada una en su propia transacción. Si no hay pendientes: `No había migraciones pendientes.`
+   - En RDS (2026-12-02) ya están 112–123, el `--baseline` y el registro al día.
+   - Si aparecen scripts **124+** nuevos en el repo, se aplican igual con `--apply`; deben ser idempotentes (no-op si la base ya tiene el cambio).
+   - Si una migración falla, las anteriores quedan aplicadas. Corregir y volver a ejecutar `--apply`.
 
 3. **Alta histórica (`--baseline`)**  
    Registra los scripts anteriores a 112 **sin ejecutar su SQL** (la base ya los tiene):
@@ -44,14 +42,15 @@ Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). H
    python scripts/migrate.py --check --confirm-host <host-real-de-rds> | tee migrate-check-$(date +%Y%m%d).txt
    ```
 
-   Solo lectura: no escribe. Lista lo que falta o sobra entre lo que anuncian los `CREATE` del repo y la base. **No revisa columnas añadidas con ALTER.** Guarda el archivo para el ticket y compártelo con desarrollo: define qué se puede retirar del código en el paso B2.
+   Solo lectura: no escribe. Lista lo que falta o sobra. **No revisa columnas añadidas con ALTER.** El esquema `public` no cuenta como sobrante. Las 4 vistas materializadas `mv_*` del script 045 (método viejo) no se exigen: las sustituyen las capas 051/053.
 
 5. **Confirmar que la operación sigue normal**  
    Abrir la plataforma (login, Finances, Warehouse, Receiving y una cotización) y revisar en Settings → ETL status que el siguiente ETL termine bien.
 
-## Paso B2 (después)
+## Paso B2
 
-El retiro del DDL del código (arranque de la API, `ensure_*` de ETL, etc.) **solo** se hace cuando `--check` **no muestre faltantes**. Hasta entonces, la API y los ETL siguen creando y ajustando tablas como hoy.
+- **Ronda 1 (hecha en código):** Warehouse deja de crear tablas en runtime; si falta un objeto responde con *Falta … Aplica las migraciones con scripts/migrate.py --apply.*
+- **Siguientes rondas:** Finance, Auth, Quotes, etc. Solo después de que `--check` no muestre faltantes relevantes.
 
 ## Local
 

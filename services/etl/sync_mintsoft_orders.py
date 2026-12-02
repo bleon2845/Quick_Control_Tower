@@ -42,7 +42,7 @@ from services.etl.mintsoft_client_shortname_lookup import (
 )
 from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
 from services.etl.etl_timing import format_seconds, print_timing_breakdown
-from services.etl.schema_bootstrap import ensure_mintsoft_orders_schema
+from services.warehouse_schema_requirements import MINTSOFT_ORDERS, require_warehouse_relations
 from services.etl.sync_run_log import (
     PIPELINE_MINTSOFT_ORDERS,
     PIPELINE_MINTSOFT_ORDERS_ANALYTICS,
@@ -439,7 +439,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         t_phase = time.perf_counter()
         _log("\nAsegurando esquema PostgreSQL (mintsoft_orders_list)…\n")
-        ensure_mintsoft_orders_schema(engine)
+        require_warehouse_relations(engine, MINTSOFT_ORDERS)
         timings["schema"] = time.perf_counter() - t_phase
 
         client_ids = get_etl_order_client_ids()

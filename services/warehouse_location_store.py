@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from psycopg2.extras import execute_values
@@ -12,9 +11,12 @@ from sqlalchemy.engine import Engine
 
 from qct.modules.warehouse.api import rack_match
 from services.database import engine
+from services.warehouse_schema_requirements import (
+    WAREHOUSE_LOCATION,
+    require_warehouse_relations,
+)
 
 WAREHOUSE_ID = 3
-_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "089_warehouse_location.sql"
 _INSERT_SQL = """
 INSERT INTO warehouse_location (
     warehouse_id, mintsoft_id, name, location_name, simple_location_name,
@@ -34,14 +36,6 @@ _INSERT_COLUMNS = (
     "last_updated_by",
     "captured_at",
 )
-
-
-def ensure_warehouse_location_schema(eng: Engine | None = None) -> None:
-    db = eng or engine
-    statements = _sql_statements(_SCRIPT.read_text(encoding="utf-8"))
-    with db.begin() as conn:
-        for statement in statements:
-            conn.execute(text(statement))
 
 
 def summarize_rack_aisles(names: list[str]) -> list[dict[str, Any]]:
@@ -88,7 +82,7 @@ def replace_warehouse_locations(
     if not records:
         raise RuntimeError(f"Mintsoft locations for warehouse {warehouse_id} had no ids")
 
-    ensure_warehouse_location_schema(eng)
+    require_warehouse_relations(eng or engine, WAREHOUSE_LOCATION)
     db = eng or engine
     values = [tuple(record[column] for column in _INSERT_COLUMNS) for record in records]
     with db.begin() as conn:
@@ -118,7 +112,7 @@ def load_location_layout(
     warehouse_id: int = WAREHOUSE_ID,
     eng: Engine | None = None,
 ) -> dict[str, Any]:
-    ensure_warehouse_location_schema(eng)
+    require_warehouse_relations(eng or engine, WAREHOUSE_LOCATION)
     db = eng or engine
     with db.connect() as conn:
         captured_at = conn.execute(
@@ -226,8 +220,3 @@ def _optional_text(value: Any) -> str | None:
         return None
     text_value = str(value).strip()
     return text_value or None
-
-
-def _sql_statements(sql: str) -> list[str]:
-    kept = [line for line in sql.splitlines() if not line.strip().startswith("--")]
-    return [statement.strip() for statement in "\n".join(kept).split(";") if statement.strip()]
