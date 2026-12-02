@@ -37,7 +37,7 @@ export function PlatformChrome() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [caret, setCaret] = useState(24);
+  const [menuPos, setMenuPos] = useState({ left: 16, caret: 24 });
   const barRef = useRef<HTMLElement>(null);
   const armed = useRef<string | null>(null);
 
@@ -51,19 +51,38 @@ export function PlatformChrome() {
     closeMenus();
   }, [pathname, closeMenus]);
 
-  const openModule = useCallback((module: NavModule, button?: HTMLElement | null) => {
-    if (module.links.length === 0) return;
-    setAccountOpen(false);
-    setMobileOpen(false);
-    setOpenId(module.id);
-    if (button && barRef.current) {
-      const buttonBox = button.getBoundingClientRect();
-      const barBox = barRef.current.getBoundingClientRect();
-      const panelWidth = Math.min(1040, window.innerWidth - 32);
-      const panelLeft = barBox.left + barBox.width / 2 - panelWidth / 2;
-      setCaret(Math.min(panelWidth - 24, Math.max(16, buttonBox.left + buttonBox.width / 2 - panelLeft - 6)));
-    }
+  const positionMenu = useCallback((button: HTMLElement) => {
+    const buttonBox = button.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth;
+    const panelWidth = Math.min(1040, viewportWidth - 32);
+    const buttonCenter = buttonBox.left + buttonBox.width / 2;
+    // Anchor the mega-menu under the trigger, clamped to the viewport.
+    const idealLeft = buttonCenter - panelWidth / 2;
+    const left = Math.min(viewportWidth - panelWidth - 16, Math.max(16, idealLeft));
+    const caret = Math.min(panelWidth - 24, Math.max(16, buttonCenter - left - 6));
+    setMenuPos({ left, caret });
   }, []);
+
+  const openModule = useCallback(
+    (module: NavModule, button?: HTMLElement | null) => {
+      if (module.links.length === 0) return;
+      setAccountOpen(false);
+      setMobileOpen(false);
+      setOpenId(module.id);
+      if (button) positionMenu(button);
+    },
+    [positionMenu],
+  );
+
+  useEffect(() => {
+    if (!openId) return;
+    function onResize() {
+      const button = document.getElementById(`module-${openId}`);
+      if (button) positionMenu(button);
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [openId, positionMenu]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -181,7 +200,14 @@ export function PlatformChrome() {
         <button type="button" className="fixed inset-0 z-40" aria-label={t("platformChrome.closeMenu")} onClick={() => setAccountOpen(false)} />
       ) : null}
       {openModuleData ? (
-        <ModuleMenu module={openModuleData} label={t(openModuleData.labelKey)} caret={caret} onClose={() => setOpenId(null)} t={t} />
+        <ModuleMenu
+          module={openModuleData}
+          label={t(openModuleData.labelKey)}
+          left={menuPos.left}
+          caret={menuPos.caret}
+          onClose={() => setOpenId(null)}
+          t={t}
+        />
       ) : null}
       {mobileOpen ? (
         <MobileNav modules={modules} pathname={pathname} label={t("platformChrome.modules")} closeLabel={t("platformChrome.closeMenu")} onClose={() => setMobileOpen(false)} t={t} />

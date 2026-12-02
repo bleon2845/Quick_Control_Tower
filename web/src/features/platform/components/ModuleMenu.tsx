@@ -9,12 +9,13 @@ import { cabinaFocus } from "@/shared/ui/kpi-card";
 type ModuleMenuProps = {
   module: NavModule;
   label: string;
+  left: number;
   caret: number;
   onClose: () => void;
   t: (key: string) => string;
 };
 
-export function ModuleMenu({ module, label, caret, onClose, t }: ModuleMenuProps) {
+export function ModuleMenu({ module, label, left, caret, onClose, t }: ModuleMenuProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -61,7 +62,8 @@ export function ModuleMenu({ module, label, caret, onClose, t }: ModuleMenuProps
         role="dialog"
         aria-modal="false"
         aria-labelledby={titleId}
-        className="fixed left-1/2 top-[76px] z-50 w-[min(1040px,calc(100%-32px))] -translate-x-1/2 rounded-2xl border border-menu-border bg-menu-bg shadow-menu"
+        className="fixed top-[76px] z-50 w-[min(1040px,calc(100%-32px))] rounded-2xl border border-menu-border bg-menu-bg shadow-menu"
+        style={{ left }}
       >
         <span
           className="absolute -top-1.5 h-3 w-3 rotate-45 border-l border-t border-menu-border bg-menu-bg"
