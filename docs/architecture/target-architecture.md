@@ -411,7 +411,7 @@ Los dashboards nunca leen de `raw`.
 
 ### 8.4 Migraciones
 
-1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 127.**
+1. Una migración por archivo: `scripts/NNN_<modulo>_<descripcion>.sql`. **El siguiente número libre es 129.**
 2. Antes de crear una, revisar el último número. No reutilizar números (desde 112 el comando `migrate.py` exige número único).
 3. Las migraciones ya aplicadas **no se editan**. Se corrige con una nueva.
 4. Deben ser idempotentes y llevar encabezado con propósito, riesgo y reversa.
@@ -657,6 +657,7 @@ Hecho:
 - `migrate.py --baseline` / `--check` / `--apply` (con log por archivo). `--check` ignora las 4 `mv_*` retiradas (045) y no marca `public` como sobrante.
 - **B2 ronda 1 (Warehouse):** `ensure_*` Mintsoft/OO/KPI/location sustituidos por `qct.core.db.schema_guard.require_relations`.
 - **Capas ASN (piloto):** scripts **124–126** (`raw` / `staging.mintsoft_asn_line` / `analytics.asn_line` + vistas `public.*`). Inventario: `docs/architecture/warehouse-layers-asn.md`.
+- **Capas Orders (ronda 2):** scripts **127–128** (`raw.mintsoft_order` / `staging.mintsoft_order_line` + `mintsoft_order_namevalue` / `analytics.order_line` + vistas `public.*`). Inventario: `docs/architecture/warehouse-layers-orders.md`.
 - Guía IT: `docs/operations/migraciones-produccion.md`.
 
 Pendiente:

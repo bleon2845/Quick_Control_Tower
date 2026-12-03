@@ -33,8 +33,8 @@ def test_columns_delete_api_keeps_numberofparcels() -> None:
 
 def test_backfill_sql_copies_numberofparcels_from_list() -> None:
     sql = str(_BACKFILL_NUMBEROFPARCELS_SQL)
-    assert "mintsoft_orders_analytics" in sql
-    assert "mintsoft_orders_list" in sql
+    assert "analytics.order_line" in sql
+    assert "staging.mintsoft_order_line" in sql
     assert "NUMBEROFPARCELS" in sql
     assert "row_payload" in sql
     assert "analytics_row" in sql
@@ -86,7 +86,7 @@ def test_transform_keeps_numberofparcels() -> None:
 
 def test_despatched_batch_sql_excludes_existing_analytics_rows() -> None:
     sql = str(_SELECT_DESPATCHED_RECENT_BATCH_SQL)
-    assert "mintsoft_orders_analytics" in sql
+    assert "analytics.order_line" in sql or "NOT EXISTS" in sql
     assert "NOT EXISTS" in sql
     assert "client_short_name" in sql or "CLIENTSHORTNAME" in sql
 

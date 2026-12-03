@@ -20,6 +20,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
+from qct.modules.warehouse.infrastructure.raw_store import RawStoreError
 from services.api.asn_list import (
     ASN_LIST_ENDPOINT,
     build_asn_dataframes_from_asn_list,
@@ -108,10 +109,6 @@ _RAW_UPSERT_SQL = text(
         ingested_at = now()
     """
 )
-
-class RawStoreError(RuntimeError):
-    """Falló el guardado en ``raw.mintsoft_asn``. Aborta la corrida (no se ignora)."""
-
 
 _ASN_TIMING_PHASES: tuple[tuple[str, str], ...] = (
     ("schema", "Esquema"),

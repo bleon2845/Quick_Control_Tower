@@ -4,7 +4,7 @@ Sources:
 - ``mintsoft_orders_new``: current status per order plus ORDER / PICKING / DESPATCH times.
 - ``operational_overview_snapshot_status``: order count per status at each hourly ETL cut
   (status evolution and the Picked queue per hour).
-- ``mintsoft_orders_list`` + ``mintsoft_orders_new``: arrivals on the same weekday last week.
+- ``staging.mintsoft_order_line`` + ``mintsoft_orders_new``: arrivals on the same weekday last week.
 
 Mintsoft does not send a Packed timestamp. Orders still in PACKED use
 LASTUPDATED (last status change) as the packed hour. Printed has no event time.
@@ -110,12 +110,12 @@ _STATUS_SNAPSHOTS_SQL = text(
     """
 )
 
-# Orders move from mintsoft_orders_new to mintsoft_orders_list once synced there,
+# Orders move from mintsoft_orders_new to staging.mintsoft_order_line once synced there,
 # so last week's arrivals are read from both tables (distinct order numbers).
 _LAST_WEEK_LIST_SQL = text(
     """
     SELECT DISTINCT TRIM(order_number) AS order_number, order_date
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE order_date >= :start_raw
       AND order_date < :end_raw
       AND order_number IS NOT NULL
@@ -794,7 +794,7 @@ def _load_last_week_arrivals(
     start, end = _day_bounds_utc(target)
     by_order: dict[str, datetime] = {}
     try:
-        # mintsoft_orders_list keeps Mintsoft wall-clock times (Miami + 5 h): read a
+        # staging.mintsoft_order_line keeps Mintsoft wall-clock times (Miami + 5 h): read a
         # wide window and keep the exact day after shifting to Miami time below.
         list_rows = conn.execute(
             _LAST_WEEK_LIST_SQL,

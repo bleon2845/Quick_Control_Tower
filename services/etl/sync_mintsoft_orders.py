@@ -1,9 +1,9 @@
 """
-Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_list`` (+ namevalues).
+Sincroniza ``GET /api/Order/List`` → ``staging.mintsoft_order_line`` (+ namevalues).
 
 ``IncludeOrderItems``, páginas por cliente (default 3), filtro ``SinceDespatchDate``/``ToDespatchDate`` ayer → hoy (UTC).
 Clientes desde ``mintsoft_client`` con ``active='Y'``.
-Upsert con columnas denormalizadas + insert de filas nuevas en ``mintsoft_orders_analytics``
+Upsert con columnas denormalizadas + insert de filas nuevas en ``analytics.order_line``
 (DESPATCHED recientes desde list; historial conservado, sin UPDATE ni DELETE).
 
 ``ETL_ORDERS_DATE_RANGE=none`` — sin filtro de fecha (como Outbound).
@@ -40,6 +40,7 @@ from services.etl.mintsoft_client_shortname_lookup import (
     load_mintsoft_client_shortname_lookup,
     resolve_client_short_name,
 )
+from qct.modules.warehouse.infrastructure.raw_store import RawStoreError
 from services.etl.mintsoft_orders_analytics_transform import refresh_mintsoft_orders_analytics
 from services.etl.etl_timing import format_seconds, print_timing_breakdown
 from services.warehouse_schema_requirements import MINTSOFT_ORDERS, require_warehouse_relations
@@ -82,12 +83,30 @@ _DATA_COLS = [c[0] for c in _PAYLOAD_COLUMN_SPECS]
 _UPSERT_CHUNK_SIZE = int(os.environ.get("ETL_ORDERS_UPSERT_CHUNK", "250"))
 _UPSERT_MAX_RETRIES = int(os.environ.get("ETL_ORDERS_UPSERT_RETRIES", "3"))
 
+_RAW_UPSERT_SQL = text(
+    """
+    INSERT INTO raw.mintsoft_order (source, external_id, client_id, payload)
+    VALUES (
+        'mintsoft',
+        :external_id,
+        :client_id,
+        CAST(:payload AS jsonb)
+    )
+    ON CONFLICT (source, external_id)
+    DO UPDATE SET
+        client_id = EXCLUDED.client_id,
+        payload = EXCLUDED.payload,
+        ingested_at = now()
+    """
+)
+
 _ORDERS_TIMING_PHASES: tuple[tuple[str, str], ...] = (
-    ("schema", "Esquema DDL"),
+    ("schema", "Esquema"),
     ("api", "Extracción API"),
+    ("raw", "Upsert raw.mintsoft_order"),
     ("transform", "Transform DataFrames"),
-    ("list_upsert", "Upsert mintsoft_orders_list + namevalues"),
-    ("analytics", "Refresh mintsoft_orders_analytics"),
+    ("list_upsert", "Upsert staging.mintsoft_order_line + namevalues"),
+    ("analytics", "Refresh analytics.order_line"),
     ("materialized_views", "Refresh MVs / capas mensuales"),
 )
 
@@ -183,7 +202,7 @@ def _build_upsert_list_sql() -> text:
     updates = ",\n        ".join(f"{c} = EXCLUDED.{c}" for c in _DATA_COLS)
     return text(
         f"""
-    INSERT INTO mintsoft_orders_list (
+    INSERT INTO staging.mintsoft_order_line (
         {insert_cols_sql},
         api_last_seen_at, db_updated_at
     )
@@ -205,7 +224,7 @@ _UPSERT_LIST_SQL = _build_upsert_list_sql()
 
 _UPSERT_NAMEVALUES_SQL = text(
     """
-    INSERT INTO mintsoft_orders_namevalues_list (
+    INSERT INTO staging.mintsoft_order_namevalue (
         client_id, order_id, namevalues_payload,
         api_last_seen_at, db_updated_at
     )
@@ -430,6 +449,41 @@ def _count_orders_per_client(
     return counts
 
 
+def upsert_raw_mintsoft_order(orders: list[dict[str, Any]]) -> int:
+    """Guarda la última versión del payload en ``raw.mintsoft_order``. Falla la corrida si falla."""
+    params_list: list[dict[str, Any]] = []
+    for order in orders:
+        row = dict(order)
+        order_id = row.get("ID")
+        if order_id is None:
+            order_id = row.get("Id") or row.get("id")
+        if order_id is None:
+            continue
+        client_id = row.get("_requested_client_id")
+        if client_id is None:
+            client_id = row.get("ClientId") or row.get("CLIENTID")
+        try:
+            cid = int(client_id) if client_id is not None else None
+        except (TypeError, ValueError):
+            cid = None
+        clean = {k: v for k, v in row.items() if not str(k).startswith("_")}
+        params_list.append(
+            {
+                "external_id": str(order_id),
+                "client_id": cid,
+                "payload": dumps_jsonb(clean),
+            }
+        )
+    if not params_list:
+        return 0
+    try:
+        with engine.begin() as conn:
+            conn.execute(_RAW_UPSERT_SQL, params_list)
+    except Exception as exc:
+        raise RawStoreError(f"raw.mintsoft_order: no se pudo guardar: {exc}") from exc
+    return len(params_list)
+
+
 def run_sync(*, triggered_by: str = "manual") -> int:
     batch_id = uuid4()
     total_upserted = 0
@@ -438,7 +492,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         t0 = time.perf_counter()
 
         t_phase = time.perf_counter()
-        _log("\nAsegurando esquema PostgreSQL (mintsoft_orders_list)…\n")
+        _log("\nAsegurando esquema PostgreSQL (staging.mintsoft_order_line)…\n")
         require_warehouse_relations(engine, MINTSOFT_ORDERS)
         timings["schema"] = time.perf_counter() - t_phase
 
@@ -513,7 +567,13 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             else:
                 _log(f"  [{idx}/{n_clients}] Cliente {client_id}: {n_orders} orders API")
 
-        _log(f"\nAPI lista en {format_seconds(api_elapsed)} — transformando {len(raw_orders)} ordenes…\n")
+        _log(f"\nAPI lista en {format_seconds(api_elapsed)} — guardando raw…\n")
+        t_raw = time.perf_counter()
+        n_raw = upsert_raw_mintsoft_order(raw_orders)
+        timings["raw"] = time.perf_counter() - t_raw
+        _log(f"raw.mintsoft_order upsert: {n_raw} órdenes\n")
+
+        _log(f"Transformando {len(raw_orders)} ordenes…\n")
         t_transform = time.perf_counter()
         frames = build_orders_dataframes_from_order_list(raw_orders)
         df_detail = frames["orders_detail"]
@@ -522,7 +582,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         records = df_detail.to_dict(orient="records") if not df_detail.empty else []
         _log(
-            f"Upsert {len(records)} lineas en mintsoft_orders_list "
+            f"Upsert {len(records)} lineas en staging.mintsoft_order_line "
             f"(chunks de {_UPSERT_CHUNK_SIZE})…\n"
         )
         t_db = time.perf_counter()
@@ -555,7 +615,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             f"BD {format_seconds(db_elapsed)}\n"
         )
         t_phase = time.perf_counter()
-        _log("Refrescando mintsoft_orders_analytics…\n")
+        _log("Refrescando analytics.order_line…\n")
         try:
             n_analytics = refresh_mintsoft_orders_analytics(engine, verbose=True)
             register_etl_sync(
@@ -580,10 +640,10 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         with engine.connect() as conn:
             db_name = conn.execute(text("SELECT current_database()")).scalar()
             n_table = conn.execute(
-                text("SELECT count(*) FROM public.mintsoft_orders_list")
+                text("SELECT count(*) FROM staging.mintsoft_order_line")
             ).scalar()
             n_analytics_table = conn.execute(
-                text("SELECT count(*) FROM public.mintsoft_orders_analytics")
+                text("SELECT count(*) FROM analytics.order_line")
             ).scalar()
 
         t_phase = time.perf_counter()

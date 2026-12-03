@@ -1,15 +1,15 @@
 """
-Refresco de ``mintsoft_orders_analytics`` desde ``mintsoft_orders_list`` + namevalues.
+Refresco de ``analytics.order_line`` desde ``staging.mintsoft_order_line`` + namevalues.
 
 Solo **inserta** filas nuevas (``ON CONFLICT DO NOTHING``). Antes de transformar en pandas,
-excluye en SQL las filas cuya PK ya existe en ``mintsoft_orders_analytics``.
+excluye en SQL las filas cuya PK ya existe en ``analytics.order_line``.
 
 Modos (``ETL_ORDERS_ANALYTICS_REFRESH_MODE``):
 
 - ``despatched_recent`` (default): candidatas desde list con ``order_status_name = DESPATCHED``
   y ``despatch_date >=`` hoy UTC 00:00 menos N días (``ETL_ORDERS_ANALYTICS_DESPATCH_DAYS_BACK``, default 5).
 - ``open``: pedidos no terminales (excluye DESPATCHED / CANCELLED).
-- ``all``: todo el historial en ``mintsoft_orders_list``.
+- ``all``: todo el historial en ``staging.mintsoft_order_line``.
 """
 
 from __future__ import annotations
@@ -83,10 +83,10 @@ _LIST_ROW_DESPATCHED_WHERE = """
 _LIST_ROW_NOT_IN_ANALYTICS_WHERE = """
     NOT EXISTS (
         SELECT 1
-        FROM mintsoft_orders_analytics AS a
-        WHERE a.client_id = mintsoft_orders_list.client_id
-          AND a.order_id = mintsoft_orders_list.order_id
-          AND a.order_item_id = mintsoft_orders_list.order_item_id
+        FROM analytics.order_line AS a
+        WHERE a.client_id = staging.mintsoft_order_line.client_id
+          AND a.order_id = staging.mintsoft_order_line.order_id
+          AND a.order_item_id = staging.mintsoft_order_line.order_item_id
     )
 """
 
@@ -103,7 +103,7 @@ _LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE = """
 _COUNT_REFRESHABLE_SQL = text(
     f"""
     SELECT count(*)
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
       AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
@@ -113,7 +113,7 @@ _COUNT_REFRESHABLE_SQL = text(
 _SELECT_REFRESHABLE_BATCH_SQL = text(
     f"""
     SELECT client_id, order_id, order_item_id, row_payload
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
       AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
@@ -125,7 +125,7 @@ _SELECT_REFRESHABLE_BATCH_SQL = text(
 _COUNT_DESPATCHED_RECENT_SQL = text(
     f"""
     SELECT count(*)
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_DESPATCHED_WHERE}
       AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
@@ -135,7 +135,7 @@ _COUNT_DESPATCHED_RECENT_SQL = text(
 _COUNT_DESPATCHED_RECENT_IN_LIST_SQL = text(
     f"""
     SELECT count(*)
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_DESPATCHED_WHERE}
     """
 )
@@ -143,7 +143,7 @@ _COUNT_DESPATCHED_RECENT_IN_LIST_SQL = text(
 _SELECT_DESPATCHED_RECENT_BATCH_SQL = text(
     f"""
     SELECT client_id, order_id, order_item_id, row_payload
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_DESPATCHED_WHERE}
       AND {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
@@ -155,7 +155,7 @@ _SELECT_DESPATCHED_RECENT_BATCH_SQL = text(
 _COUNT_ALL_NOT_IN_ANALYTICS_SQL = text(
     f"""
     SELECT count(*)
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
     """
@@ -164,7 +164,7 @@ _COUNT_ALL_NOT_IN_ANALYTICS_SQL = text(
 _SELECT_ALL_NOT_IN_ANALYTICS_BATCH_SQL = text(
     f"""
     SELECT client_id, order_id, order_item_id, row_payload
-    FROM mintsoft_orders_list
+    FROM staging.mintsoft_order_line
     WHERE {_LIST_ROW_NOT_IN_ANALYTICS_WHERE}
       AND {_LIST_ROW_HAS_CLIENT_SHORTNAME_WHERE}
     ORDER BY client_id, order_id, order_item_id
@@ -290,7 +290,7 @@ def _load_namevalues_lookup(engine: Engine) -> dict[tuple[int, int], pd.DataFram
             text(
                 """
                 SELECT client_id, order_id, namevalues_payload
-                FROM mintsoft_orders_namevalues_list
+                FROM staging.mintsoft_order_namevalue
                 """
             )
         ).fetchall()
@@ -425,7 +425,7 @@ def _dataframe_to_analytics_records(
 
 _INSERT_NEW_SQL = text(
     """
-    INSERT INTO mintsoft_orders_analytics (
+    INSERT INTO analytics.order_line (
         client_id, order_id, order_item_id,
         client_shortname, order_number, order_status_name,
         order_date, despatch_date, required_despatch_date, picking_finish_time,
@@ -449,7 +449,7 @@ _INSERT_NEW_SQL = text(
 
 
 def _insert_new_records(engine: Engine, records: list[dict[str, Any]]) -> int:
-    """Inserta solo claves que aún no existen en ``mintsoft_orders_analytics``."""
+    """Inserta solo claves que aún no existen en ``analytics.order_line``."""
     if not records:
         return 0
 
@@ -468,11 +468,11 @@ def _insert_new_records(engine: Engine, records: list[dict[str, Any]]) -> int:
 # desde list.row_payload hacia analytics_row cuando la clave aún no existe.
 _BACKFILL_NUMBEROFPARCELS_SQL = text(
     """
-    UPDATE mintsoft_orders_analytics AS a
+    UPDATE analytics.order_line AS a
     SET analytics_row = a.analytics_row || jsonb_build_object(
             'NUMBEROFPARCELS', l.row_payload->'NUMBEROFPARCELS'
         )
-    FROM mintsoft_orders_list AS l
+    FROM staging.mintsoft_order_line AS l
     WHERE a.client_id = l.client_id
       AND a.order_id = l.order_id
       AND a.order_item_id = l.order_item_id
@@ -484,7 +484,7 @@ _BACKFILL_NUMBEROFPARCELS_SQL = text(
 
 
 def backfill_numberofparcels_from_list(engine: Engine) -> int:
-    """Rellena ``analytics_row.NUMBEROFPARCELS`` desde ``mintsoft_orders_list``."""
+    """Rellena ``analytics_row.NUMBEROFPARCELS`` desde ``staging.mintsoft_order_line``."""
     with engine.begin() as conn:
         result = conn.execute(_BACKFILL_NUMBEROFPARCELS_SQL)
         rowcount = result.rowcount
@@ -499,7 +499,7 @@ def refresh_mintsoft_orders_analytics(
     refresh_mode: str | None = None,
 ) -> int:
     """
-    Inserta filas nuevas desde ``mintsoft_orders_list`` (sin UPDATE ni DELETE).
+    Inserta filas nuevas desde ``staging.mintsoft_order_line`` (sin UPDATE ni DELETE).
 
     Default (``despatched_recent``): candidatas DESPATCHED con ``despatch_date`` en ventana reciente.
     ``refresh_mode=open``: pedidos no terminales. ``refresh_mode=all``: historial completo en list.
@@ -513,7 +513,7 @@ def refresh_mintsoft_orders_analytics(
     despatch_params = {"despatch_since": despatch_since}
 
     with engine.connect() as conn:
-        total_list = conn.execute(text("SELECT count(*) FROM mintsoft_orders_list")).scalar() or 0
+        total_list = conn.execute(text("SELECT count(*) FROM staging.mintsoft_order_line")).scalar() or 0
         list_candidates = 0
         if mode == "all":
             list_candidates = total_list
@@ -532,7 +532,7 @@ def refresh_mintsoft_orders_analytics(
                 text(
                     f"""
                     SELECT count(*)
-                    FROM mintsoft_orders_list
+                    FROM staging.mintsoft_order_line
                     WHERE {_LIST_ROW_NOT_TERMINAL_WHERE}
                     """
                 )
@@ -540,7 +540,7 @@ def refresh_mintsoft_orders_analytics(
             total_refreshable = conn.execute(_COUNT_REFRESHABLE_SQL).scalar() or 0
 
     if verbose:
-        _log(f"  Filas en mintsoft_orders_list: {total_list}")
+        _log(f"  Filas en staging.mintsoft_order_line: {total_list}")
         if mode == "all":
             _log(
                 f"  Modo insert: historial completo — "
@@ -563,7 +563,7 @@ def refresh_mintsoft_orders_analytics(
 
     if total_list == 0:
         if verbose:
-            _log("  mintsoft_orders_list vacia - sin candidatas para insertar")
+            _log("  staging.mintsoft_order_line vacia - sin candidatas para insertar")
         return 0
 
     backfilled = backfill_numberofparcels_from_list(engine)
@@ -624,7 +624,7 @@ def refresh_mintsoft_orders_analytics(
 
     if verbose:
         _log(
-            f"  mintsoft_orders_analytics listo: {total_inserted} filas nuevas insertadas "
+            f"  analytics.order_line listo: {total_inserted} filas nuevas insertadas "
             f"({total_candidates} candidatas evaluadas; historial conservado)"
         )
     return total_inserted
@@ -701,7 +701,7 @@ _LOAD_ANALYTICS_SELECT = """
         totaltimepicking_days,
         timestage_days,
         analytics_row
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
 """
 
 _MONTH_NAME_TO_NUM = {
@@ -745,7 +745,7 @@ def orders_analytics_sql_filters(
     period: str = "All",
     apply_month_period: bool = False,
 ) -> tuple[str, dict[str, Any]]:
-    """Build WHERE clause + bind params for mintsoft_orders_analytics.
+    """Build WHERE clause + bind params for analytics.order_line.
 
     Year+client are always applied when set so pandas never loads the full table.
     Month/period stay off by default: monthly charts need every month of the year.
@@ -815,7 +815,7 @@ def get_analytics_refresh_token(engine: Engine | None = None) -> str:
                 SELECT
                     COALESCE(MAX(refreshed_at)::text, '0'),
                     COUNT(*)::bigint
-                FROM mintsoft_orders_analytics
+                FROM analytics.order_line
                 """
             )
         ).one()
@@ -831,7 +831,7 @@ def get_analytics_client_options(engine: Engine | None = None) -> list[str]:
             text(
                 """
                 SELECT DISTINCT client_shortname
-                FROM mintsoft_orders_analytics
+                FROM analytics.order_line
                 WHERE client_shortname IS NOT NULL
                   AND TRIM(client_shortname) <> ''
                 ORDER BY client_shortname
@@ -895,9 +895,9 @@ if __name__ == "__main__":
         require_warehouse_relations,
     )
 
-    _log("Comprobando tabla mintsoft_orders_analytics...")
+    _log("Comprobando tabla analytics.order_line...")
     require_warehouse_relations(engine, MINTSOFT_ORDERS_ANALYTICS)
-    _log("Refrescando mintsoft_orders_analytics...")
+    _log("Refrescando analytics.order_line...")
     try:
         n = refresh_mintsoft_orders_analytics(engine, verbose=True)
         register_etl_sync(
@@ -906,7 +906,7 @@ if __name__ == "__main__":
             rows_upserted=n,
             triggered_by="manual",
         )
-        _log(f"OK - mintsoft_orders_analytics: {n} filas")
+        _log(f"OK - analytics.order_line: {n} filas")
     except Exception as exc:
         register_etl_sync(
             PIPELINE_MINTSOFT_ORDERS_ANALYTICS,

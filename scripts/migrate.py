@@ -73,9 +73,9 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
-# Tablas movidas a capas (script 126). Los CREATE de 012/015 siguen anunciando
-# TABLE en public; --check espera la tabla en el esquema nuevo y VIEW en public.
-# (origen_schema, origen_name, destino_schema, destino_name, vista_public)
+# Tablas movidas a capas (scripts 126 ASN, 128 orders). Los CREATE de 012/015/016–019
+# siguen anunciando TABLE en public; --check espera la tabla en el esquema nuevo y VIEW
+# en public. (origen_schema, origen_name, destino_schema, destino_name, vista_public)
 _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("public", "mintsoft_asn_list", "staging", "mintsoft_asn_line", "mintsoft_asn_list"),
     (
@@ -84,6 +84,27 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "asn_line",
         "mintsoft_asn_analytics",
+    ),
+    (
+        "public",
+        "mintsoft_orders_list",
+        "staging",
+        "mintsoft_order_line",
+        "mintsoft_orders_list",
+    ),
+    (
+        "public",
+        "mintsoft_orders_namevalues_list",
+        "staging",
+        "mintsoft_order_namevalue",
+        "mintsoft_orders_namevalues_list",
+    ),
+    (
+        "public",
+        "mintsoft_orders_analytics",
+        "analytics",
+        "order_line",
+        "mintsoft_orders_analytics",
     ),
 )
 

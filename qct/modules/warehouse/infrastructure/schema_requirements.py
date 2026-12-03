@@ -21,9 +21,10 @@ MINTSOFT_ASN: tuple[str, ...] = (
 )
 
 MINTSOFT_ORDERS: tuple[str, ...] = (
-    "public.mintsoft_orders_list",
-    "public.mintsoft_orders_namevalues_list",
-    "public.mintsoft_orders_analytics",
+    "raw.mintsoft_order",
+    "staging.mintsoft_order_line",
+    "staging.mintsoft_order_namevalue",
+    "analytics.order_line",
     "public.outbound_monthly_kpi_archive",
     "public.outbound_monthly_kpi_recent",
     "public.outbound_monthly_ontime_archive",
@@ -40,7 +41,7 @@ MINTSOFT_ASN_DOWNLOAD_VALIDATION: tuple[str, ...] = (
     "public.mintsoft_asn_download_validation",
 )
 
-MINTSOFT_ORDERS_ANALYTICS: tuple[str, ...] = ("public.mintsoft_orders_analytics",)
+MINTSOFT_ORDERS_ANALYTICS: tuple[str, ...] = ("analytics.order_line",)
 
 OPERATIONAL_OVERVIEW_SNAPSHOT: tuple[str, ...] = (
     "public.operational_overview_snapshot_run",

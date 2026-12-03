@@ -79,6 +79,44 @@ ALTER TABLE analytics.mintsoft_asn_analytics SET SCHEMA public;
 
 Luego redeploy del código anterior a las capas. `raw.mintsoft_asn` se puede dejar o `DROP TABLE` si no se usa.
 
+## Capas Orders / Outbound histórico (scripts 127–128)
+
+Desplegar **código + migraciones en el mismo cambio**. Ventana **fuera** del job de órdenes `:00` (11–23 UTC) y del correo horario `:20`/`:45`. Detener el scheduler antes de aplicar.
+
+1. Respaldo puntual de las tres tablas:
+   ```bash
+   pg_dump "$DATABASE_URL" \
+     -t public.mintsoft_orders_list \
+     -t public.mintsoft_orders_namevalues_list \
+     -t public.mintsoft_orders_analytics \
+     -f orders-before-layers-$(date +%Y%m%d).sql
+   ```
+2. Detener el contenedor/proceso del scheduler ETL.
+3. `--check --confirm-host <host>` y guardar salida.
+4. `--apply --confirm-host <host>` (debe aplicar 127 y 128; cada una imprime `aplicada`).
+5. `--check` de nuevo: no deben faltar `raw.mintsoft_order`, `staging.mintsoft_order_line`, `staging.mintsoft_order_namevalue` ni `analytics.order_line`; en `public` los tres nombres viejos deben ser **VIEW**.
+6. Levantar scheduler y, si aplica, recargar nginx.
+
+**Rollback (si hace falta revertir solo el movimiento):**
+
+```sql
+DROP VIEW IF EXISTS public.mintsoft_orders_list;
+ALTER TABLE staging.mintsoft_order_line RENAME TO mintsoft_orders_list;
+ALTER TABLE staging.mintsoft_orders_list SET SCHEMA public;
+
+DROP VIEW IF EXISTS public.mintsoft_orders_namevalues_list;
+ALTER TABLE staging.mintsoft_order_namevalue RENAME TO mintsoft_orders_namevalues_list;
+ALTER TABLE staging.mintsoft_orders_namevalues_list SET SCHEMA public;
+
+DROP VIEW IF EXISTS public.mintsoft_orders_analytics;
+ALTER TABLE analytics.order_line RENAME TO mintsoft_orders_analytics;
+ALTER TABLE analytics.mintsoft_orders_analytics SET SCHEMA public;
+```
+
+Luego redeploy del código anterior a las capas. `raw.mintsoft_order` se puede dejar o `DROP TABLE` si no se usa.
+
+**Nota:** si el sync de órdenes falla tras el despliegue, `sync_mintsoft_orders_new` (Operational Overview + correo) no se dispara. Validar una corrida OK fuera de la ventana crítica.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

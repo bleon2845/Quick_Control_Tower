@@ -813,6 +813,9 @@ def test_check_expects_public_schema_and_drops_retired_mvs(
     assert ("analytics", "asn_line", "TABLE") in expected
     assert ("public", "mintsoft_asn_list", "VIEW") in expected
     assert ("public", "mintsoft_asn_analytics", "VIEW") in expected
+    assert ("staging", "mintsoft_order_line", "TABLE") in expected
+    assert ("staging", "mintsoft_order_namevalue", "TABLE") in expected
+    assert ("analytics", "order_line", "TABLE") in expected
 
 
 def test_check_ignores_create_inside_sql_comments(

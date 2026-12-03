@@ -90,7 +90,8 @@ Outbound forma parte del módulo **Customer KPI** (`/platform/customer-kpi/outbo
 | **ETL** | Extract, Transform, Load — proceso que extrae datos de Mintsoft, los transforma y los carga en PostgreSQL |
 | **MV (Materialized View)** | Vista materializada en PostgreSQL con agregados precalculados (`mv_outbound_monthly_*`) |
 | **Warm Table / Layer** | Tablas incrementales de agregados mensuales (`outbound_monthly_*_archive/recent`) que reemplazan el refresh completo de MVs |
-| **Analytics Table** | Tabla `mintsoft_orders_analytics` con datos ya transformados listos para KPIs |
+| **Analytics Table** | Tabla `analytics.order_line` (vista compat `public.mintsoft_orders_analytics`) con datos ya transformados listos para KPIs |
+| **Capas Warehouse** | `raw.mintsoft_order` → `staging.mintsoft_order_line` (+ namevalue) → `analytics.order_line` (scripts 127–128; inventario `warehouse-layers-orders.md`) |
 | **SSE (Server-Sent Events)** | Protocolo de streaming HTTP que envía datos progresivamente al frontend |
 | **API / Endpoint** | Punto de acceso HTTP del backend FastAPI |
 | **Pipeline** | Secuencia de transformaciones (`outbound_orders_pipeline.py`) |
@@ -125,9 +126,10 @@ flowchart TB
     end
 
     subgraph DB["PostgreSQL"]
-        LIST["mintsoft_orders_list"]
-        NV["mintsoft_orders_namevalues_list"]
-        ANA["mintsoft_orders_analytics"]
+        RAW["raw.mintsoft_order"]
+        LIST["staging.mintsoft_order_line"]
+        NV["staging.mintsoft_order_namevalue"]
+        ANA["analytics.order_line"]
         ARCH["outbound_monthly_*_archive"]
         REC["outbound_monthly_*_recent"]
         MV["mv_outbound_monthly_*"]
@@ -147,6 +149,7 @@ flowchart TB
     end
 
     MS --> SYNC
+    SYNC --> RAW
     SYNC --> LIST
     SYNC --> NV
     LIST --> TRANS
@@ -174,8 +177,8 @@ flowchart TB
 
 ## Explicación del flujo
 
-1. **Extracción:** El ETL consulta la API de Mintsoft por cliente activo y persiste pedidos en `mintsoft_orders_list` (upsert) junto con sus NameValues.
-2. **Transformación:** Filas nuevas de la lista se transforman con reglas de negocio (ontime, cutoff, tiempos hábiles) y se insertan en `mintsoft_orders_analytics` (solo INSERT, sin UPDATE).
+1. **Extracción:** El ETL consulta la API de Mintsoft por cliente activo, guarda el payload en `raw.mintsoft_order` y persiste líneas/NameValues en staging (upsert). Las vistas `public.mintsoft_orders_*` mantienen el contrato de lectura legado (Finance).
+2. **Transformación:** Filas nuevas de staging se transforman con reglas de negocio (ontime, cutoff, tiempos hábiles) y se insertan en `analytics.order_line` (solo INSERT, sin UPDATE).
 3. **Pre-agregación:** Tras cada ETL, las capas mensuales (`outbound_monthly_*`) congelan meses cerrados y refrescan meses recientes. Si no existen, se refrescan las Materialized Views legacy.
 4. **Backend:** FastAPI carga el DataFrame analítico (con caché en memoria), aplica filtros del usuario y calcula summary, charts y metadatos de tablas.
 5. **Entrega progresiva:** El frontend recibe primero KPIs (SSE `summary`), luego gráficos (`charts`) y metadatos de tablas (`tables_meta`). Las tablas completas se cargan bajo demanda con paginación.

@@ -50,7 +50,7 @@ def resolve_client_short_name(
 
 _BACKFILL_ORDERS_LIST_SQL = text(
     """
-    UPDATE mintsoft_orders_list AS o
+    UPDATE staging.mintsoft_order_line AS o
     SET
         client_short_name = c.short_name,
         row_payload = CASE

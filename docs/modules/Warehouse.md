@@ -115,8 +115,8 @@ flowchart TB
 
     subgraph OutboundETL["ETL Outbound (dependencia)"]
         SYNC_OB["sync_mintsoft_orders"]
-        LIST["mintsoft_orders_list"]
-        ANA["mintsoft_orders_analytics"]
+        LIST["staging.mintsoft_order_line"]
+        ANA["analytics.order_line"]
     end
 
     subgraph ETL["ETL Operational Overview"]
@@ -181,8 +181,8 @@ flowchart TB
 
 1. **Dependencia outbound:** El scheduler ejecuta `sync_mintsoft_orders` cada hora; solo si termina OK lanza `sync_mintsoft_orders_new`.
 2. **Extracción:** El ETL consulta Mintsoft para cada cliente con `active = 'Y'` en `mintsoft_client` (el catálogo de `sync_mintsoft_clients`, lunes 03:00 UTC) con ventana de 15 días por `OrderDate`.
-3. **Deduplicación:** Órdenes ya presentes en `mintsoft_orders_list` se excluyen de la porción API (evita duplicar el histórico outbound).
-4. **Complemento analytics:** Órdenes **despachadas hoy** se cargan desde `mintsoft_orders_analytics` aunque ya estén en `mintsoft_orders_list`.
+3. **Deduplicación:** Órdenes ya presentes en `staging.mintsoft_order_line` se excluyen de la porción API (evita duplicar el histórico outbound).
+4. **Complemento analytics:** Órdenes **despachadas hoy** se cargan desde `analytics.order_line` aunque ya estén en `staging.mintsoft_order_line`.
 5. **Agregación:** Múltiples líneas por orden se consolidan en una fila (`ORDER_ITEM_ID=0`, `ITEM_SKU`=conteo líneas, `ITEM_QUANTITY`=suma unidades).
 6. **Enriquecimiento:** Se aplican zona horaria Miami, tiempos derivados y prioridad (`enrich_orders_new_records`).
 7. **Persistencia:** `TRUNCATE` (o `DELETE`) + `INSERT` completo en `mintsoft_orders_new`.

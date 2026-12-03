@@ -32,6 +32,8 @@ _WAREHOUSE_SCRIPTS: tuple[str, ...] = (
     "017_mintsoft_orders_list_indexes.sql",
     "018_mintsoft_orders_namevalues_list.sql",
     "019_mintsoft_orders_analytics.sql",
+    "127_warehouse_raw_mintsoft_order.sql",
+    "128_warehouse_move_orders_to_layers.sql",
     "050_mintsoft_orders_download_validation.sql",
     "051_outbound_monthly_kpi_layers.sql",
     "052_mintsoft_asn_download_validation.sql",

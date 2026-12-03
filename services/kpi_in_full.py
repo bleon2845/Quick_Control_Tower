@@ -446,7 +446,7 @@ _LOOKUP_ORDER_DATES_SQL = text(
         BTRIM(order_number) AS order_number,
         (order_date)::date AS order_date,
         (despatch_date)::date AS despatch_date
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE (
         :has_customers = 0
         OR UPPER(BTRIM(client_shortname)) IN :customers

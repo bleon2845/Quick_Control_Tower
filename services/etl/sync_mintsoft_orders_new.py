@@ -7,9 +7,9 @@ ATNEWDATE, ORDERDATE, PICKINGSTARTTIME, PICKINGFINISHTIME, PICKINGUSER,
 REQUIREDDELIVERYDATE, REQUIREDDESPATCHDATE, DESPATCHDATE, DESPATCHEDBYUSER, LASTUPDATED.
 
 Filtro ``SinceDate`` / ``ToDate`` (15 días). Clientes: ``mintsoft_client`` con ``active = 'Y'``.
-API: excluye órdenes ya en ``mintsoft_orders_list``.
+API: excluye órdenes ya en ``staging.mintsoft_order_line``.
 Analytics: ``DESPATCHDATE`` del día de ejecución (zona ``America/Bogota`` por defecto),
-complementa órdenes despachadas hoy aunque ya estén en ``mintsoft_orders_list``.
+complementa órdenes despachadas hoy aunque ya estén en ``staging.mintsoft_order_line``.
 Uso:
   python scripts/sync_mintsoft_orders_new.py
   python -m services.etl.sync_mintsoft_orders_new
@@ -97,7 +97,7 @@ _ORDERS_NEW_TIMING_PHASES: tuple[tuple[str, str], ...] = (
     ("api", "Extracción API"),
     ("transform", "Transform + mapeo API"),
     ("aggregate", "Resumen por orden (API)"),
-    ("filter", "Excluir órdenes en mintsoft_orders_list"),
+    ("filter", "Excluir órdenes en staging.mintsoft_order_line"),
     ("analytics", "Carga analytics (despacho hoy)"),
     ("db", "Vaciar tabla + INSERT snapshot"),
 )
@@ -146,7 +146,7 @@ _SELECT_ANALYTICS_DESPATCH_TODAY_SQL = text(
         item_sku,
         item_quantity,
         analytics_row
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE client_id = ANY(:client_ids)
       AND despatch_date IS NOT NULL
       AND (despatch_date AT TIME ZONE :business_tz)::date = :run_date
@@ -583,7 +583,7 @@ def aggregate_orders_summary(params_list: list[dict[str, Any]]) -> list[dict[str
 
 
 def analytics_record_to_params(record: dict[str, Any]) -> dict[str, Any] | None:
-    """Mapea una línea de ``mintsoft_orders_analytics`` al formato de inserción."""
+    """Mapea una línea de ``analytics.order_line`` al formato de inserción."""
     client_id = _coerce_int(record.get("client_id"))
     order_id = _coerce_int(record.get("order_id"))
     if client_id is None or order_id is None:
@@ -680,7 +680,7 @@ def load_orders_list_order_keys(
     *,
     eng: Engine | None = None,
 ) -> set[tuple[int, int]]:
-    """``(client_id, order_id)`` distintos en ``mintsoft_orders_list``."""
+    """``(client_id, order_id)`` distintos en ``staging.mintsoft_order_line``."""
     if not client_ids:
         return set()
 
@@ -690,7 +690,7 @@ def load_orders_list_order_keys(
             text(
                 """
                 SELECT DISTINCT client_id, order_id
-                FROM mintsoft_orders_list
+                FROM staging.mintsoft_order_line
                 WHERE client_id = ANY(:client_ids)
                 """
             ),
@@ -704,7 +704,7 @@ def filter_orders_not_in_orders_list(
     params_list: list[dict[str, Any]],
     existing_order_keys: set[tuple[int, int]],
 ) -> list[dict[str, Any]]:
-    """Conserva solo órdenes cuyo ``(client_id, order_id)`` no está en ``mintsoft_orders_list``."""
+    """Conserva solo órdenes cuyo ``(client_id, order_id)`` no está en ``staging.mintsoft_order_line``."""
     if not existing_order_keys:
         return params_list
 
@@ -800,7 +800,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         t0 = time.perf_counter()
 
         t_phase = time.perf_counter()
-        _log("Comprobando esquema mintsoft_orders_new + mintsoft_orders_list…")
+        _log("Comprobando esquema mintsoft_orders_new + staging.mintsoft_order_line…")
         require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
         require_warehouse_relations(engine, MINTSOFT_ORDERS)
         timings["schema"] = time.perf_counter() - t_phase
@@ -872,7 +872,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         t_filter = time.perf_counter()
         list_order_keys = load_orders_list_order_keys(client_ids, eng=engine)
-        _log(f"Órdenes en mintsoft_orders_list (clientes ETL): {len(list_order_keys):,}")
+        _log(f"Órdenes en staging.mintsoft_order_line (clientes ETL): {len(list_order_keys):,}")
         api_to_insert = filter_orders_not_in_orders_list(params_summary, list_order_keys)
         api_skipped = len(params_summary) - len(api_to_insert)
         timings["filter"] = time.perf_counter() - t_filter
@@ -907,7 +907,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         _log(f"Filas detalle API: {len(detail_rows):,}")
         _log(f"Filas mapeadas (líneas API): {len(params):,}")
         _log(f"Órdenes resumidas API: {len(params_summary):,}")
-        _log(f"API omitidas (en mintsoft_orders_list): {api_skipped:,}")
+        _log(f"API omitidas (en staging.mintsoft_order_line): {api_skipped:,}")
         _log(f"Órdenes API a insertar: {len(api_to_insert):,}")
         _log(f"Filas analytics (despacho hoy): {len(analytics_lines):,}")
         _log(f"Órdenes resumidas analytics: {len(analytics_summary):,}")

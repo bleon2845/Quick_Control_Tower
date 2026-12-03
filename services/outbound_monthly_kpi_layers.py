@@ -53,7 +53,7 @@ _INSERT_KPI_ARCHIVE_SQL = text(
         count(DISTINCT order_number) FILTER (WHERE order_status_name = 'DESPATCHED') AS despatched_orders,
         sum(coalesce(item_quantity, 0)) FILTER (WHERE order_status_name = 'DESPATCHED') AS despatched_units,
         now()
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE despatch_date IS NOT NULL
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -78,7 +78,7 @@ _INSERT_ONTIME_ARCHIVE_SQL = text(
             WHERE order_status_name = 'DESPATCHED' AND upper(coalesce(ontime, '')) = 'LATE'
         ) AS late_orders,
         now()
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE despatch_date IS NOT NULL
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -105,7 +105,7 @@ _INSERT_KPI_RECENT_SQL = text(
         count(DISTINCT order_number) FILTER (WHERE order_status_name = 'DESPATCHED') AS despatched_orders,
         sum(coalesce(item_quantity, 0)) FILTER (WHERE order_status_name = 'DESPATCHED') AS despatched_units,
         now()
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE despatch_date IS NOT NULL
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -129,7 +129,7 @@ _INSERT_ONTIME_RECENT_SQL = text(
             WHERE order_status_name = 'DESPATCHED' AND upper(coalesce(ontime, '')) = 'LATE'
         ) AS late_orders,
         now()
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE despatch_date IS NOT NULL
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date = :month_start
       {_ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE}
@@ -164,7 +164,7 @@ _APPLY_ONTIME_OVERRIDES_ARCHIVE_SQL = text(
 _MISSING_ARCHIVE_MONTHS_SQL = text(
     """
     SELECT DISTINCT date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date AS month_start
-    FROM mintsoft_orders_analytics
+    FROM analytics.order_line
     WHERE despatch_date IS NOT NULL
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date < :cutoff
       AND NOT EXISTS (
