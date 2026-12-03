@@ -117,6 +117,50 @@ Luego redeploy del código anterior a las capas. `raw.mintsoft_order` se puede d
 
 **Nota:** si el sync de órdenes falla tras el despliegue, `sync_mintsoft_orders_new` (Operational Overview + correo) no se dispara. Validar una corrida OK fuera de la ventana crítica.
 
+## Capas Overview / Operational Overview (script 129)
+
+Desplegar **código + migración en el mismo cambio**. `TRUNCATE` sobre la vista fallaría: el escritor debe apuntar a `analytics.overview_order_line` en el mismo deploy. Ventana **sin** job de órdenes `:00`, follow-up `:15` ni correo `:20`/`:45`. Detener el scheduler.
+
+1. Respaldo puntual de las cinco tablas:
+   ```bash
+   pg_dump "$DATABASE_URL" \
+     -t public.mintsoft_orders_new \
+     -t public.operational_overview_snapshot_run \
+     -t public.operational_overview_snapshot_section \
+     -t public.operational_overview_snapshot_order \
+     -t public.operational_overview_snapshot_status \
+     -f overview-before-layers-$(date +%Y%m%d).sql
+   ```
+2. Detener el contenedor/proceso del scheduler ETL.
+3. `--check --confirm-host <host>` y guardar salida.
+4. `--apply --confirm-host <host>` (debe aplicar 129; imprime `aplicada`).
+5. `--check` de nuevo: no deben faltar `analytics.overview_order_line` ni `analytics.overview_snapshot_*`; en `public` los cinco nombres viejos deben ser **VIEW**.
+6. Levantar scheduler y, si aplica, recargar nginx.
+7. Correr a mano `python -m services.etl.sync_mintsoft_orders_new` y verificar el Overview (UI o API) y un corte de snapshot.
+
+**Rollback (si hace falta revertir solo el movimiento; hijos antes que run):**
+
+```sql
+DROP VIEW IF EXISTS public.operational_overview_snapshot_status;
+DROP VIEW IF EXISTS public.operational_overview_snapshot_section;
+DROP VIEW IF EXISTS public.operational_overview_snapshot_order;
+DROP VIEW IF EXISTS public.operational_overview_snapshot_run;
+DROP VIEW IF EXISTS public.mintsoft_orders_new;
+
+ALTER TABLE analytics.overview_snapshot_status RENAME TO operational_overview_snapshot_status;
+ALTER TABLE analytics.operational_overview_snapshot_status SET SCHEMA public;
+ALTER TABLE analytics.overview_snapshot_section RENAME TO operational_overview_snapshot_section;
+ALTER TABLE analytics.operational_overview_snapshot_section SET SCHEMA public;
+ALTER TABLE analytics.overview_snapshot_order RENAME TO operational_overview_snapshot_order;
+ALTER TABLE analytics.operational_overview_snapshot_order SET SCHEMA public;
+ALTER TABLE analytics.overview_snapshot_run RENAME TO operational_overview_snapshot_run;
+ALTER TABLE analytics.operational_overview_snapshot_run SET SCHEMA public;
+ALTER TABLE analytics.overview_order_line RENAME TO mintsoft_orders_new;
+ALTER TABLE analytics.mintsoft_orders_new SET SCHEMA public;
+```
+
+Luego redeploy del código anterior a las capas.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

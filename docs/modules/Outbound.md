@@ -2262,7 +2262,7 @@ flowchart LR
 | `mintsoft_orders_list` | Sí | `row_payload->>'NUMBEROFPARCELS'` |
 | `mintsoft_orders_analytics` | Sí | `analytics_row->>'NUMBEROFPARCELS'` |
 | `mintsoft_orders_namevalues_list` | No | Namevalues no traen parcels |
-| `mintsoft_orders_new` | No | Snapshot Operational Overview |
+| `analytics.overview_order_line` (vista `mintsoft_orders_new`) | No | Snapshot Operational Overview (script 129) |
 | `mintsoft_orders_download_validation` | No | Columnas planas de diagnóstico |
 
 ## 17.3. Backfill y ETL

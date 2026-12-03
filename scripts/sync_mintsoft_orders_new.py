@@ -35,7 +35,7 @@ def main() -> int:
                 text(
                     """
                     SELECT "CLIENTSHORTNAME", COUNT(*) AS row_count
-                    FROM mintsoft_orders_new
+                    FROM analytics.overview_order_line
                     GROUP BY "CLIENTSHORTNAME"
                     ORDER BY row_count DESC
                     """

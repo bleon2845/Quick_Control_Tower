@@ -1,5 +1,5 @@
 """
-Sincroniza ``GET /api/Order/List`` → ``mintsoft_orders_new`` (Operational Overview).
+Sincroniza ``GET /api/Order/List`` → ``analytics.overview_order_line`` (Operational Overview).
 
 Columnas: CLIENT_ID, ORDER_ID, ORDER_ITEM_ID (PK), CLIENTSHORTNAME, ORDERNUMBER,
 ORDER_STATUS_NAME, ITEM_SKU (cuenta por orden), ITEM_QUANTITY (suma por orden),
@@ -117,15 +117,15 @@ class PartialOrdersNewInsertError(RuntimeError):
         self.rows_committed = rows_committed
 
 
-_TRUNCATE_SQL = text("TRUNCATE TABLE mintsoft_orders_new")
-_DELETE_SQL = text("DELETE FROM mintsoft_orders_new")
+_TRUNCATE_SQL = text("TRUNCATE TABLE analytics.overview_order_line")
+_DELETE_SQL = text("DELETE FROM analytics.overview_order_line")
 
 _INSERT_COLS_SQL = ", ".join(f'"{col}"' for col in _ORDERS_NEW_COLUMNS)
 _INSERT_PARAMS_SQL = ", ".join(f":{col.lower()}" for col in _ORDERS_NEW_COLUMNS)
 
 _INSERT_SQL = text(
     f"""
-    INSERT INTO mintsoft_orders_new ({_INSERT_COLS_SQL})
+    INSERT INTO analytics.overview_order_line ({_INSERT_COLS_SQL})
     VALUES ({_INSERT_PARAMS_SQL})
     """
 )
@@ -328,7 +328,7 @@ def _clear_snapshot_with_retries(
         except OperationalError as exc:
             if attempt >= retries:
                 raise RuntimeError(
-                    f"No se pudo vaciar mintsoft_orders_new ({mode}) tras {retries} "
+                    f"No se pudo vaciar analytics.overview_order_line ({mode}) tras {retries} "
                     f"intentos. Cierre consultas abiertas sobre la tabla (pgAdmin, BI, etc.). "
                     f"Detalle: {exc}"
                 ) from exc
@@ -729,7 +729,7 @@ def insert_orders_new_rows(
     retries = max_retries if max_retries is not None else _INSERT_MAX_RETRIES
     clear_mode = "TRUNCATE" if _use_truncate_for_clear() else "DELETE"
 
-    _log(f"  Vaciando mintsoft_orders_new ({clear_mode})…")
+    _log(f"  Vaciando analytics.overview_order_line ({clear_mode})…")
     _clear_snapshot_with_retries(db)
 
     if not params_list:
@@ -800,7 +800,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
         t0 = time.perf_counter()
 
         t_phase = time.perf_counter()
-        _log("Comprobando esquema mintsoft_orders_new + staging.mintsoft_order_line…")
+        _log("Comprobando esquema analytics.overview_order_line + staging.mintsoft_order_line…")
         require_warehouse_relations(engine, MINTSOFT_ORDERS_NEW)
         require_warehouse_relations(engine, MINTSOFT_ORDERS)
         timings["schema"] = time.perf_counter() - t_phase
@@ -919,7 +919,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
             for short_name, count in client_summary.items():
                 _log(f"  {short_name}: {count:,}")
 
-        _log("\nGuardando snapshot en mintsoft_orders_new…\n")
+        _log("\nGuardando snapshot en analytics.overview_order_line…\n")
         t_db = time.perf_counter()
         try:
             rows_inserted = insert_orders_new_rows(params_to_insert, eng=engine)
@@ -940,7 +940,7 @@ def run_sync(*, triggered_by: str = "manual") -> int:
 
         capture_operational_overview_snapshot(eng=engine)
         _log(
-            f"\nOK mintsoft_orders_new: {rows_inserted:,} órdenes resumidas"
+            f"\nOK analytics.overview_order_line: {rows_inserted:,} órdenes resumidas"
         )
         print_timing_breakdown(
             "sync_mintsoft_orders_new",

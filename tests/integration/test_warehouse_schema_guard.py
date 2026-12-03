@@ -50,6 +50,7 @@ _WAREHOUSE_SCRIPTS: tuple[str, ...] = (
     "089_warehouse_location.sql",
     "102_operational_overview_snapshot_status.sql",
     "109_kpi_on_time.sql",
+    "129_warehouse_move_overview_to_analytics.sql",
 )
 
 pytestmark = pytest.mark.integration

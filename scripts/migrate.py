@@ -73,9 +73,10 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
-# Tablas movidas a capas (scripts 126 ASN, 128 orders). Los CREATE de 012/015/016–019
-# siguen anunciando TABLE en public; --check espera la tabla en el esquema nuevo y VIEW
-# en public. (origen_schema, origen_name, destino_schema, destino_name, vista_public)
+# Tablas movidas a capas (126 ASN, 128 orders, 129 overview). Los CREATE de
+# 012/015/016–019/055–061/102 siguen anunciando TABLE en public; --check espera
+# la tabla en el esquema nuevo y VIEW en public.
+# (origen_schema, origen_name, destino_schema, destino_name, vista_public)
 _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("public", "mintsoft_asn_list", "staging", "mintsoft_asn_line", "mintsoft_asn_list"),
     (
@@ -105,6 +106,41 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "order_line",
         "mintsoft_orders_analytics",
+    ),
+    (
+        "public",
+        "mintsoft_orders_new",
+        "analytics",
+        "overview_order_line",
+        "mintsoft_orders_new",
+    ),
+    (
+        "public",
+        "operational_overview_snapshot_run",
+        "analytics",
+        "overview_snapshot_run",
+        "operational_overview_snapshot_run",
+    ),
+    (
+        "public",
+        "operational_overview_snapshot_section",
+        "analytics",
+        "overview_snapshot_section",
+        "operational_overview_snapshot_section",
+    ),
+    (
+        "public",
+        "operational_overview_snapshot_order",
+        "analytics",
+        "overview_snapshot_order",
+        "operational_overview_snapshot_order",
+    ),
+    (
+        "public",
+        "operational_overview_snapshot_status",
+        "analytics",
+        "overview_snapshot_status",
+        "operational_overview_snapshot_status",
     ),
 )
 

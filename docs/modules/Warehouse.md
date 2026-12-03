@@ -126,10 +126,10 @@ flowchart TB
     end
 
     subgraph DB["PostgreSQL"]
-        NEW["mintsoft_orders_new"]
-        SNAP_RUN["operational_overview_snapshot_run"]
-        SNAP_SEC["operational_overview_snapshot_section"]
-        SNAP_ORD["operational_overview_snapshot_order"]
+        NEW["analytics.overview_order_line"]
+        SNAP_RUN["analytics.overview_snapshot_run"]
+        SNAP_SEC["analytics.overview_snapshot_section"]
+        SNAP_ORD["analytics.overview_snapshot_order"]
         ETL_LOG["etl_sync_run"]
     end
 
@@ -185,9 +185,9 @@ flowchart TB
 4. **Complemento analytics:** Órdenes **despachadas hoy** se cargan desde `analytics.order_line` aunque ya estén en `staging.mintsoft_order_line`.
 5. **Agregación:** Múltiples líneas por orden se consolidan en una fila (`ORDER_ITEM_ID=0`, `ITEM_SKU`=conteo líneas, `ITEM_QUANTITY`=suma unidades).
 6. **Enriquecimiento:** Se aplican zona horaria Miami, tiempos derivados y prioridad (`enrich_orders_new_records`).
-7. **Persistencia:** `TRUNCATE` (o `DELETE`) + `INSERT` completo en `mintsoft_orders_new`.
-8. **Snapshot:** Tras ETL exitoso, se capturan conteos y claves de órdenes por sección para deltas en la UI.
-9. **Backend:** FastAPI lee `mintsoft_orders_new`, construye secciones, tarjetas, gráficos, highlights y deltas.
+7. **Persistencia:** `TRUNCATE` (o `DELETE`) + `INSERT` completo en `analytics.overview_order_line` (vista compat `public.mintsoft_orders_new`).
+8. **Snapshot:** Tras ETL exitoso, se capturan conteos y claves de órdenes por sección en `analytics.overview_snapshot_*` para deltas en la UI.
+9. **Backend:** FastAPI lee `analytics.overview_order_line`, construye secciones, tarjetas, gráficos, highlights y deltas.
 10. **Frontend:** TanStack Query consume `GET /api/operational-overview/dashboard`; el usuario filtra por cliente y explora tablas/gráficos.
 
 ---

@@ -25,7 +25,7 @@ _ORDERS_BY_SECTION_SQL = text(
         TRIM("ORDERNUMBER") AS order_number,
         COALESCE("ITEM_QUANTITY", 0)::numeric AS qty_units,
         UPPER(TRIM(COALESCE("CLIENTSHORTNAME", ''))) AS client_shortname
-    FROM mintsoft_orders_new
+    FROM analytics.overview_order_line
     WHERE "ORDER_STATUS_NAME" IS NOT NULL
       AND TRIM("ORDER_STATUS_NAME") <> ''
       AND "ORDERNUMBER" IS NOT NULL
@@ -35,7 +35,7 @@ _ORDERS_BY_SECTION_SQL = text(
 
 _INSERT_RUN_SQL = text(
     """
-    INSERT INTO operational_overview_snapshot_run (captured_at, etl_finished_at, total_orders)
+    INSERT INTO analytics.overview_snapshot_run (captured_at, etl_finished_at, total_orders)
     VALUES (now(), :etl_finished_at, :total_orders)
     RETURNING id
     """
@@ -43,7 +43,7 @@ _INSERT_RUN_SQL = text(
 
 _INSERT_SECTION_SQL = text(
     """
-    INSERT INTO operational_overview_snapshot_section (
+    INSERT INTO analytics.overview_snapshot_section (
         snapshot_run_id,
         section_key,
         order_count,
@@ -64,7 +64,7 @@ _INSERT_SECTION_SQL = text(
 
 _INSERT_STATUS_SQL = text(
     """
-    INSERT INTO operational_overview_snapshot_status (
+    INSERT INTO analytics.overview_snapshot_status (
         snapshot_run_id,
         client_shortname,
         status,
@@ -82,7 +82,7 @@ _INSERT_STATUS_SQL = text(
 
 _INSERT_ORDER_SQL = text(
     """
-    INSERT INTO operational_overview_snapshot_order (
+    INSERT INTO analytics.overview_snapshot_order (
         snapshot_run_id,
         section_key,
         order_number
@@ -99,10 +99,10 @@ _INSERT_ORDER_SQL = text(
 _PREVIOUS_SECTIONS_SQL = text(
     """
     SELECT section_key, order_count, line_count, unit_count, share_pct
-    FROM operational_overview_snapshot_section
+    FROM analytics.overview_snapshot_section
     WHERE snapshot_run_id = (
         SELECT id
-        FROM operational_overview_snapshot_run
+        FROM analytics.overview_snapshot_run
         ORDER BY captured_at DESC
         OFFSET 1
         LIMIT 1
@@ -113,10 +113,10 @@ _PREVIOUS_SECTIONS_SQL = text(
 _PREVIOUS_ORDERS_SQL = text(
     """
     SELECT section_key, order_number
-    FROM operational_overview_snapshot_order
+    FROM analytics.overview_snapshot_order
     WHERE snapshot_run_id = (
         SELECT id
-        FROM operational_overview_snapshot_run
+        FROM analytics.overview_snapshot_run
         ORDER BY captured_at DESC
         OFFSET 1
         LIMIT 1
@@ -127,7 +127,7 @@ _PREVIOUS_ORDERS_SQL = text(
 _PREVIOUS_CAPTURED_AT_SQL = text(
     """
     SELECT captured_at
-    FROM operational_overview_snapshot_run
+    FROM analytics.overview_snapshot_run
     ORDER BY captured_at DESC
     OFFSET 1
     LIMIT 1

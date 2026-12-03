@@ -31,7 +31,7 @@ MINTSOFT_ORDERS: tuple[str, ...] = (
     "public.outbound_monthly_ontime_recent",
 )
 
-MINTSOFT_ORDERS_NEW: tuple[str, ...] = ("public.mintsoft_orders_new",)
+MINTSOFT_ORDERS_NEW: tuple[str, ...] = ("analytics.overview_order_line",)
 
 MINTSOFT_ORDERS_DOWNLOAD_VALIDATION: tuple[str, ...] = (
     "public.mintsoft_orders_download_validation",
@@ -44,10 +44,10 @@ MINTSOFT_ASN_DOWNLOAD_VALIDATION: tuple[str, ...] = (
 MINTSOFT_ORDERS_ANALYTICS: tuple[str, ...] = ("analytics.order_line",)
 
 OPERATIONAL_OVERVIEW_SNAPSHOT: tuple[str, ...] = (
-    "public.operational_overview_snapshot_run",
-    "public.operational_overview_snapshot_section",
-    "public.operational_overview_snapshot_order",
-    "public.operational_overview_snapshot_status",
+    "analytics.overview_snapshot_run",
+    "analytics.overview_snapshot_section",
+    "analytics.overview_snapshot_order",
+    "analytics.overview_snapshot_status",
 )
 
 WAREHOUSE_LOCATION: tuple[str, ...] = ("public.warehouse_location",)

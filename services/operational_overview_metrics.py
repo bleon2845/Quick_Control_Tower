@@ -1,4 +1,4 @@
-"""Métricas operativas para ``mintsoft_orders_new`` (tiempos, prioridad, zona horaria)."""
+"""Métricas operativas para ``analytics.overview_order_line`` (tiempos, prioridad, zona horaria)."""
 
 from __future__ import annotations
 

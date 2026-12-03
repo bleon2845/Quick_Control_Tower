@@ -82,7 +82,7 @@ _ORDERS_SQL = text(
         "DESPATCHDATE" AS despatch_date,
         "DESPATCHEDBYUSER" AS despatched_by_user,
         "PRIORITY" AS priority
-    FROM mintsoft_orders_new
+    FROM analytics.overview_order_line
     WHERE "ORDER_STATUS_NAME" IS NOT NULL
       AND TRIM("ORDER_STATUS_NAME") <> ''
     ORDER BY "CLIENTSHORTNAME", "ORDERNUMBER"
@@ -99,7 +99,7 @@ _LAST_SYNC_SQL = text(
     """
 )
 
-_ROW_COUNT_SQL = text("SELECT COUNT(*)::bigint FROM mintsoft_orders_new")
+_ROW_COUNT_SQL = text("SELECT COUNT(*)::bigint FROM analytics.overview_order_line")
 
 
 def operational_overview_status_accents(

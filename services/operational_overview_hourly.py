@@ -1,10 +1,10 @@
 """Operational Overview — hour by hour view of today's warehouse shift (Miami time).
 
 Sources:
-- ``mintsoft_orders_new``: current status per order plus ORDER / PICKING / DESPATCH times.
-- ``operational_overview_snapshot_status``: order count per status at each hourly ETL cut
+- ``analytics.overview_order_line``: current status per order plus ORDER / PICKING / DESPATCH times.
+- ``analytics.overview_snapshot_status``: order count per status at each hourly ETL cut
   (status evolution and the Picked queue per hour).
-- ``staging.mintsoft_order_line`` + ``mintsoft_orders_new``: arrivals on the same weekday last week.
+- ``staging.mintsoft_order_line`` + ``analytics.overview_order_line``: arrivals on the same weekday last week.
 
 Mintsoft does not send a Packed timestamp. Orders still in PACKED use
 LASTUPDATED (last status change) as the packed hour. Printed has no event time.
@@ -73,7 +73,7 @@ _ORDERS_SQL = text(
         "PICKINGUSER" AS picking_user,
         "DESPATCHDATE" AS despatch_date,
         "LASTUPDATED" AS last_updated
-    FROM mintsoft_orders_new
+    FROM analytics.overview_order_line
     WHERE "ORDER_STATUS_NAME" IS NOT NULL
       AND TRIM("ORDER_STATUS_NAME") <> ''
       AND "ORDERNUMBER" IS NOT NULL
@@ -87,8 +87,8 @@ _STATUS_SNAPSHOTS_BY_CLIENT_SQL = text(
            UPPER(TRIM(COALESCE(s.client_shortname, ''))) AS client_shortname,
            UPPER(TRIM(s.status)) AS status,
            SUM(s.order_count)::int AS order_count
-    FROM operational_overview_snapshot_run r
-    JOIN operational_overview_snapshot_status s ON s.snapshot_run_id = r.id
+    FROM analytics.overview_snapshot_run r
+    JOIN analytics.overview_snapshot_status s ON s.snapshot_run_id = r.id
     WHERE r.captured_at >= :start_utc
       AND r.captured_at < :end_utc
       AND (:client = '' OR UPPER(TRIM(COALESCE(s.client_shortname, ''))) = :client)
@@ -100,8 +100,8 @@ _STATUS_SNAPSHOTS_BY_CLIENT_SQL = text(
 _STATUS_SNAPSHOTS_SQL = text(
     """
     SELECT r.captured_at, s.status, SUM(s.order_count)::int AS order_count
-    FROM operational_overview_snapshot_run r
-    JOIN operational_overview_snapshot_status s ON s.snapshot_run_id = r.id
+    FROM analytics.overview_snapshot_run r
+    JOIN analytics.overview_snapshot_status s ON s.snapshot_run_id = r.id
     WHERE r.captured_at >= :start_utc
       AND r.captured_at < :end_utc
       AND (:client = '' OR s.client_shortname = :client)
@@ -110,7 +110,7 @@ _STATUS_SNAPSHOTS_SQL = text(
     """
 )
 
-# Orders move from mintsoft_orders_new to staging.mintsoft_order_line once synced there,
+# Orders move from analytics.overview_order_line to staging.mintsoft_order_line once synced there,
 # so last week's arrivals are read from both tables (distinct order numbers).
 _LAST_WEEK_LIST_SQL = text(
     """
