@@ -12,6 +12,7 @@ Un archivo por módulo (UI, API y backend juntos). La interfaz de cada módulo m
 | Outbound (pedidos / despachos) | [Outbound.md](Outbound.md) | `/platform/customer-kpi/outbound` |
 | Customer KPI — Settings (IN FULL) | [CustomerKpiSettings.md](CustomerKpiSettings.md) | `/platform/customer-kpi/settings` |
 | Warehouse (Operational Overview) | [Warehouse.md](Warehouse.md) | `/platform/operational-overview` |
+| YMS — Yard & Docks (citas y muelles) | [YMS.md](YMS.md) | `/platform/warehouse/yms` |
 | Finances | [Finances.md](Finances.md) | `/platform/finances/dashboard` |
 | Commercial | [Commercial.md](Commercial.md) | `/platform/commercial/dashboard` |
 | Transport (Primus shipments) | [Transport.md](Transport.md) | `/platform/brokerage/dashboard` |
