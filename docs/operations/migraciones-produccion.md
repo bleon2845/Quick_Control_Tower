@@ -12,6 +12,14 @@ grep -E "Iniciando job|finalizado|fallido" ~/services/tower/scheduler-logs/sched
 
 Si la última línea es `Iniciando job: …` sin su `finalizado`/`fallido`, esperar a que termine.
 
+**ETL manuales** (después de un deploy o para recuperar una corrida): usar un contenedor aparte con la imagen del scheduler, que no lleva la etiqueta `autoheal` ni el healthcheck de la API:
+
+```bash
+docker compose run --rm --no-deps scheduler python -m services.etl.<modulo> > ~/<modulo>_$(date +%Y%m%d).log 2>&1; echo "exit=$?"; tail -8 ~/<modulo>_$(date +%Y%m%d).log
+```
+
+No usar `docker compose exec api …` para ETL largos: comparten 1 CPU / 1 GB con la API, y si el healthcheck falla `autoheal` reinicia `api` y corta el ETL (pasó con `sync_warehouse_storage` el 2026-12-03). `docker compose run --rm api scripts/migrate.py …` sigue siendo válido porque termina en segundos.
+
 ## Orden
 
 1. **Snapshot de RDS**  
