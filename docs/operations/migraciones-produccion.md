@@ -2,7 +2,15 @@
 
 Guía corta para IT. El DDL automático de Warehouse (Mintsoft, Operational Overview, KPI, locations) ya no corre en la API/ETL; el resto de módulos aún puede crear tablas al arrancar hasta las siguientes rondas B2.
 
-Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). Hacer este trabajo **fuera** del lote de madrugada (06:00–06:35 UTC), de la franja de orders (11:00–23:00 UTC) y de los slots Bigin (06:30 / 10:00 / 18:30 / 23:30 UTC).
+Horarios de ETL: [`docs/modules/ETLScheduler.md`](../modules/ETLScheduler.md). Hacer este trabajo **fuera** del lote de madrugada (06:00–06:35 UTC), de la franja de orders (11:00–23:00 UTC), de los slots Bigin (06:30 / 10:00 / 18:30 / 23:30 UTC) y del ETL BI Smart `sync_services_report_all` (01:00 UTC = 20:00 Colombia; tarda más de 30 min).
+
+**Antes de detener el scheduler**, confirmar que no hay un job corriendo. `docker compose stop scheduler` corta el job en curso sin aviso (2026-12-03 se cortó BI Smart y quedó `public.bi_smart_services_report_all_staging`; la tabla final no se tocó y se recargó a mano):
+
+```bash
+grep -E "Iniciando job|finalizado|fallido" ~/services/tower/scheduler-logs/scheduler.log | tail -5
+```
+
+Si la última línea es `Iniciando job: …` sin su `finalizado`/`fallido`, esperar a que termine.
 
 ## Orden
 

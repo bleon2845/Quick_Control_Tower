@@ -10,7 +10,7 @@ Alcance: `api/`, `services/`, `qct/`. Actualizado: 2026-12-02.
 |---|---|
 | `qct/` | Sin DDL. Añadido `schema_guard` (solo lectura). |
 | Warehouse (ronda 1) | **Retirado** del runtime (ver tabla). |
-| Resto (Finance, Commercial, Quotes, Auth, Transport/Primus, EasyPost, snapshot dashboard, `ensure_etl_log`, `finance_warehouse_schema`) | **Pendiente** B2 |
+| Resto (Finance, Commercial, Quotes, Auth, Transport/Primus, EasyPost, snapshot dashboard, `ensure_etl_log`) | **Pendiente** B2 |
 
 Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051, 059, 070, 071, 072, 074**. Clave del registro: `filename` (script **117**).
 
@@ -52,7 +52,8 @@ Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051
 | `app_auth_store` / admin / login / profiles | identity | pendiente | 042…072 |
 | `public_freight_quotes._apply_schema` | quotes | pendiente | 083…116 |
 | `api/.../snapshot/schema.ensure_dashboard_snapshot_schema` | warehouse/finance | pendiente | 050_dashboard |
-| `finance_*` ensures (incl. `finance_warehouse_schema`) | finance | pendiente | 025…119 |
+| `finance_*` ensures | finance | pendiente | 025…119 |
+| `finance_warehouse_schema.ensure_warehouse_billing_schema` | finance/warehouse | **sin DDL** (2026-12-03): solo `require_relations`. Re-ejecutaba 086 (`ALTER TABLE mintsoft_asn_analytics`), que falla desde que es vista (126) | 085–088, 119 |
 | `schema_bootstrap.ensure_mintsoft_asn_analytics_only` | warehouse | **eliminado** (capas ASN; tabla en `analytics.asn_line`) | 015, 126 |
 | `kpi_mv.refresh_kpi_materialized_views` | warehouse | n/a (REFRESH, no CREATE) | 045 |
 

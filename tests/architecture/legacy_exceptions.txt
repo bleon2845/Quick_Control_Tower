@@ -37,7 +37,6 @@ ddl | services/finance_quickapp_quotes.py | CREATE TABLE
 ddl | services/finance_quickapp_quotes.py | DROP TABLE
 ddl | services/finance_quickapp_quotes_analytics.py | DROP TABLE
 ddl | services/finance_quickbooks_newcustomer_by_bdm.py | DROP TABLE
-ddl | services/finance_warehouse_schema.py | ALTER TABLE
 migration_duplicate | scripts/031_finance_bl_canonical_names.sql | 031
 migration_duplicate | scripts/031_quickbooks_commercial_ytd.sql | 031
 migration_duplicate | scripts/043_app_auth_login_log.sql | 043
