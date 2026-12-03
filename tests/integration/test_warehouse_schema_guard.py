@@ -42,6 +42,7 @@ _WAREHOUSE_SCRIPTS: tuple[str, ...] = (
     "056_mintsoft_orders_new_rebuild.sql",
     "057_mintsoft_orders_new_add_lastupdated.sql",
     "058_mintsoft_orders_new_item_sku_numeric.sql",
+    "059_outbound_monthly_ontime_overrides.sql",
     "060_mintsoft_orders_new_operational_metrics.sql",
     "061_operational_overview_snapshots.sql",
     "077_kpi_in_full.sql",
@@ -51,6 +52,7 @@ _WAREHOUSE_SCRIPTS: tuple[str, ...] = (
     "102_operational_overview_snapshot_status.sql",
     "109_kpi_on_time.sql",
     "129_warehouse_move_overview_to_analytics.sql",
+    "130_warehouse_move_kpi_layers.sql",
 )
 
 pytestmark = pytest.mark.integration

@@ -89,7 +89,7 @@ Outbound forma parte del módulo **Customer KPI** (`/platform/customer-kpi/outbo
 | **KPI** | Indicador clave de rendimiento (Key Performance Indicator) |
 | **ETL** | Extract, Transform, Load — proceso que extrae datos de Mintsoft, los transforma y los carga en PostgreSQL |
 | **MV (Materialized View)** | Vista materializada en PostgreSQL con agregados precalculados (`mv_outbound_monthly_*`) |
-| **Warm Table / Layer** | Tablas incrementales de agregados mensuales (`outbound_monthly_*_archive/recent`) que reemplazan el refresh completo de MVs |
+| **Warm Table / Layer** | Tablas incrementales en `analytics.outbound_monthly_*_{archive,recent}` (script 130; vistas compat en `public`) que reemplazan el refresh completo de MVs; overrides en `warehouse.outbound_ontime_override` |
 | **Analytics Table** | Tabla `analytics.order_line` (vista compat `public.mintsoft_orders_analytics`) con datos ya transformados listos para KPIs |
 | **Capas Warehouse** | `raw.mintsoft_order` → `staging.mintsoft_order_line` (+ namevalue) → `analytics.order_line` (scripts 127–128; inventario `warehouse-layers-orders.md`) |
 | **SSE (Server-Sent Events)** | Protocolo de streaming HTTP que envía datos progresivamente al frontend |

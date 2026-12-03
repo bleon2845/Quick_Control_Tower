@@ -822,6 +822,13 @@ def test_check_expects_public_schema_and_drops_retired_mvs(
     assert ("analytics", "overview_snapshot_order", "TABLE") in expected
     assert ("analytics", "overview_snapshot_status", "TABLE") in expected
     assert ("public", "mintsoft_orders_new", "VIEW") in expected
+    assert ("analytics", "inbound_monthly_kpi_archive", "TABLE") in expected
+    assert ("analytics", "outbound_monthly_ontime_recent", "TABLE") in expected
+    assert ("warehouse", "in_full_issue", "TABLE") in expected
+    assert ("warehouse", "in_full_order", "VIEW") in expected
+    assert ("warehouse", "on_time_issue", "TABLE") in expected
+    assert ("warehouse", "outbound_ontime_override", "TABLE") in expected
+    assert ("public", "kpi_in_full_order", "VIEW") in expected
 
 
 def test_check_ignores_create_inside_sql_comments(

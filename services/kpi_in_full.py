@@ -80,7 +80,7 @@ _REQUIRED_MAPPED = ("order_number", "sku")
 
 _UPSERT_SQL = text(
     """
-    INSERT INTO kpi_in_full_novedad (
+    INSERT INTO warehouse.in_full_issue (
         order_number, sku, customer, report_date, order_date, despatch_date, resolution_date,
         issue_type, responsible, qty, cost, status, comments,
         source, created_by, updated_by
@@ -142,7 +142,7 @@ _LIST_SQL = text(
         order_number, sku, customer, report_date, order_date, despatch_date, resolution_date,
         issue_type, responsible, qty, cost, status, comments,
         source, created_at, updated_at, created_by, updated_by
-    FROM kpi_in_full_novedad
+    FROM warehouse.in_full_issue
     WHERE {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
       AND {_DATE_FILTER}
@@ -154,7 +154,7 @@ _LIST_SQL = text(
 _COUNT_SQL = text(
     f"""
     SELECT COUNT(*)
-    FROM kpi_in_full_novedad
+    FROM warehouse.in_full_issue
     WHERE {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
       AND {_DATE_FILTER}
@@ -166,7 +166,7 @@ _ORDER_KEYS_SQL = text(
     SELECT DISTINCT
         UPPER(BTRIM(customer)) AS customer,
         BTRIM(order_number) AS order_number
-    FROM kpi_in_full_novedad
+    FROM warehouse.in_full_issue
     WHERE BTRIM(COALESCE(order_number, '')) <> ''
       AND (
           :customer = ''
@@ -189,7 +189,7 @@ _LOAD_RECORDS_SQL = text(
     SELECT
         order_number, sku, customer, report_date, order_date, despatch_date, resolution_date,
         issue_type, responsible, qty, cost, status, comments
-    FROM kpi_in_full_novedad
+    FROM warehouse.in_full_issue
     WHERE BTRIM(COALESCE(order_number, '')) <> ''
       AND (
           :customer = ''
@@ -209,7 +209,7 @@ BLANK_FILTER = "__blank__"
 _REFRESH_TOKEN_SQL = text(
     """
     SELECT COALESCE(MAX(updated_at)::text, '0')
-    FROM kpi_in_full_novedad
+    FROM warehouse.in_full_issue
     """
 )
 
@@ -532,7 +532,7 @@ def load_existing_in_full_keys(
             text(
                 """
                 SELECT order_number, sku
-                FROM kpi_in_full_novedad
+                FROM warehouse.in_full_issue
                 WHERE order_number = ANY(:orders)
                 """
             ),
@@ -656,7 +656,7 @@ def patch_in_full_records(
     assignments.append("updated_by = :updated_by")
     sql = text(
         f"""
-        UPDATE kpi_in_full_novedad
+        UPDATE warehouse.in_full_issue
         SET {", ".join(assignments)}
         WHERE order_number = :order_number AND sku = :sku
         """
@@ -689,7 +689,7 @@ def delete_in_full_records(
     _require_kpi_in_full_schema(db)
     sql = text(
         """
-        DELETE FROM kpi_in_full_novedad
+        DELETE FROM warehouse.in_full_issue
         WHERE order_number = :order_number AND sku = :sku
         """
     )

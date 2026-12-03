@@ -31,11 +31,11 @@ from services.kpi_monthly_calendar import (
 
 logger = logging.getLogger("qct.outbound.monthly_layers")
 
-TABLE_KPI_ARCHIVE = "outbound_monthly_kpi_archive"
-TABLE_KPI_RECENT = "outbound_monthly_kpi_recent"
-TABLE_ONTIME_ARCHIVE = "outbound_monthly_ontime_archive"
-TABLE_ONTIME_RECENT = "outbound_monthly_ontime_recent"
-TABLE_ONTIME_OVERRIDES = "outbound_monthly_ontime_overrides"
+TABLE_KPI_ARCHIVE = "analytics.outbound_monthly_kpi_archive"
+TABLE_KPI_RECENT = "analytics.outbound_monthly_kpi_recent"
+TABLE_ONTIME_ARCHIVE = "analytics.outbound_monthly_ontime_archive"
+TABLE_ONTIME_RECENT = "analytics.outbound_monthly_ontime_recent"
+TABLE_ONTIME_OVERRIDES = "warehouse.outbound_ontime_override"
 
 _ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE = """
       AND client_shortname IS NOT NULL
@@ -169,7 +169,7 @@ _MISSING_ARCHIVE_MONTHS_SQL = text(
       AND date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date < :cutoff
       AND NOT EXISTS (
           SELECT 1
-          FROM outbound_monthly_ontime_archive a
+          FROM analytics.outbound_monthly_ontime_archive a
           WHERE a.month_start = date_trunc('month', despatch_date AT TIME ZONE 'UTC')::date
       )
     ORDER BY 1
@@ -184,12 +184,11 @@ def _ontime_overrides_table_exists(conn) -> bool:
             SELECT EXISTS (
                 SELECT 1
                 FROM information_schema.tables
-                WHERE table_schema = 'public'
-                  AND table_name = :table_name
+                WHERE table_schema = 'warehouse'
+                  AND table_name = 'outbound_ontime_override'
             )
             """
-        ),
-        {"table_name": TABLE_ONTIME_OVERRIDES},
+        )
     ).scalar()
     return bool(row)
 
@@ -227,18 +226,15 @@ def outbound_monthly_layers_exist(*, eng: Engine | None = None) -> bool:
                 """
                 SELECT count(*) = 4
                 FROM information_schema.tables
-                WHERE table_schema = 'public'
+                WHERE table_schema = 'analytics'
                   AND table_name IN (
-                      :kpi_a, :kpi_r, :ontime_a, :ontime_r
+                      'outbound_monthly_kpi_archive',
+                      'outbound_monthly_kpi_recent',
+                      'outbound_monthly_ontime_archive',
+                      'outbound_monthly_ontime_recent'
                   )
                 """
-            ),
-            {
-                "kpi_a": TABLE_KPI_ARCHIVE,
-                "kpi_r": TABLE_KPI_RECENT,
-                "ontime_a": TABLE_ONTIME_ARCHIVE,
-                "ontime_r": TABLE_ONTIME_RECENT,
-            },
+            )
         ).scalar()
     return bool(row)
 

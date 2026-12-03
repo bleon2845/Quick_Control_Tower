@@ -73,18 +73,18 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
-# Tablas movidas a capas (126 ASN, 128 orders, 129 overview). Los CREATE de
-# 012/015/016–019/055–061/102 siguen anunciando TABLE en public; --check espera
-# la tabla en el esquema nuevo y VIEW en public.
-# (origen_schema, origen_name, destino_schema, destino_name, vista_public)
-_MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
-    ("public", "mintsoft_asn_list", "staging", "mintsoft_asn_line", "mintsoft_asn_list"),
+# Relaciones movidas a capas (126–130). Los CREATE del repo anuncian el objeto en
+# public; --check espera el destino (TABLE o VIEW) y VIEW de compat en public.
+# (origen_schema, origen_name, destino_schema, destino_name, vista_public, kind)
+_MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str, str], ...] = (
+    ("public", "mintsoft_asn_list", "staging", "mintsoft_asn_line", "mintsoft_asn_list", "TABLE"),
     (
         "public",
         "mintsoft_asn_analytics",
         "analytics",
         "asn_line",
         "mintsoft_asn_analytics",
+        "TABLE",
     ),
     (
         "public",
@@ -92,6 +92,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "staging",
         "mintsoft_order_line",
         "mintsoft_orders_list",
+        "TABLE",
     ),
     (
         "public",
@@ -99,6 +100,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "staging",
         "mintsoft_order_namevalue",
         "mintsoft_orders_namevalues_list",
+        "TABLE",
     ),
     (
         "public",
@@ -106,6 +108,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "order_line",
         "mintsoft_orders_analytics",
+        "TABLE",
     ),
     (
         "public",
@@ -113,6 +116,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "overview_order_line",
         "mintsoft_orders_new",
+        "TABLE",
     ),
     (
         "public",
@@ -120,6 +124,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "overview_snapshot_run",
         "operational_overview_snapshot_run",
+        "TABLE",
     ),
     (
         "public",
@@ -127,6 +132,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "overview_snapshot_section",
         "operational_overview_snapshot_section",
+        "TABLE",
     ),
     (
         "public",
@@ -134,6 +140,7 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "overview_snapshot_order",
         "operational_overview_snapshot_order",
+        "TABLE",
     ),
     (
         "public",
@@ -141,6 +148,103 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "analytics",
         "overview_snapshot_status",
         "operational_overview_snapshot_status",
+        "TABLE",
+    ),
+    (
+        "public",
+        "inbound_monthly_kpi_archive",
+        "analytics",
+        "inbound_monthly_kpi_archive",
+        "inbound_monthly_kpi_archive",
+        "TABLE",
+    ),
+    (
+        "public",
+        "inbound_monthly_kpi_recent",
+        "analytics",
+        "inbound_monthly_kpi_recent",
+        "inbound_monthly_kpi_recent",
+        "TABLE",
+    ),
+    (
+        "public",
+        "inbound_monthly_ontime_archive",
+        "analytics",
+        "inbound_monthly_ontime_archive",
+        "inbound_monthly_ontime_archive",
+        "TABLE",
+    ),
+    (
+        "public",
+        "inbound_monthly_ontime_recent",
+        "analytics",
+        "inbound_monthly_ontime_recent",
+        "inbound_monthly_ontime_recent",
+        "TABLE",
+    ),
+    (
+        "public",
+        "outbound_monthly_kpi_archive",
+        "analytics",
+        "outbound_monthly_kpi_archive",
+        "outbound_monthly_kpi_archive",
+        "TABLE",
+    ),
+    (
+        "public",
+        "outbound_monthly_kpi_recent",
+        "analytics",
+        "outbound_monthly_kpi_recent",
+        "outbound_monthly_kpi_recent",
+        "TABLE",
+    ),
+    (
+        "public",
+        "outbound_monthly_ontime_archive",
+        "analytics",
+        "outbound_monthly_ontime_archive",
+        "outbound_monthly_ontime_archive",
+        "TABLE",
+    ),
+    (
+        "public",
+        "outbound_monthly_ontime_recent",
+        "analytics",
+        "outbound_monthly_ontime_recent",
+        "outbound_monthly_ontime_recent",
+        "TABLE",
+    ),
+    (
+        "public",
+        "outbound_monthly_ontime_overrides",
+        "warehouse",
+        "outbound_ontime_override",
+        "outbound_monthly_ontime_overrides",
+        "TABLE",
+    ),
+    (
+        "public",
+        "kpi_in_full_novedad",
+        "warehouse",
+        "in_full_issue",
+        "kpi_in_full_novedad",
+        "TABLE",
+    ),
+    (
+        "public",
+        "kpi_in_full_order",
+        "warehouse",
+        "in_full_order",
+        "kpi_in_full_order",
+        "VIEW",
+    ),
+    (
+        "public",
+        "kpi_on_time_novedad",
+        "warehouse",
+        "on_time_issue",
+        "kpi_on_time_novedad",
+        "TABLE",
     ),
 )
 
@@ -473,9 +577,9 @@ def expected_check_relations() -> set[tuple[str, str, str]]:
     expected |= _INVENTORY_EXTRA_RELATIONS
     expected |= _ALWAYS_EXPECTED_RELATIONS
     expected -= _RETIRED_RELATIONS
-    for old_schema, old_name, new_schema, new_name, view_name in _MOVED_LAYER_RELATIONS:
-        expected.discard((old_schema, old_name, "TABLE"))
-        expected.add((new_schema, new_name, "TABLE"))
+    for old_schema, old_name, new_schema, new_name, view_name, kind in _MOVED_LAYER_RELATIONS:
+        expected.discard((old_schema, old_name, kind))
+        expected.add((new_schema, new_name, kind))
         expected.add(("public", view_name, "VIEW"))
     return expected
 

@@ -1,4 +1,4 @@
-"""Relaciones que Warehouse exige en runtime (sin DDL). Capas ASN: raw/staging/analytics."""
+"""Relaciones que Warehouse exige en runtime (sin DDL). Capas ASN/Orders/Overview/KPI."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ MINTSOFT_ASN: tuple[str, ...] = (
     "raw.mintsoft_asn",
     "staging.mintsoft_asn_line",
     "analytics.asn_line",
-    "public.inbound_monthly_kpi_archive",
-    "public.inbound_monthly_kpi_recent",
-    "public.inbound_monthly_ontime_archive",
-    "public.inbound_monthly_ontime_recent",
+    "analytics.inbound_monthly_kpi_archive",
+    "analytics.inbound_monthly_kpi_recent",
+    "analytics.inbound_monthly_ontime_archive",
+    "analytics.inbound_monthly_ontime_recent",
 )
 
 MINTSOFT_ORDERS: tuple[str, ...] = (
@@ -25,10 +25,11 @@ MINTSOFT_ORDERS: tuple[str, ...] = (
     "staging.mintsoft_order_line",
     "staging.mintsoft_order_namevalue",
     "analytics.order_line",
-    "public.outbound_monthly_kpi_archive",
-    "public.outbound_monthly_kpi_recent",
-    "public.outbound_monthly_ontime_archive",
-    "public.outbound_monthly_ontime_recent",
+    "analytics.outbound_monthly_kpi_archive",
+    "analytics.outbound_monthly_kpi_recent",
+    "analytics.outbound_monthly_ontime_archive",
+    "analytics.outbound_monthly_ontime_recent",
+    "warehouse.outbound_ontime_override",
 )
 
 MINTSOFT_ORDERS_NEW: tuple[str, ...] = ("analytics.overview_order_line",)
@@ -53,11 +54,11 @@ OPERATIONAL_OVERVIEW_SNAPSHOT: tuple[str, ...] = (
 WAREHOUSE_LOCATION: tuple[str, ...] = ("public.warehouse_location",)
 
 KPI_IN_FULL: tuple[str, ...] = (
-    "public.kpi_in_full_novedad",
-    "public.kpi_in_full_order",
+    "warehouse.in_full_issue",
+    "warehouse.in_full_order",
 )
 
-KPI_ON_TIME: tuple[str, ...] = ("public.kpi_on_time_novedad",)
+KPI_ON_TIME: tuple[str, ...] = ("warehouse.on_time_issue",)
 
 ALL_WAREHOUSE_REQUIREMENT_GROUPS: tuple[tuple[str, ...], ...] = (
     MINTSOFT_CLIENT,

@@ -161,6 +161,35 @@ ALTER TABLE analytics.mintsoft_orders_new SET SCHEMA public;
 
 Luego redeploy del código anterior a las capas.
 
+## Capas KPI mensuales + novedades (script 130)
+
+Desplegar **código + migración en el mismo cambio**. Ventana **sin** sync de órdenes `:00` ni de ASN; **avisar que nadie edite novedades In Full / On Time** durante el deploy. Detener el scheduler.
+
+1. Respaldo puntual de las 11 tablas (la 12.ª es VIEW `kpi_in_full_order`):
+   ```bash
+   pg_dump "$DATABASE_URL" \
+     -t public.inbound_monthly_kpi_archive \
+     -t public.inbound_monthly_kpi_recent \
+     -t public.inbound_monthly_ontime_archive \
+     -t public.inbound_monthly_ontime_recent \
+     -t public.outbound_monthly_kpi_archive \
+     -t public.outbound_monthly_kpi_recent \
+     -t public.outbound_monthly_ontime_archive \
+     -t public.outbound_monthly_ontime_recent \
+     -t public.outbound_monthly_ontime_overrides \
+     -t public.kpi_in_full_novedad \
+     -t public.kpi_on_time_novedad \
+     -f kpi-before-layers-$(date +%Y%m%d).sql
+   ```
+2. Detener el scheduler ETL.
+3. `--check --confirm-host <host>` y guardar salida.
+4. `--apply --confirm-host <host>` (debe aplicar 130).
+5. `--check` de nuevo: capas en `analytics.*`, novedades/overrides en `warehouse.*`; nombres viejos en `public` como **VIEW**.
+6. Levantar scheduler y, si aplica, recargar nginx.
+7. Correr a mano un sync de ASN y de órdenes; verificar Customer KPI Inbound/Outbound y que un PATCH de novedad escriba en `warehouse.*`.
+
+**Rollback:** DROP VIEW public de las 12 relaciones; devolver `warehouse.in_full_order` (VIEW) antes que `in_full_issue`; SET SCHEMA public de analytics/warehouse según encabezado de `130_warehouse_move_kpi_layers.sql`; redeploy del código anterior.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

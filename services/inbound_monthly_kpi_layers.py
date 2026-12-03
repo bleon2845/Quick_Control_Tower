@@ -29,10 +29,10 @@ from services.kpi_monthly_calendar import (
 
 logger = logging.getLogger("qct.inbound.monthly_layers")
 
-TABLE_KPI_ARCHIVE = "inbound_monthly_kpi_archive"
-TABLE_KPI_RECENT = "inbound_monthly_kpi_recent"
-TABLE_ONTIME_ARCHIVE = "inbound_monthly_ontime_archive"
-TABLE_ONTIME_RECENT = "inbound_monthly_ontime_recent"
+TABLE_KPI_ARCHIVE = "analytics.inbound_monthly_kpi_archive"
+TABLE_KPI_RECENT = "analytics.inbound_monthly_kpi_recent"
+TABLE_ONTIME_ARCHIVE = "analytics.inbound_monthly_ontime_archive"
+TABLE_ONTIME_RECENT = "analytics.inbound_monthly_ontime_recent"
 
 _ANALYTICS_HAS_CLIENT_SHORTNAME_WHERE = """
       AND client_shortname IS NOT NULL
@@ -146,7 +146,7 @@ _MISSING_ARCHIVE_MONTHS_SQL = text(
       AND date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date < :cutoff
       AND NOT EXISTS (
           SELECT 1
-          FROM inbound_monthly_ontime_archive a
+          FROM analytics.inbound_monthly_ontime_archive a
           WHERE a.month_start = date_trunc('month', booked_in_date AT TIME ZONE 'UTC')::date
       )
     ORDER BY 1
@@ -162,18 +162,15 @@ def inbound_monthly_layers_exist(*, eng: Engine | None = None) -> bool:
                 """
                 SELECT count(*) = 4
                 FROM information_schema.tables
-                WHERE table_schema = 'public'
+                WHERE table_schema = 'analytics'
                   AND table_name IN (
-                      :kpi_a, :kpi_r, :ontime_a, :ontime_r
+                      'inbound_monthly_kpi_archive',
+                      'inbound_monthly_kpi_recent',
+                      'inbound_monthly_ontime_archive',
+                      'inbound_monthly_ontime_recent'
                   )
                 """
-            ),
-            {
-                "kpi_a": TABLE_KPI_ARCHIVE,
-                "kpi_r": TABLE_KPI_RECENT,
-                "ontime_a": TABLE_ONTIME_ARCHIVE,
-                "ontime_r": TABLE_ONTIME_RECENT,
-            },
+            )
         ).scalar()
     return bool(row)
 

@@ -115,24 +115,25 @@ def fetch_inbound_expected_received_mv(
 ) -> list[dict[str, Any]] | None:
     """Monthly expected vs received from layers or MV; None if unavailable."""
     db = eng or get_engine()
+    from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
+
+    client_sql, client_params = _client_clause(client)
+    year_sql, year_params = _year_clause(year)
+    type_sql, type_params = _type_clause(type_filter)
+    use_layers = inbound_monthly_layers_exist(eng=db)
+
     with db.connect() as conn:
-        from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
-
-        client_sql, client_params = _client_clause(client)
-        year_sql, year_params = _year_clause(year)
-        type_sql, type_params = _type_clause(type_filter)
-
-        if inbound_monthly_layers_exist(eng=db):
+        if use_layers:
             sql = f"""
                 SELECT month_start,
                        SUM(quantity_expected) AS quantity_expected,
                        SUM(quantity_received) AS quantity_received
                 FROM (
                     SELECT client_shortname, month_start, type, quantity_expected, quantity_received
-                    FROM inbound_monthly_kpi_archive
+                    FROM analytics.inbound_monthly_kpi_archive
                     UNION ALL
                     SELECT client_shortname, month_start, type, quantity_expected, quantity_received
-                    FROM inbound_monthly_kpi_recent
+                    FROM analytics.inbound_monthly_kpi_recent
                 ) combined
                 WHERE 1=1 {client_sql} {year_sql} {type_sql}
                 GROUP BY month_start
@@ -187,14 +188,15 @@ def fetch_inbound_orders_ontime_mv(
     eng: Engine | None = None,
 ) -> list[dict[str, Any]] | None:
     db = eng or get_engine()
+    from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
+
+    client_sql, client_params = _client_clause(client)
+    year_sql, year_params = _year_clause(year)
+    type_sql, type_params = _type_clause(type_filter)
+    use_layers = inbound_monthly_layers_exist(eng=db)
+
     with db.connect() as conn:
-        from services.inbound_monthly_kpi_layers import inbound_monthly_layers_exist
-
-        client_sql, client_params = _client_clause(client)
-        year_sql, year_params = _year_clause(year)
-        type_sql, type_params = _type_clause(type_filter)
-
-        if inbound_monthly_layers_exist(eng=db):
+        if use_layers:
             sql = f"""
                 SELECT month_start,
                        SUM(total_orders) AS total_orders,
@@ -202,10 +204,10 @@ def fetch_inbound_orders_ontime_mv(
                        SUM(late_orders) AS late_orders
                 FROM (
                     SELECT client_shortname, month_start, type, total_orders, on_time_orders, late_orders
-                    FROM inbound_monthly_ontime_archive
+                    FROM analytics.inbound_monthly_ontime_archive
                     UNION ALL
                     SELECT client_shortname, month_start, type, total_orders, on_time_orders, late_orders
-                    FROM inbound_monthly_ontime_recent
+                    FROM analytics.inbound_monthly_ontime_recent
                 ) combined
                 WHERE 1=1 {client_sql} {year_sql} {type_sql}
                 GROUP BY month_start
@@ -266,12 +268,14 @@ def fetch_outbound_monthly_despatch_mv(
     eng: Engine | None = None,
 ) -> list[dict[str, Any]] | None:
     db = eng or get_engine()
-    with db.connect() as conn:
-        from services.outbound_monthly_kpi_layers import outbound_monthly_layers_exist
+    from services.outbound_monthly_kpi_layers import outbound_monthly_layers_exist
 
-        if outbound_monthly_layers_exist(eng=db):
-            client_sql, client_params = _client_clause(client)
-            year_sql, year_params = _year_clause(year)
+    client_sql, client_params = _client_clause(client)
+    year_sql, year_params = _year_clause(year)
+    use_layers = outbound_monthly_layers_exist(eng=db)
+
+    with db.connect() as conn:
+        if use_layers:
             sql = f"""
                 SELECT month_start,
                        SUM(total_orders) AS total_orders,
@@ -279,10 +283,10 @@ def fetch_outbound_monthly_despatch_mv(
                        SUM(late_orders) AS late_orders
                 FROM (
                     SELECT client_shortname, month_start, total_orders, on_time_orders, late_orders
-                    FROM outbound_monthly_ontime_archive
+                    FROM analytics.outbound_monthly_ontime_archive
                     UNION ALL
                     SELECT client_shortname, month_start, total_orders, on_time_orders, late_orders
-                    FROM outbound_monthly_ontime_recent
+                    FROM analytics.outbound_monthly_ontime_recent
                 ) combined
                 WHERE 1=1 {client_sql} {year_sql}
                 GROUP BY month_start
@@ -290,9 +294,6 @@ def fetch_outbound_monthly_despatch_mv(
             """
             rows = conn.execute(text(sql), {**client_params, **year_params}).mappings().all()
         elif _mv_exists(conn, MV_OUTBOUND_MONTHLY):
-            client_sql, client_params = _client_clause(client)
-            year_sql, year_params = _year_clause(year)
-
             sql = f"""
                 SELECT month_start,
                        SUM(total_orders) AS total_orders,

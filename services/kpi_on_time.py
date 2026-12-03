@@ -68,7 +68,7 @@ _HEADER_ALIASES: dict[str, str] = {
 
 _UPSERT_SQL = text(
     """
-    INSERT INTO kpi_on_time_novedad (
+    INSERT INTO warehouse.on_time_issue (
         stream, order_number, customer, report_date, order_date, event_date, resolution_date,
         issue_type, responsible, status, comments,
         source, created_by, updated_by
@@ -116,7 +116,7 @@ _LIST_SQL = text(
         stream, order_number, customer, report_date, order_date, event_date, resolution_date,
         issue_type, responsible, status, comments,
         source, created_at, updated_at, created_by, updated_by
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
       AND {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
@@ -128,7 +128,7 @@ _LIST_SQL = text(
 _COUNT_SQL = text(
     f"""
     SELECT COUNT(*)
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
       AND {_CUSTOMER_FILTER}
       AND {_SEARCH_FILTER}
@@ -138,7 +138,7 @@ _COUNT_SQL = text(
 _EXISTING_KEYS_SQL = text(
     """
     SELECT order_number
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
       AND order_number IN :orders
     """
@@ -147,7 +147,7 @@ _EXISTING_KEYS_SQL = text(
 _CUSTOMER_RESPONSIBLE_SQL = text(
     """
     SELECT order_number
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
       AND UPPER(BTRIM(COALESCE(responsible, ''))) = 'CUSTOMER'
     """
@@ -156,7 +156,7 @@ _CUSTOMER_RESPONSIBLE_SQL = text(
 _JUSTIFICATIONS_SQL = text(
     """
     SELECT order_number, issue_type, responsible, comments
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
       AND order_number IN :orders
     """
@@ -183,7 +183,7 @@ _INBOUND_DATES_SQL = text(
 _REFRESH_TOKEN_SQL = text(
     """
     SELECT COALESCE(MAX(updated_at)::text, '0')
-    FROM kpi_on_time_novedad
+    FROM warehouse.on_time_issue
     WHERE stream = :stream
     """
 )
@@ -533,7 +533,7 @@ def patch_on_time_records(
     assignments.append("updated_by = :updated_by")
     sql = text(
         f"""
-        UPDATE kpi_on_time_novedad
+        UPDATE warehouse.on_time_issue
         SET {", ".join(assignments)}
         WHERE stream = :stream AND order_number = :order_number
         """
@@ -563,7 +563,7 @@ def delete_on_time_records(
     stream_value = normalize_stream(stream)
     sql = text(
         """
-        DELETE FROM kpi_on_time_novedad
+        DELETE FROM warehouse.on_time_issue
         WHERE stream = :stream AND order_number = :order_number
         """
     )
