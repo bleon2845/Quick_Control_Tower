@@ -105,6 +105,10 @@ Operational Overview es un módulo **independiente del Customer KPI** (`/platfor
 
 # 3. Arquitectura General
 
+## Capas Storage (ronda 5)
+
+Catálogo de ubicaciones: sync manual desde la página Storage → `raw.mintsoft_location` + `warehouse.location` (vista compat `public.warehouse_location`). Foto diaria de ocupación (06:25 UTC): `analytics.storage_location_snapshot` (vista compat `public.warehouse_storage_location`); sin raw del ProductsInLocationReport. Inventario: [`docs/architecture/warehouse-layers-storage.md`](../architecture/warehouse-layers-storage.md).
+
 ## Diagrama de flujo de datos
 
 ```mermaid

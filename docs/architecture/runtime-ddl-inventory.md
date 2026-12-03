@@ -39,7 +39,7 @@ Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051
 | `schema_bootstrap.ensure_mintsoft_asn_download_validation_schema` | warehouse | **retirado** | 052 → `MINTSOFT_ASN_DOWNLOAD_VALIDATION` |
 | `schema_bootstrap.ensure_mintsoft_orders_analytics_only` | warehouse | **retirado** | 019 → `MINTSOFT_ORDERS_ANALYTICS` |
 | `operational_overview_snapshot.ensure_operational_overview_snapshot_schema` | warehouse | **retirado** | 061,102 → `OPERATIONAL_OVERVIEW_SNAPSHOT` |
-| `warehouse_location_store.ensure_warehouse_location_schema` | warehouse | **retirado** | 089 → `WAREHOUSE_LOCATION` |
+| `warehouse_location_store.ensure_warehouse_location_schema` | warehouse | **retirado** | 089 → `WAREHOUSE_LOCATION` (`raw.mintsoft_location` + `warehouse.location`; move **131–132**) |
 | `kpi_in_full.ensure_kpi_in_full_schema` | warehouse | **retirado** | 077–079 → `KPI_IN_FULL` |
 | `kpi_on_time.ensure_kpi_on_time_schema` | warehouse | **retirado** | 109 → `KPI_ON_TIME` |
 | `sync_run_log.ensure_etl_log_schema` | ops | pendiente | 011 |
@@ -53,7 +53,7 @@ Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051
 | `public_freight_quotes._apply_schema` | quotes | pendiente | 083…116 |
 | `api/.../snapshot/schema.ensure_dashboard_snapshot_schema` | warehouse/finance | pendiente | 050_dashboard |
 | `finance_*` ensures | finance | pendiente | 025…119 |
-| `finance_warehouse_schema.ensure_warehouse_billing_schema` | finance/warehouse | **sin DDL** (2026-12-03): solo `require_relations`. Re-ejecutaba 086 (`ALTER TABLE mintsoft_asn_analytics`), que falla desde que es vista (126) | 085–088, 119 |
+| `finance_warehouse_schema.ensure_warehouse_billing_schema` | finance/warehouse | **sin DDL** (2026-12-03): solo `require_relations` (`analytics.storage_location_snapshot` tras **132**) | 085–088, 119, 132 |
 | `schema_bootstrap.ensure_mintsoft_asn_analytics_only` | warehouse | **eliminado** (capas ASN; tabla en `analytics.asn_line`) | 015, 126 |
 | `kpi_mv.refresh_kpi_materialized_views` | warehouse | n/a (REFRESH, no CREATE) | 045 |
 

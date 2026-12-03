@@ -73,7 +73,7 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
-# Relaciones movidas a capas (126–130). Los CREATE del repo anuncian el objeto en
+# Relaciones movidas a capas (126–132). Los CREATE del repo anuncian el objeto en
 # public; --check espera el destino (TABLE o VIEW) y VIEW de compat en public.
 # (origen_schema, origen_name, destino_schema, destino_name, vista_public, kind)
 _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str, str], ...] = (
@@ -244,6 +244,22 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str, str], ...] = (
         "warehouse",
         "on_time_issue",
         "kpi_on_time_novedad",
+        "TABLE",
+    ),
+    (
+        "public",
+        "warehouse_location",
+        "warehouse",
+        "location",
+        "warehouse_location",
+        "TABLE",
+    ),
+    (
+        "public",
+        "warehouse_storage_location",
+        "analytics",
+        "storage_location_snapshot",
+        "warehouse_storage_location",
         "TABLE",
     ),
 )

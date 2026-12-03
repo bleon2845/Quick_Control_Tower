@@ -10,7 +10,9 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from qct.modules.warehouse.api import rack_match
+from qct.modules.warehouse.infrastructure.raw_store import RawStoreError
 from services.database import engine
+from services.etl.json_safe import dumps_jsonb
 from services.warehouse_schema_requirements import (
     WAREHOUSE_LOCATION,
     require_warehouse_relations,
@@ -18,7 +20,7 @@ from services.warehouse_schema_requirements import (
 
 WAREHOUSE_ID = 3
 _INSERT_SQL = """
-INSERT INTO warehouse_location (
+INSERT INTO warehouse.location (
     warehouse_id, mintsoft_id, name, location_name, simple_location_name,
     location_type_id, pick_sequence, last_updated, last_updated_by, captured_at
 )
@@ -35,6 +37,23 @@ _INSERT_COLUMNS = (
     "last_updated",
     "last_updated_by",
     "captured_at",
+)
+
+_RAW_UPSERT_SQL = text(
+    """
+    INSERT INTO raw.mintsoft_location (source, external_id, warehouse_id, payload)
+    VALUES (
+        'mintsoft',
+        :external_id,
+        :warehouse_id,
+        CAST(:payload AS jsonb)
+    )
+    ON CONFLICT (source, external_id)
+    DO UPDATE SET
+        warehouse_id = EXCLUDED.warehouse_id,
+        payload = EXCLUDED.payload,
+        ingested_at = now()
+    """
 )
 
 
@@ -67,6 +86,39 @@ def summarize_rack_aisles(names: list[str]) -> list[dict[str, Any]]:
     return aisles
 
 
+def upsert_raw_mintsoft_location(
+    rows: list[dict[str, Any]],
+    *,
+    warehouse_id: int,
+    eng: Engine | None = None,
+) -> int:
+    """Guarda la última versión del payload en ``raw.mintsoft_location``. Falla si falla."""
+    params_list: list[dict[str, Any]] = []
+    for row in rows:
+        mintsoft_id = _coerce_int(row.get("ID") if "ID" in row else row.get("Id"))
+        if mintsoft_id is None:
+            continue
+        params_list.append(
+            {
+                # PK de warehouse.location es (warehouse_id, mintsoft_id): el ID se prefija con la bodega.
+                "external_id": f"{warehouse_id}:{mintsoft_id}",
+                "warehouse_id": warehouse_id,
+                "payload": dumps_jsonb(dict(row)),
+            }
+        )
+    if not params_list:
+        return 0
+    db = eng or engine
+    try:
+        with db.begin() as conn:
+            conn.execute(_RAW_UPSERT_SQL, params_list)
+    except Exception as exc:
+        raise RawStoreError(
+            f"raw.mintsoft_location: no se pudo guardar warehouse {warehouse_id}: {exc}"
+        ) from exc
+    return len(params_list)
+
+
 def replace_warehouse_locations(
     rows: list[dict[str, Any]],
     *,
@@ -83,11 +135,13 @@ def replace_warehouse_locations(
         raise RuntimeError(f"Mintsoft locations for warehouse {warehouse_id} had no ids")
 
     require_warehouse_relations(eng or engine, WAREHOUSE_LOCATION)
+    upsert_raw_mintsoft_location(rows, warehouse_id=warehouse_id, eng=eng)
+
     db = eng or engine
     values = [tuple(record[column] for column in _INSERT_COLUMNS) for record in records]
     with db.begin() as conn:
         conn.execute(
-            text("DELETE FROM warehouse_location WHERE warehouse_id = :warehouse_id"),
+            text("DELETE FROM warehouse.location WHERE warehouse_id = :warehouse_id"),
             {"warehouse_id": warehouse_id},
         )
         cursor = conn.connection.cursor()
@@ -119,7 +173,7 @@ def load_location_layout(
             text(
                 """
                 SELECT MAX(captured_at)
-                FROM warehouse_location
+                FROM warehouse.location
                 WHERE warehouse_id = :warehouse_id
                 """
             ),
@@ -129,7 +183,7 @@ def load_location_layout(
             text(
                 """
                 SELECT name
-                FROM warehouse_location
+                FROM warehouse.location
                 WHERE warehouse_id = :warehouse_id
                 ORDER BY name
                 """

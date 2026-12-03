@@ -206,6 +206,31 @@ Desplegar **código + migración en el mismo cambio**. Ventana **sin** sync de �
 
 **Rollback:** DROP VIEW public de las 12 relaciones; devolver `warehouse.in_full_order` (VIEW) antes que `in_full_issue`; SET SCHEMA public de analytics/warehouse según encabezado de `130_warehouse_move_kpi_layers.sql`; redeploy del código anterior.
 
+## Capas Storage (scripts 131–132)
+
+Desplegar **código + migraciones en el mismo cambio**. Ventana **fuera** de `sync_warehouse_storage` **06:25 UTC**, de orders `:00` y de BI Smart **01:00 UTC**. **Avisar que nadie pulse sync de ubicaciones en Storage** durante el deploy. Revisar que no haya job corriendo antes de detener el scheduler.
+
+1. Respaldo puntual:
+   ```bash
+   pg_dump "$DATABASE_URL" \
+     -t public.warehouse_location \
+     -t public.warehouse_storage_location \
+     -f storage-before-layers-$(date +%Y%m%d).sql
+   ```
+2. Detener el scheduler ETL.
+3. `--check --confirm-host <host>` y guardar salida.
+4. `--apply --confirm-host <host>` (debe aplicar **131** y **132**).
+5. `--check` de nuevo: `raw.mintsoft_location`, `warehouse.location`, `analytics.storage_location_snapshot`; nombres viejos en `public` como **VIEW**.
+6. Levantar scheduler; recargar nginx si aplica.
+7. Correr a mano el snapshot Storage y probar el sync de ubicaciones desde la app:
+   ```bash
+   docker compose run --rm --no-deps scheduler \
+     python -m services.etl.sync_warehouse_storage
+   ```
+   En la UI Storage: sync de ubicaciones (escribe `raw.mintsoft_location` + `warehouse.location`).
+
+**Rollback:** DROP VIEW `public.warehouse_location` y `public.warehouse_storage_location`; SET SCHEMA public según encabezado de `132_warehouse_move_storage.sql`; `DROP TABLE IF EXISTS raw.mintsoft_location`; redeploy del código anterior.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

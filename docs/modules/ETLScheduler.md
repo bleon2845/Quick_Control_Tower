@@ -326,7 +326,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `warehouse_storage` |
 | **UI que alimenta** | [Finances](Finances.md) (Billing Warehouse · Storage) |
 
-**Qué actualiza:** `GET /api/Reports/ProductsInLocationReport` por cliente Mintsoft activo, join PalletSizes vía `GET /api/Product/List` (fallback ASN), y escribe `warehouse_storage_location` con `etl_date` (fecha Colombia) para histórico. El billing del mes usa el snapshot más reciente de ese mes. Allocation cobra 1 pallet por ubicación; Quarantine = Quantity / PalletSizes. Corre en **subprocess con timeout 15 min**.
+**Qué actualiza:** `GET /api/Reports/ProductsInLocationReport` por cliente Mintsoft activo, join PalletSizes vía `GET /api/Product/List` (fallback ASN), y escribe `analytics.storage_location_snapshot` (vista compat `public.warehouse_storage_location`) con `etl_date` (fecha Colombia) para histórico. El billing del mes usa el snapshot más reciente de ese mes. Allocation cobra 1 pallet por ubicación; Quarantine = Quantity / PalletSizes. Corre en **subprocess con timeout 15 min**.
 
 **Manual:** `python -m services.etl.sync_warehouse_storage`
 

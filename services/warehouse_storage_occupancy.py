@@ -29,9 +29,9 @@ _BILLING = text(
         sku,
         product_name,
         quantity
-    FROM warehouse_storage_location
+    FROM analytics.storage_location_snapshot
     WHERE etl_date = (
-        SELECT MAX(etl_date) FROM warehouse_storage_location
+        SELECT MAX(etl_date) FROM analytics.storage_location_snapshot
     )
     """
 )
@@ -39,12 +39,12 @@ _BILLING = text(
 _CATALOG = text(
     """
     SELECT name
-    FROM warehouse_location
+    FROM warehouse.location
     WHERE warehouse_id = :warehouse_id
     """
 )
 
-_LATEST = text("SELECT MAX(etl_date) FROM warehouse_storage_location")
+_LATEST = text("SELECT MAX(etl_date) FROM analytics.storage_location_snapshot")
 
 
 def build_occupancy_report(

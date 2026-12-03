@@ -48,11 +48,16 @@ _WAREHOUSE_SCRIPTS: tuple[str, ...] = (
     "077_kpi_in_full.sql",
     "078_kpi_in_full_order.sql",
     "079_kpi_in_full_despatch_date.sql",
+    "087_warehouse_storage.sql",
+    "088_warehouse_storage_etl_date.sql",
     "089_warehouse_location.sql",
     "102_operational_overview_snapshot_status.sql",
     "109_kpi_on_time.sql",
+    "119_finance_warehouse_storage_etl_pk.sql",
     "129_warehouse_move_overview_to_analytics.sql",
     "130_warehouse_move_kpi_layers.sql",
+    "131_warehouse_raw_mintsoft_location.sql",
+    "132_warehouse_move_storage.sql",
 )
 
 pytestmark = pytest.mark.integration

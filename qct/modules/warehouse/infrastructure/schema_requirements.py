@@ -1,4 +1,4 @@
-"""Relaciones que Warehouse exige en runtime (sin DDL). Capas ASN/Orders/Overview/KPI."""
+"""Relaciones que Warehouse exige en runtime (sin DDL). Capas ASN/Orders/Overview/KPI/Storage."""
 
 from __future__ import annotations
 
@@ -51,7 +51,14 @@ OPERATIONAL_OVERVIEW_SNAPSHOT: tuple[str, ...] = (
     "analytics.overview_snapshot_status",
 )
 
-WAREHOUSE_LOCATION: tuple[str, ...] = ("public.warehouse_location",)
+WAREHOUSE_LOCATION: tuple[str, ...] = (
+    "raw.mintsoft_location",
+    "warehouse.location",
+)
+
+WAREHOUSE_STORAGE_SNAPSHOT: tuple[str, ...] = (
+    "analytics.storage_location_snapshot",
+)
 
 KPI_IN_FULL: tuple[str, ...] = (
     "warehouse.in_full_issue",
@@ -70,6 +77,7 @@ ALL_WAREHOUSE_REQUIREMENT_GROUPS: tuple[tuple[str, ...], ...] = (
     MINTSOFT_ORDERS_ANALYTICS,
     OPERATIONAL_OVERVIEW_SNAPSHOT,
     WAREHOUSE_LOCATION,
+    WAREHOUSE_STORAGE_SNAPSHOT,
     KPI_IN_FULL,
     KPI_ON_TIME,
 )

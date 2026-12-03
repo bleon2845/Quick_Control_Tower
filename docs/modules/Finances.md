@@ -525,7 +525,7 @@ Carga masiva: **Finances → Customers** (plantilla, descarga del catálogo y ar
 
 Página `/platform/finances/billing` (el payload sigue visible con BL **All** o **WH QUICK**; la página no muestra aún el filtro de Business Line) y tarifario en Settings.
 
-**Tablas:** `warehouse_tariff` (`scripts/085_warehouse_billing.sql`). Columnas ASN: `mintsoft_asn_analytics.pallet_sizes`, `qty_pallets`, `product_id` (`scripts/086_asn_pallet_sizes.sql`). Snapshot Storage: `warehouse_storage_location` (`scripts/087_warehouse_storage.sql`, `scripts/088_warehouse_storage_etl_date.sql`) con PK `(etl_date, client_id, product_in_location_id)`.
+**Tablas:** `warehouse_tariff` (`scripts/085_warehouse_billing.sql`). Columnas ASN: `analytics.asn_line` (vista compat `mintsoft_asn_analytics`) con `pallet_sizes`, `qty_pallets`, `product_id` (`scripts/086_asn_pallet_sizes.sql`). Snapshot Storage: `analytics.storage_location_snapshot` (vista compat `public.warehouse_storage_location`; scripts `087`/`088`/`119`/`132`) con PK `(etl_date, client_id, product_in_location_id)`.
 
 **Tarifario (Client, Service, Item, Fee):** upload `warehouse_tariff` aplica de inmediato y reemplaza las filas de cada cliente presente en el archivo. Receiving usa `In x Pallet`; Storage usa `Pallet (up to 48 x 40 x 60 inches)`; Outbound usa `Out Pallet`.
 

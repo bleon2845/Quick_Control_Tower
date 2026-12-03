@@ -15,5 +15,6 @@ from qct.modules.warehouse.infrastructure.schema_requirements import (  # noqa: 
     MINTSOFT_ORDERS_NEW,
     OPERATIONAL_OVERVIEW_SNAPSHOT,
     WAREHOUSE_LOCATION,
+    WAREHOUSE_STORAGE_SNAPSHOT,
     require_warehouse_relations,
 )

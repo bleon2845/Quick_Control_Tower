@@ -16,7 +16,7 @@ from services.database import engine
 
 WAREHOUSE_BILLING_RELATIONS: tuple[str, ...] = (
     "public.warehouse_tariff",
-    "public.warehouse_storage_location",
+    "analytics.storage_location_snapshot",
     "analytics.asn_line",
 )
 

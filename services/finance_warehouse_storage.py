@@ -350,7 +350,7 @@ def _latest_etl_date(
     sql = text(
         """
         SELECT MAX(etl_date)
-        FROM warehouse_storage_location
+        FROM analytics.storage_location_snapshot
         WHERE etl_date >= :start_at
           AND etl_date < :end_at
           AND (
@@ -407,7 +407,7 @@ def _load_storage_snapshot_df(
             qty_pallets,
             captured_at,
             etl_date
-        FROM warehouse_storage_location
+        FROM analytics.storage_location_snapshot
         WHERE etl_date = :etl_date
           AND (
             CAST(:all_clients AS boolean) = true
@@ -497,7 +497,7 @@ def list_warehouse_billing_clients(
         text(
             """
             SELECT DISTINCT TRIM(client_shortname) AS name
-            FROM warehouse_storage_location
+            FROM analytics.storage_location_snapshot
             WHERE etl_date >= :start_at
               AND etl_date < :end_at
               AND TRIM(COALESCE(client_shortname, '')) <> ''
@@ -565,14 +565,14 @@ def refresh_warehouse_storage_snapshot(
 
     delete_sql = text(
         """
-        DELETE FROM warehouse_storage_location
+        DELETE FROM analytics.storage_location_snapshot
         WHERE etl_date = :etl_date
           AND client_id = :client_id
         """
     )
     insert_sql = text(
         """
-        INSERT INTO warehouse_storage_location (
+        INSERT INTO analytics.storage_location_snapshot (
             etl_date, analysis_year, analysis_month, client_id, client_shortname,
             warehouse, location, location_type, type, product_in_location_id,
             sku, product_name, quantity, pallet_sizes, occupancy_pct,
