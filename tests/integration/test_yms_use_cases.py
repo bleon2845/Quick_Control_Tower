@@ -54,6 +54,7 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
             "071_app_user_features.sql",
             "133_yms_schema.sql",
             "134_yms_feature_catalog.sql",
+            "135_yms_dock_kind_and_closures.sql",
         ),
     )
     with engine.begin() as conn:

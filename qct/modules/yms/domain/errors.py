@@ -61,3 +61,7 @@ class SiteNotFound(YmsError):
 
 class ClientRequired(YmsError):
     """El personal debe indicar client_id."""
+
+
+class SiteClosed(YmsError):
+    """El sitio está cerrado ese día (festivo o cierre manual)."""

@@ -91,13 +91,14 @@ Bandeja de solicitudes, carga por archivo, portal del cliente, configuración YM
 
 ## 9. Base de datos (Fase B)
 
-Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de features en `134_yms_feature_catalog.sql`. Semilla de sitios y muelles: `135` (pendiente de datos de Operaciones).
+Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de features en `134_yms_feature_catalog.sql`. `135_yms_dock_kind_and_closures.sql` añade `yms.dock.kind` (`dock`|`ramp`) y `yms.site_closure`. Semilla Miami Fulfillment: `136_yms_seed_miami_fulfillment.sql` (15 muelles + rampa, Lun–Vie 08:00–15:00, festivos desde `finance_holidays`, clientes desde `mintsoft_client`). Miami In & Out queda para una migración posterior.
 
 | Tabla | Rol |
 |---|---|
 | `yms.site` | Sitio (timezone ET, modo mintsoft_wms/crossdock, tolerancias late/no-show) |
-| `yms.dock` | Muelle por sitio (`inbound`/`outbound`/`both`); UNIQUE `(site_id, id)` para FK compuesta |
+| `yms.dock` | Muelle por sitio (`inbound`/`outbound`/`both`); `kind` `dock`|`ramp`; UNIQUE `(site_id, id)` para FK compuesta |
 | `yms.operating_window` | Una ventana por día de la semana (0=lun … 6=dom) |
+| `yms.site_closure` | Cierre por fecha (`us_holiday` o `manual`); UNIQUE `(site_id, closed_on)` |
 | `yms.reason_code` | Motivos por acción (reject, cancel, reschedule, mark_no_show, revert) |
 | `yms.client` | Cliente YMS; `shortname` = `client_shortname` del usuario; `mintsoft_client_id` sin FK |
 | `yms.client_contact` | Contactos con email en minúsculas |
@@ -129,7 +130,9 @@ Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser
 
 Entrada: `start_at` **con zona obligatoria** (`Z` u offset, p. ej. `-05:00`); sin zona → 422. Salida: horas en UTC ISO; cada respuesta incluye `site_timezone` cuando aplica.
 
-`GET /yms/board` incluye `is_today` (la fecha pedida es hoy en la zona del sitio). El estado vivo de muelles (`live_state`, `over_time_count`) sale de `AppointmentReadModel.live_on_site`: citas `arrived`/`at_dock` de cualquier día, `confirmed` cuyo slot contiene `now`, o `confirmed` con `start_at` en las próximas 24 h (para `next_number` en muelles `free`/`reserved`). No depende del día consultado. La web muestra el estado vivo solo si `is_today`. Citas del día, carril de solicitudes y el resto de KPI sí vienen de `board(…)`.
+`GET /yms/board` incluye `is_today` (la fecha pedida es hoy en la zona del sitio), `window_start_utc` / `window_end_utc` (límites UTC de la ventana de operación del día en la zona del sitio, o `null` si el sitio está cerrado ese día) y `closure_reason` (motivo del cierre en `yms.site_closure`, o `null`). Los muelles salen con `kind`; la rampa va al final. El estado vivo de muelles (`live_state`, `over_time_count`) sale de `AppointmentReadModel.live_on_site`: citas `arrived`/`at_dock` de cualquier día, `confirmed` cuyo slot contiene `now`, o `confirmed` con `start_at` en las próximas 24 h (para `next_number` en muelles `free`/`reserved`). No depende del día consultado. La web muestra el estado vivo solo si `is_today`. Citas del día, carril de solicitudes y el resto de KPI sí vienen de `board(…)`.
+
+`GET /yms/slots` para cliente/solicitudes solo devuelve inicios con algún muelle (`kind=dock`) libre y sin ids. El personal recibe `dock_ids` y `ramp_ids`; un inicio solo con rampa libre aparece en modo confirmado. `POST /yms/requests` y `POST /yms/appointments` rechazan con **422** `Site closed on {date}: {reason}` si el día local del slot está en `yms.site_closure`. `CreateConfirmedAppointment` acepta la rampa como `suggested_dock_id`.
 
 ### Scope de cliente
 
@@ -157,11 +160,11 @@ Exige `can_write` (o `full_access`). Solo lectura no basta.
 
 | Código | Casos |
 |---|---|
-| 422 | `InvalidSlot`, `OutsideOperatingWindow`, `NonexistentLocalTime`, `InvalidEmail`, `ReasonRequired`, `DirectionNotEnabled`, `ClientRequired`, hora sin zona, referencia vacía |
+| 422 | `InvalidSlot`, `OutsideOperatingWindow`, `SiteClosed`, `NonexistentLocalTime`, `InvalidEmail`, `ReasonRequired`, `DirectionNotEnabled`, `ClientRequired`, hora sin zona, referencia vacía |
 | 409 | `DockNotAvailable`, `InvalidTransition`, `NothingToRevert`, `VersionConflict` (mensaje fijo de reload), duplicate `source_ref` |
 | 404 | `AppointmentNotFound` (también cita ajena al cliente), `SiteNotFound` |
 | 403 | sin feature; cliente no configurado; cliente en ruta de personal |
-| 503 | faltan relaciones `yms.*` (migraciones 133/134) |
+| 503 | faltan relaciones `yms.*` (migraciones 133–135) |
 
 ## 10. Código
 
@@ -173,7 +176,7 @@ Exige `can_write` (o `full_access`). Solo lectura no basta.
 | Wiring | `qct/modules/yms/wiring.py` |
 | HTTP | `qct/modules/yms/interface/http.py` (prefijo `/yms`) |
 | Frontend | `web/src/features/yms/` (fase D) |
-| SQL | `scripts/133_yms_schema.sql`, `134_yms_feature_catalog.sql` (seed sitios: 135, pendiente) |
+| SQL | `133`, `134`, `135` (kind + closures), `136` (seed Miami Fulfillment) |
 
 ## 11. Patrones de UI
 

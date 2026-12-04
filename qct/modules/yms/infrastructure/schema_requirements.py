@@ -12,6 +12,7 @@ YMS: tuple[str, ...] = (
     "yms.site",
     "yms.dock",
     "yms.operating_window",
+    "yms.site_closure",
     "yms.reason_code",
     "yms.client",
     "yms.client_contact",

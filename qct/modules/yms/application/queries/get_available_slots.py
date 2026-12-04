@@ -11,9 +11,10 @@ from qct.modules.yms.application.ports import AppointmentRepository, CatalogRead
 from qct.modules.yms.application.scope import ClientScope, redact_slots_for_client
 from qct.modules.yms.domain.available_slots import available_starts
 from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Dock, DockDirection
+from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
 from qct.modules.yms.domain.errors import SiteNotFound, YmsError
 from qct.modules.yms.domain.operating_window import OperatingWindow
+from qct.modules.yms.domain.site_closure import SiteClosure
 from qct.modules.yms.domain.site_time import local_day_bounds
 from qct.modules.yms.domain.slot import Slot
 from qct.shared.ports import UnitOfWork
@@ -66,6 +67,7 @@ class GetAvailableSlotsHandler:
                     direction=DockDirection(row.direction),
                     is_active=row.is_active,
                     out_of_service_note=row.out_of_service_note,
+                    kind=DockKind(row.kind),
                 )
                 for row in dock_rows
             )
@@ -77,6 +79,12 @@ class GetAvailableSlotsHandler:
                 OperatingWindow(row.weekday, row.opens_at, row.closes_at)
                 for row in self._catalog.operating_windows(site.id)
             )
+            closures = tuple(
+                SiteClosure(closed_on=row.closed_on, reason=row.reason)
+                for row in self._catalog.closures(site.id, query.day, query.day)
+            )
+            # Personal ve inicios con rampa libre; cliente/solicitudes solo muelles.
+            allow_ramp_only = not query.scope.hide_docks
             starts = available_starts(
                 windows,
                 docks,
@@ -85,12 +93,15 @@ class GetAvailableSlotsHandler:
                 query.duration_minutes,
                 tz,
                 now,
+                closures=closures,
+                allow_ramp_only=allow_ramp_only,
             )
             views = tuple(
                 AvailableStartView(
                     start_utc=item.start_utc,
                     duration_minutes=item.duration_minutes,
                     dock_ids=item.dock_ids,
+                    ramp_ids=item.ramp_ids,
                 )
                 for item in starts
             )

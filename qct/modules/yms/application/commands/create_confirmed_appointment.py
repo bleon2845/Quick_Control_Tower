@@ -23,6 +23,8 @@ from qct.modules.yms.domain.dock import Direction
 from qct.modules.yms.domain.errors import DockNotAvailable, InvalidSlot
 from qct.modules.yms.domain.history import ActorKind
 from qct.modules.yms.domain.operating_window import OperatingWindow, ensure_within_windows
+from qct.modules.yms.domain.site_closure import SiteClosure, ensure_site_open
+from qct.modules.yms.domain.site_time import to_local
 from qct.modules.yms.domain.slot import Slot
 from qct.shared.ports import UnitOfWork
 
@@ -81,6 +83,12 @@ class CreateConfirmedAppointmentHandler:
                 raise InvalidSlot("start_at must not be in the past")
 
             tz = ZoneInfo(site.timezone)
+            local_day = to_local(slot.start_utc, tz).date()
+            closures = tuple(
+                SiteClosure(closed_on=row.closed_on, reason=row.reason)
+                for row in self._catalog.closures(site.id, local_day, local_day)
+            )
+            ensure_site_open(local_day, closures)
             windows = tuple(
                 OperatingWindow(row.weekday, row.opens_at, row.closes_at)
                 for row in self._catalog.operating_windows(site.id)

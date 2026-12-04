@@ -47,6 +47,7 @@ from qct.modules.yms.domain.errors import (
     NothingToRevert,
     OutsideOperatingWindow,
     ReasonRequired,
+    SiteClosed,
     SiteNotFound,
     VersionConflict,
     YmsError,
@@ -112,6 +113,7 @@ def _map_error(exc: Exception) -> None:
             ReasonRequired,
             DirectionNotEnabled,
             ClientRequired,
+            SiteClosed,
         ),
     ):
         raise HTTPException(status_code=422, detail=str(exc)) from exc

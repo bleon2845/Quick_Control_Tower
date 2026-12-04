@@ -57,6 +57,7 @@ def _bootstrap_catalog(engine: Engine) -> None:
             "071_app_user_features.sql",
             "133_yms_schema.sql",
             "134_yms_feature_catalog.sql",
+            "135_yms_dock_kind_and_closures.sql",
         ),
     )
 
@@ -152,7 +153,14 @@ def _make_confirmed(
 
 def test_133_and_134_apply_twice(fresh_db: Engine) -> None:
     _bootstrap_catalog(fresh_db)
-    _apply(fresh_db, ("133_yms_schema.sql", "134_yms_feature_catalog.sql"))
+    _apply(
+        fresh_db,
+        (
+            "133_yms_schema.sql",
+            "134_yms_feature_catalog.sql",
+            "135_yms_dock_kind_and_closures.sql",
+        ),
+    )
     reset_schema_guard_cache()
     require_yms_relations(fresh_db)
     with fresh_db.connect() as conn:
@@ -734,3 +742,144 @@ def test_audit_fields_not_found_and_board_refs(fresh_db: Engine) -> None:
         assert by_number["APT-26-00041"].references[0].ref_value == "ASN-A"
         assert by_number["APT-26-00042"].references[0].ref_value == "ASN-B"
         assert by_number["APT-26-00043"].references[0].ref_value == "ASN-C"
+
+
+def test_135_136_miami_fulfillment_seed(fresh_db: Engine) -> None:
+    """Aplica 133–136 con finance_holidays y mintsoft_client mínimas; 136 es idempotente."""
+    with fresh_db.begin() as conn:
+        conn.execute(
+            text(
+                """
+                CREATE TABLE public.finance_holidays (
+                    holiday_date DATE PRIMARY KEY,
+                    description TEXT
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.finance_holidays (holiday_date, description)
+                VALUES
+                    (CURRENT_DATE + 10, 'Future Holiday'),
+                    (CURRENT_DATE - 30, 'Past Holiday')
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE public.mintsoft_client (
+                    mintsoft_id BIGINT PRIMARY KEY,
+                    short_name TEXT,
+                    name TEXT,
+                    active TEXT
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.mintsoft_client (mintsoft_id, short_name, name, active)
+                VALUES
+                    (101, 'LANDERS', 'Landers Co', 'Y'),
+                    (102, '  ', 'Blank Short', 'Y'),
+                    (103, 'INACTIVE', 'Inactive Co', 'N')
+                """
+            )
+        )
+
+    _bootstrap_catalog(fresh_db)
+    _apply(fresh_db, ("136_yms_seed_miami_fulfillment.sql",))
+    _apply(fresh_db, ("136_yms_seed_miami_fulfillment.sql",))
+    reset_schema_guard_cache()
+    require_yms_relations(fresh_db)
+
+    with fresh_db.connect() as conn:
+        site = conn.execute(
+            text(
+                """
+                SELECT id, code, name, timezone, mode
+                FROM yms.site WHERE code = 'MIA-FUL'
+                """
+            )
+        ).one()
+        assert site.name == "Miami Fulfillment"
+        assert site.timezone == "America/New_York"
+        assert site.mode == "mintsoft_wms"
+
+        docks = conn.execute(
+            text(
+                """
+                SELECT code, kind, sort_order
+                FROM yms.dock
+                WHERE site_id = :site_id
+                ORDER BY sort_order, code
+                """
+            ),
+            {"site_id": site.id},
+        ).all()
+        assert len(docks) == 16
+        assert [row.code for row in docks[:15]] == [f"D-{i:02d}" for i in range(1, 16)]
+        assert all(row.kind == "dock" for row in docks[:15])
+        assert docks[-1].code == "RAMP-01"
+        assert docks[-1].kind == "ramp"
+        assert docks[-1].sort_order == 160
+
+        windows = conn.execute(
+            text(
+                """
+                SELECT weekday, opens_at, closes_at
+                FROM yms.operating_window
+                WHERE site_id = :site_id
+                ORDER BY weekday
+                """
+            ),
+            {"site_id": site.id},
+        ).all()
+        assert [row.weekday for row in windows] == [0, 1, 2, 3, 4]
+        assert all(str(row.opens_at).startswith("08:00") for row in windows)
+        assert all(str(row.closes_at).startswith("15:00") for row in windows)
+
+        closures = conn.execute(
+            text(
+                """
+                SELECT closed_on, reason, source
+                FROM yms.site_closure
+                WHERE site_id = :site_id
+                ORDER BY closed_on
+                """
+            ),
+            {"site_id": site.id},
+        ).all()
+        assert len(closures) == 1
+        assert closures[0].reason == "Future Holiday"
+        assert closures[0].source == "us_holiday"
+
+        clients = conn.execute(
+            text(
+                """
+                SELECT shortname, name, mintsoft_client_id
+                FROM yms.client
+                ORDER BY shortname
+                """
+            )
+        ).all()
+        assert len(clients) == 1
+        assert clients[0].shortname == "LANDERS"
+        assert clients[0].name == "Landers Co"
+        assert clients[0].mintsoft_client_id == 101
+
+        assert (
+            conn.execute(text("SELECT count(*) FROM yms.site WHERE code = 'MIA-FUL'")).scalar_one()
+            == 1
+        )
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM yms.dock WHERE site_id = :site_id"),
+                {"site_id": site.id},
+            ).scalar_one()
+            == 16
+        )

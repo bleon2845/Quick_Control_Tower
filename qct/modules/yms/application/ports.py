@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol, Sequence
 
 from qct.modules.yms.application.dto import (
@@ -13,6 +13,7 @@ from qct.modules.yms.application.dto import (
     DockRow,
     OperatingWindowRow,
     ReasonCodeRow,
+    SiteClosureRow,
     SiteRow,
 )
 from qct.modules.yms.domain.appointment import Appointment
@@ -52,6 +53,10 @@ class CatalogReadModel(Protocol):
     def docks(self, site_id: int) -> tuple[DockRow, ...]: ...
 
     def operating_windows(self, site_id: int) -> tuple[OperatingWindowRow, ...]: ...
+
+    def closures(
+        self, site_id: int, from_day: date, to_day: date
+    ) -> tuple[SiteClosureRow, ...]: ...
 
     def clients(self, *, active_only: bool = True) -> tuple[ClientRow, ...]: ...
 

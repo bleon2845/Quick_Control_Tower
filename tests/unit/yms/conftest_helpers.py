@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from qct.modules.yms.domain.appointment import Appointment, AppointmentReference, ReferenceType
-from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
+from qct.modules.yms.domain.dock import Direction, Dock, DockDirection, DockKind
 from qct.modules.yms.domain.history import ActorKind, StatusChange
 from qct.modules.yms.domain.slot import Slot
 
@@ -26,14 +26,20 @@ def make_slot(
     return Slot(start_utc=begin, end_utc=begin + timedelta(minutes=minutes))
 
 
-def make_dock(*, dock_id: int = 1, direction: DockDirection = DockDirection.INBOUND) -> Dock:
+def make_dock(
+    *,
+    dock_id: int = 1,
+    direction: DockDirection = DockDirection.INBOUND,
+    kind: DockKind = DockKind.DOCK,
+) -> Dock:
     return Dock(
         id=dock_id,
         site_id=1,
-        code=f"D-{dock_id:02d}",
-        name=f"Dock {dock_id}",
+        code=f"D-{dock_id:02d}" if kind is DockKind.DOCK else f"RAMP-{dock_id:02d}",
+        name=f"Dock {dock_id}" if kind is DockKind.DOCK else "Ramp (oversized)",
         direction=direction,
         is_active=True,
+        kind=kind,
     )
 
 

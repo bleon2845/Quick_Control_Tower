@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import text
 
 from qct.core.db.unit_of_work import SqlUnitOfWork
@@ -11,9 +13,10 @@ from qct.modules.yms.application.dto import (
     DockRow,
     OperatingWindowRow,
     ReasonCodeRow,
+    SiteClosureRow,
     SiteRow,
 )
-from qct.modules.yms.domain.dock import DockDirection
+from qct.modules.yms.domain.dock import DockDirection, DockKind
 from qct.modules.yms.domain.site import SiteMode
 
 _SITES = text(
@@ -29,10 +32,11 @@ _SITES = text(
 
 _DOCKS = text(
     """
-    SELECT id, site_id, code, name, direction, is_active, out_of_service_note, sort_order
+    SELECT id, site_id, code, name, direction, is_active, out_of_service_note,
+           sort_order, kind
     FROM yms.dock
     WHERE site_id = :site_id
-    ORDER BY sort_order, code
+    ORDER BY CASE WHEN kind = 'ramp' THEN 1 ELSE 0 END, sort_order, code
     """
 )
 
@@ -42,6 +46,17 @@ _WINDOWS = text(
     FROM yms.operating_window
     WHERE site_id = :site_id
     ORDER BY weekday
+    """
+)
+
+_CLOSURES = text(
+    """
+    SELECT site_id, closed_on, reason, source
+    FROM yms.site_closure
+    WHERE site_id = :site_id
+      AND closed_on >= :from_day
+      AND closed_on <= :to_day
+    ORDER BY closed_on
     """
 )
 
@@ -117,6 +132,7 @@ class SqlCatalogReadModel:
                 is_active=bool(row.is_active),
                 out_of_service_note=row.out_of_service_note,
                 sort_order=int(row.sort_order),
+                kind=DockKind(row.kind),
             )
             for row in rows
         )
@@ -129,6 +145,23 @@ class SqlCatalogReadModel:
                 weekday=int(row.weekday),
                 opens_at=row.opens_at,
                 closes_at=row.closes_at,
+            )
+            for row in rows
+        )
+
+    def closures(
+        self, site_id: int, from_day: date, to_day: date
+    ) -> tuple[SiteClosureRow, ...]:
+        rows = self._uow.connection.execute(
+            _CLOSURES,
+            {"site_id": site_id, "from_day": from_day, "to_day": to_day},
+        ).all()
+        return tuple(
+            SiteClosureRow(
+                site_id=int(row.site_id),
+                closed_on=row.closed_on,
+                reason=str(row.reason),
+                source=str(row.source),
             )
             for row in rows
         )

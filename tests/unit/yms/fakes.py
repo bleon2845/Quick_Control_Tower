@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, time, timezone
+from datetime import date, datetime, time, timezone
 
 from qct.modules.yms.application.dto import (
     AppointmentDetailRow,
@@ -12,11 +12,12 @@ from qct.modules.yms.application.dto import (
     DockRow,
     OperatingWindowRow,
     ReasonCodeRow,
+    SiteClosureRow,
     SiteRow,
 )
 from qct.modules.yms.domain.appointment import Appointment, AppointmentReference
 from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Dock, DockDirection
+from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
 from qct.modules.yms.domain.errors import AppointmentNotFound, DockNotAvailable, VersionConflict
 from qct.modules.yms.domain.history import ScheduleChange, StatusChange
 from qct.modules.yms.domain.site import SiteMode
@@ -40,6 +41,7 @@ class FakeCatalog:
     sites_rows: list[SiteRow] = field(default_factory=list)
     docks_rows: list[DockRow] = field(default_factory=list)
     windows: list[OperatingWindowRow] = field(default_factory=list)
+    closures_rows: list[SiteClosureRow] = field(default_factory=list)
     clients_rows: list[ClientRow] = field(default_factory=list)
     reasons: list[ReasonCodeRow] = field(default_factory=list)
 
@@ -54,6 +56,15 @@ class FakeCatalog:
 
     def operating_windows(self, site_id: int) -> tuple[OperatingWindowRow, ...]:
         return tuple(row for row in self.windows if row.site_id == site_id)
+
+    def closures(
+        self, site_id: int, from_day: date, to_day: date
+    ) -> tuple[SiteClosureRow, ...]:
+        return tuple(
+            row
+            for row in self.closures_rows
+            if row.site_id == site_id and from_day <= row.closed_on <= to_day
+        )
 
     def clients(self, *, active_only: bool = True) -> tuple[ClientRow, ...]:
         rows = self.clients_rows
@@ -162,16 +173,18 @@ def sample_dock(
     site_id: int = 1,
     direction: DockDirection = DockDirection.INBOUND,
     active: bool = True,
+    kind: DockKind = DockKind.DOCK,
 ) -> DockRow:
     return DockRow(
         id=dock_id,
         site_id=site_id,
-        code=f"D-{dock_id:02d}",
-        name=f"Dock {dock_id}",
+        code=f"D-{dock_id:02d}" if kind is DockKind.DOCK else f"RAMP-{dock_id:02d}",
+        name=f"Dock {dock_id}" if kind is DockKind.DOCK else "Ramp (oversized)",
         direction=direction,
         is_active=active,
         out_of_service_note=None,
         sort_order=dock_id,
+        kind=kind,
     )
 
 

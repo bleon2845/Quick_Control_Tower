@@ -7,6 +7,8 @@ export type NavLink = {
   descriptionKey: string;
   group: NavGroup;
   matchPrefix?: string;
+  /** When false, the link is skipped as the module landing unless it is the only accessible link. */
+  landing?: boolean;
 };
 
 export type NavModule = {
@@ -54,6 +56,7 @@ export const PLATFORM_MODULES: NavModule[] = [
     href: "/platform/operational-overview",
     shortcut: "w",
     links: [
+      { id: "warehouse-yms", href: `${warehouse}/yms`, labelKey: "sidebar.warehouseYms", descriptionKey: "platformChrome.item.warehouseYms", group: "operate", matchPrefix: `${warehouse}/yms`, landing: false },
       { id: "warehouse-overview", href: "/platform/operational-overview", labelKey: "sidebar.warehouseOverview", descriptionKey: "platformChrome.item.warehouseOverview", group: "operate" },
       { id: "warehouse-receiving", href: `${warehouse}/receiving`, labelKey: "sidebar.warehouseReceiving", descriptionKey: "platformChrome.item.warehouseReceiving", group: "operate", matchPrefix: `${warehouse}/receiving` },
       { id: "warehouse-storage", href: `${warehouse}/storage`, labelKey: "sidebar.warehouseStorage", descriptionKey: "platformChrome.item.warehouseStorage", group: "operate" },
@@ -129,7 +132,11 @@ function filterModule(module: NavModule, access: AccessQuery): NavModule | null 
     ? module.links
     : module.links.filter((link) => access.canAccessPath(link.href, { exact: true }));
   if (links.length === 0) return null;
-  return { ...module, links, href: links[0].href };
+  const href =
+    access.fullAccess || access.canAccessPath(module.href)
+      ? module.href
+      : (links.find((link) => link.landing !== false)?.href ?? links[0].href);
+  return { ...module, links, href };
 }
 
 export function activeModuleId(pathname: string): string | null {

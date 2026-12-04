@@ -7,7 +7,7 @@ from datetime import date, datetime, time
 
 from qct.modules.yms.domain.appointment import AppointmentReference, AppointmentSource, ReferenceType
 from qct.modules.yms.domain.board_kpis import BoardKpis
-from qct.modules.yms.domain.dock import Direction, DockDirection
+from qct.modules.yms.domain.dock import Direction, DockDirection, DockKind
 from qct.modules.yms.domain.dock_live import DockLiveState
 from qct.modules.yms.domain.history import ScheduleChange, StatusChange, StateDuration
 from qct.modules.yms.domain.site import SiteMode
@@ -36,6 +36,7 @@ class DockRow:
     is_active: bool
     out_of_service_note: str | None
     sort_order: int
+    kind: DockKind = DockKind.DOCK
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,14 @@ class OperatingWindowRow:
     weekday: int
     opens_at: time
     closes_at: time
+
+
+@dataclass(frozen=True, slots=True)
+class SiteClosureRow:
+    site_id: int
+    closed_on: date
+    reason: str
+    source: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +147,7 @@ class AvailableStartView:
     start_utc: datetime
     duration_minutes: int
     dock_ids: tuple[int, ...]
+    ramp_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +163,7 @@ class DockBoardDockView:
     next_number: str | None
     minutes_in_operation: int | None
     appointments: tuple[BoardAppointmentRow, ...]
+    kind: DockKind = DockKind.DOCK
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,10 +174,13 @@ class DockBoardResult:
     site_no_show_after_minutes: int
     day: date
     is_today: bool
+    window_start_utc: datetime | None
+    window_end_utc: datetime | None
     docks: tuple[DockBoardDockView, ...]
     request_lane: tuple[BoardAppointmentRow, ...]
     appointments: tuple[BoardAppointmentRow, ...]
     kpis: BoardKpis
+    closure_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

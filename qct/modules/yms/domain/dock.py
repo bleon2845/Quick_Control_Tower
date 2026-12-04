@@ -17,6 +17,11 @@ class DockDirection(str, Enum):
     BOTH = "both"
 
 
+class DockKind(str, Enum):
+    DOCK = "dock"
+    RAMP = "ramp"
+
+
 @dataclass(frozen=True, slots=True)
 class Dock:
     id: int
@@ -26,6 +31,7 @@ class Dock:
     direction: DockDirection
     is_active: bool = True
     out_of_service_note: str | None = None
+    kind: DockKind = DockKind.DOCK
 
     def can_serve(self, operation: Direction) -> bool:
         if not self.is_active:

@@ -24,6 +24,7 @@ from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
     DockNotAvailable,
     InvalidSlot,
+    SiteClosed,
     VersionConflict,
 )
 from qct.modules.yms.domain.history import ActorKind, ScheduleChange, StatusChange
@@ -183,6 +184,23 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
         },
     )
     assert response.status_code == 422
+
+    monkeypatch.setattr(
+        yms_http,
+        "request_appointment_handler",
+        _raise_handler(SiteClosed("Site closed on 2026-12-25: Christmas Day")),
+    )
+    response = TestClient(app).post(
+        "/api/yms/requests",
+        json={
+            "site_id": 1,
+            "client_id": 10,
+            "start_at": "2026-12-25T15:00:00Z",
+            "duration_minutes": 60,
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Site closed on 2026-12-25: Christmas Day"
 
     monkeypatch.setattr(
         yms_http,

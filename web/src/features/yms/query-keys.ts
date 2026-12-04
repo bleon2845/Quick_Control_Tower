@@ -1,0 +1,10 @@
+export const ymsKeys = {
+  all: ["yms"] as const,
+  sites: () => [...ymsKeys.all, "sites"] as const,
+  clients: () => [...ymsKeys.all, "clients"] as const,
+  docks: (siteId: number) => [...ymsKeys.all, "docks", siteId] as const,
+  board: (siteId: number, day: string) => [...ymsKeys.all, "board", siteId, day] as const,
+  slots: (siteId: number, day: string, duration: number) =>
+    [...ymsKeys.all, "slots", siteId, day, duration] as const,
+  appointment: (number: string) => [...ymsKeys.all, "appointment", number] as const,
+};

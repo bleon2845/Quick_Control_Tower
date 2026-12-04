@@ -52,6 +52,7 @@ class DockOut(BaseModel):
     is_active: bool
     out_of_service_note: str | None
     sort_order: int
+    kind: str
 
     @classmethod
     def from_row(cls, row: DockRow) -> DockOut:
@@ -64,6 +65,7 @@ class DockOut(BaseModel):
             is_active=row.is_active,
             out_of_service_note=row.out_of_service_note,
             sort_order=row.sort_order,
+            kind=row.kind.value,
         )
 
 
@@ -193,6 +195,7 @@ class DockBoardDockOut(BaseModel):
     next_number: str | None
     minutes_in_operation: int | None
     appointments: list[BoardAppointmentOut]
+    kind: str
 
 
 class BoardKpisOut(BaseModel):
@@ -211,10 +214,13 @@ class DockBoardOut(BaseModel):
     site_no_show_after_minutes: int
     date: date
     is_today: bool
+    window_start_utc: datetime | None
+    window_end_utc: datetime | None
     docks: list[DockBoardDockOut]
     request_lane: list[BoardAppointmentOut]
     appointments: list[BoardAppointmentOut]
     kpis: BoardKpisOut
+    closure_reason: str | None = None
 
     @classmethod
     def from_result(cls, result: DockBoardResult) -> DockBoardOut:
@@ -249,6 +255,8 @@ class DockBoardOut(BaseModel):
             site_no_show_after_minutes=result.site_no_show_after_minutes,
             date=result.day,
             is_today=result.is_today,
+            window_start_utc=result.window_start_utc,
+            window_end_utc=result.window_end_utc,
             docks=[
                 DockBoardDockOut(
                     id=dock.id,
@@ -262,6 +270,7 @@ class DockBoardOut(BaseModel):
                     next_number=dock.next_number,
                     minutes_in_operation=dock.minutes_in_operation,
                     appointments=[appt(row) for row in dock.appointments],
+                    kind=dock.kind.value,
                 )
                 for dock in result.docks
             ],
@@ -275,6 +284,7 @@ class DockBoardOut(BaseModel):
                 late_count=result.kpis.late_count,
                 over_time_count=result.kpis.over_time_count,
             ),
+            closure_reason=result.closure_reason,
         )
 
 
@@ -282,6 +292,7 @@ class AvailableSlotOut(BaseModel):
     start_at: datetime
     duration_minutes: int
     dock_ids: list[int]
+    ramp_ids: list[int] = []
 
     @classmethod
     def from_view(cls, view: AvailableStartView) -> AvailableSlotOut:
@@ -289,6 +300,7 @@ class AvailableSlotOut(BaseModel):
             start_at=view.start_utc,
             duration_minutes=view.duration_minutes,
             dock_ids=list(view.dock_ids),
+            ramp_ids=list(view.ramp_ids),
         )
 
 

@@ -14,9 +14,11 @@ from qct.modules.yms.application.dto import (
 from qct.modules.yms.application.ports import AppointmentReadModel, CatalogReadModel
 from qct.modules.yms.application.scope import ClientScope, redact_board_for_client
 from qct.modules.yms.domain.board_kpis import BoardAppointmentKpiInput, board_kpis
-from qct.modules.yms.domain.dock import Dock, DockDirection
+from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
 from qct.modules.yms.domain.dock_live import DockAppointmentSnapshot, dock_live_status
 from qct.modules.yms.domain.errors import SiteNotFound
+from qct.modules.yms.domain.operating_window import OperatingWindow, day_operating_bounds
+from qct.modules.yms.domain.site_closure import SiteClosure
 from qct.modules.yms.domain.site_time import local_day_bounds
 from qct.modules.yms.domain.status import AppointmentStatus
 from qct.shared.ports import UnitOfWork
@@ -55,6 +57,22 @@ class GetDockBoardHandler:
             tz = ZoneInfo(site.timezone)
             day_start, day_end = local_day_bounds(query.day, tz)
             is_today = query.day == now.astimezone(tz).date()
+            windows = tuple(
+                OperatingWindow(row.weekday, row.opens_at, row.closes_at)
+                for row in self._catalog.operating_windows(site.id)
+            )
+            closure_rows = self._catalog.closures(site.id, query.day, query.day)
+            closures = tuple(
+                SiteClosure(closed_on=row.closed_on, reason=row.reason)
+                for row in closure_rows
+            )
+            closure_reason = next(
+                (row.reason for row in closure_rows if row.closed_on == query.day),
+                None,
+            )
+            window_start_utc, window_end_utc = day_operating_bounds(
+                query.day, windows, tz, closures
+            )
             client_id = query.scope.client_id if query.scope.is_client else None
             rows = self._appointments.board(
                 query.site_id, day_start, day_end, client_id
@@ -77,6 +95,7 @@ class GetDockBoardHandler:
 
             docks: list[DockBoardDockView] = []
             for dock_row in dock_rows:
+                kind = DockKind(dock_row.kind)
                 dock = Dock(
                     id=dock_row.id,
                     site_id=dock_row.site_id,
@@ -85,6 +104,7 @@ class GetDockBoardHandler:
                     direction=DockDirection(dock_row.direction),
                     is_active=dock_row.is_active,
                     out_of_service_note=dock_row.out_of_service_note,
+                    kind=kind,
                 )
                 live = dock_live_status(dock, live_snapshots, now)
                 dock_appts = tuple(
@@ -106,8 +126,11 @@ class GetDockBoardHandler:
                         next_number=live.next_number,
                         minutes_in_operation=live.minutes_in_operation,
                         appointments=dock_appts,
+                        kind=kind,
                     )
                 )
+
+            docks.sort(key=lambda item: item.kind is DockKind.RAMP)
 
             request_lane = tuple(
                 row
@@ -147,10 +170,13 @@ class GetDockBoardHandler:
                 site_no_show_after_minutes=site.no_show_after_minutes,
                 day=query.day,
                 is_today=is_today,
+                window_start_utc=window_start_utc,
+                window_end_utc=window_end_utc,
                 docks=tuple(docks),
                 request_lane=request_lane,
                 appointments=rows,
                 kpis=kpis,
+                closure_reason=closure_reason,
             )
             if query.scope.hide_docks:
                 return redact_board_for_client(result)

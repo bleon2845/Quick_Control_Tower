@@ -168,10 +168,13 @@ def redact_board_for_client(board: DockBoardResult) -> DockBoardResult:
         site_no_show_after_minutes=board.site_no_show_after_minutes,
         day=board.day,
         is_today=board.is_today,
+        window_start_utc=board.window_start_utc,
+        window_end_utc=board.window_end_utc,
         docks=(),
         request_lane=tuple(redact_board_appointment(row) for row in board.request_lane),
         appointments=tuple(redact_board_appointment(row) for row in board.appointments),
         kpis=board.kpis,
+        closure_reason=board.closure_reason,
     )
 
 
@@ -183,6 +186,8 @@ def redact_slots_for_client(
             start_utc=item.start_utc,
             duration_minutes=item.duration_minutes,
             dock_ids=(),
+            ramp_ids=(),
         )
         for item in slots
+        if item.dock_ids
     )

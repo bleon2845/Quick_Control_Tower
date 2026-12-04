@@ -18,7 +18,7 @@ from qct.modules.yms.domain.appointment import (
     ReferenceType,
 )
 from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
+from qct.modules.yms.domain.dock import Direction, Dock, DockDirection, DockKind
 from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
     DockNotAvailable,
@@ -180,7 +180,7 @@ _DELETE_REFERENCES = text(
 
 _LOCK_DOCK = text(
     """
-    SELECT id, site_id, code, name, direction, is_active, out_of_service_note
+    SELECT id, site_id, code, name, direction, is_active, out_of_service_note, kind
     FROM yms.dock
     WHERE id = :dock_id
       AND site_id = :site_id
@@ -305,6 +305,7 @@ class SqlAppointmentRepository:
             direction=DockDirection(row.direction),
             is_active=bool(row.is_active),
             out_of_service_note=row.out_of_service_note,
+            kind=DockKind(row.kind),
         )
 
     def booked_slots(self, dock_id: int, window: Slot) -> tuple[BookedSlot, ...]:
