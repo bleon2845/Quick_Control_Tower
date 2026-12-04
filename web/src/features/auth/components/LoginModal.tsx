@@ -177,7 +177,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
     <div className="fixed inset-0 z-[70] bg-cabina-t1" aria-hidden />
     <div
       id="login-dialog"
-      className="fixed inset-0 z-[100] grid min-h-dvh grid-cols-1 bg-transparent min-[861px]:grid-cols-[1.2fr_1fr]"
+      className="fixed inset-0 z-[100] grid min-h-dvh grid-cols-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-transparent min-[861px]:grid-cols-[1.2fr_1fr]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="login-modal-title"
@@ -197,7 +197,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
           <p className="mx-auto mt-3 max-w-md text-sm text-grafito-d2">{t("login.tag")}</p>
         </div>
       </div>
-      <div className="relative flex min-h-dvh flex-col items-center justify-center bg-series-stripe-strong px-6 py-24 text-scrim">
+      <div className="qct-login-panel relative flex min-h-dvh flex-col items-center bg-series-stripe-strong px-6 text-scrim">
         <div className="absolute right-4 top-4 z-[2] flex h-[52px] items-center gap-1 rounded-[14px] bg-cabina-t1 px-1.5 text-grafito-d1 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)]">
           <button
             type="button"
@@ -211,7 +211,7 @@ export default function LoginModal({ isOpen, onClose, initialEmail = "" }: Login
         </div>
       <div
         key={shakeKey}
-        className="qct-login-card relative z-10 w-full max-w-[440px] px-6 pb-6 pt-8 sm:px-9"
+        className="qct-login-card relative z-10 my-auto w-full max-w-[440px] shrink-0 px-6 pb-6 pt-8 sm:px-9"
         data-state={cardState}
         data-shake={shakeKey > 0 && step === "otp" && Boolean(error)}
       >

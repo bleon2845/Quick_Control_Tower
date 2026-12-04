@@ -1,7 +1,22 @@
 /* Animated sign-in modal (LoginModal.tsx). Quick corporate palette: #141414 / #FDD402. */
 
+/* Right column: safe vertical padding. Clears the top "Back to home" bar;
+   taller viewports get more room; short ones scroll instead of shrinking the card. */
+.qct-login-panel {
+  box-sizing: border-box;
+  padding-block: 4rem; /* py-16 — clears ~68px top controls */
+  overflow-x: hidden;
+}
+
+@media (min-height: 820px) {
+  .qct-login-panel {
+    padding-block: 6rem; /* py-24 */
+  }
+}
+
 .qct-login-card {
   position: relative;
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid #e4e0d6;
