@@ -1,8 +1,8 @@
 # YMS — Yard & Docks
 
-> **Estado:** en construcción (fase C: casos de uso + HTTP). ADR: [`docs/architecture/adr/0001-modulo-yms.md`](../architecture/adr/0001-modulo-yms.md).
-> **UI:** `/platform/warehouse/yms` (menú Warehouse → Operate → Yard & Docks). Fase D = web.
-> **Despliegue:** el código de la fase C necesita `133` y `134` aplicadas. Sin ellas la API responde **503** (no tumba el proceso).
+> **Estado:** en construcción (fase E: configuración por sitio). ADR: [`docs/architecture/adr/0001-modulo-yms.md`](../architecture/adr/0001-modulo-yms.md).
+> **UI:** `/platform/warehouse/yms` (agenda) y `/platform/warehouse/yms/settings` (configuración; entrada desde la agenda con feature `configure`).
+> **Despliegue:** hace falta `133`–`135` más `137`–`138` (href `configure` + auditoría). Sin las relaciones exigidas la API responde **503** (no tumba el proceso).
 
 ## 1. Propósito
 
@@ -87,11 +87,11 @@ Tolerancias por defecto en dominio (sobreescribibles por parámetro; luego saldr
 
 ## 8. Fases futuras (fuera de esta entrega)
 
-Bandeja de solicitudes, carga por archivo, portal del cliente, configuración YMS, pantalla de permisos, Outbox y correos, Mintsoft (leer/crear ASN), agente de correo, CCTV (actor `device`, placa con confianza), KPI en analytics, mapa 3D, ejecución UI de approve/reject/reschedule/check-in/dock/complete/no-show/revert.
+Bandeja de solicitudes, carga por archivo, portal del cliente, pantalla de permisos, Outbox y correos, Mintsoft (leer/crear ASN), agente de correo, CCTV (actor `device`, placa con confianza), KPI en analytics, mapa 3D, ejecución UI de approve/reject/reschedule/check-in/dock/complete/no-show/revert.
 
 ## 9. Base de datos (Fase B)
 
-Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de features en `134_yms_feature_catalog.sql`. `135_yms_dock_kind_and_closures.sql` añade `yms.dock.kind` (`dock`|`ramp`) y `yms.site_closure`. Semilla Miami Fulfillment: `136_yms_seed_miami_fulfillment.sql` (15 muelles + rampa, Lun–Vie 08:00–15:00, festivos desde `finance_holidays`, clientes desde `mintsoft_client`). Miami In & Out queda para una migración posterior.
+Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de features en `134_yms_feature_catalog.sql`. `135_yms_dock_kind_and_closures.sql` añade `yms.dock.kind` (`dock`|`ramp`) y `yms.site_closure`. Semilla Miami Fulfillment: `136_yms_seed_miami_fulfillment.sql` (15 muelles + rampa, Lun–Vie 08:00–15:00, festivos desde `finance_holidays`, clientes desde `mintsoft_client`). `137_yms_configure_href.sql` apunta `yms.configure` a `/platform/warehouse/yms/settings`. `138_yms_config_audit.sql` crea `yms.config_change_log` (append-only) y `updated_by` en `yms.dock` / `yms.operating_window`. Miami In & Out queda para una migración posterior.
 
 | Tabla | Rol |
 |---|---|
@@ -107,12 +107,23 @@ Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de featur
 | `yms.appointment_status_log` | Append-only (trigger prohíbe UPDATE/DELETE); FK a reason_code |
 | `yms.appointment_schedule_change` | Append-only; historial de reprogramaciones |
 | `yms.appointment_number_counter` | Contador por año (`year` PK) |
+| `yms.config_change_log` | Auditoría inmutable de cambios de configuración (sección, valor anterior/nuevo, actor) |
 
 Año del número: el de la creación en `America/New_York`. Lo calcula quien llama a `AppointmentRepository.next_number(year)` (no el repositorio).
 
 `AppointmentRepository.get` lanza `AppointmentNotFound` si el número no existe o está borrado. Los read models (`SqlCatalogReadModel`, `SqlAppointmentReadModel`) reciben `SqlUnitOfWork` y usan `uow.connection`, como warehouse.
 
-Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser NULL: `view_board` → `/platform/warehouse/yms`, `create_request` → `/platform/warehouse/yms/new`, el resto de features de acción → `/platform/warehouse/yms`. Clientes reciben `view_board` + `create_request` vía `CLIENT_DEFAULT_FEATURES`.
+Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser NULL: `view_board` → `/platform/warehouse/yms`, `create_request` → `/platform/warehouse/yms/new`, `configure` → `/platform/warehouse/yms/settings`, el resto de features de acción → `/platform/warehouse/yms`. Clientes reciben `view_board` + `create_request` vía `CLIENT_DEFAULT_FEATURES` (nunca `configure`).
+
+### Configuración por sitio (fase E)
+
+Pantalla `/platform/warehouse/yms/settings` (botón Configuración en la agenda; sin NavLink nuevo). Requiere `require_page_access("yms")` + feature `configure` (lectura); escritura con `can_write`. Los clientes reciben 403. Cuatro secciones: horario semanal (pasos de 15 min), tolerancias, cierres/festivos (importación pura de festivos federales USA con día observado) y muelles. Optimistic concurrency con `site.updated_at` → 409 *Someone changed this configuration. Reload.* Si el cambio afectaría citas `requested`/`confirmed` futuras, 409 con lista de números y reintento con `confirm=true` (las citas no se mueven ni cancelan solas). Cada cambio queda en `yms.config_change_log`.
+
+Reglas de configuración:
+
+- Lista de cierres: desde hoy en la zona del sitio. Quitar un cierre pasado → 422. Muelle o cierre inexistente → 404 (`DockNotFound` / `ClosureNotFound`).
+- Importar festivos USA: la preview marca `already_exists` e `is_past` (observada < hoy local); la web deshabilita ambas. Importar fecha pasada → 422. Citas activas en alguna fecha elegida → 409 + `confirm`.
+- Editar muelle: conflicto (409 + `confirm`) al desactivar, al pasar a una dirección que ya no sirve inbound, o al cambiar `kind`, si hay citas activas futuras sugeridas en ese muelle.
 
 ### Endpoints (prefijo API + `/yms`)
 
@@ -127,6 +138,15 @@ Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser
 | GET | `/yms/appointments/{number}` | `view_board` |
 | POST | `/yms/requests` | `create_request` (write) |
 | POST | `/yms/appointments` | `create_confirmed` (write, solo personal) |
+| GET | `/yms/sites/{site_id}/settings` | `configure` |
+| GET | `/yms/sites/{site_id}/settings/us-holidays?year=` | `configure` |
+| PUT | `/yms/sites/{site_id}/settings/weekly-hours` | `configure` (write) |
+| PUT | `/yms/sites/{site_id}/settings/tolerances` | `configure` (write) |
+| POST | `/yms/sites/{site_id}/settings/closures` | `configure` (write) |
+| DELETE | `/yms/sites/{site_id}/settings/closures/{id}` | `configure` (write) |
+| POST | `/yms/sites/{site_id}/settings/us-holidays` | `configure` (write) |
+| POST | `/yms/sites/{site_id}/settings/docks` | `configure` (write) |
+| PATCH | `/yms/sites/{site_id}/settings/docks/{id}` | `configure` (write) |
 
 Entrada: `start_at` **con zona obligatoria** (`Z` u offset, p. ej. `-05:00`); sin zona → 422. Salida: horas en UTC ISO; cada respuesta incluye `site_timezone` cuando aplica.
 
@@ -160,11 +180,11 @@ Exige `can_write` (o `full_access`). Solo lectura no basta.
 
 | Código | Casos |
 |---|---|
-| 422 | `InvalidSlot`, `OutsideOperatingWindow`, `SiteClosed`, `NonexistentLocalTime`, `InvalidEmail`, `ReasonRequired`, `DirectionNotEnabled`, `ClientRequired`, hora sin zona, referencia vacía |
-| 409 | `DockNotAvailable`, `InvalidTransition`, `NothingToRevert`, `VersionConflict` (mensaje fijo de reload), duplicate `source_ref` |
-| 404 | `AppointmentNotFound` (también cita ajena al cliente), `SiteNotFound` |
-| 403 | sin feature; cliente no configurado; cliente en ruta de personal |
-| 503 | faltan relaciones `yms.*` (migraciones 133–135) |
+| 422 | `InvalidSlot`, `OutsideOperatingWindow`, `SiteClosed`, `NonexistentLocalTime`, `InvalidEmail`, `ReasonRequired`, `DirectionNotEnabled`, `ClientRequired`, `InvalidConfig`, `OutOfServiceNoteRequired`, hora sin zona, referencia vacía |
+| 409 | `DockNotAvailable`, `InvalidTransition`, `NothingToRevert`, `VersionConflict` / `ConfigVersionConflict` (mensaje fijo de reload), `ActiveAppointmentsConflict` (números), `ClosureAlreadyExists`, `DockCodeExists`, duplicate `source_ref` |
+| 404 | `AppointmentNotFound` (también cita ajena al cliente), `SiteNotFound`, `DockNotFound`, `ClosureNotFound` |
+| 403 | sin feature; cliente no configurado; cliente en ruta de personal / settings |
+| 503 | faltan relaciones `yms.*` (migraciones 133–135 y 138) |
 
 ## 10. Código
 
@@ -175,8 +195,8 @@ Exige `can_write` (o `full_access`). Solo lectura no basta.
 | Infraestructura | `qct/modules/yms/infrastructure/` (repos y read models sobre UoW) |
 | Wiring | `qct/modules/yms/wiring.py` |
 | HTTP | `qct/modules/yms/interface/http.py` (prefijo `/yms`) |
-| Frontend | `web/src/features/yms/` (fase D) |
-| SQL | `133`, `134`, `135` (kind + closures), `136` (seed Miami Fulfillment) |
+| Frontend | `web/src/features/yms/` (agenda, alta, settings) |
+| SQL | `133`, `134`, `135` (kind + closures), `136` (seed Miami Fulfillment), `137` (href configure), `138` (config audit) |
 
 ## 11. Patrones de UI
 

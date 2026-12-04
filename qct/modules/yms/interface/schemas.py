@@ -15,7 +15,9 @@ from qct.modules.yms.application.dto import (
     DockBoardResult,
     DockRow,
     ReasonCodeRow,
+    SiteSettingsResult,
     SiteRow,
+    UsHolidayPreviewRow,
 )
 
 
@@ -423,3 +425,162 @@ class AppointmentDetailOut(BaseModel):
             allowed_actions=list(result.allowed_actions),
             site_timezone=result.site_timezone,
         )
+
+
+class WeekdayHoursIn(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    is_working: bool
+    opens_at: str | None = None
+    closes_at: str | None = None
+
+
+class UpdateWeeklyHoursIn(BaseModel):
+    days: list[WeekdayHoursIn] = Field(min_length=7, max_length=7)
+    expected_updated_at: AwareDatetime
+    confirm: bool = False
+
+
+class UpdateTolerancesIn(BaseModel):
+    late_tolerance_minutes: int = Field(ge=0)
+    no_show_after_minutes: int = Field(ge=0)
+    expected_updated_at: AwareDatetime
+
+
+class AddClosureIn(BaseModel):
+    closed_on: date
+    reason: str = Field(min_length=1)
+    expected_updated_at: AwareDatetime
+    confirm: bool = False
+
+
+class RemoveClosureIn(BaseModel):
+    expected_updated_at: AwareDatetime
+
+
+class ImportUsHolidaysIn(BaseModel):
+    year: int
+    dates: list[date]
+    expected_updated_at: AwareDatetime
+    confirm: bool = False
+
+
+class CreateDockIn(BaseModel):
+    code: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    kind: Literal["dock", "ramp"] = "dock"
+    direction: Literal["inbound", "outbound", "both"] = "both"
+    sort_order: int = 0
+    expected_updated_at: AwareDatetime
+
+
+class UpdateDockIn(BaseModel):
+    name: str = Field(min_length=1)
+    kind: Literal["dock", "ramp"]
+    direction: Literal["inbound", "outbound", "both"]
+    sort_order: int
+    is_active: bool
+    out_of_service_note: str | None = None
+    expected_updated_at: AwareDatetime
+    confirm: bool = False
+
+
+class ConfigChangeOut(BaseModel):
+    section: str
+    occurred_at: datetime
+    actor_ref: str
+
+
+class ClosureOut(BaseModel):
+    id: int
+    closed_on: date
+    reason: str
+    source: str
+    created_at: datetime | None
+    created_by: str | None
+
+
+class WindowOut(BaseModel):
+    weekday: int
+    opens_at: str
+    closes_at: str
+
+
+class SiteSettingsOut(BaseModel):
+    site_id: int
+    site_code: str
+    site_name: str
+    site_timezone: str
+    late_tolerance_minutes: int
+    no_show_after_minutes: int
+    updated_at: datetime
+    windows: list[WindowOut]
+    closures: list[ClosureOut]
+    docks: list[DockOut]
+    last_changes: dict[str, ConfigChangeOut | None]
+
+    @classmethod
+    def from_result(cls, result: SiteSettingsResult) -> SiteSettingsOut:
+        assert result.site.updated_at is not None
+        last: dict[str, ConfigChangeOut | None] = {}
+        for section, change in result.last_changes.items():
+            last[section] = (
+                None
+                if change is None
+                else ConfigChangeOut(
+                    section=change.section,
+                    occurred_at=change.occurred_at,
+                    actor_ref=change.actor_ref,
+                )
+            )
+        return cls(
+            site_id=result.site.id,
+            site_code=result.site.code,
+            site_name=result.site.name,
+            site_timezone=result.site.timezone,
+            late_tolerance_minutes=result.site.late_tolerance_minutes,
+            no_show_after_minutes=result.site.no_show_after_minutes,
+            updated_at=result.site.updated_at,
+            windows=[
+                WindowOut(
+                    weekday=row.weekday,
+                    opens_at=row.opens_at.isoformat(timespec="minutes"),
+                    closes_at=row.closes_at.isoformat(timespec="minutes"),
+                )
+                for row in result.windows
+            ],
+            closures=[
+                ClosureOut(
+                    id=int(row.id) if row.id is not None else 0,
+                    closed_on=row.closed_on,
+                    reason=row.reason,
+                    source=row.source,
+                    created_at=row.created_at,
+                    created_by=row.created_by,
+                )
+                for row in result.closures
+            ],
+            docks=[DockOut.from_row(row) for row in result.docks],
+            last_changes=last,
+        )
+
+
+class UsHolidayPreviewOut(BaseModel):
+    observed_on: date
+    name: str
+    already_exists: bool
+    is_past: bool
+
+    @classmethod
+    def from_row(cls, row: UsHolidayPreviewRow) -> UsHolidayPreviewOut:
+        return cls(
+            observed_on=row.observed_on,
+            name=row.name,
+            already_exists=row.already_exists,
+            is_past=row.is_past,
+        )
+
+
+class SettingsSavedOut(BaseModel):
+    updated_at: datetime
+    inserted: int | None = None
+

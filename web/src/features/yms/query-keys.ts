@@ -7,4 +7,7 @@ export const ymsKeys = {
   slots: (siteId: number, day: string, duration: number) =>
     [...ymsKeys.all, "slots", siteId, day, duration] as const,
   appointment: (number: string) => [...ymsKeys.all, "appointment", number] as const,
+  settings: (siteId: number) => [...ymsKeys.all, "settings", siteId] as const,
+  usHolidays: (siteId: number, year: number) =>
+    [...ymsKeys.all, "us-holidays", siteId, year] as const,
 };

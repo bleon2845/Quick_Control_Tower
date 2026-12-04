@@ -16,35 +16,53 @@ from api.app.dependencies import (
     require_page_access,
 )
 from qct.core.db.schema_guard import SchemaMissingError
+from qct.modules.yms.application.commands.add_closure import AddClosure
 from qct.modules.yms.application.commands.create_confirmed_appointment import (
     CreateConfirmedAppointment,
 )
+from qct.modules.yms.application.commands.create_dock_settings import CreateDock
+from qct.modules.yms.application.commands.import_us_holidays import ImportUsHolidays
+from qct.modules.yms.application.commands.remove_closure import RemoveClosure
 from qct.modules.yms.application.commands.request_appointment import RequestAppointment
+from qct.modules.yms.application.commands.update_dock_settings import UpdateDock
+from qct.modules.yms.application.commands.update_site_tolerances import UpdateSiteTolerances
+from qct.modules.yms.application.commands.update_weekly_hours import UpdateWeeklyHours
 from qct.modules.yms.application.queries.get_appointment import GetAppointment
 from qct.modules.yms.application.queries.get_available_slots import GetAvailableSlots
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoard
+from qct.modules.yms.application.queries.get_site_settings import GetSiteSettings
 from qct.modules.yms.application.queries.list_catalog import (
     ListClients,
     ListDocks,
     ListReasonCodes,
     ListSites,
 )
+from qct.modules.yms.application.queries.preview_us_holidays import PreviewUsHolidays
 from qct.modules.yms.application.scope import (
     YmsActor,
     YmsClientNotConfigured,
     YmsForbidden,
 )
 from qct.modules.yms.domain.appointment import AppointmentReference, ReferenceType
+from qct.modules.yms.domain.dock import DockDirection, DockKind
 from qct.modules.yms.domain.errors import (
+    ActiveAppointmentsConflict,
     AppointmentNotFound,
     ClientRequired,
+    ClosureAlreadyExists,
+    ClosureNotFound,
+    ConfigVersionConflict,
     DirectionNotEnabled,
+    DockCodeExists,
     DockNotAvailable,
+    DockNotFound,
+    InvalidConfig,
     InvalidEmail,
     InvalidSlot,
     InvalidTransition,
     NonexistentLocalTime,
     NothingToRevert,
+    OutOfServiceNoteRequired,
     OutsideOperatingWindow,
     ReasonRequired,
     SiteClosed,
@@ -52,28 +70,48 @@ from qct.modules.yms.domain.errors import (
     VersionConflict,
     YmsError,
 )
+from qct.modules.yms.domain.weekly_hours import WeekdayHoursDraft
 from qct.modules.yms.interface.schemas import (
+    AddClosureIn,
     AppointmentCreatedOut,
     AppointmentDetailOut,
     AvailableSlotOut,
     ClientOut,
     CreateAppointmentIn,
+    CreateDockIn,
     DockBoardOut,
     DockOut,
+    ImportUsHolidaysIn,
     ReasonCodeOut,
+    RemoveClosureIn,
+    SettingsSavedOut,
     SiteOut,
+    SiteSettingsOut,
+    UpdateDockIn,
+    UpdateTolerancesIn,
+    UpdateWeeklyHoursIn,
+    UsHolidayPreviewOut,
 )
 from qct.modules.yms.wiring import (
+    add_closure_handler,
     create_confirmed_appointment_handler,
+    create_dock_settings_handler,
     get_appointment_handler,
     get_available_slots_handler,
     get_dock_board_handler,
+    get_site_settings_handler,
+    import_us_holidays_handler,
     list_clients_handler,
     list_docks_handler,
     list_reason_codes_handler,
     list_sites_handler,
+    preview_us_holidays_handler,
+    remove_closure_handler,
     request_appointment_handler,
     resolve_actor_scope,
+    update_dock_settings_handler,
+    update_site_tolerances_handler,
+    update_weekly_hours_handler,
 )
 from services.user_features import feature_allows
 
@@ -114,6 +152,8 @@ def _map_error(exc: Exception) -> None:
             DirectionNotEnabled,
             ClientRequired,
             SiteClosed,
+            InvalidConfig,
+            OutOfServiceNoteRequired,
         ),
     ):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -122,9 +162,32 @@ def _map_error(exc: Exception) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="Someone changed this appointment. Reload.",
         ) from exc
-    if isinstance(exc, (DockNotAvailable, InvalidTransition, NothingToRevert)):
+    if isinstance(exc, ConfigVersionConflict):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    if isinstance(exc, ActiveAppointmentsConflict):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "active_appointments",
+                "message": str(exc),
+                "numbers": list(exc.numbers),
+            },
+        ) from exc
+    if isinstance(
+        exc,
+        (
+            DockNotAvailable,
+            InvalidTransition,
+            NothingToRevert,
+            ClosureAlreadyExists,
+            DockCodeExists,
+        ),
+    ):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    if isinstance(exc, (AppointmentNotFound, SiteNotFound)):
+    if isinstance(exc, (AppointmentNotFound, SiteNotFound, DockNotFound, ClosureNotFound)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if isinstance(exc, IntegrityError):
         message = str(getattr(exc, "orig", exc))
@@ -137,6 +200,21 @@ def _map_error(exc: Exception) -> None:
     if isinstance(exc, YmsError):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     raise exc
+
+
+def _parse_hhmm(value: str | None) -> Any:
+    from datetime import time as time_cls
+
+    if value is None:
+        return None
+    parts = value.split(":")
+    if len(parts) != 2:
+        raise HTTPException(status_code=422, detail=f"invalid time {value!r}")
+    try:
+        hour, minute = int(parts[0]), int(parts[1])
+        return time_cls(hour, minute)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"invalid time {value!r}") from exc
 
 
 def _run(factory: Callable[[], Any], call: Callable[[Any], Any]) -> Any:
@@ -395,3 +473,267 @@ def post_appointment(
         ),
     )
     return AppointmentCreatedOut.from_result(result)
+
+
+@router.get("/sites/{site_id}/settings", response_model=SiteSettingsOut)
+def get_site_settings(
+    site_id: int,
+    auth: Annotated[AuthContext, Depends(require_feature("yms", "configure"))],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SiteSettingsOut:
+    scope = _scope_for(auth, features)
+    result = _run(
+        get_site_settings_handler,
+        lambda h: h(
+            GetSiteSettings(
+                site_id=site_id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SiteSettingsOut.from_result(result)
+
+
+@router.get(
+    "/sites/{site_id}/settings/us-holidays",
+    response_model=list[UsHolidayPreviewOut],
+)
+def preview_us_holidays(
+    site_id: int,
+    year: Annotated[int, Query()],
+    auth: Annotated[AuthContext, Depends(require_feature("yms", "configure"))],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> list[UsHolidayPreviewOut]:
+    scope = _scope_for(auth, features)
+    rows = _run(
+        preview_us_holidays_handler,
+        lambda h: h(
+            PreviewUsHolidays(
+                site_id=site_id,
+                year=year,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return [UsHolidayPreviewOut.from_row(row) for row in rows]
+
+
+@router.put("/sites/{site_id}/settings/weekly-hours", response_model=SettingsSavedOut)
+def put_weekly_hours(
+    site_id: int,
+    body: UpdateWeeklyHoursIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    drafts = tuple(
+        WeekdayHoursDraft(
+            weekday=day.weekday,
+            is_working=day.is_working,
+            opens_at=_parse_hhmm(day.opens_at),
+            closes_at=_parse_hhmm(day.closes_at),
+        )
+        for day in body.days
+    )
+    updated_at = _run(
+        update_weekly_hours_handler,
+        lambda h: h(
+            UpdateWeeklyHours(
+                site_id=site_id,
+                drafts=drafts,
+                expected_updated_at=body.expected_updated_at,
+                confirm=body.confirm,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)
+
+
+@router.put("/sites/{site_id}/settings/tolerances", response_model=SettingsSavedOut)
+def put_tolerances(
+    site_id: int,
+    body: UpdateTolerancesIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    updated_at = _run(
+        update_site_tolerances_handler,
+        lambda h: h(
+            UpdateSiteTolerances(
+                site_id=site_id,
+                late_tolerance_minutes=body.late_tolerance_minutes,
+                no_show_after_minutes=body.no_show_after_minutes,
+                expected_updated_at=body.expected_updated_at,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)
+
+
+@router.post("/sites/{site_id}/settings/closures", response_model=SettingsSavedOut)
+def post_closure(
+    site_id: int,
+    body: AddClosureIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    _row, updated_at = _run(
+        add_closure_handler,
+        lambda h: h(
+            AddClosure(
+                site_id=site_id,
+                closed_on=body.closed_on,
+                reason=body.reason,
+                expected_updated_at=body.expected_updated_at,
+                confirm=body.confirm,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)
+
+
+@router.delete(
+    "/sites/{site_id}/settings/closures/{closure_id}",
+    response_model=SettingsSavedOut,
+)
+def delete_closure(
+    site_id: int,
+    closure_id: int,
+    body: RemoveClosureIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    updated_at = _run(
+        remove_closure_handler,
+        lambda h: h(
+            RemoveClosure(
+                site_id=site_id,
+                closure_id=closure_id,
+                expected_updated_at=body.expected_updated_at,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)
+
+
+@router.post(
+    "/sites/{site_id}/settings/us-holidays",
+    response_model=SettingsSavedOut,
+)
+def post_us_holidays(
+    site_id: int,
+    body: ImportUsHolidaysIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    inserted, updated_at = _run(
+        import_us_holidays_handler,
+        lambda h: h(
+            ImportUsHolidays(
+                site_id=site_id,
+                year=body.year,
+                dates=tuple(body.dates),
+                expected_updated_at=body.expected_updated_at,
+                confirm=body.confirm,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at, inserted=inserted)
+
+
+@router.post("/sites/{site_id}/settings/docks", response_model=SettingsSavedOut)
+def post_dock(
+    site_id: int,
+    body: CreateDockIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    _dock, updated_at = _run(
+        create_dock_settings_handler,
+        lambda h: h(
+            CreateDock(
+                site_id=site_id,
+                code=body.code,
+                name=body.name,
+                kind=DockKind(body.kind),
+                direction=DockDirection(body.direction),
+                sort_order=body.sort_order,
+                expected_updated_at=body.expected_updated_at,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)
+
+
+@router.patch(
+    "/sites/{site_id}/settings/docks/{dock_id}",
+    response_model=SettingsSavedOut,
+)
+def patch_dock(
+    site_id: int,
+    dock_id: int,
+    body: UpdateDockIn,
+    auth: Annotated[
+        AuthContext, Depends(require_feature("yms", "configure", write=True))
+    ],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> SettingsSavedOut:
+    scope = _scope_for(auth, features)
+    _dock, updated_at = _run(
+        update_dock_settings_handler,
+        lambda h: h(
+            UpdateDock(
+                site_id=site_id,
+                dock_id=dock_id,
+                name=body.name,
+                kind=DockKind(body.kind),
+                direction=DockDirection(body.direction),
+                sort_order=body.sort_order,
+                is_active=body.is_active,
+                out_of_service_note=body.out_of_service_note,
+                expected_updated_at=body.expected_updated_at,
+                confirm=body.confirm,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return SettingsSavedOut(updated_at=updated_at)

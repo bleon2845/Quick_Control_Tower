@@ -55,6 +55,8 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
             "133_yms_schema.sql",
             "134_yms_feature_catalog.sql",
             "135_yms_dock_kind_and_closures.sql",
+            "137_yms_configure_href.sql",
+            "138_yms_config_audit.sql",
         ),
     )
     with engine.begin() as conn:
@@ -346,3 +348,88 @@ def test_concurrent_create_confirmed_one_wins(fresh_db: Engine) -> None:
 
     assert len(results) == 1
     assert any(isinstance(exc, DockNotAvailable) for exc in errors)
+
+
+def test_site_settings_weekly_hours_and_audit(fresh_db: Engine) -> None:
+    from qct.modules.yms.application.commands.update_weekly_hours import (
+        UpdateWeeklyHours,
+        UpdateWeeklyHoursHandler,
+    )
+    from qct.modules.yms.application.queries.get_site_settings import (
+        GetSiteSettings,
+        GetSiteSettingsHandler,
+    )
+    from qct.modules.yms.domain.weekly_hours import WeekdayHoursDraft
+    from qct.modules.yms.infrastructure.repositories.site_settings_repository import (
+        SqlSiteSettingsRepository,
+    )
+
+    site_id, _dock_id, _client_a, _client_b = _bootstrap(fresh_db)
+    with fresh_db.begin() as conn:
+        updated_at = conn.execute(
+            text("SELECT updated_at FROM yms.site WHERE id = :id"),
+            {"id": site_id},
+        ).scalar_one()
+        # _bootstrap already seeds weekday 3; replace the week for the settings flow.
+        conn.execute(
+            text("DELETE FROM yms.operating_window WHERE site_id = :site_id"),
+            {"site_id": site_id},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO yms.operating_window (site_id, weekday, opens_at, closes_at)
+                VALUES
+                  (:site_id, 0, '08:00', '15:00'),
+                  (:site_id, 1, '08:00', '15:00'),
+                  (:site_id, 2, '08:00', '15:00'),
+                  (:site_id, 3, '08:00', '15:00'),
+                  (:site_id, 4, '08:00', '15:00')
+                """
+            ),
+            {"site_id": site_id},
+        )
+
+    uow = SqlUnitOfWork(engine=fresh_db)
+    settings = SqlSiteSettingsRepository(uow)
+    catalog = SqlCatalogReadModel(uow)
+    drafts = tuple(
+        WeekdayHoursDraft(
+            weekday=day,
+            is_working=day < 5,
+            opens_at=time(9, 0) if day < 5 else None,
+            closes_at=time(14, 0) if day < 5 else None,
+        )
+        for day in range(7)
+    )
+    new_updated = UpdateWeeklyHoursHandler(uow, catalog, settings)(
+        UpdateWeeklyHours(
+            site_id=site_id,
+            drafts=drafts,
+            expected_updated_at=updated_at,
+            confirm=False,
+            actor_user_id=42,
+            scope=ClientScope(False, None, None),
+            now=_NOW,
+        )
+    )
+    loaded = GetSiteSettingsHandler(uow, catalog)(
+        GetSiteSettings(
+            site_id=site_id,
+            scope=ClientScope(False, None, None),
+            now=_NOW,
+        )
+    )
+    assert loaded.site.updated_at == new_updated
+    assert {(w.weekday, w.opens_at, w.closes_at) for w in loaded.windows} == {
+        (day, time(9, 0), time(14, 0)) for day in range(5)
+    }
+    assert loaded.last_changes["weekly_hours"] is not None
+    assert loaded.last_changes["weekly_hours"].actor_ref == "42"
+
+    with fresh_db.connect() as conn:
+        n = conn.execute(
+            text("SELECT count(*) FROM yms.config_change_log WHERE site_id = :id"),
+            {"id": site_id},
+        ).scalar_one()
+        assert n == 1

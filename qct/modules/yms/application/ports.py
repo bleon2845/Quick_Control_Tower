@@ -10,6 +10,7 @@ from qct.modules.yms.application.dto import (
     BoardAppointmentRow,
     ClientContactRow,
     ClientRow,
+    ConfigChangeRow,
     DockRow,
     OperatingWindowRow,
     ReasonCodeRow,
@@ -17,9 +18,11 @@ from qct.modules.yms.application.dto import (
     SiteRow,
 )
 from qct.modules.yms.domain.appointment import Appointment
+from qct.modules.yms.domain.config_impact import ActiveAppointmentImpact
 from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Dock
+from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
 from qct.modules.yms.domain.history import ScheduleChange, StatusChange
+from qct.modules.yms.domain.operating_window import OperatingWindow
 from qct.modules.yms.domain.slot import Slot
 
 
@@ -65,6 +68,99 @@ class CatalogReadModel(Protocol):
     def client_contacts(self, client_id: int) -> tuple[ClientContactRow, ...]: ...
 
     def reason_codes(self, action: str) -> tuple[ReasonCodeRow, ...]: ...
+
+    def last_config_changes(
+        self, site_id: int
+    ) -> dict[str, ConfigChangeRow | None]: ...
+
+
+class SiteSettingsRepository(Protocol):
+    def lock_site(self, site_id: int) -> SiteRow: ...
+
+    def assert_site_version(
+        self, site_id: int, expected_updated_at: datetime
+    ) -> SiteRow: ...
+
+    def replace_operating_windows(
+        self,
+        site_id: int,
+        windows: tuple[OperatingWindow, ...],
+        *,
+        actor_ref: str,
+    ) -> None: ...
+
+    def update_tolerances(
+        self,
+        site_id: int,
+        *,
+        late_tolerance_minutes: int,
+        no_show_after_minutes: int,
+        actor_ref: str,
+    ) -> SiteRow: ...
+
+    def add_closure(
+        self,
+        site_id: int,
+        *,
+        closed_on: date,
+        reason: str,
+        source: str,
+        actor_ref: str,
+    ) -> SiteClosureRow: ...
+
+    def remove_closure(self, site_id: int, closure_id: int) -> SiteClosureRow: ...
+
+    def add_closures_bulk(
+        self,
+        site_id: int,
+        items: tuple[tuple[date, str], ...],
+        *,
+        source: str,
+        actor_ref: str,
+    ) -> int: ...
+
+    def create_dock(
+        self,
+        site_id: int,
+        *,
+        code: str,
+        name: str,
+        kind: DockKind,
+        direction: DockDirection,
+        sort_order: int,
+        actor_ref: str,
+    ) -> DockRow: ...
+
+    def update_dock(
+        self,
+        site_id: int,
+        dock_id: int,
+        *,
+        name: str,
+        kind: DockKind,
+        direction: DockDirection,
+        sort_order: int,
+        is_active: bool,
+        out_of_service_note: str | None,
+        actor_ref: str,
+    ) -> DockRow: ...
+
+    def touch_site(self, site_id: int, *, actor_ref: str) -> SiteRow: ...
+
+    def log_change(
+        self,
+        site_id: int,
+        *,
+        section: str,
+        previous_value: dict,
+        new_value: dict,
+        actor_ref: str,
+        occurred_at: datetime,
+    ) -> None: ...
+
+    def future_active_appointments(
+        self, site_id: int, *, now: datetime
+    ) -> tuple[ActiveAppointmentImpact, ...]: ...
 
 
 class AppointmentReadModel(Protocol):

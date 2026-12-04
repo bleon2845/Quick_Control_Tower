@@ -21,8 +21,12 @@ from qct.modules.yms.application.scope import redact_detail
 from qct.modules.yms.domain.appointment import AppointmentSource
 from qct.modules.yms.domain.dock import Direction
 from qct.modules.yms.domain.errors import (
+    ActiveAppointmentsConflict,
     AppointmentNotFound,
+    ClosureNotFound,
+    ConfigVersionConflict,
     DockNotAvailable,
+    DockNotFound,
     InvalidSlot,
     SiteClosed,
     VersionConflict,
@@ -466,3 +470,256 @@ def test_client_other_appointment_404(app: FastAPI, monkeypatch: pytest.MonkeyPa
     )
     response = TestClient(app).get("/api/yms/appointments/APT-26-00099")
     assert response.status_code == 404
+
+
+def _configure_read_features() -> dict:
+    return {
+        "full_access": False,
+        "items": [
+            {
+                "page_key": "yms",
+                "feature_key": "view_board",
+                "can_read": True,
+                "can_write": False,
+            },
+            {
+                "page_key": "yms",
+                "feature_key": "configure",
+                "can_read": True,
+                "can_write": False,
+            },
+        ],
+    }
+
+
+def _configure_write_features() -> dict:
+    return {
+        "full_access": False,
+        "items": [
+            {
+                "page_key": "yms",
+                "feature_key": "view_board",
+                "can_read": True,
+                "can_write": False,
+            },
+            {
+                "page_key": "yms",
+                "feature_key": "configure",
+                "can_read": True,
+                "can_write": True,
+            },
+        ],
+    }
+
+
+def test_settings_forbidden_without_configure(app: FastAPI) -> None:
+    _auth(
+        app,
+        features={
+            "full_access": False,
+            "items": [
+                {
+                    "page_key": "yms",
+                    "feature_key": "view_board",
+                    "can_read": True,
+                    "can_write": False,
+                }
+            ],
+        },
+    )
+    response = TestClient(app).get("/api/yms/sites/1/settings")
+    assert response.status_code == 403
+
+
+def test_settings_read_only_cannot_write(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_configure_read_features())
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+    response = TestClient(app).put(
+        "/api/yms/sites/1/settings/tolerances",
+        json={
+            "late_tolerance_minutes": 20,
+            "no_show_after_minutes": 40,
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_settings_client_blocked_by_require_company(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(
+        app,
+        user_type="client",
+        client_shortname="LANDERS",
+        features=_configure_write_features(),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=True, client_id=10, client=None, hide_docks=True
+        ),
+    )
+
+    def factory():
+        from qct.modules.yms.application.scope import YmsForbidden
+
+        def handler(_cmd: object) -> object:
+            raise YmsForbidden("clients cannot view site settings")
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "get_site_settings_handler", factory)
+    response = TestClient(app).get("/api/yms/sites/1/settings")
+    assert response.status_code == 403
+
+
+def test_settings_active_appointments_409(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_configure_write_features())
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "update_weekly_hours_handler",
+        _raise_handler(ActiveAppointmentsConflict(("APT-26-00001", "APT-26-00002"))),
+    )
+    days = [
+        {
+            "weekday": day,
+            "is_working": day < 5,
+            "opens_at": "08:00" if day < 5 else None,
+            "closes_at": "15:00" if day < 5 else None,
+        }
+        for day in range(7)
+    ]
+    response = TestClient(app).put(
+        "/api/yms/sites/1/settings/weekly-hours",
+        json={
+            "days": days,
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+            "confirm": False,
+        },
+    )
+    assert response.status_code == 409
+    body = response.json()["detail"]
+    assert body["code"] == "active_appointments"
+    assert body["numbers"] == ["APT-26-00001", "APT-26-00002"]
+
+
+def test_settings_config_version_conflict(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_configure_write_features())
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "update_site_tolerances_handler",
+        _raise_handler(ConfigVersionConflict()),
+    )
+    response = TestClient(app).put(
+        "/api/yms/sites/1/settings/tolerances",
+        json={
+            "late_tolerance_minutes": 20,
+            "no_show_after_minutes": 40,
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+        },
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Someone changed this configuration. Reload."
+
+
+def test_settings_dock_and_closure_not_found_404(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_configure_write_features())
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "update_dock_settings_handler",
+        _raise_handler(DockNotFound("dock 99 not found")),
+    )
+    response = TestClient(app).patch(
+        "/api/yms/sites/1/settings/docks/99",
+        json={
+            "name": "X",
+            "kind": "dock",
+            "direction": "inbound",
+            "sort_order": 1,
+            "is_active": True,
+            "out_of_service_note": None,
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+            "confirm": False,
+        },
+    )
+    assert response.status_code == 404
+
+    monkeypatch.setattr(
+        yms_http,
+        "remove_closure_handler",
+        _raise_handler(ClosureNotFound("closure 99 not found")),
+    )
+    response = TestClient(app).request(
+        "DELETE",
+        "/api/yms/sites/1/settings/closures/99",
+        json={"expected_updated_at": "2026-12-01T12:00:00Z"},
+    )
+    assert response.status_code == 404
+
+
+def test_settings_import_holidays_active_appointments_409(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_configure_write_features())
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "import_us_holidays_handler",
+        _raise_handler(ActiveAppointmentsConflict(("APT-26-00088",))),
+    )
+    response = TestClient(app).post(
+        "/api/yms/sites/1/settings/us-holidays",
+        json={
+            "year": 2026,
+            "dates": ["2026-12-25"],
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+            "confirm": False,
+        },
+    )
+    assert response.status_code == 409
+    body = response.json()["detail"]
+    assert body["code"] == "active_appointments"
+    assert body["numbers"] == ["APT-26-00088"]

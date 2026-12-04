@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Plus,
+  Settings,
   Truck,
 } from "lucide-react";
 import { AppointmentDetailPanel } from "@/features/yms/components/AppointmentDetail";
@@ -87,6 +88,7 @@ export function YmsBoardPage() {
   const canCreate =
     hasFeature("yms", "create_request", { write: true }) ||
     hasFeature("yms", "create_confirmed", { write: true });
+  const canConfigure = hasFeature("yms", "configure");
 
   const dockCodeById = useMemo(() => {
     const map = new Map<number, string>();
@@ -238,6 +240,19 @@ export function YmsBoardPage() {
               ]}
               onChange={(id) => setScale(id as TimelineScale)}
             />
+            {canConfigure ? (
+              <Link
+                href={
+                  siteId
+                    ? `/platform/warehouse/yms/settings?site_id=${siteId}`
+                    : "/platform/warehouse/yms/settings"
+                }
+              >
+                <Button variant="secondary" icon={<Settings className="h-4 w-4" aria-hidden />}>
+                  {t("yms.board.settings")}
+                </Button>
+              </Link>
+            ) : null}
             {canCreate ? (
               <Link
                 href={

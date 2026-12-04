@@ -59,9 +59,54 @@ class SiteNotFound(YmsError):
     """El sitio YMS no existe."""
 
 
+class DockNotFound(YmsError):
+    """El muelle no existe en el sitio."""
+
+
+class ClosureNotFound(YmsError):
+    """El cierre no existe en el sitio."""
+
+
 class ClientRequired(YmsError):
     """El personal debe indicar client_id."""
 
 
 class SiteClosed(YmsError):
     """El sitio está cerrado ese día (festivo o cierre manual)."""
+
+
+class ActiveAppointmentsConflict(YmsError):
+    """Hay citas activas que chocan con el cambio de configuración."""
+
+    def __init__(self, numbers: tuple[str, ...], message: str | None = None) -> None:
+        self.numbers = numbers
+        super().__init__(
+            message
+            or (
+                "Active appointments would be affected: "
+                + ", ".join(numbers)
+            )
+        )
+
+
+class ConfigVersionConflict(YmsError):
+    """Otro actor cambió la configuración del sitio."""
+
+    def __init__(self) -> None:
+        super().__init__("Someone changed this configuration. Reload.")
+
+
+class ClosureAlreadyExists(YmsError):
+    """Ya hay un cierre en esa fecha para el sitio."""
+
+
+class DockCodeExists(YmsError):
+    """El código de muelle ya existe en el sitio."""
+
+
+class OutOfServiceNoteRequired(YmsError):
+    """Desactivar un muelle exige nota de fuera de servicio."""
+
+
+class InvalidConfig(YmsError):
+    """La configuración del sitio no es válida."""

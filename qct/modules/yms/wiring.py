@@ -5,21 +5,35 @@ from __future__ import annotations
 from qct.core.db.engine import get_engine
 from qct.core.db.schema_guard import SchemaMissingError, require_relations
 from qct.core.db.unit_of_work import SqlUnitOfWork
+from qct.modules.yms.application.commands.add_closure import AddClosureHandler
 from qct.modules.yms.application.commands.create_confirmed_appointment import (
     CreateConfirmedAppointmentHandler,
 )
+from qct.modules.yms.application.commands.create_dock_settings import CreateDockHandler
+from qct.modules.yms.application.commands.import_us_holidays import ImportUsHolidaysHandler
+from qct.modules.yms.application.commands.remove_closure import RemoveClosureHandler
 from qct.modules.yms.application.commands.request_appointment import (
     RequestAppointmentHandler,
+)
+from qct.modules.yms.application.commands.update_dock_settings import UpdateDockHandler
+from qct.modules.yms.application.commands.update_site_tolerances import (
+    UpdateSiteTolerancesHandler,
+)
+from qct.modules.yms.application.commands.update_weekly_hours import (
+    UpdateWeeklyHoursHandler,
 )
 from qct.modules.yms.application.queries.get_appointment import GetAppointmentHandler
 from qct.modules.yms.application.queries.get_available_slots import GetAvailableSlotsHandler
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoardHandler
+from qct.modules.yms.application.queries.get_site_settings import GetSiteSettingsHandler
 from qct.modules.yms.application.queries.list_catalog import (
     ListClientsHandler,
     ListDocksHandler,
     ListReasonCodesHandler,
     ListSitesHandler,
 )
+from qct.modules.yms.application.queries.preview_us_holidays import PreviewUsHolidaysHandler
+from qct.modules.yms.application.scope import ClientScope, YmsActor, resolve_client_scope
 from qct.modules.yms.infrastructure.read_models.appointment_read_model import (
     SqlAppointmentReadModel,
 )
@@ -27,7 +41,9 @@ from qct.modules.yms.infrastructure.read_models.catalog_read_model import SqlCat
 from qct.modules.yms.infrastructure.repositories.appointment_repository import (
     SqlAppointmentRepository,
 )
-from qct.modules.yms.application.scope import ClientScope, YmsActor, resolve_client_scope
+from qct.modules.yms.infrastructure.repositories.site_settings_repository import (
+    SqlSiteSettingsRepository,
+)
 from qct.modules.yms.infrastructure.schema_requirements import YMS
 
 
@@ -100,6 +116,55 @@ def create_confirmed_appointment_handler() -> CreateConfirmedAppointmentHandler:
     )
 
 
+def get_site_settings_handler() -> GetSiteSettingsHandler:
+    uow = _uow()
+    return GetSiteSettingsHandler(uow, SqlCatalogReadModel(uow))
+
+
+def preview_us_holidays_handler() -> PreviewUsHolidaysHandler:
+    uow = _uow()
+    return PreviewUsHolidaysHandler(uow, SqlCatalogReadModel(uow))
+
+
+def update_weekly_hours_handler() -> UpdateWeeklyHoursHandler:
+    uow = _uow()
+    return UpdateWeeklyHoursHandler(
+        uow, SqlCatalogReadModel(uow), SqlSiteSettingsRepository(uow)
+    )
+
+
+def update_site_tolerances_handler() -> UpdateSiteTolerancesHandler:
+    uow = _uow()
+    return UpdateSiteTolerancesHandler(uow, SqlSiteSettingsRepository(uow))
+
+
+def add_closure_handler() -> AddClosureHandler:
+    uow = _uow()
+    return AddClosureHandler(uow, SqlSiteSettingsRepository(uow))
+
+
+def remove_closure_handler() -> RemoveClosureHandler:
+    uow = _uow()
+    return RemoveClosureHandler(uow, SqlSiteSettingsRepository(uow))
+
+
+def import_us_holidays_handler() -> ImportUsHolidaysHandler:
+    uow = _uow()
+    return ImportUsHolidaysHandler(uow, SqlSiteSettingsRepository(uow))
+
+
+def create_dock_settings_handler() -> CreateDockHandler:
+    uow = _uow()
+    return CreateDockHandler(uow, SqlSiteSettingsRepository(uow))
+
+
+def update_dock_settings_handler() -> UpdateDockHandler:
+    uow = _uow()
+    return UpdateDockHandler(
+        uow, SqlCatalogReadModel(uow), SqlSiteSettingsRepository(uow)
+    )
+
+
 __all__ = [
     "SchemaMissingError",
     "list_sites_handler",
@@ -111,4 +176,13 @@ __all__ = [
     "get_appointment_handler",
     "request_appointment_handler",
     "create_confirmed_appointment_handler",
+    "get_site_settings_handler",
+    "preview_us_holidays_handler",
+    "update_weekly_hours_handler",
+    "update_site_tolerances_handler",
+    "add_closure_handler",
+    "remove_closure_handler",
+    "import_us_holidays_handler",
+    "create_dock_settings_handler",
+    "update_dock_settings_handler",
 ]

@@ -5,6 +5,9 @@ import type {
   AvailableSlot,
   CreateAppointmentBody,
   DockBoard,
+  SettingsSaved,
+  SiteSettings,
+  UsHolidayPreview,
   YmsClient,
   YmsDock,
   YmsSite,
@@ -16,17 +19,26 @@ const BASE = () => `${resolveApiBaseUrl()}/api/yms`;
 async function parseError(response: Response): Promise<YmsApiError> {
   let detail = response.statusText || "Request failed";
   let code: string | null = null;
+  let numbers: string[] = [];
   try {
     const body = (await response.json()) as { detail?: unknown };
     if (typeof body.detail === "string") {
       detail = body.detail;
     } else if (body.detail && typeof body.detail === "object") {
-      const obj = body.detail as { message?: string; code?: string; detail?: string };
+      const obj = body.detail as {
+        message?: string;
+        code?: string;
+        detail?: string;
+        numbers?: unknown;
+      };
       code = typeof obj.code === "string" ? obj.code : null;
       detail =
         (typeof obj.message === "string" && obj.message) ||
         (typeof obj.detail === "string" && obj.detail) ||
         detail;
+      if (Array.isArray(obj.numbers)) {
+        numbers = obj.numbers.map(String);
+      }
     } else if (Array.isArray(body.detail)) {
       detail = body.detail
         .map((item) => {
@@ -43,7 +55,7 @@ async function parseError(response: Response): Promise<YmsApiError> {
   if (response.status === 503) {
     detail = "Yard & Docks is not available yet.";
   }
-  return new YmsApiError(response.status, detail, code);
+  return new YmsApiError(response.status, detail, code, numbers);
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -56,9 +68,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function sendJson<T>(method: string, path: string, body: unknown): Promise<T> {
   const response = await fetch(`${BASE()}${path}`, {
-    method: "POST",
+    method,
     credentials: "include",
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
@@ -66,6 +78,10 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   });
   if (!response.ok) throw await parseError(response);
   return response.json() as Promise<T>;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  return sendJson<T>("POST", path, body);
 }
 
 export function getSites(signal?: AbortSignal): Promise<YmsSite[]> {
@@ -113,4 +129,59 @@ export function createRequest(body: CreateAppointmentBody): Promise<AppointmentC
 
 export function createAppointment(body: CreateAppointmentBody): Promise<AppointmentCreated> {
   return postJson<AppointmentCreated>("/appointments", body);
+}
+
+export function getSiteSettings(siteId: number, signal?: AbortSignal): Promise<SiteSettings> {
+  return getJson<SiteSettings>(`/sites/${siteId}/settings`, signal);
+}
+
+export function previewUsHolidays(
+  siteId: number,
+  year: number,
+  signal?: AbortSignal,
+): Promise<UsHolidayPreview[]> {
+  return getJson<UsHolidayPreview[]>(
+    `/sites/${siteId}/settings/us-holidays?year=${year}`,
+    signal,
+  );
+}
+
+export function updateWeeklyHours(siteId: number, body: unknown): Promise<SettingsSaved> {
+  return sendJson<SettingsSaved>("PUT", `/sites/${siteId}/settings/weekly-hours`, body);
+}
+
+export function updateTolerances(siteId: number, body: unknown): Promise<SettingsSaved> {
+  return sendJson<SettingsSaved>("PUT", `/sites/${siteId}/settings/tolerances`, body);
+}
+
+export function addClosure(siteId: number, body: unknown): Promise<SettingsSaved> {
+  return postJson<SettingsSaved>(`/sites/${siteId}/settings/closures`, body);
+}
+
+export function removeClosure(
+  siteId: number,
+  closureId: number,
+  body: unknown,
+): Promise<SettingsSaved> {
+  return sendJson<SettingsSaved>(
+    "DELETE",
+    `/sites/${siteId}/settings/closures/${closureId}`,
+    body,
+  );
+}
+
+export function importUsHolidays(siteId: number, body: unknown): Promise<SettingsSaved> {
+  return postJson<SettingsSaved>(`/sites/${siteId}/settings/us-holidays`, body);
+}
+
+export function createDockSettings(siteId: number, body: unknown): Promise<SettingsSaved> {
+  return postJson<SettingsSaved>(`/sites/${siteId}/settings/docks`, body);
+}
+
+export function updateDockSettings(
+  siteId: number,
+  dockId: number,
+  body: unknown,
+): Promise<SettingsSaved> {
+  return sendJson<SettingsSaved>("PATCH", `/sites/${siteId}/settings/docks/${dockId}`, body);
 }

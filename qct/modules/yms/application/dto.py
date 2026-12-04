@@ -24,6 +24,7 @@ class SiteRow:
     late_tolerance_minutes: int
     no_show_after_minutes: int
     is_active: bool
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,7 @@ class DockRow:
     out_of_service_note: str | None
     sort_order: int
     kind: DockKind = DockKind.DOCK
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +55,36 @@ class SiteClosureRow:
     closed_on: date
     reason: str
     source: str
+    id: int | None = None
+    created_at: datetime | None = None
+    created_by: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigChangeRow:
+    site_id: int
+    section: str
+    previous_value: dict
+    new_value: dict
+    occurred_at: datetime
+    actor_ref: str
+
+
+@dataclass(frozen=True, slots=True)
+class SiteSettingsResult:
+    site: SiteRow
+    windows: tuple[OperatingWindowRow, ...]
+    closures: tuple[SiteClosureRow, ...]
+    docks: tuple[DockRow, ...]
+    last_changes: dict[str, ConfigChangeRow | None]
+
+
+@dataclass(frozen=True, slots=True)
+class UsHolidayPreviewRow:
+    observed_on: date
+    name: str
+    already_exists: bool
+    is_past: bool
 
 
 @dataclass(frozen=True, slots=True)

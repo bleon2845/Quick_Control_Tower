@@ -208,12 +208,55 @@ export class YmsApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly detail: string;
+  readonly numbers: string[];
 
-  constructor(status: number, detail: string, code: string | null = null) {
+  constructor(
+    status: number,
+    detail: string,
+    code: string | null = null,
+    numbers: string[] = [],
+  ) {
     super(detail);
     this.name = "YmsApiError";
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.numbers = numbers;
   }
 }
+
+export type SiteSettings = {
+  site_id: number;
+  site_code: string;
+  site_name: string;
+  site_timezone: string;
+  late_tolerance_minutes: number;
+  no_show_after_minutes: number;
+  updated_at: string;
+  windows: { weekday: number; opens_at: string; closes_at: string }[];
+  closures: {
+    id: number;
+    closed_on: string;
+    reason: string;
+    source: string;
+    created_at: string | null;
+    created_by: string | null;
+  }[];
+  docks: YmsDock[];
+  last_changes: Record<
+    string,
+    { section: string; occurred_at: string; actor_ref: string } | null
+  >;
+};
+
+export type UsHolidayPreview = {
+  observed_on: string;
+  name: string;
+  already_exists: boolean;
+  is_past: boolean;
+};
+
+export type SettingsSaved = {
+  updated_at: string;
+  inserted?: number | null;
+};

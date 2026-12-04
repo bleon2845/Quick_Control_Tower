@@ -58,6 +58,8 @@ def _bootstrap_catalog(engine: Engine) -> None:
             "133_yms_schema.sql",
             "134_yms_feature_catalog.sql",
             "135_yms_dock_kind_and_closures.sql",
+            "137_yms_configure_href.sql",
+            "138_yms_config_audit.sql",
         ),
     )
 
@@ -159,6 +161,8 @@ def test_133_and_134_apply_twice(fresh_db: Engine) -> None:
             "133_yms_schema.sql",
             "134_yms_feature_catalog.sql",
             "135_yms_dock_kind_and_closures.sql",
+            "137_yms_configure_href.sql",
+            "138_yms_config_audit.sql",
         ),
     )
     reset_schema_guard_cache()

@@ -16,10 +16,22 @@ from qct.modules.yms.application.dto import (
     SiteRow,
 )
 from qct.modules.yms.domain.appointment import Appointment, AppointmentReference
+from qct.modules.yms.domain.config_impact import ActiveAppointmentImpact
 from qct.modules.yms.domain.conflicts import BookedSlot
 from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
-from qct.modules.yms.domain.errors import AppointmentNotFound, DockNotAvailable, VersionConflict
+from qct.modules.yms.domain.errors import (
+    AppointmentNotFound,
+    ClosureAlreadyExists,
+    ClosureNotFound,
+    ConfigVersionConflict,
+    DockCodeExists,
+    DockNotAvailable,
+    DockNotFound,
+    SiteNotFound,
+    VersionConflict,
+)
 from qct.modules.yms.domain.history import ScheduleChange, StatusChange
+from qct.modules.yms.domain.operating_window import OperatingWindow
 from qct.modules.yms.domain.site import SiteMode
 from qct.modules.yms.domain.slot import Slot
 from qct.modules.yms.domain.status import AppointmentStatus
@@ -85,6 +97,15 @@ class FakeCatalog:
     def reason_codes(self, action: str) -> tuple[ReasonCodeRow, ...]:
         return tuple(row for row in self.reasons if row.action == action)
 
+    def last_config_changes(self, site_id: int) -> dict[str, None]:
+        del site_id
+        return {
+            "weekly_hours": None,
+            "tolerances": None,
+            "closures": None,
+            "docks": None,
+        }
+
 
 @dataclass
 class FakeAppointmentRepo:
@@ -144,7 +165,12 @@ class FakeAppointmentRepo:
         )
 
 
-def sample_site(*, site_id: int = 1, active: bool = True) -> SiteRow:
+def sample_site(
+    *,
+    site_id: int = 1,
+    active: bool = True,
+    updated_at: datetime | None = None,
+) -> SiteRow:
     return SiteRow(
         id=site_id,
         code="MIA-FF",
@@ -154,6 +180,7 @@ def sample_site(*, site_id: int = 1, active: bool = True) -> SiteRow:
         late_tolerance_minutes=15,
         no_show_after_minutes=30,
         is_active=active,
+        updated_at=updated_at or datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc),
     )
 
 
@@ -197,3 +224,241 @@ def weekday_window(site_id: int, weekday: int, opens: str = "06:00", closes: str
         opens_at=time(oh, om),
         closes_at=time(ch, cm),
     )
+
+
+@dataclass
+class FakeSiteSettingsRepository:
+    catalog: FakeCatalog
+    active: list[ActiveAppointmentImpact] = field(default_factory=list)
+    logs: list[dict] = field(default_factory=list)
+    next_closure_id: int = 1
+    next_dock_id: int = 100
+
+    def lock_site(self, site_id: int) -> SiteRow:
+        for row in self.catalog.sites_rows:
+            if row.id == site_id:
+                return row
+        raise SiteNotFound(f"site {site_id} not found")
+
+    def assert_site_version(self, site_id: int, expected_updated_at: datetime) -> SiteRow:
+        site = self.lock_site(site_id)
+        if site.updated_at is None or site.updated_at != expected_updated_at:
+            raise ConfigVersionConflict()
+        return site
+
+    def replace_operating_windows(
+        self,
+        site_id: int,
+        windows: tuple[OperatingWindow, ...],
+        *,
+        actor_ref: str,
+    ) -> None:
+        del actor_ref
+        self.catalog.windows = [
+            row for row in self.catalog.windows if row.site_id != site_id
+        ]
+        self.catalog.windows.extend(
+            OperatingWindowRow(
+                site_id=site_id,
+                weekday=window.weekday,
+                opens_at=window.opens_at,
+                closes_at=window.closes_at,
+            )
+            for window in windows
+        )
+
+    def update_tolerances(
+        self,
+        site_id: int,
+        *,
+        late_tolerance_minutes: int,
+        no_show_after_minutes: int,
+        actor_ref: str,
+    ) -> SiteRow:
+        del actor_ref
+        updated: list[SiteRow] = []
+        for row in self.catalog.sites_rows:
+            if row.id == site_id:
+                updated.append(
+                    SiteRow(
+                        id=row.id,
+                        code=row.code,
+                        name=row.name,
+                        timezone=row.timezone,
+                        mode=row.mode,
+                        late_tolerance_minutes=late_tolerance_minutes,
+                        no_show_after_minutes=no_show_after_minutes,
+                        is_active=row.is_active,
+                        updated_at=row.updated_at,
+                    )
+                )
+            else:
+                updated.append(row)
+        self.catalog.sites_rows = updated
+        return self.lock_site(site_id)
+
+    def add_closure(
+        self,
+        site_id: int,
+        *,
+        closed_on: date,
+        reason: str,
+        source: str,
+        actor_ref: str,
+    ) -> SiteClosureRow:
+        for row in self.catalog.closures_rows:
+            if row.site_id == site_id and row.closed_on == closed_on:
+                raise ClosureAlreadyExists(f"closure already exists on {closed_on.isoformat()}")
+        row = SiteClosureRow(
+            id=self.next_closure_id,
+            site_id=site_id,
+            closed_on=closed_on,
+            reason=reason,
+            source=source,
+            created_at=datetime.now(timezone.utc),
+            created_by=actor_ref,
+        )
+        self.next_closure_id += 1
+        self.catalog.closures_rows.append(row)
+        return row
+
+    def remove_closure(self, site_id: int, closure_id: int) -> SiteClosureRow:
+        for index, row in enumerate(self.catalog.closures_rows):
+            if row.site_id == site_id and row.id == closure_id:
+                return self.catalog.closures_rows.pop(index)
+        raise ClosureNotFound(f"closure {closure_id} not found")
+
+    def add_closures_bulk(
+        self,
+        site_id: int,
+        items: tuple[tuple[date, str], ...],
+        *,
+        source: str,
+        actor_ref: str,
+    ) -> int:
+        inserted = 0
+        for closed_on, reason in items:
+            try:
+                self.add_closure(
+                    site_id,
+                    closed_on=closed_on,
+                    reason=reason,
+                    source=source,
+                    actor_ref=actor_ref,
+                )
+                inserted += 1
+            except ClosureAlreadyExists:
+                continue
+        return inserted
+
+    def create_dock(
+        self,
+        site_id: int,
+        *,
+        code: str,
+        name: str,
+        kind: DockKind,
+        direction: DockDirection,
+        sort_order: int,
+        actor_ref: str,
+    ) -> DockRow:
+        del actor_ref
+        for row in self.catalog.docks_rows:
+            if row.site_id == site_id and row.code == code:
+                raise DockCodeExists(f"dock code {code!r} already exists")
+        row = DockRow(
+            id=self.next_dock_id,
+            site_id=site_id,
+            code=code,
+            name=name,
+            direction=direction,
+            is_active=True,
+            out_of_service_note=None,
+            sort_order=sort_order,
+            kind=kind,
+        )
+        self.next_dock_id += 1
+        self.catalog.docks_rows.append(row)
+        return row
+
+    def update_dock(
+        self,
+        site_id: int,
+        dock_id: int,
+        *,
+        name: str,
+        kind: DockKind,
+        direction: DockDirection,
+        sort_order: int,
+        is_active: bool,
+        out_of_service_note: str | None,
+        actor_ref: str,
+    ) -> DockRow:
+        del actor_ref
+        for index, row in enumerate(self.catalog.docks_rows):
+            if row.site_id == site_id and row.id == dock_id:
+                updated = DockRow(
+                    id=row.id,
+                    site_id=row.site_id,
+                    code=row.code,
+                    name=name,
+                    direction=direction,
+                    is_active=is_active,
+                    out_of_service_note=out_of_service_note,
+                    sort_order=sort_order,
+                    kind=kind,
+                )
+                self.catalog.docks_rows[index] = updated
+                return updated
+        raise DockNotFound(f"dock {dock_id} not found for site {site_id}")
+
+    def touch_site(self, site_id: int, *, actor_ref: str) -> SiteRow:
+        del actor_ref
+        bumped = datetime.now(timezone.utc)
+        updated: list[SiteRow] = []
+        for row in self.catalog.sites_rows:
+            if row.id == site_id:
+                updated.append(
+                    SiteRow(
+                        id=row.id,
+                        code=row.code,
+                        name=row.name,
+                        timezone=row.timezone,
+                        mode=row.mode,
+                        late_tolerance_minutes=row.late_tolerance_minutes,
+                        no_show_after_minutes=row.no_show_after_minutes,
+                        is_active=row.is_active,
+                        updated_at=bumped,
+                    )
+                )
+            else:
+                updated.append(row)
+        self.catalog.sites_rows = updated
+        return self.lock_site(site_id)
+
+    def log_change(
+        self,
+        site_id: int,
+        *,
+        section: str,
+        previous_value: dict,
+        new_value: dict,
+        actor_ref: str,
+        occurred_at: datetime,
+    ) -> None:
+        self.logs.append(
+            {
+                "site_id": site_id,
+                "section": section,
+                "previous_value": previous_value,
+                "new_value": new_value,
+                "actor_ref": actor_ref,
+                "occurred_at": occurred_at,
+            }
+        )
+
+    def future_active_appointments(
+        self, site_id: int, *, now: datetime
+    ) -> tuple[ActiveAppointmentImpact, ...]:
+        del site_id, now
+        return tuple(self.active)

@@ -10,6 +10,7 @@ from qct.core.db.unit_of_work import SqlUnitOfWork
 from qct.modules.yms.application.dto import (
     ClientContactRow,
     ClientRow,
+    ConfigChangeRow,
     DockRow,
     OperatingWindowRow,
     ReasonCodeRow,
@@ -19,10 +20,12 @@ from qct.modules.yms.application.dto import (
 from qct.modules.yms.domain.dock import DockDirection, DockKind
 from qct.modules.yms.domain.site import SiteMode
 
+_SECTIONS = ("weekly_hours", "tolerances", "closures", "docks")
+
 _SITES = text(
     """
     SELECT id, code, name, timezone, mode,
-           late_tolerance_minutes, no_show_after_minutes, is_active
+           late_tolerance_minutes, no_show_after_minutes, is_active, updated_at
     FROM yms.site
     WHERE deleted_at IS NULL
       AND (:active_only = FALSE OR is_active = TRUE)
@@ -33,7 +36,7 @@ _SITES = text(
 _DOCKS = text(
     """
     SELECT id, site_id, code, name, direction, is_active, out_of_service_note,
-           sort_order, kind
+           sort_order, kind, updated_at
     FROM yms.dock
     WHERE site_id = :site_id
     ORDER BY CASE WHEN kind = 'ramp' THEN 1 ELSE 0 END, sort_order, code
@@ -51,12 +54,22 @@ _WINDOWS = text(
 
 _CLOSURES = text(
     """
-    SELECT site_id, closed_on, reason, source
+    SELECT id, site_id, closed_on, reason, source, created_at, created_by
     FROM yms.site_closure
     WHERE site_id = :site_id
       AND closed_on >= :from_day
       AND closed_on <= :to_day
     ORDER BY closed_on
+    """
+)
+
+_LAST_CONFIG = text(
+    """
+    SELECT DISTINCT ON (section)
+           site_id, section, previous_value, new_value, occurred_at, actor_ref
+    FROM yms.config_change_log
+    WHERE site_id = :site_id
+    ORDER BY section, occurred_at DESC, id DESC
     """
 )
 
@@ -106,19 +119,7 @@ class SqlCatalogReadModel:
 
     def sites(self, *, active_only: bool = True) -> tuple[SiteRow, ...]:
         rows = self._uow.connection.execute(_SITES, {"active_only": active_only}).all()
-        return tuple(
-            SiteRow(
-                id=int(row.id),
-                code=str(row.code),
-                name=str(row.name),
-                timezone=str(row.timezone),
-                mode=SiteMode(row.mode),
-                late_tolerance_minutes=int(row.late_tolerance_minutes),
-                no_show_after_minutes=int(row.no_show_after_minutes),
-                is_active=bool(row.is_active),
-            )
-            for row in rows
-        )
+        return tuple(self._site_row(row) for row in rows)
 
     def docks(self, site_id: int) -> tuple[DockRow, ...]:
         rows = self._uow.connection.execute(_DOCKS, {"site_id": site_id}).all()
@@ -133,6 +134,7 @@ class SqlCatalogReadModel:
                 out_of_service_note=row.out_of_service_note,
                 sort_order=int(row.sort_order),
                 kind=DockKind(row.kind),
+                updated_at=row.updated_at,
             )
             for row in rows
         )
@@ -158,13 +160,35 @@ class SqlCatalogReadModel:
         ).all()
         return tuple(
             SiteClosureRow(
+                id=int(row.id),
                 site_id=int(row.site_id),
                 closed_on=row.closed_on,
                 reason=str(row.reason),
                 source=str(row.source),
+                created_at=row.created_at,
+                created_by=row.created_by,
             )
             for row in rows
         )
+
+    def last_config_changes(
+        self, site_id: int
+    ) -> dict[str, ConfigChangeRow | None]:
+        rows = self._uow.connection.execute(
+            _LAST_CONFIG, {"site_id": site_id}
+        ).all()
+        found = {
+            str(row.section): ConfigChangeRow(
+                site_id=int(row.site_id),
+                section=str(row.section),
+                previous_value=dict(row.previous_value or {}),
+                new_value=dict(row.new_value or {}),
+                occurred_at=row.occurred_at,
+                actor_ref=str(row.actor_ref),
+            )
+            for row in rows
+        }
+        return {section: found.get(section) for section in _SECTIONS}
 
     def clients(self, *, active_only: bool = True) -> tuple[ClientRow, ...]:
         rows = self._uow.connection.execute(_CLIENTS, {"active_only": active_only}).all()
@@ -201,6 +225,20 @@ class SqlCatalogReadModel:
                 is_active=bool(row.is_active),
             )
             for row in rows
+        )
+
+    @staticmethod
+    def _site_row(row: object) -> SiteRow:
+        return SiteRow(
+            id=int(row.id),
+            code=str(row.code),
+            name=str(row.name),
+            timezone=str(row.timezone),
+            mode=SiteMode(row.mode),
+            late_tolerance_minutes=int(row.late_tolerance_minutes),
+            no_show_after_minutes=int(row.no_show_after_minutes),
+            is_active=bool(row.is_active),
+            updated_at=row.updated_at,
         )
 
     @staticmethod
