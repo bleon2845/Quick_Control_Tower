@@ -31,6 +31,14 @@ LATE_TOLERANCE_MINUTES = 15
 NO_SHOW_AFTER_MINUTES = 30
 
 
+class AppointmentSource(str, Enum):
+    MANUAL = "manual"
+    FILE = "file"
+    EMAIL_AGENT = "email_agent"
+    CLIENT_PORTAL = "client_portal"
+    MINTSOFT = "mintsoft"
+
+
 class _UnsetType:
     __slots__ = ()
 
@@ -100,7 +108,7 @@ class Appointment:
     driver_phone: str | None
     expected_pallets: int | None
     expected_cartons: int | None
-    source: str
+    source: AppointmentSource
     source_ref: str | None
     arrived_late: bool
     arrived_at: datetime | None
@@ -141,7 +149,7 @@ class Appointment:
         driver_phone: str | None = None,
         expected_pallets: int | None = None,
         expected_cartons: int | None = None,
-        source: str = "manual",
+        source: AppointmentSource = AppointmentSource.MANUAL,
         source_ref: str | None = None,
         direction: Direction = Direction.INBOUND,
         at: datetime,
@@ -214,7 +222,7 @@ class Appointment:
         driver_phone: str | None = None,
         expected_pallets: int | None = None,
         expected_cartons: int | None = None,
-        source: str = "manual",
+        source: AppointmentSource = AppointmentSource.MANUAL,
         source_ref: str | None = None,
         direction: Direction = Direction.INBOUND,
         at: datetime,

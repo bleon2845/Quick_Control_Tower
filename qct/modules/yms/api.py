@@ -8,12 +8,14 @@ from qct.modules.yms.domain.appointment import (
     UNSET,
     Appointment,
     AppointmentReference,
+    AppointmentSource,
     ReferenceType,
 )
 from qct.modules.yms.domain.conflicts import BookedSlot, ensure_dock_free, find_conflicts
 from qct.modules.yms.domain.contact import EmailAddress, merge_recipients
 from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
 from qct.modules.yms.domain.errors import (
+    AppointmentNotFound,
     DirectionNotEnabled,
     DockNotAvailable,
     InvalidEmail,
@@ -24,6 +26,7 @@ from qct.modules.yms.domain.errors import (
     NothingToRevert,
     OutsideOperatingWindow,
     ReasonRequired,
+    VersionConflict,
     YmsError,
 )
 from qct.modules.yms.domain.history import (
@@ -54,7 +57,9 @@ __all__ = [
     "ActorKind",
     "Appointment",
     "AppointmentAction",
+    "AppointmentNotFound",
     "AppointmentReference",
+    "AppointmentSource",
     "AppointmentStatus",
     "BookedSlot",
     "Direction",
@@ -84,6 +89,7 @@ __all__ = [
     "TERMINAL_STATUSES",
     "UNSET",
     "VIEW_GRANULARITIES",
+    "VersionConflict",
     "YmsError",
     "ReasonRequired",
     "Slot",

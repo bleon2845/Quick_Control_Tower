@@ -88,18 +88,42 @@ Tolerancias por defecto en dominio (sobreescribibles por parámetro; luego saldr
 
 Bandeja de solicitudes, carga por archivo, portal del cliente, configuración YMS, pantalla de permisos, Outbox y correos, Mintsoft (leer/crear ASN), agente de correo, CCTV (actor `device`, placa con confianza), KPI en analytics, mapa 3D, ejecución UI de approve/reject/reschedule/check-in/dock/complete/no-show/revert.
 
-## 9. Código
+## 9. Base de datos (Fase B)
+
+Esquema `yms` en `scripts/133_yms_schema.sql` (idempotente). Catálogo de features en `134_yms_feature_catalog.sql`. Semilla de sitios y muelles: `135` (pendiente de datos de Operaciones).
+
+| Tabla | Rol |
+|---|---|
+| `yms.site` | Sitio (timezone ET, modo mintsoft_wms/crossdock, tolerancias late/no-show) |
+| `yms.dock` | Muelle por sitio (`inbound`/`outbound`/`both`); UNIQUE `(site_id, id)` para FK compuesta |
+| `yms.operating_window` | Una ventana por día de la semana (0=lun … 6=dom) |
+| `yms.reason_code` | Motivos por acción (reject, cancel, reschedule, mark_no_show, revert) |
+| `yms.client` | Cliente YMS; `shortname` = `client_shortname` del usuario; `mintsoft_client_id` sin FK |
+| `yms.client_contact` | Contactos con email en minúsculas |
+| `yms.appointment` | Cita; número `APT-YY-NNNNN`; borrado lógico; `version` optimista; FK compuestas `(site_id, suggested_dock_id)` y `(site_id, dock_id)` → `yms.dock` (MATCH SIMPLE) |
+| `yms.appointment_reference` | Referencias asn/po/bl/booking/container |
+| `yms.appointment_status_log` | Append-only (trigger prohíbe UPDATE/DELETE); FK a reason_code |
+| `yms.appointment_schedule_change` | Append-only; historial de reprogramaciones |
+| `yms.appointment_number_counter` | Contador por año (`year` PK) |
+
+Año del número: el de la creación en `America/New_York`. Lo calcula quien llama a `AppointmentRepository.next_number(year)` (no el repositorio).
+
+`AppointmentRepository.get` lanza `AppointmentNotFound` si el número no existe o está borrado. Los read models (`SqlCatalogReadModel`, `SqlAppointmentReadModel`) reciben `SqlUnitOfWork` y usan `uow.connection`, como warehouse.
+
+Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser NULL: `view_board` → `/platform/warehouse/yms`, `create_request` → `/platform/warehouse/yms/new`, el resto de features de acción → `/platform/warehouse/yms` (misma ruta de tablero; la UI filtra por permiso, no por href).
+
+## 10. Código
 
 | Capa | Ruta |
 |---|---|
 | Dominio | `qct/modules/yms/domain/` |
 | Aplicación | `qct/modules/yms/application/` |
-| Infraestructura | `qct/modules/yms/infrastructure/` |
+| Infraestructura | `qct/modules/yms/infrastructure/` (repos y read models sobre UoW) |
 | HTTP | `qct/modules/yms/interface/http.py` (prefijo `/yms`) |
 | Frontend | `web/src/features/yms/` |
-| SQL | `scripts/133_yms_schema.sql`, `134_yms_feature_catalog.sql` |
+| SQL | `scripts/133_yms_schema.sql`, `134_yms_feature_catalog.sql` (seed sitios: 135, pendiente) |
 
-## 10. Patrones de UI
+## 11. Patrones de UI
 
 - **Estado de la cita**, mismos colores en agenda, lista, tablet y mapa 3D:
   - `requested`: info, borde punteado;

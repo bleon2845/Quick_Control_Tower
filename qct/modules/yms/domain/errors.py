@@ -45,3 +45,11 @@ class InvalidTimeline(YmsError):
 
 class NothingToRevert(YmsError):
     """No hay un paso anterior al que volver."""
+
+
+class VersionConflict(YmsError):
+    """La versión esperada no coincide (otro actor cambió la cita)."""
+
+
+class AppointmentNotFound(YmsError):
+    """La cita no existe o está borrada lógicamente."""

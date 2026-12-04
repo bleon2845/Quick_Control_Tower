@@ -1,0 +1,736 @@
+"""Esquema yms, catálogo de features y repositorio (solo test-db)."""
+
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from qct.core.db.schema_guard import reset_schema_guard_cache
+from qct.core.db.unit_of_work import SqlUnitOfWork
+from qct.modules.yms.domain.appointment import (
+    Appointment,
+    AppointmentReference,
+    AppointmentSource,
+    ReferenceType,
+)
+from qct.modules.yms.domain.dock import Direction
+from qct.modules.yms.domain.errors import (
+    AppointmentNotFound,
+    DockNotAvailable,
+    VersionConflict,
+)
+from qct.modules.yms.domain.history import ActorKind, StatusChange
+from qct.modules.yms.domain.slot import Slot
+from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
+from qct.modules.yms.infrastructure.read_models.appointment_read_model import (
+    SqlAppointmentReadModel,
+)
+from qct.modules.yms.infrastructure.repositories.appointment_repository import (
+    SqlAppointmentRepository,
+)
+from qct.modules.yms.infrastructure.schema_requirements import require_yms_relations
+from tests.integration.db import execute_sql_file
+
+_ROOT = Path(__file__).resolve().parents[2]
+_SCRIPTS = _ROOT / "scripts"
+
+pytestmark = pytest.mark.integration
+
+_AT = datetime(2026, 12, 3, 18, 0, tzinfo=timezone.utc)
+
+
+def _apply(engine: Engine, names: tuple[str, ...]) -> None:
+    for name in names:
+        execute_sql_file(engine, _SCRIPTS / name)
+
+
+def _bootstrap_catalog(engine: Engine) -> None:
+    _apply(
+        engine,
+        (
+            "042_app_auth.sql",
+            "071_app_user_features.sql",
+            "133_yms_schema.sql",
+            "134_yms_feature_catalog.sql",
+        ),
+    )
+
+
+def _seed_site_client(engine: Engine) -> tuple[int, int, int, int]:
+    with engine.begin() as conn:
+        site_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.site (code, name, mode)
+                VALUES ('MIA-FF', 'Miami Fulfillment', 'mintsoft_wms')
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+        dock_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.dock (site_id, code, name, direction, sort_order)
+                VALUES (:site_id, 'D-01', 'Dock 1', 'inbound', 1)
+                RETURNING id
+                """
+            ),
+            {"site_id": site_id},
+        ).scalar_one()
+        dock_b = conn.execute(
+            text(
+                """
+                INSERT INTO yms.dock (site_id, code, name, direction, sort_order)
+                VALUES (:site_id, 'D-02', 'Dock 2', 'inbound', 2)
+                RETURNING id
+                """
+            ),
+            {"site_id": site_id},
+        ).scalar_one()
+        conn.execute(
+            text(
+                """
+                INSERT INTO yms.operating_window (site_id, weekday, opens_at, closes_at)
+                VALUES (:site_id, 3, :opens, :closes)
+                """
+            ),
+            {"site_id": site_id, "opens": time(6, 0), "closes": time(18, 0)},
+        )
+        client_a = conn.execute(
+            text(
+                """
+                INSERT INTO yms.client (shortname, name)
+                VALUES ('LANDERS', 'Landers')
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+        client_b = conn.execute(
+            text(
+                """
+                INSERT INTO yms.client (shortname, name)
+                VALUES ('INCAMETAL', 'Incametal')
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+    return int(site_id), int(dock_id), int(client_a), int(client_b)
+
+
+def _slot(start: datetime | None = None, minutes: int = 60) -> Slot:
+    begin = start or _AT
+    return Slot(start_utc=begin, end_utc=begin + timedelta(minutes=minutes))
+
+
+def _make_confirmed(
+    *,
+    number: str,
+    site_id: int,
+    client_id: int,
+    dock_id: int,
+    slot: Slot | None = None,
+) -> tuple[Appointment, StatusChange]:
+    return Appointment.create_confirmed(
+        number=number,
+        site_id=site_id,
+        client_id=client_id,
+        slot=slot or _slot(),
+        suggested_dock_id=dock_id,
+        references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
+        notify_emails=("ops@example.com",),
+        source=AppointmentSource.MANUAL,
+        at=_AT,
+        actor_kind=ActorKind.USER,
+        actor_ref="user:1",
+    )
+
+
+def test_133_and_134_apply_twice(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    _apply(fresh_db, ("133_yms_schema.sql", "134_yms_feature_catalog.sql"))
+    reset_schema_guard_cache()
+    require_yms_relations(fresh_db)
+    with fresh_db.connect() as conn:
+        assert conn.execute(text("SELECT to_regclass('yms.appointment')")).scalar_one()
+        n = conn.execute(
+            text("SELECT count(*) FROM app_feature_catalog WHERE page_key = 'yms'")
+        ).scalar_one()
+        assert n == 14
+
+
+def test_checks_and_immutability(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_id, client_id, _ = _seed_site_client(fresh_db)
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, source, version, last_event_at
+                    ) VALUES (
+                        'APT-26-00001', :site_id, :client_id, 'inbound', 'bogus',
+                        :start_at, :end_at, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(hours=1),
+                },
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, source, version, last_event_at
+                    ) VALUES (
+                        'BAD-NUMBER', :site_id, :client_id, 'inbound', 'confirmed',
+                        :start_at, :end_at, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(hours=1),
+                },
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, source, version, last_event_at
+                    ) VALUES (
+                        'APT-26-00001', :site_id, :client_id, 'inbound', 'confirmed',
+                        :start_at, :end_at, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(minutes=20),
+                },
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.client_contact (client_id, email)
+                    VALUES (:client_id, 'Ops@Example.COM')
+                    """
+                ),
+                {"client_id": client_id},
+            )
+
+    with fresh_db.begin() as conn:
+        appt_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment (
+                    number, site_id, client_id, direction, status,
+                    start_at, end_at, source, version, last_event_at
+                ) VALUES (
+                    'APT-26-00001', :site_id, :client_id, 'inbound', 'confirmed',
+                    :start_at, :end_at, 'manual', 1, :start_at
+                )
+                RETURNING id
+                """
+            ),
+            {
+                "site_id": site_id,
+                "client_id": client_id,
+                "start_at": _AT,
+                "end_at": _AT + timedelta(hours=1),
+            },
+        ).scalar_one()
+        log_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment_status_log (
+                    appointment_id, from_status, to_status, action,
+                    occurred_at, actor_kind, is_revert
+                ) VALUES (
+                    :appointment_id, NULL, 'confirmed', 'create',
+                    :occurred_at, 'user', FALSE
+                )
+                RETURNING id
+                """
+            ),
+            {"appointment_id": appt_id, "occurred_at": _AT},
+        ).scalar_one()
+        sched_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment_schedule_change (
+                    appointment_id, previous_start, previous_end, new_start, new_end,
+                    reason_code, occurred_at, actor_kind
+                ) VALUES (
+                    :appointment_id, :start_at, :end_at, :start_at, :end_at,
+                    'other', :occurred_at, 'user'
+                )
+                RETURNING id
+                """
+            ),
+            {
+                "appointment_id": appt_id,
+                "start_at": _AT,
+                "end_at": _AT + timedelta(hours=1),
+                "occurred_at": _AT,
+            },
+        ).scalar_one()
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(DBAPIError):
+            conn.execute(
+                text("UPDATE yms.appointment_status_log SET comment = 'x' WHERE id = :id"),
+                {"id": log_id},
+            )
+    with fresh_db.begin() as conn:
+        with pytest.raises(DBAPIError):
+            conn.execute(
+                text("DELETE FROM yms.appointment_status_log WHERE id = :id"),
+                {"id": log_id},
+            )
+    with fresh_db.begin() as conn:
+        with pytest.raises(DBAPIError):
+            conn.execute(
+                text("UPDATE yms.appointment_schedule_change SET comment = 'x' WHERE id = :id"),
+                {"id": sched_id},
+            )
+    with fresh_db.begin() as conn:
+        with pytest.raises(DBAPIError):
+            conn.execute(
+                text("DELETE FROM yms.appointment_schedule_change WHERE id = :id"),
+                {"id": sched_id},
+            )
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text("DELETE FROM yms.appointment WHERE id = :id"),
+                {"id": appt_id},
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment_status_log (
+                        appointment_id, from_status, to_status, action, reason_code,
+                        occurred_at, actor_kind, is_revert
+                    ) VALUES (
+                        :appointment_id, 'confirmed', 'rejected', 'confirm', 'other',
+                        :occurred_at, 'user', FALSE
+                    )
+                    """
+                ),
+                {"appointment_id": appt_id, "occurred_at": _AT + timedelta(minutes=1)},
+            )
+
+
+def test_134_features_only_catalog(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    with fresh_db.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT feature_key, admin_only, allow_write, href
+                FROM app_feature_catalog
+                WHERE page_key = 'yms'
+                ORDER BY sort_order
+                """
+            )
+        ).all()
+        assert len(rows) == 14
+        assert all(row.admin_only is False for row in rows)
+        assert rows[0].feature_key == "view_board"
+        assert rows[0].allow_write is False
+        assert rows[0].href == "/platform/warehouse/yms"
+        assert rows[1].feature_key == "create_request"
+        assert rows[1].href == "/platform/warehouse/yms/new"
+        access = conn.execute(text("SELECT count(*) FROM app_user_feature_access")).scalar_one()
+        assert access == 0
+
+
+def test_repository_add_get_number_save_booked(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_id, client_id, _ = _seed_site_client(fresh_db)
+    uow = SqlUnitOfWork(engine=fresh_db)
+    with uow as tx:
+        repo = SqlAppointmentRepository(tx)
+        assert repo.next_number(2026) == "APT-26-00001"
+        assert repo.next_number(2026) == "APT-26-00002"
+        assert repo.next_number(2027) == "APT-27-00001"
+
+        appt, change = _make_confirmed(
+            number="APT-26-00010",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_id,
+        )
+        appt_id = repo.add(appt, change)
+        assert appt_id > 0
+        loaded, history = repo.get("APT-26-00010")
+        assert loaded.number == "APT-26-00010"
+        assert loaded.notify_emails == ("ops@example.com",)
+        assert len(loaded.references) == 1
+        assert history[0].action is AppointmentAction.CREATE
+
+        expected = loaded.version
+        updated, status_change, schedule = loaded.reschedule(
+            new_slot=_slot(_AT + timedelta(hours=2)),
+            reason_code="carrier_delay",
+            comment="moved",
+            at=_AT + timedelta(minutes=5),
+            actor_kind=ActorKind.USER,
+            actor_ref="user:1",
+            suggested_dock_id=dock_id,
+        )
+        repo.save(
+            updated,
+            expected_version=expected,
+            change=status_change,
+            schedule_change=schedule,
+        )
+        again, _ = repo.get("APT-26-00010")
+        assert again.reschedule_count == 1
+
+        with pytest.raises(VersionConflict):
+            repo.save(
+                again,
+                expected_version=expected,
+                change=status_change,
+            )
+
+        # Cancelled / deleted / requested without dock are ignored by booked_slots.
+        cancelled, cancel_change = again.cancel(
+            reason_code="other",
+            comment=None,
+            at=_AT + timedelta(minutes=10),
+            actor_kind=ActorKind.USER,
+            actor_ref="user:1",
+        )
+        repo.save(cancelled, expected_version=again.version, change=cancel_change)
+
+        req, req_change = Appointment.request(
+            number="APT-26-00011",
+            site_id=site_id,
+            client_id=client_id,
+            slot=_slot(_AT + timedelta(hours=4)),
+            at=_AT + timedelta(minutes=11),
+            actor_kind=ActorKind.USER,
+            actor_ref="user:1",
+        )
+        repo.add(req, req_change)
+
+        other, other_change = _make_confirmed(
+            number="APT-26-00012",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_id,
+            slot=_slot(_AT + timedelta(hours=6)),
+        )
+        other_id = repo.add(other, other_change)
+        tx.connection.execute(
+            text("UPDATE yms.appointment SET deleted_at = now() WHERE id = :id"),
+            {"id": other_id},
+        )
+
+        active, active_change = _make_confirmed(
+            number="APT-26-00013",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_id,
+            slot=_slot(_AT + timedelta(hours=8)),
+        )
+        repo.add(active, active_change)
+
+        booked = repo.booked_slots(
+            dock_id, _slot(_AT, minutes=24 * 60)
+        )
+        numbers = {item.appointment_number for item in booked}
+        assert "APT-26-00013" in numbers
+        assert "APT-26-00010" not in numbers  # cancelled
+        assert "APT-26-00011" not in numbers  # requested without dock
+        assert "APT-26-00012" not in numbers  # soft-deleted
+
+
+def test_lock_dock_blocks_second_connection(fresh_db: Engine) -> None:
+    from types import SimpleNamespace
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_id, _, _ = _seed_site_client(fresh_db)
+
+    # El fixture usa pool_size=1; hace falta un engine por conexión.
+    # Pasar el URL object (no str) para no perder la contraseña enmascarada.
+    engine_a = create_engine(fresh_db.url, poolclass=NullPool)
+    engine_b = create_engine(fresh_db.url, poolclass=NullPool)
+    try:
+        with engine_a.connect() as conn_a:
+            tx_a = conn_a.begin()
+            try:
+                repo_a = SqlAppointmentRepository(SimpleNamespace(connection=conn_a))  # type: ignore[arg-type]
+                locked = repo_a.lock_dock(site_id, dock_id)
+                assert locked.id == dock_id
+
+                with engine_b.connect() as conn_b:
+                    tx_b = conn_b.begin()
+                    try:
+                        conn_b.execute(text("SET LOCAL lock_timeout = '1s'"))
+                        repo_b = SqlAppointmentRepository(
+                            SimpleNamespace(connection=conn_b)  # type: ignore[arg-type]
+                        )
+                        with pytest.raises(DBAPIError):
+                            repo_b.lock_dock(site_id, dock_id)
+                    finally:
+                        tx_b.rollback()
+            finally:
+                tx_a.rollback()
+
+        with SqlUnitOfWork(engine=fresh_db) as tx:
+            repo = SqlAppointmentRepository(tx)
+            dock = repo.lock_dock(site_id, dock_id)
+            assert dock.id == dock_id
+            with pytest.raises(DockNotAvailable):
+                repo.lock_dock(site_id, 999999)
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
+
+
+def test_read_models_filter_by_client(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_id, client_a, client_b = _seed_site_client(fresh_db)
+    with SqlUnitOfWork(engine=fresh_db) as tx:
+        repo = SqlAppointmentRepository(tx)
+        a, ca = _make_confirmed(
+            number="APT-26-00020",
+            site_id=site_id,
+            client_id=client_a,
+            dock_id=dock_id,
+        )
+        b, cb = _make_confirmed(
+            number="APT-26-00021",
+            site_id=site_id,
+            client_id=client_b,
+            dock_id=dock_id,
+            slot=_slot(_AT + timedelta(hours=2)),
+        )
+        repo.add(a, ca)
+        repo.add(b, cb)
+
+        reads = SqlAppointmentReadModel(tx)
+        board_a = reads.board(
+            site_id, _AT - timedelta(hours=1), _AT + timedelta(days=1), client_a
+        )
+        assert {row.number for row in board_a} == {"APT-26-00020"}
+        assert reads.detail("APT-26-00021", client_a) is None
+        detail_b = reads.detail("APT-26-00021", client_b)
+        assert detail_b is not None
+        assert detail_b.number == "APT-26-00021"
+
+
+def test_composite_dock_fk_and_start_alignment(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, _dock_id, client_id, _ = _seed_site_client(fresh_db)
+    with fresh_db.begin() as conn:
+        other_site = conn.execute(
+            text(
+                """
+                INSERT INTO yms.site (code, name, mode)
+                VALUES ('MIA-XD', 'Miami Crossdock', 'crossdock')
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+        foreign_dock = conn.execute(
+            text(
+                """
+                INSERT INTO yms.dock (site_id, code, name, direction, sort_order)
+                VALUES (:site_id, 'X-01', 'Foreign', 'inbound', 1)
+                RETURNING id
+                """
+            ),
+            {"site_id": other_site},
+        ).scalar_one()
+
+    misaligned = datetime(2026, 12, 3, 15, 7, tzinfo=timezone.utc)
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, suggested_dock_id, source, version, last_event_at
+                    ) VALUES (
+                        'APT-26-00030', :site_id, :client_id, 'inbound', 'confirmed',
+                        :start_at, :end_at, :dock_id, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "dock_id": foreign_dock,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(hours=1),
+                },
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, dock_id, source, version, last_event_at
+                    ) VALUES (
+                        'APT-26-00031', :site_id, :client_id, 'inbound', 'confirmed',
+                        :start_at, :end_at, :dock_id, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "dock_id": foreign_dock,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(hours=1),
+                },
+            )
+
+    with fresh_db.begin() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO yms.appointment (
+                        number, site_id, client_id, direction, status,
+                        start_at, end_at, source, version, last_event_at
+                    ) VALUES (
+                        'APT-26-00032', :site_id, :client_id, 'inbound', 'confirmed',
+                        :start_at, :end_at, 'manual', 1, :start_at
+                    )
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "start_at": misaligned,
+                    "end_at": misaligned + timedelta(minutes=15),
+                },
+            )
+
+
+def test_audit_fields_not_found_and_board_refs(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_id, client_id, _ = _seed_site_client(fresh_db)
+    with SqlUnitOfWork(engine=fresh_db) as tx:
+        repo = SqlAppointmentRepository(tx)
+        with pytest.raises(AppointmentNotFound):
+            repo.get("APT-26-99999")
+
+        appt, change = _make_confirmed(
+            number="APT-26-00040",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_id,
+        )
+        assert change.actor_ref == "user:1"
+        repo.add(appt, change)
+        row = tx.connection.execute(
+            text(
+                """
+                SELECT created_by, updated_by FROM yms.appointment
+                WHERE number = 'APT-26-00040'
+                """
+            )
+        ).one()
+        assert row.created_by == "user:1"
+        assert row.updated_by == "user:1"
+
+        loaded, _ = repo.get("APT-26-00040")
+        updated, status_change, schedule = loaded.reschedule(
+            new_slot=_slot(_AT + timedelta(hours=2)),
+            reason_code="carrier_delay",
+            comment="audit",
+            at=_AT + timedelta(minutes=5),
+            actor_kind=ActorKind.USER,
+            actor_ref="user:99",
+            suggested_dock_id=dock_id,
+        )
+        repo.save(
+            updated,
+            expected_version=loaded.version,
+            change=status_change,
+            schedule_change=schedule,
+        )
+        row2 = tx.connection.execute(
+            text(
+                """
+                SELECT created_by, updated_by FROM yms.appointment
+                WHERE number = 'APT-26-00040'
+                """
+            )
+        ).one()
+        assert row2.created_by == "user:1"
+        assert row2.updated_by == "user:99"
+
+        specs = (
+            ("APT-26-00041", "ASN-A", _AT + timedelta(hours=3)),
+            ("APT-26-00042", "ASN-B", _AT + timedelta(hours=4)),
+            ("APT-26-00043", "ASN-C", _AT + timedelta(hours=5)),
+        )
+        for number, asn, start in specs:
+            item, ch = Appointment.create_confirmed(
+                number=number,
+                site_id=site_id,
+                client_id=client_id,
+                slot=_slot(start),
+                suggested_dock_id=dock_id,
+                references=(AppointmentReference(ReferenceType.ASN, asn),),
+                notify_emails=("ops@example.com",),
+                source=AppointmentSource.MANUAL,
+                at=_AT,
+                actor_kind=ActorKind.USER,
+                actor_ref="user:1",
+            )
+            repo.add(item, ch)
+
+        reads = SqlAppointmentReadModel(tx)
+        board = reads.board(
+            site_id, _AT + timedelta(hours=3), _AT + timedelta(hours=6), None
+        )
+        by_number = {row.number: row for row in board}
+        assert set(by_number) == {"APT-26-00041", "APT-26-00042", "APT-26-00043"}
+        assert by_number["APT-26-00041"].references[0].ref_value == "ASN-A"
+        assert by_number["APT-26-00042"].references[0].ref_value == "ASN-B"
+        assert by_number["APT-26-00043"].references[0].ref_value == "ASN-C"

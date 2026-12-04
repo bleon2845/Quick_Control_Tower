@@ -1,0 +1,131 @@
+"""DTOs de lectura de YMS."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, time
+
+from qct.modules.yms.domain.appointment import AppointmentReference, AppointmentSource, ReferenceType
+from qct.modules.yms.domain.dock import Direction, DockDirection
+from qct.modules.yms.domain.history import ActorKind, ScheduleChange, StatusChange
+from qct.modules.yms.domain.site import SiteMode
+from qct.modules.yms.domain.status import AppointmentStatus
+
+
+@dataclass(frozen=True, slots=True)
+class SiteRow:
+    id: int
+    code: str
+    name: str
+    timezone: str
+    mode: SiteMode
+    late_tolerance_minutes: int
+    no_show_after_minutes: int
+    is_active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DockRow:
+    id: int
+    site_id: int
+    code: str
+    name: str
+    direction: DockDirection
+    is_active: bool
+    out_of_service_note: str | None
+    sort_order: int
+
+
+@dataclass(frozen=True, slots=True)
+class OperatingWindowRow:
+    site_id: int
+    weekday: int
+    opens_at: time
+    closes_at: time
+
+
+@dataclass(frozen=True, slots=True)
+class ClientRow:
+    id: int
+    shortname: str
+    name: str
+    mintsoft_client_id: int | None
+    is_active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ClientContactRow:
+    id: int
+    client_id: int
+    email: str
+    name: str | None
+    notify: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ReasonCodeRow:
+    action: str
+    code: str
+    label_en: str
+    label_es: str
+    sort_order: int
+    is_active: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BoardAppointmentRow:
+    number: str
+    status: AppointmentStatus
+    start_at: datetime
+    end_at: datetime
+    suggested_dock_id: int | None
+    dock_id: int | None
+    client_id: int
+    client_shortname: str
+    client_name: str
+    references: tuple[AppointmentReference, ...]
+    reschedule_count: int
+    arrived_late: bool
+    arrived_at: datetime | None
+    docked_at: datetime | None
+    completed_at: datetime | None
+    direction: Direction
+    source: AppointmentSource
+
+
+@dataclass(frozen=True, slots=True)
+class AppointmentDetailRow:
+    number: str
+    status: AppointmentStatus
+    site_id: int
+    client_id: int
+    client_shortname: str
+    client_name: str
+    direction: Direction
+    start_at: datetime
+    end_at: datetime
+    suggested_dock_id: int | None
+    dock_id: int | None
+    references: tuple[AppointmentReference, ...]
+    notify_emails: tuple[str, ...]
+    notes: str | None
+    carrier: str | None
+    vehicle_type: str | None
+    container_or_trailer: str | None
+    plate: str | None
+    driver_name: str | None
+    driver_phone: str | None
+    expected_pallets: int | None
+    expected_cartons: int | None
+    source: AppointmentSource
+    source_ref: str | None
+    arrived_late: bool
+    arrived_at: datetime | None
+    docked_at: datetime | None
+    completed_at: datetime | None
+    captured_plate: str | None
+    plate_confidence: float | None
+    reschedule_count: int
+    version: int
+    status_history: tuple[StatusChange, ...]
+    schedule_history: tuple[ScheduleChange, ...]
