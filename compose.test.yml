@@ -1,6 +1,9 @@
 # PostgreSQL desechable solo para pruebas de integración.
 # No usa .env ni el servicio db de desarrollo. Puerto host 5433 (5432 suele estar ocupado).
 # Versión mayor: 16 (docs/architecture/c4/02-containers.md). IT debe confirmar la de RDS.
+# Proyecto aparte: "down --remove-orphans" de test-db.ps1 no borra api/web/redis de compose.dev.
+
+name: qct-test
 
 services:
   db-test:
