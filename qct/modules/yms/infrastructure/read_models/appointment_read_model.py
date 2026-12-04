@@ -19,8 +19,7 @@ from qct.modules.yms.domain.dock import Direction
 from qct.modules.yms.domain.history import ActorKind, ScheduleChange, StatusChange
 from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
 
-_BOARD = text(
-    """
+_BOARD_SELECT = """
     SELECT
         a.number, a.status, a.start_at, a.end_at,
         a.suggested_dock_id, a.dock_id,
@@ -29,11 +28,38 @@ _BOARD = text(
         a.direction, a.source, a.id AS appointment_id
     FROM yms.appointment a
     JOIN yms.client c ON c.id = a.client_id
+"""
+
+_BOARD = text(
+    _BOARD_SELECT
+    + """
     WHERE a.deleted_at IS NULL
       AND a.site_id = :site_id
       AND a.start_at < :day_end_utc
       AND a.end_at > :day_start_utc
       AND (:client_id IS NULL OR a.client_id = :client_id)
+    ORDER BY a.start_at, a.number
+    """
+)
+
+_LIVE_ON_SITE = text(
+    _BOARD_SELECT
+    + """
+    WHERE a.deleted_at IS NULL
+      AND a.site_id = :site_id
+      AND (
+            a.status IN ('arrived', 'at_dock')
+            OR (
+                a.status = 'confirmed'
+                AND a.start_at <= :now
+                AND a.end_at > :now
+            )
+            OR (
+                a.status = 'confirmed'
+                AND a.start_at > :now
+                AND a.start_at < :now + interval '24 hours'
+            )
+      )
     ORDER BY a.start_at, a.number
     """
 )
@@ -119,6 +145,18 @@ class SqlAppointmentReadModel:
                 "client_id": client_id,
             },
         ).all()
+        return self._rows_with_refs(rows)
+
+    def live_on_site(
+        self, site_id: int, now: datetime
+    ) -> tuple[BoardAppointmentRow, ...]:
+        rows = self._uow.connection.execute(
+            _LIVE_ON_SITE,
+            {"site_id": site_id, "now": now.astimezone(timezone.utc)},
+        ).all()
+        return self._rows_with_refs(rows)
+
+    def _rows_with_refs(self, rows: list[object]) -> tuple[BoardAppointmentRow, ...]:
         ids = [int(row.appointment_id) for row in rows]
         refs_by_id: dict[int, list[AppointmentReference]] = defaultdict(list)
         if ids:

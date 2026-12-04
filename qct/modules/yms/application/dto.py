@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 from qct.modules.yms.domain.appointment import AppointmentReference, AppointmentSource, ReferenceType
+from qct.modules.yms.domain.board_kpis import BoardKpis
 from qct.modules.yms.domain.dock import Direction, DockDirection
-from qct.modules.yms.domain.history import ActorKind, ScheduleChange, StatusChange
+from qct.modules.yms.domain.dock_live import DockLiveState
+from qct.modules.yms.domain.history import ScheduleChange, StatusChange, StateDuration
 from qct.modules.yms.domain.site import SiteMode
 from qct.modules.yms.domain.status import AppointmentStatus
 
@@ -129,3 +131,60 @@ class AppointmentDetailRow:
     version: int
     status_history: tuple[StatusChange, ...]
     schedule_history: tuple[ScheduleChange, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AvailableStartView:
+    start_utc: datetime
+    duration_minutes: int
+    dock_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DockBoardDockView:
+    id: int
+    code: str
+    name: str
+    direction: DockDirection
+    is_active: bool
+    out_of_service_note: str | None
+    live_state: DockLiveState
+    current_number: str | None
+    next_number: str | None
+    minutes_in_operation: int | None
+    appointments: tuple[BoardAppointmentRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DockBoardResult:
+    site_id: int
+    site_timezone: str
+    site_late_tolerance_minutes: int
+    site_no_show_after_minutes: int
+    day: date
+    is_today: bool
+    docks: tuple[DockBoardDockView, ...]
+    request_lane: tuple[BoardAppointmentRow, ...]
+    appointments: tuple[BoardAppointmentRow, ...]
+    kpis: BoardKpis
+
+
+@dataclass(frozen=True, slots=True)
+class AppointmentDetailResult:
+    detail: AppointmentDetailRow
+    state_durations: tuple[StateDuration, ...]
+    allowed_actions: tuple[str, ...]
+    site_timezone: str
+
+
+@dataclass(frozen=True, slots=True)
+class CreateAppointmentResult:
+    number: str
+    status: AppointmentStatus
+    start_at: datetime
+    end_at: datetime
+    site_id: int
+    client_id: int
+    suggested_dock_id: int | None
+    version: int
+    site_timezone: str

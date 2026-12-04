@@ -156,6 +156,13 @@ def _effective_features_for_user(user_id: int) -> dict:
     )
 
 
+def get_effective_features(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+) -> dict:
+    """Features efectivas del usuario autenticado (para allowed_actions y guards)."""
+    return _effective_features_for_user(auth.user.id)
+
+
 def require_feature(page_key: str, feature_key: str, *, write: bool = False):
     """FastAPI dependency factory: require a catalog feature (read or write)."""
 

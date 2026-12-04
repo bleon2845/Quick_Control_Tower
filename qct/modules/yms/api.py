@@ -11,11 +11,15 @@ from qct.modules.yms.domain.appointment import (
     AppointmentSource,
     ReferenceType,
 )
+from qct.modules.yms.domain.available_slots import AvailableStart, available_starts
+from qct.modules.yms.domain.board_kpis import BoardKpis, board_kpis
 from qct.modules.yms.domain.conflicts import BookedSlot, ensure_dock_free, find_conflicts
 from qct.modules.yms.domain.contact import EmailAddress, merge_recipients
 from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
+from qct.modules.yms.domain.dock_live import DockLiveState, DockLiveStatus, dock_live_status
 from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
+    ClientRequired,
     DirectionNotEnabled,
     DockNotAvailable,
     InvalidEmail,
@@ -26,6 +30,7 @@ from qct.modules.yms.domain.errors import (
     NothingToRevert,
     OutsideOperatingWindow,
     ReasonRequired,
+    SiteNotFound,
     VersionConflict,
     YmsError,
 )
@@ -61,11 +66,16 @@ __all__ = [
     "AppointmentReference",
     "AppointmentSource",
     "AppointmentStatus",
+    "AvailableStart",
     "BookedSlot",
+    "BoardKpis",
+    "ClientRequired",
     "Direction",
     "DirectionNotEnabled",
     "Dock",
     "DockDirection",
+    "DockLiveState",
+    "DockLiveStatus",
     "DockNotAvailable",
     "EmailAddress",
     "InvalidEmail",
@@ -84,6 +94,7 @@ __all__ = [
     "ScheduleChange",
     "Site",
     "SiteMode",
+    "SiteNotFound",
     "StateDuration",
     "StatusChange",
     "TERMINAL_STATUSES",
@@ -94,7 +105,10 @@ __all__ = [
     "ReasonRequired",
     "Slot",
     "allowed_actions",
+    "available_starts",
+    "board_kpis",
     "can_revert",
+    "dock_live_status",
     "ensure_dock_free",
     "ensure_within_windows",
     "find_conflicts",

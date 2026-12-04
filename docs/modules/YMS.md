@@ -1,7 +1,8 @@
 # YMS — Yard & Docks
 
-> **Estado:** en construcción (fase A: dominio). ADR: [`docs/architecture/adr/0001-modulo-yms.md`](../architecture/adr/0001-modulo-yms.md).
-> **UI:** `/platform/warehouse/yms` (menú Warehouse → Operate → Yard & Docks).
+> **Estado:** en construcción (fase C: casos de uso + HTTP). ADR: [`docs/architecture/adr/0001-modulo-yms.md`](../architecture/adr/0001-modulo-yms.md).
+> **UI:** `/platform/warehouse/yms` (menú Warehouse → Operate → Yard & Docks). Fase D = web.
+> **Despliegue:** el código de la fase C necesita `133` y `134` aplicadas. Sin ellas la API responde **503** (no tumba el proceso).
 
 ## 1. Propósito
 
@@ -110,17 +111,68 @@ Año del número: el de la creación en `America/New_York`. Lo calcula quien lla
 
 `AppointmentRepository.get` lanza `AppointmentNotFound` si el número no existe o está borrado. Los read models (`SqlCatalogReadModel`, `SqlAppointmentReadModel`) reciben `SqlUnitOfWork` y usan `uow.connection`, como warehouse.
 
-Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser NULL: `view_board` → `/platform/warehouse/yms`, `create_request` → `/platform/warehouse/yms/new`, el resto de features de acción → `/platform/warehouse/yms` (misma ruta de tablero; la UI filtra por permiso, no por href).
+Features `page_key='yms'` (14 filas, `admin_only=false`). El `href` no puede ser NULL: `view_board` → `/platform/warehouse/yms`, `create_request` → `/platform/warehouse/yms/new`, el resto de features de acción → `/platform/warehouse/yms`. Clientes reciben `view_board` + `create_request` vía `CLIENT_DEFAULT_FEATURES`.
+
+### Endpoints (prefijo API + `/yms`)
+
+| Método | Ruta | Feature |
+|---|---|---|
+| GET | `/yms/sites` | `view_board` |
+| GET | `/yms/sites/{site_id}/docks` | `view_board` (solo personal) |
+| GET | `/yms/clients` | `view_board` |
+| GET | `/yms/reason-codes?action=` | `view_board` |
+| GET | `/yms/board?site_id=&date=` | `view_board` |
+| GET | `/yms/slots?site_id=&date=&duration_minutes=` | `create_request` o `create_confirmed` |
+| GET | `/yms/appointments/{number}` | `view_board` |
+| POST | `/yms/requests` | `create_request` (write) |
+| POST | `/yms/appointments` | `create_confirmed` (write, solo personal) |
+
+Entrada: `start_at` **con zona obligatoria** (`Z` u offset, p. ej. `-05:00`); sin zona → 422. Salida: horas en UTC ISO; cada respuesta incluye `site_timezone` cuando aplica.
+
+`GET /yms/board` incluye `is_today` (la fecha pedida es hoy en la zona del sitio). El estado vivo de muelles (`live_state`, `over_time_count`) sale de `AppointmentReadModel.live_on_site`: citas `arrived`/`at_dock` de cualquier día, `confirmed` cuyo slot contiene `now`, o `confirmed` con `start_at` en las próximas 24 h (para `next_number` en muelles `free`/`reserved`). No depende del día consultado. La web muestra el estado vivo solo si `is_today`. Citas del día, carril de solicitudes y el resto de KPI sí vienen de `board(…)`.
+
+### Scope de cliente
+
+Si `user_type == client`: se resuelve `yms.client` por `client_shortname`. Si no hay fila → **403** `yms_client_not_configured`. Se fuerza su `client_id`. Agenda/KPI/detalle solo propios; `over_time_count` solo cuenta citas propias en over time (el cálculo de estado de muelles sigue usando todas las citas vivas, pero el cliente no recibe muelles); `suggested_dock_id`, `dock_id` y códigos de muelle en null; slots sin lista de muelles; sin `ListDocks` ni `CreateConfirmedAppointment`.
+
+En el detalle, el historial también se limpia: `status_history` sin `actor_ref` ni `comment` (se conservan acción, estados, `reason_code`, `occurred_at`, `actor_kind`, `is_revert`); `schedule_history` sin `previous_suggested_dock_id`, `actor_ref` ni `comment`.
+
+### Acción → feature (`allowed_actions`)
+
+Exige `can_write` (o `full_access`). Solo lectura no basta.
+
+| Acción | Feature |
+|---|---|
+| confirm, reject | `approve_reject` |
+| modify | `modify` |
+| reschedule | `reschedule` |
+| cancel | `cancel` |
+| mark_no_show | `mark_no_show` |
+| check_in | `check_in` |
+| dock_in | `dock_in` |
+| complete | `complete` |
+| revert | `revert_status` (+ `can_revert`) |
+
+### Errores HTTP
+
+| Código | Casos |
+|---|---|
+| 422 | `InvalidSlot`, `OutsideOperatingWindow`, `NonexistentLocalTime`, `InvalidEmail`, `ReasonRequired`, `DirectionNotEnabled`, `ClientRequired`, hora sin zona, referencia vacía |
+| 409 | `DockNotAvailable`, `InvalidTransition`, `NothingToRevert`, `VersionConflict` (mensaje fijo de reload), duplicate `source_ref` |
+| 404 | `AppointmentNotFound` (también cita ajena al cliente), `SiteNotFound` |
+| 403 | sin feature; cliente no configurado; cliente en ruta de personal |
+| 503 | faltan relaciones `yms.*` (migraciones 133/134) |
 
 ## 10. Código
 
 | Capa | Ruta |
 |---|---|
 | Dominio | `qct/modules/yms/domain/` |
-| Aplicación | `qct/modules/yms/application/` |
+| Aplicación | `qct/modules/yms/application/` (commands/, queries/, scope.py, actions.py) |
 | Infraestructura | `qct/modules/yms/infrastructure/` (repos y read models sobre UoW) |
+| Wiring | `qct/modules/yms/wiring.py` |
 | HTTP | `qct/modules/yms/interface/http.py` (prefijo `/yms`) |
-| Frontend | `web/src/features/yms/` |
+| Frontend | `web/src/features/yms/` (fase D) |
 | SQL | `scripts/133_yms_schema.sql`, `134_yms_feature_catalog.sql` (seed sitios: 135, pendiente) |
 
 ## 11. Patrones de UI

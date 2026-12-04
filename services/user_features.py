@@ -26,6 +26,20 @@ CLIENT_DEFAULT_FEATURES: list[FeatureAccess] = [
         "can_write": False,
         "href": "/platform/customer-kpi/outbound",
     },
+    {
+        "page_key": "yms",
+        "feature_key": "view_board",
+        "can_read": True,
+        "can_write": False,
+        "href": "/platform/warehouse/yms",
+    },
+    {
+        "page_key": "yms",
+        "feature_key": "create_request",
+        "can_read": True,
+        "can_write": True,
+        "href": "/platform/warehouse/yms/new",
+    },
 ]
 
 

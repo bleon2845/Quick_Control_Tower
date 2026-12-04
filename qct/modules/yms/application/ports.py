@@ -71,4 +71,9 @@ class AppointmentReadModel(Protocol):
         client_id: int | None,
     ) -> tuple[BoardAppointmentRow, ...]: ...
 
+    def live_on_site(
+        self, site_id: int, now: datetime
+    ) -> tuple[BoardAppointmentRow, ...]:
+        """arrived/at_dock (cualquier día), confirmed en el slot actual, o confirmed con start en las próximas 24 h."""
+
     def detail(self, number: str, client_id: int | None) -> AppointmentDetailRow | None: ...

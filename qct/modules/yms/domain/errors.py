@@ -53,3 +53,11 @@ class VersionConflict(YmsError):
 
 class AppointmentNotFound(YmsError):
     """La cita no existe o está borrada lógicamente."""
+
+
+class SiteNotFound(YmsError):
+    """El sitio YMS no existe."""
+
+
+class ClientRequired(YmsError):
+    """El personal debe indicar client_id."""

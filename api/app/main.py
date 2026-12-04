@@ -41,6 +41,7 @@ from api.app.routers.jobs import router as jobs_router
 from api.app.routers.snapshots import router as snapshots_router
 from api.app.routers.warehouse_locations import router as warehouse_locations_router
 from qct.modules.warehouse.interface.http import router as warehouse_asn_open_router
+from qct.modules.yms.interface.http import router as yms_router
 from services.public_freight_quotes import ensure_public_freight_quote_schema
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ app.include_router(snapshots_router, prefix=settings.api_prefix)
 app.include_router(public_quotes_router, prefix=settings.api_prefix)
 app.include_router(warehouse_locations_router, prefix=settings.api_prefix)
 app.include_router(warehouse_asn_open_router, prefix=settings.api_prefix)
+app.include_router(yms_router, prefix=settings.api_prefix)
 
 
 @app.on_event("startup")
