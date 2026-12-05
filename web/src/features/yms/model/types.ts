@@ -1,3 +1,14 @@
+export type ReceivingType = "normal" | "return";
+export type MaterialType = "pallets" | "cartons";
+
+export type YmsMe = {
+  is_client: boolean;
+  client_id?: number;
+  shortname?: string;
+  name?: string;
+  enabled_actions: string[];
+};
+
 export type YmsReference = {
   type: string;
   value: string;
@@ -21,6 +32,10 @@ export type BoardAppointment = {
   completed_at: string | null;
   direction: string;
   source: string;
+  receiving_type?: ReceivingType | null;
+  material_type?: MaterialType | null;
+  expected_pallets?: number | null;
+  expected_cartons?: number | null;
 };
 
 export type DockBoardDock = {
@@ -71,6 +86,10 @@ export type YmsSite = {
   mode: string;
   late_tolerance_minutes: number;
   no_show_after_minutes: number;
+  /** Duración mínima de cita en minutos (por defecto 30). */
+  min_appointment_minutes?: number;
+  /** Paso de duración en minutos (por defecto 30). */
+  duration_step_minutes?: number;
   is_active: boolean;
 };
 
@@ -98,7 +117,6 @@ export type AvailableSlot = {
   start_at: string;
   duration_minutes: number;
   dock_ids: number[];
-  ramp_ids: number[];
 };
 
 export type StateDuration = {
@@ -156,6 +174,8 @@ export type AppointmentDetail = {
   driver_phone: string | null;
   expected_pallets: number | null;
   expected_cartons: number | null;
+  receiving_type?: ReceivingType | null;
+  material_type?: MaterialType | null;
   source: string;
   source_ref: string | null;
   arrived_late: boolean;
@@ -189,7 +209,23 @@ export type CreateAppointmentBody = {
   driver_phone?: string | null;
   expected_pallets?: number | null;
   expected_cartons?: number | null;
-  suggested_dock_id?: number | null;
+  receiving_type: ReceivingType;
+  material_type?: MaterialType | null;
+};
+
+export type UpdateDriverBody = {
+  driver_name: string | null;
+  driver_phone: string | null;
+  plate: string | null;
+  version: number;
+};
+
+export type UpdateTolerancesBody = {
+  late_tolerance_minutes: number;
+  no_show_after_minutes: number;
+  min_appointment_minutes: number;
+  duration_step_minutes: number;
+  expected_updated_at: string;
 };
 
 export type AppointmentCreated = {
@@ -232,6 +268,8 @@ export type SiteSettings = {
   site_timezone: string;
   late_tolerance_minutes: number;
   no_show_after_minutes: number;
+  min_appointment_minutes?: number;
+  duration_step_minutes?: number;
   updated_at: string;
   windows: { weekday: number; opens_at: string; closes_at: string }[];
   closures: {

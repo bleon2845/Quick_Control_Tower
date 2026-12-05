@@ -63,6 +63,31 @@ export function todayInSiteZone(timeZone: string): string {
   return `${year}-${month}-${day}`;
 }
 
+function zonedParts(iso: string, timeZone: string): Record<string, string> {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+}
+
+/** Hora local del sitio en formato HH:mm (24 h). */
+export function siteClockTime(iso: string, timeZone: string): string {
+  const p = zonedParts(iso, timeZone);
+  return `${p.hour}:${p.minute}`;
+}
+
+/** Fecha local del sitio en formato YYYY-MM-DD. */
+export function siteCalendarDay(iso: string, timeZone: string): string {
+  const p = zonedParts(iso, timeZone);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
 /** Shift a YYYY-MM-DD calendar day (already in site zone). */
 export function shiftSiteDay(day: string, deltaDays: number): string {
   const [year, month, dayNum] = day.split("-").map(Number);

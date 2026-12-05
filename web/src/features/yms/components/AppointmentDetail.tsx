@@ -1,5 +1,7 @@
 "use client";
 
+import { DriverPlateForm } from "@/features/yms/components/DriverPlateForm";
+import { useAuth } from "@/context/AuthContext";
 import { StatusTimeline } from "@/features/yms/components/StatusTimeline";
 import {
   fillTemplate,
@@ -45,7 +47,15 @@ function DetailBody({
   dockCodeById?: Map<number, string>;
 }) {
   const { t, locale } = useTranslation();
+  const { hasFeature, user } = useAuth();
   const tz = detail.site_timezone;
+  const quantity = detail.material_type === "cartons" ? detail.expected_cartons : detail.expected_pallets;
+  // Cliente dueño: create_request; personal: modify (solo requested|confirmed).
+  const mayModify =
+    user?.userType === "client"
+      ? hasFeature("yms", "create_request", { write: true })
+      : hasFeature("yms", "modify", { write: true });
+  const canEditDriver = (detail.status === "requested" || detail.status === "confirmed") && mayModify
   const statuses = statusMap(t);
   const dockId = detail.dock_id ?? detail.suggested_dock_id;
   const dockLabel =
@@ -111,14 +121,36 @@ function DetailBody({
         <Field label={t("yms.form.driverName")} value={detail.driver_name} />
         <Field label={t("yms.form.driverPhone")} value={detail.driver_phone} />
         <Field
-          label={t("yms.form.pallets")}
-          value={detail.expected_pallets == null ? null : String(detail.expected_pallets)}
+          label={t("yms.form.receivingType")}
+          value={
+            detail.receiving_type
+              ? detail.receiving_type === "return"
+                ? t("yms.form.receivingReturn")
+                : t("yms.form.receivingNormal")
+              : null
+          }
         />
         <Field
-          label={t("yms.form.cartons")}
-          value={detail.expected_cartons == null ? null : String(detail.expected_cartons)}
+          label={t("yms.form.materialType")}
+          value={
+            detail.material_type
+              ? detail.material_type === "cartons"
+                ? t("yms.form.materialCartons")
+                : t("yms.form.materialPallets")
+              : null
+          }
+        />
+        <Field
+          label={t("yms.form.quantity")}
+          value={quantity == null ? null : String(quantity)}
         />
       </section>
+
+      {canEditDriver ? (
+        <section>
+          <DriverPlateForm detail={detail} />
+        </section>
+      ) : null}
 
       <section>
         <h3 className="mb-2 text-[13.5px] font-semibold text-cabina-t1">{t("yms.detail.emails")}</h3>

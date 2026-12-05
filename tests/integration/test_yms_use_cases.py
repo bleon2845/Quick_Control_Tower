@@ -6,22 +6,18 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.pool import NullPool
 
 from qct.core.db.unit_of_work import SqlUnitOfWork
-from qct.modules.yms.application.commands.create_confirmed_appointment import (
-    CreateConfirmedAppointment,
-    CreateConfirmedAppointmentHandler,
-)
 from qct.modules.yms.application.commands.request_appointment import (
     RequestAppointment,
     RequestAppointmentHandler,
 )
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoard, GetDockBoardHandler
 from qct.modules.yms.application.scope import ClientScope
-from qct.modules.yms.domain.errors import DockNotAvailable
+from qct.modules.yms.domain.appointment import AppointmentReference, ReferenceType
+from qct.modules.yms.domain.cargo import ReceivingType
 from qct.modules.yms.domain.status import AppointmentStatus
 from qct.modules.yms.infrastructure.read_models.appointment_read_model import (
     SqlAppointmentReadModel,
@@ -57,6 +53,9 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
             "135_yms_dock_kind_and_closures.sql",
             "137_yms_configure_href.sql",
             "138_yms_config_audit.sql",
+            "139_yms_deactivate_create_confirmed.sql",
+            "140_yms_site_duration_and_cargo.sql",
+            "142_yms_split_approve_reject_and_driver.sql",
         ),
     )
     with engine.begin() as conn:
@@ -101,7 +100,7 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
     return int(site_id), int(dock_id), int(client_a), int(client_b)
 
 
-def test_handlers_request_confirm_and_client_board(fresh_db: Engine) -> None:
+def test_handlers_request_and_client_board(fresh_db: Engine) -> None:
     site_id, dock_id, client_a, client_b = _bootstrap(fresh_db)
     company_scope = ClientScope(False, None, None)
 
@@ -115,7 +114,7 @@ def test_handlers_request_confirm_and_client_board(fresh_db: Engine) -> None:
             client_id=client_a,
             start_at=_AT + timedelta(hours=2),
             duration_minutes=60,
-            references=(),
+            references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
             notify_emails=("a@example.com",),
             notes=None,
             carrier=None,
@@ -124,8 +123,9 @@ def test_handlers_request_confirm_and_client_board(fresh_db: Engine) -> None:
             plate=None,
             driver_name=None,
             driver_phone=None,
-            expected_pallets=None,
-            expected_cartons=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
             actor_user_id=1,
             scope=company_scope,
             now=_NOW,
@@ -133,35 +133,31 @@ def test_handlers_request_confirm_and_client_board(fresh_db: Engine) -> None:
     )
     assert req.status is AppointmentStatus.REQUESTED
 
-    uow2 = SqlUnitOfWork(engine=fresh_db)
-    confirm_handler = CreateConfirmedAppointmentHandler(
-        uow2, SqlAppointmentRepository(uow2), SqlCatalogReadModel(uow2)
-    )
-    confirmed = confirm_handler(
-        CreateConfirmedAppointment(
-            site_id=site_id,
-            client_id=client_b,
-            start_at=_AT,
-            duration_minutes=60,
-            suggested_dock_id=dock_id,
-            references=(),
-            notify_emails=(),
-            notes=None,
-            carrier=None,
-            vehicle_type=None,
-            container_or_trailer=None,
-            plate=None,
-            driver_name=None,
-            driver_phone=None,
-            expected_pallets=None,
-            expected_cartons=None,
-            actor_user_id=2,
-            scope=company_scope,
-            now=_NOW,
+    confirmed_number = "APT-26-00099"
+    with fresh_db.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment (
+                    number, site_id, client_id, direction, status,
+                    start_at, end_at, suggested_dock_id,
+                    source, version, last_event_at
+                ) VALUES (
+                    :number, :site_id, :client_id, 'inbound', 'confirmed',
+                    :start_at, :end_at, :dock_id,
+                    'manual', 1, :start_at
+                )
+                """
+            ),
+            {
+                "number": confirmed_number,
+                "site_id": site_id,
+                "client_id": client_b,
+                "dock_id": dock_id,
+                "start_at": _AT,
+                "end_at": _AT + timedelta(hours=1),
+            },
         )
-    )
-    assert confirmed.status is AppointmentStatus.CONFIRMED
-    assert confirmed.suggested_dock_id == dock_id
 
     uow3 = SqlUnitOfWork(engine=fresh_db)
     board_handler = GetDockBoardHandler(
@@ -182,7 +178,7 @@ def test_handlers_request_confirm_and_client_board(fresh_db: Engine) -> None:
     )
     numbers = {row.number for row in board.appointments}
     assert req.number in numbers
-    assert confirmed.number not in numbers
+    assert confirmed_number not in numbers
     assert board.docks == ()
     assert all(row.suggested_dock_id is None and row.dock_id is None for row in board.appointments)
 
@@ -292,62 +288,6 @@ def test_live_on_site_upcoming_confirmed_sets_next_number(fresh_db: Engine) -> N
     )
     assert board.docks[0].live_state.value == "free"
     assert board.docks[0].next_number == "APT-26-00100"
-
-
-def test_concurrent_create_confirmed_one_wins(fresh_db: Engine) -> None:
-    site_id, dock_id, client_a, _ = _bootstrap(fresh_db)
-    url = fresh_db.url
-    engine_a = create_engine(url, poolclass=NullPool)
-    engine_b = create_engine(url, poolclass=NullPool)
-    errors: list[BaseException] = []
-    results: list[str] = []
-
-    def _run(engine: Engine) -> None:
-        try:
-            uow = SqlUnitOfWork(engine=engine)
-            handler = CreateConfirmedAppointmentHandler(
-                uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
-            )
-            out = handler(
-                CreateConfirmedAppointment(
-                    site_id=site_id,
-                    client_id=client_a,
-                    start_at=_AT,
-                    duration_minutes=60,
-                    suggested_dock_id=dock_id,
-                    references=(),
-                    notify_emails=(),
-                    notes=None,
-                    carrier=None,
-                    vehicle_type=None,
-                    container_or_trailer=None,
-                    plate=None,
-                    driver_name=None,
-                    driver_phone=None,
-                    expected_pallets=None,
-                    expected_cartons=None,
-                    actor_user_id=9,
-                    scope=ClientScope(False, None, None),
-                    now=_NOW,
-                )
-            )
-            results.append(out.number)
-        except BaseException as exc:  # noqa: BLE001 — capturar para el otro hilo
-            errors.append(exc)
-
-    import threading
-
-    t1 = threading.Thread(target=_run, args=(engine_a,))
-    t2 = threading.Thread(target=_run, args=(engine_b,))
-    t1.start()
-    t2.start()
-    t1.join(timeout=30)
-    t2.join(timeout=30)
-    engine_a.dispose()
-    engine_b.dispose()
-
-    assert len(results) == 1
-    assert any(isinstance(exc, DockNotAvailable) for exc in errors)
 
 
 def test_site_settings_weekly_hours_and_audit(fresh_db: Engine) -> None:

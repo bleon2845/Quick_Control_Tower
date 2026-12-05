@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Settings } from "lucide-react";
+import { YmsCatalogGate } from "@/features/yms/components/YmsCatalogGate";
 import { useSites } from "@/features/yms/hooks/useYms";
 import { useSettingsMutations, useSiteSettings, useUsHolidayPreview } from "@/features/yms/hooks/useYmsSettings";
 import { YmsApiError } from "@/features/yms/model/types";
@@ -70,6 +71,8 @@ export function YmsSettingsPage() {
   const [days, setDays] = useState<DayDraft[]>([]);
   const [late, setLate] = useState(15);
   const [noShow, setNoShow] = useState(30);
+  const [minAppointment, setMinAppointment] = useState(30);
+  const [durationStep, setDurationStep] = useState(30);
   const [closureDate, setClosureDate] = useState("");
   const [closureReason, setClosureReason] = useState("");
   const [holidayYear, setHolidayYear] = useState(new Date().getFullYear());
@@ -105,6 +108,8 @@ export function YmsSettingsPage() {
     );
     setLate(settings.late_tolerance_minutes);
     setNoShow(settings.no_show_after_minutes);
+    setMinAppointment(settings.min_appointment_minutes ?? 30);
+    setDurationStep(settings.duration_step_minutes ?? 30);
   }, [settings]);
 
   useEffect(() => {
@@ -209,6 +214,7 @@ export function YmsSettingsPage() {
         ) : null}
       </div>
 
+      <YmsCatalogGate sites={sitesQuery}>
       {settingsQuery.isError ? (
         <div className="mt-6">
           <ErrorState
@@ -365,6 +371,26 @@ export function YmsSettingsPage() {
                   onChange={(event) => setNoShow(Number(event.target.value))}
                 />
               </Field>
+              <Field id="yms-min-appointment" label={t("yms.settings.minAppointment")}>
+                <TextField
+                  id="yms-min-appointment"
+                  type="number"
+                  min={15}
+                  value={String(minAppointment)}
+                  disabled={!canWrite}
+                  onChange={(event) => setMinAppointment(Number(event.target.value))}
+                />
+              </Field>
+              <Field id="yms-duration-step" label={t("yms.settings.durationStep")}>
+                <TextField
+                  id="yms-duration-step"
+                  type="number"
+                  min={15}
+                  value={String(durationStep)}
+                  disabled={!canWrite}
+                  onChange={(event) => setDurationStep(Number(event.target.value))}
+                />
+              </Field>
               {canWrite ? (
                 <div className="sm:col-span-2">
                   <Button
@@ -375,6 +401,8 @@ export function YmsSettingsPage() {
                         await mutations.tolerances.mutateAsync({
                           late_tolerance_minutes: late,
                           no_show_after_minutes: noShow,
+                          min_appointment_minutes: minAppointment,
+                          duration_step_minutes: durationStep,
                           expected_updated_at: expected,
                         });
                       })
@@ -612,6 +640,7 @@ export function YmsSettingsPage() {
           </section>
         </div>
       ) : null}
+      </YmsCatalogGate>
 
       <div className="mt-8 flex items-center gap-2 text-[12px] text-cabina-t3">
         <Settings className="h-3.5 w-3.5" aria-hidden />

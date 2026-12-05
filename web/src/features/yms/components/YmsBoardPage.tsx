@@ -17,6 +17,7 @@ import {
   DockTimelineSkeleton,
   type TimelineScale,
 } from "@/features/yms/components/DockTimeline";
+import { YmsCatalogGate } from "@/features/yms/components/YmsCatalogGate";
 import { useDockBoard, useDocks, useSites } from "@/features/yms/hooks/useYms";
 import {
   fillTemplate,
@@ -85,9 +86,7 @@ export function YmsBoardPage() {
   const boardFailed = boardQuery.isError && !notConfigured && !unavailable;
   const board = boardFailed ? undefined : boardQuery.data;
 
-  const canCreate =
-    hasFeature("yms", "create_request", { write: true }) ||
-    hasFeature("yms", "create_confirmed", { write: true });
+  const canCreate = hasFeature("yms", "create_request", { write: true });
   const canConfigure = hasFeature("yms", "configure");
 
   const dockCodeById = useMemo(() => {
@@ -170,7 +169,24 @@ export function YmsBoardPage() {
     blockAria: t("yms.board.blockAria"),
     next: t("yms.board.nextNumber"),
     minutes: t("yms.detail.minutes"),
+    receiving: {
+      normal: t("yms.form.receivingNormal"),
+      return: t("yms.form.receivingReturn"),
+    },
+    material: {
+      pallets: t("yms.form.materialPallets"),
+      cartons: t("yms.form.materialCartons"),
+    },
   };
+
+  // Clic-para-agendar solo para personal con permiso de crear (nunca clientes).
+  const scheduleAt =
+    canCreate && user?.userType !== "client" && siteId != null
+      ? ({ date, start }: { date: string; start: string }) =>
+          router.push(
+            `/platform/warehouse/yms/new?site_id=${siteId}&date=${date}&start=${encodeURIComponent(start)}`,
+          )
+      : undefined;
 
   return (
     <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex text-cabina-t1 sm:-m-5 sm:p-5 lg:-m-6 lg:p-6">
@@ -270,11 +286,12 @@ export function YmsBoardPage() {
         }
       />
 
+      <YmsCatalogGate sites={sitesQuery} loadingFallback={<DockTimelineSkeleton />}>
       {notConfigured ? (
         <EmptyState title={t("yms.notConfiguredTitle")} detail={t("yms.notConfigured")} />
       ) : null}
       {unavailable ? (
-        <EmptyState title={t("yms.unavailableTitle")} detail={t("yms.unavailable")} />
+        <EmptyState title={t("yms.unavailableTitle")} detail={t("yms.migrationsMissing")} />
       ) : null}
 
       {!notConfigured && !unavailable ? (
@@ -373,6 +390,7 @@ export function YmsBoardPage() {
                     scale={scale}
                     labels={timelineLabels}
                     onOpen={setApt}
+                    onScheduleAt={scheduleAt}
                   />
                 </div>
               ) : null}
@@ -380,6 +398,7 @@ export function YmsBoardPage() {
           ) : null}
         </>
       ) : null}
+      </YmsCatalogGate>
 
       <AppointmentDetailPanel
         number={apt}

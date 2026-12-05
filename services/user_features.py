@@ -11,7 +11,16 @@ from services.database import get_engine
 FeatureAccess = dict[str, Any]
 FeatureCatalogItem = dict[str, Any]
 
-CLIENT_DEFAULT_FEATURES: list[FeatureAccess] = [
+CLIENT_YMS_ALLOWED = frozenset(
+    {
+        "view_board",
+        "create_request",
+        "update_driver",
+        "cancel",
+    }
+)
+
+CLIENT_FIXED_FEATURES: list[FeatureAccess] = [
     {
         "page_key": "customer_kpi",
         "feature_key": "inbound",
@@ -26,6 +35,9 @@ CLIENT_DEFAULT_FEATURES: list[FeatureAccess] = [
         "can_write": False,
         "href": "/platform/customer-kpi/outbound",
     },
+]
+
+CLIENT_YMS_DEFAULTS: list[FeatureAccess] = [
     {
         "page_key": "yms",
         "feature_key": "view_board",
@@ -40,6 +52,18 @@ CLIENT_DEFAULT_FEATURES: list[FeatureAccess] = [
         "can_write": True,
         "href": "/platform/warehouse/yms/new",
     },
+    {
+        "page_key": "yms",
+        "feature_key": "update_driver",
+        "can_read": True,
+        "can_write": True,
+        "href": "/platform/warehouse/yms",
+    },
+]
+
+CLIENT_DEFAULT_FEATURES: list[FeatureAccess] = [
+    *CLIENT_FIXED_FEATURES,
+    *CLIENT_YMS_DEFAULTS,
 ]
 
 
@@ -125,6 +149,7 @@ def replace_user_features(
     *,
     conn: Connection,
     preserve_admin_only: bool = True,
+    client_yms_mode: bool = False,
 ) -> None:
     """Replace assignable feature rows for a user (Analyst).
 
@@ -187,16 +212,38 @@ def replace_user_features(
         VALUES (:uid, :page_key, :feature_key, :can_read, :can_write)
         """
     )
+    provided_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     for raw in features:
         page_key = str(raw.get("page_key") or raw.get("pageKey") or "").strip()
         feature_key = str(raw.get("feature_key") or raw.get("featureKey") or "").strip()
         if not page_key or not feature_key:
             continue
+        provided_by_key[(page_key, feature_key)] = raw
+
+    rows_to_save = list(provided_by_key.values())
+    if client_yms_mode:
+        rows_to_save = []
+        for feature_key in sorted(CLIENT_YMS_ALLOWED):
+            raw = provided_by_key.get(("yms", feature_key), {})
+            rows_to_save.append(
+                {
+                    "page_key": "yms",
+                    "feature_key": feature_key,
+                    "can_read": bool(raw.get("can_read") if "can_read" in raw else raw.get("canRead", False)),
+                    "can_write": bool(raw.get("can_write") if "can_write" in raw else raw.get("canWrite", False)),
+                }
+            )
+
+    for raw in rows_to_save:
+        page_key = str(raw.get("page_key") or raw.get("pageKey") or "").strip()
+        feature_key = str(raw.get("feature_key") or raw.get("featureKey") or "").strip()
         meta = catalog.get((page_key, feature_key))
         if not meta:
             continue
         # Admin UI may assign admin_only rows when preserve_admin_only is False.
         if meta["admin_only"] and preserve_admin_only:
+            continue
+        if client_yms_mode and (page_key != "yms" or feature_key not in CLIENT_YMS_ALLOWED):
             continue
         can_read = bool(
             raw["can_read"]
@@ -213,7 +260,7 @@ def replace_user_features(
             else False
         )
         can_write = bool(can_write_raw) and bool(meta["allow_write"])
-        if not can_read and not can_write:
+        if not can_read and not can_write and not client_yms_mode:
             continue
         if can_write and not can_read:
             can_read = True
@@ -253,9 +300,18 @@ def resolve_effective_features(
         }
 
     if ut == "client" or pk == "client_viewer":
+        rows = get_user_feature_rows(int(user_id), engine=engine) if user_id is not None else []
+        yms_rows = [
+            item
+            for item in rows
+            if item.get("page_key") == "yms"
+            and item.get("feature_key") in CLIENT_YMS_ALLOWED
+            and (item.get("can_read") or item.get("can_write"))
+        ]
+        yms_items = yms_rows if any(item.get("page_key") == "yms" for item in rows) else list(CLIENT_YMS_DEFAULTS)
         return {
             "full_access": False,
-            "items": list(CLIENT_DEFAULT_FEATURES),
+            "items": [*CLIENT_FIXED_FEATURES, *yms_items],
         }
 
     items: list[FeatureAccess] = []

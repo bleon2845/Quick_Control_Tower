@@ -29,6 +29,8 @@ class SiteOut(BaseModel):
     mode: str
     late_tolerance_minutes: int
     no_show_after_minutes: int
+    min_appointment_minutes: int
+    duration_step_minutes: int
     is_active: bool
 
     @classmethod
@@ -41,6 +43,8 @@ class SiteOut(BaseModel):
             mode=row.mode.value,
             late_tolerance_minutes=row.late_tolerance_minutes,
             no_show_after_minutes=row.no_show_after_minutes,
+            min_appointment_minutes=row.min_appointment_minutes,
+            duration_step_minutes=row.duration_step_minutes,
             is_active=row.is_active,
         )
 
@@ -108,7 +112,7 @@ class ReasonCodeOut(BaseModel):
 
 
 class ReferenceIn(BaseModel):
-    type: Literal["asn", "po", "bl", "booking", "container"]
+    type: Literal["asn", "po", "bl", "container"]
     value: str = Field(min_length=1)
 
     @field_validator("value")
@@ -121,11 +125,18 @@ class ReferenceIn(BaseModel):
 
 
 class CreateAppointmentIn(BaseModel):
+    """Solicitud de cita.
+
+    La API recibe ``start_at`` + ``duration_minutes``; el fin se deriva
+    (``end_at = start_at + duration_minutes``). La duración debe cumplir el
+    mínimo y el paso configurados en el sitio.
+    """
+
     site_id: int
     client_id: int | None = None
     start_at: AwareDatetime
     duration_minutes: int = Field(ge=15)
-    references: list[ReferenceIn] = Field(default_factory=list)
+    references: list[ReferenceIn] = Field(min_length=1)
     notify_emails: list[str] = Field(default_factory=list)
     notes: str | None = None
     carrier: str | None = None
@@ -134,9 +145,10 @@ class CreateAppointmentIn(BaseModel):
     plate: str | None = None
     driver_name: str | None = None
     driver_phone: str | None = None
+    receiving_type: Literal["normal", "return"]
+    material_type: Literal["pallets", "cartons"] | None = None
     expected_pallets: int | None = Field(default=None, ge=0)
     expected_cartons: int | None = Field(default=None, ge=0)
-    suggested_dock_id: int | None = None
 
 
 class AppointmentCreatedOut(BaseModel):
@@ -183,6 +195,10 @@ class BoardAppointmentOut(BaseModel):
     completed_at: datetime | None
     direction: str
     source: str
+    receiving_type: str
+    material_type: str | None = None
+    expected_pallets: int | None = None
+    expected_cartons: int | None = None
 
 
 class DockBoardDockOut(BaseModel):
@@ -248,6 +264,12 @@ class DockBoardOut(BaseModel):
                 completed_at=row.completed_at,
                 direction=row.direction.value,
                 source=row.source.value,
+                receiving_type=row.receiving_type.value,
+                material_type=(
+                    None if row.material_type is None else row.material_type.value
+                ),
+                expected_pallets=row.expected_pallets,
+                expected_cartons=row.expected_cartons,
             )
 
         return cls(
@@ -294,7 +316,6 @@ class AvailableSlotOut(BaseModel):
     start_at: datetime
     duration_minutes: int
     dock_ids: list[int]
-    ramp_ids: list[int] = []
 
     @classmethod
     def from_view(cls, view: AvailableStartView) -> AvailableSlotOut:
@@ -302,7 +323,6 @@ class AvailableSlotOut(BaseModel):
             start_at=view.start_utc,
             duration_minutes=view.duration_minutes,
             dock_ids=list(view.dock_ids),
-            ramp_ids=list(view.ramp_ids),
         )
 
 
@@ -329,6 +349,8 @@ class AppointmentDetailOut(BaseModel):
     driver_phone: str | None
     expected_pallets: int | None
     expected_cartons: int | None
+    receiving_type: str
+    material_type: str | None
     source: str
     source_ref: str | None
     arrived_late: bool
@@ -374,6 +396,10 @@ class AppointmentDetailOut(BaseModel):
             driver_phone=detail.driver_phone,
             expected_pallets=detail.expected_pallets,
             expected_cartons=detail.expected_cartons,
+            receiving_type=detail.receiving_type.value,
+            material_type=(
+                None if detail.material_type is None else detail.material_type.value
+            ),
             source=detail.source.value,
             source_ref=detail.source_ref,
             arrived_late=detail.arrived_late,
@@ -443,6 +469,8 @@ class UpdateWeeklyHoursIn(BaseModel):
 class UpdateTolerancesIn(BaseModel):
     late_tolerance_minutes: int = Field(ge=0)
     no_show_after_minutes: int = Field(ge=0)
+    min_appointment_minutes: int = Field(ge=15)
+    duration_step_minutes: int = Field(ge=15)
     expected_updated_at: AwareDatetime
 
 
@@ -512,6 +540,8 @@ class SiteSettingsOut(BaseModel):
     site_timezone: str
     late_tolerance_minutes: int
     no_show_after_minutes: int
+    min_appointment_minutes: int
+    duration_step_minutes: int
     updated_at: datetime
     windows: list[WindowOut]
     closures: list[ClosureOut]
@@ -539,6 +569,8 @@ class SiteSettingsOut(BaseModel):
             site_timezone=result.site.timezone,
             late_tolerance_minutes=result.site.late_tolerance_minutes,
             no_show_after_minutes=result.site.no_show_after_minutes,
+            min_appointment_minutes=result.site.min_appointment_minutes,
+            duration_step_minutes=result.site.duration_step_minutes,
             updated_at=result.site.updated_at,
             windows=[
                 WindowOut(
@@ -578,6 +610,25 @@ class UsHolidayPreviewOut(BaseModel):
             already_exists=row.already_exists,
             is_past=row.is_past,
         )
+
+
+class MeOut(BaseModel):
+    is_client: bool
+    client_id: int | None = None
+    shortname: str | None = None
+    name: str | None = None
+    enabled_actions: list[str] = Field(default_factory=list)
+
+
+class AvailableEndOut(BaseModel):
+    end_at: datetime
+
+
+class UpdateDriverIn(BaseModel):
+    driver_name: str | None = None
+    driver_phone: str | None = None
+    plate: str | None = None
+    version: int = Field(ge=1)
 
 
 class SettingsSavedOut(BaseModel):

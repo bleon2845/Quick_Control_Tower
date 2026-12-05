@@ -60,6 +60,9 @@ def _bootstrap_catalog(engine: Engine) -> None:
             "135_yms_dock_kind_and_closures.sql",
             "137_yms_configure_href.sql",
             "138_yms_config_audit.sql",
+            "139_yms_deactivate_create_confirmed.sql",
+            "140_yms_site_duration_and_cargo.sql",
+            "142_yms_split_approve_reject_and_driver.sql",
         ),
     )
 
@@ -130,6 +133,49 @@ def _slot(start: datetime | None = None, minutes: int = 60) -> Slot:
     return Slot(start_utc=begin, end_utc=begin + timedelta(minutes=minutes))
 
 
+def _confirm_via_request(
+    *,
+    number: str,
+    site_id: int,
+    client_id: int,
+    slot: Slot,
+    dock_id: int,
+    references: tuple[AppointmentReference, ...] = (
+        AppointmentReference(ReferenceType.ASN, "26000038"),
+    ),
+) -> tuple[Appointment, StatusChange]:
+    """Cita confirmada para fixtures: request + confirm; el log inicial es CREATE."""
+    requested, _ = Appointment.request(
+        number=number,
+        site_id=site_id,
+        client_id=client_id,
+        slot=slot,
+        references=references,
+        notify_emails=("ops@example.com",),
+        source=AppointmentSource.MANUAL,
+        at=_AT,
+        actor_kind=ActorKind.USER,
+        actor_ref="user:1",
+    )
+    confirmed, _ = requested.confirm(
+        suggested_dock_id=dock_id,
+        at=_AT,
+        actor_kind=ActorKind.USER,
+        actor_ref="user:1",
+    )
+    return confirmed, StatusChange(
+        from_status=None,
+        to_status=AppointmentStatus.CONFIRMED,
+        action=AppointmentAction.CREATE,
+        reason_code=None,
+        comment="confirmed fixture",
+        occurred_at=_AT,
+        actor_kind=ActorKind.USER,
+        actor_ref="user:1",
+        is_revert=False,
+    )
+
+
 def _make_confirmed(
     *,
     number: str,
@@ -138,18 +184,12 @@ def _make_confirmed(
     dock_id: int,
     slot: Slot | None = None,
 ) -> tuple[Appointment, StatusChange]:
-    return Appointment.create_confirmed(
+    return _confirm_via_request(
         number=number,
         site_id=site_id,
         client_id=client_id,
         slot=slot or _slot(),
-        suggested_dock_id=dock_id,
-        references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
-        notify_emails=("ops@example.com",),
-        source=AppointmentSource.MANUAL,
-        at=_AT,
-        actor_kind=ActorKind.USER,
-        actor_ref="user:1",
+        dock_id=dock_id,
     )
 
 
@@ -172,7 +212,7 @@ def test_133_and_134_apply_twice(fresh_db: Engine) -> None:
         n = conn.execute(
             text("SELECT count(*) FROM app_feature_catalog WHERE page_key = 'yms'")
         ).scalar_one()
-        assert n == 14
+        assert n == 17
 
 
 def test_checks_and_immutability(fresh_db: Engine) -> None:
@@ -376,7 +416,7 @@ def test_134_features_only_catalog(fresh_db: Engine) -> None:
                 """
             )
         ).all()
-        assert len(rows) == 14
+        assert len(rows) == 17
         assert all(row.admin_only is False for row in rows)
         assert rows[0].feature_key == "view_board"
         assert rows[0].allow_write is False
@@ -452,6 +492,7 @@ def test_repository_add_get_number_save_booked(fresh_db: Engine) -> None:
             site_id=site_id,
             client_id=client_id,
             slot=_slot(_AT + timedelta(hours=4)),
+            references=(AppointmentReference(ReferenceType.ASN, "26000011"),),
             at=_AT + timedelta(minutes=11),
             actor_kind=ActorKind.USER,
             actor_ref="user:1",
@@ -722,18 +763,13 @@ def test_audit_fields_not_found_and_board_refs(fresh_db: Engine) -> None:
             ("APT-26-00043", "ASN-C", _AT + timedelta(hours=5)),
         )
         for number, asn, start in specs:
-            item, ch = Appointment.create_confirmed(
+            item, ch = _confirm_via_request(
                 number=number,
                 site_id=site_id,
                 client_id=client_id,
                 slot=_slot(start),
-                suggested_dock_id=dock_id,
+                dock_id=dock_id,
                 references=(AppointmentReference(ReferenceType.ASN, asn),),
-                notify_emails=("ops@example.com",),
-                source=AppointmentSource.MANUAL,
-                at=_AT,
-                actor_kind=ActorKind.USER,
-                actor_ref="user:1",
             )
             repo.add(item, ch)
 
@@ -887,3 +923,236 @@ def test_135_136_miami_fulfillment_seed(fresh_db: Engine) -> None:
             ).scalar_one()
             == 16
         )
+
+
+def test_139_deactivates_create_confirmed(fresh_db: Engine) -> None:
+    _apply(
+        fresh_db,
+        (
+            "042_app_auth.sql",
+            "071_app_user_features.sql",
+            "134_yms_feature_catalog.sql",
+        ),
+    )
+    with fresh_db.begin() as conn:
+        user_id = conn.execute(
+            text(
+                """
+                INSERT INTO app_users (email, password_hash, user_type, is_active)
+                VALUES ('yms-f1@example.com', 'x', 'company', TRUE)
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                """
+                INSERT INTO app_user_feature_access
+                    (user_id, page_key, feature_key, can_read, can_write)
+                VALUES (:user_id, 'yms', 'create_confirmed', TRUE, TRUE)
+                """
+            ),
+            {"user_id": user_id},
+        )
+        before = conn.execute(
+            text(
+                """
+                SELECT is_active FROM app_feature_catalog
+                WHERE page_key = 'yms' AND feature_key = 'create_confirmed'
+                """
+            )
+        ).scalar_one()
+        assert before is True
+    _apply(fresh_db, ("139_yms_deactivate_create_confirmed.sql",))
+    with fresh_db.connect() as conn:
+        active = conn.execute(
+            text(
+                """
+                SELECT is_active FROM app_feature_catalog
+                WHERE page_key = 'yms' AND feature_key = 'create_confirmed'
+                """
+            )
+        ).scalar_one()
+        assert active is False
+        grants = conn.execute(
+            text(
+                """
+                SELECT count(*) FROM app_user_feature_access
+                WHERE page_key = 'yms' AND feature_key = 'create_confirmed'
+                """
+            )
+        ).scalar_one()
+        assert grants == 0
+
+
+def test_142_splits_approve_reject_and_update_driver(fresh_db: Engine) -> None:
+    _apply(
+        fresh_db,
+        (
+            "042_app_auth.sql",
+            "071_app_user_features.sql",
+            "134_yms_feature_catalog.sql",
+        ),
+    )
+    with fresh_db.begin() as conn:
+        user_id = conn.execute(
+            text(
+                """
+                INSERT INTO app_users (email, password_hash, user_type, is_active)
+                VALUES ('yms-f1b@example.com', 'x', 'company', TRUE)
+                RETURNING id
+                """
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                """
+                INSERT INTO app_user_feature_access
+                    (user_id, page_key, feature_key, can_read, can_write)
+                VALUES
+                    (:user_id, 'yms', 'approve_reject', TRUE, TRUE),
+                    (:user_id, 'yms', 'modify', TRUE, TRUE)
+                """
+            ),
+            {"user_id": user_id},
+        )
+    _apply(
+        fresh_db,
+        (
+            "142_yms_split_approve_reject_and_driver.sql",
+            "142_yms_split_approve_reject_and_driver.sql",
+        ),
+    )
+    with fresh_db.connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT feature_key, is_active
+                FROM app_feature_catalog
+                WHERE page_key = 'yms'
+                  AND feature_key IN ('approve', 'reject', 'update_driver', 'approve_reject')
+                ORDER BY feature_key
+                """
+            )
+        ).all()
+        assert [(row.feature_key, row.is_active) for row in rows] == [
+            ("approve", True),
+            ("approve_reject", False),
+            ("reject", True),
+            ("update_driver", True),
+        ]
+        grants = conn.execute(
+            text(
+                """
+                SELECT feature_key, can_read, can_write
+                FROM app_user_feature_access
+                WHERE user_id = :user_id AND page_key = 'yms'
+                ORDER BY feature_key
+                """
+            ),
+            {"user_id": user_id},
+        ).all()
+        assert [(row.feature_key, row.can_read, row.can_write) for row in grants] == [
+            ("approve", True, True),
+            ("modify", True, True),
+            ("reject", True, True),
+            ("update_driver", True, True),
+        ]
+
+
+def test_140_rejects_booking_references(fresh_db: Engine) -> None:
+    _apply(
+        fresh_db,
+        (
+            "042_app_auth.sql",
+            "071_app_user_features.sql",
+            "133_yms_schema.sql",
+            "134_yms_feature_catalog.sql",
+            "135_yms_dock_kind_and_closures.sql",
+            "138_yms_config_audit.sql",
+        ),
+    )
+    site_id, _dock_id, client_id, _ = _seed_site_client(fresh_db)
+    with fresh_db.begin() as conn:
+        appt_id = conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment (
+                    number, site_id, client_id, direction, status,
+                    start_at, end_at, source, version, last_event_at
+                ) VALUES (
+                        'APT-26-00901', :site_id, :client_id, 'inbound', 'requested',
+                        :start_at, :end_at, 'manual', 1, :start_at
+                    )
+                    RETURNING id
+                    """
+                ),
+                {
+                    "site_id": site_id,
+                    "client_id": client_id,
+                    "start_at": _AT,
+                    "end_at": _AT + timedelta(hours=1),
+                },
+            ).scalar_one()
+        conn.execute(
+            text(
+                """
+                INSERT INTO yms.appointment_reference (appointment_id, ref_type, ref_value)
+                VALUES (:appointment_id, 'booking', 'BK-1')
+                """
+            ),
+            {"appointment_id": appt_id},
+        )
+    with pytest.raises((DBAPIError, IntegrityError)) as excinfo:
+        _apply(fresh_db, ("140_yms_site_duration_and_cargo.sql",))
+    assert "booking" in str(excinfo.value).lower()
+
+
+def test_141_seeds_miami_in_out(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    _apply(
+        fresh_db,
+        (
+            "136_yms_seed_miami_fulfillment.sql",
+            "141_yms_seed_miami_in_out.sql",
+            "141_yms_seed_miami_in_out.sql",
+        ),
+    )
+    with fresh_db.connect() as conn:
+        site = conn.execute(
+            text(
+                """
+                SELECT code, name, mode, timezone,
+                       min_appointment_minutes, duration_step_minutes
+                FROM yms.site WHERE code = 'MIA-IO'
+                """
+            )
+        ).one()
+        assert site.name == "Miami In & Out"
+        assert site.mode == "crossdock"
+        assert site.timezone == "America/New_York"
+        assert site.min_appointment_minutes == 30
+        assert site.duration_step_minutes == 30
+        docks = conn.execute(
+            text(
+                """
+                SELECT d.code, d.kind FROM yms.dock d
+                JOIN yms.site s ON s.id = d.site_id
+                WHERE s.code = 'MIA-IO'
+                ORDER BY d.sort_order
+                """
+            )
+        ).all()
+        assert len(docks) == 16
+        assert docks[-1].code == "RAMP-01"
+        assert docks[-1].kind == "ramp"
+        windows = conn.execute(
+            text(
+                """
+                SELECT count(*) FROM yms.operating_window w
+                JOIN yms.site s ON s.id = w.site_id
+                WHERE s.code = 'MIA-IO'
+                """
+            )
+        ).scalar_one()
+        assert windows == 5

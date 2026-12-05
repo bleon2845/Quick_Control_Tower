@@ -4,13 +4,15 @@
    taller viewports get more room; short ones scroll instead of shrinking the card. */
 .qct-login-panel {
   box-sizing: border-box;
-  padding-block: 4rem; /* py-16 — clears ~68px top controls */
+  /* Top bar is top-4 (16px) + 52px = 68px; 5.5rem (88px) clears it on all heights. */
+  padding-top: 5.5rem;
+  padding-bottom: 4rem;
   overflow-x: hidden;
 }
 
 @media (min-height: 820px) {
   .qct-login-panel {
-    padding-block: 6rem; /* py-24 */
+    padding-bottom: 6rem;
   }
 }
 

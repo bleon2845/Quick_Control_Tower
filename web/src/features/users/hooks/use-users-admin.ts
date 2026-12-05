@@ -16,10 +16,12 @@ import {
   apiUpdateAdminUser,
 } from "@/lib/api";
 import {
+  CLIENT_YMS_ALLOWED_FEATURE_KEYS,
   EMPTY_FORM,
   buildFeaturesPayload,
   featuresFromUser,
   isAnalystProfile,
+  isClientViewerProfile,
   isClientProfile,
   toTitleCase,
   type FeatureDraft,
@@ -60,18 +62,27 @@ export function useUsersAdmin() {
   const clientsQuery = useQuery({ queryKey: ["admin-clients"], queryFn: () => apiListActiveClients(), enabled: Boolean(isAuthenticated && canManage) });
   const featuresQuery = useQuery({ queryKey: ["admin-features"], queryFn: () => apiListAdminFeatures(), enabled: Boolean(isAuthenticated && canManage) });
 
-  const profiles = profilesQuery.data ?? [];
-  const clients = clientsQuery.data ?? [];
-  const users = usersQuery.data ?? [];
-  const catalog = featuresQuery.data ?? [];
+  const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data]);
+  const clients = useMemo(() => clientsQuery.data ?? [], [clientsQuery.data]);
+  const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+  const catalog = useMemo(() => featuresQuery.data ?? [], [featuresQuery.data]);
   const showClientField = isClientProfile(profiles, form.profileId);
-  const showFeatureMatrix = isAnalystProfile(profiles, form.profileId);
+  const analystProfile = isAnalystProfile(profiles, form.profileId);
+  const clientViewerProfile = isClientViewerProfile(profiles, form.profileId);
+  const showFeatureMatrix = analystProfile || clientViewerProfile;
+  const featureCatalog = useMemo(() => {
+    if (clientViewerProfile) {
+      const allowed = new Set<string>(CLIENT_YMS_ALLOWED_FEATURE_KEYS);
+      return catalog.filter((item) => item.pageKey === "yms" && allowed.has(item.featureKey));
+    }
+    return catalog;
+  }, [catalog, clientViewerProfile]);
 
   const moduleTabs = useMemo(() => {
     const keys: string[] = [];
-    for (const item of catalog) if (!keys.includes(item.pageKey)) keys.push(item.pageKey);
+    for (const item of featureCatalog) if (!keys.includes(item.pageKey)) keys.push(item.pageKey);
     return keys;
-  }, [catalog]);
+  }, [featureCatalog]);
 
   useEffect(() => {
     if (!showFeatureMatrix) return;
@@ -195,8 +206,11 @@ export function useUsersAdmin() {
 
   function submitForm() {
     if (!formValid || createMutation.isPending || updateMutation.isPending) return;
-    const analyst = isAnalystProfile(profiles, form.profileId);
-    const features = buildFeaturesPayload(form.features, analyst, catalog);
+    const features = buildFeaturesPayload(
+      form.features,
+      { analyst: analystProfile, clientViewer: clientViewerProfile },
+      featureCatalog,
+    );
     if (formMode === "create") {
       createMutation.mutate({
         email: form.email.trim(),
@@ -248,7 +262,7 @@ export function useUsersAdmin() {
     profiles,
     clients,
     users,
-    catalog,
+    catalog: featureCatalog,
     visibleUsers,
     form,
     setForm,

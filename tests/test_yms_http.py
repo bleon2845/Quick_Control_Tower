@@ -25,7 +25,6 @@ from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
     ClosureNotFound,
     ConfigVersionConflict,
-    DockNotAvailable,
     DockNotFound,
     InvalidSlot,
     SiteClosed,
@@ -86,34 +85,8 @@ def test_sites_forbidden_without_feature(app: FastAPI) -> None:
     assert response.status_code == 403
 
 
-def test_client_cannot_create_confirmed(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    _auth(
-        app,
-        user_type="client",
-        client_shortname="LANDERS",
-        features={
-            "full_access": False,
-            "items": [
-                {
-                    "page_key": "yms",
-                    "feature_key": "view_board",
-                    "can_read": True,
-                    "can_write": False,
-                },
-                {
-                    "page_key": "yms",
-                    "feature_key": "create_request",
-                    "can_read": True,
-                    "can_write": True,
-                },
-            ],
-        },
-    )
-    monkeypatch.setattr(
-        yms_http,
-        "resolve_actor_scope",
-        lambda _actor: SimpleNamespace(is_client=True, client_id=10, client=None, hide_docks=True),
-    )
+def test_post_appointments_is_removed(app: FastAPI) -> None:
+    _auth(app)
     response = TestClient(app).post(
         "/api/yms/appointments",
         json={
@@ -121,10 +94,12 @@ def test_client_cannot_create_confirmed(app: FastAPI, monkeypatch: pytest.Monkey
             "client_id": 10,
             "start_at": "2026-12-03T15:00:00Z",
             "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
             "suggested_dock_id": 1,
         },
     )
-    assert response.status_code == 403
+    assert response.status_code in (404, 405)
 
 
 def test_appointment_not_found_is_404(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -155,12 +130,6 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
             },
             {
                 "page_key": "yms",
-                "feature_key": "create_confirmed",
-                "can_read": True,
-                "can_write": True,
-            },
-            {
-                "page_key": "yms",
                 "feature_key": "view_board",
                 "can_read": True,
                 "can_write": False,
@@ -185,6 +154,8 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
             "client_id": 10,
             "start_at": "2026-12-03T15:00:00Z",
             "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
         },
     )
     assert response.status_code == 422
@@ -201,6 +172,8 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
             "client_id": 10,
             "start_at": "2026-12-25T15:00:00Z",
             "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
         },
     )
     assert response.status_code == 422
@@ -218,27 +191,12 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
             "client_id": 10,
             "start_at": "2026-12-03T15:00:00Z",
             "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
         },
     )
     assert response.status_code == 409
     assert "Reload" in response.json()["detail"]
-
-    monkeypatch.setattr(
-        yms_http,
-        "create_confirmed_appointment_handler",
-        _raise_handler(DockNotAvailable("busy")),
-    )
-    response = TestClient(app).post(
-        "/api/yms/appointments",
-        json={
-            "site_id": 1,
-            "client_id": 10,
-            "start_at": "2026-12-03T15:00:00Z",
-            "duration_minutes": 60,
-            "suggested_dock_id": 1,
-        },
-    )
-    assert response.status_code == 409
 
 
 def test_start_at_requires_timezone(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,6 +232,8 @@ def test_start_at_requires_timezone(app: FastAPI, monkeypatch: pytest.MonkeyPatc
             "client_id": 10,
             "start_at": "2026-12-07T15:00:00",
             "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
         },
     )
     assert response.status_code == 422
@@ -310,6 +270,8 @@ def test_start_at_requires_timezone(app: FastAPI, monkeypatch: pytest.MonkeyPatc
                 "client_id": 10,
                 "start_at": raw,
                 "duration_minutes": 60,
+                "references": [{"type": "asn", "value": "26000038"}],
+                "receiving_type": "return",
             },
         )
         assert ok.status_code == 201, ok.text
@@ -547,6 +509,8 @@ def test_settings_read_only_cannot_write(
         json={
             "late_tolerance_minutes": 20,
             "no_show_after_minutes": 40,
+            "min_appointment_minutes": 30,
+            "duration_step_minutes": 30,
             "expected_updated_at": "2026-12-01T12:00:00Z",
         },
     )
@@ -643,6 +607,8 @@ def test_settings_config_version_conflict(
         json={
             "late_tolerance_minutes": 20,
             "no_show_after_minutes": 40,
+            "min_appointment_minutes": 30,
+            "duration_step_minutes": 30,
             "expected_updated_at": "2026-12-01T12:00:00Z",
         },
     )
@@ -723,3 +689,317 @@ def test_settings_import_holidays_active_appointments_409(
     body = response.json()["detail"]
     assert body["code"] == "active_appointments"
     assert body["numbers"] == ["APT-26-00088"]
+
+
+def _features(*items: tuple[str, bool]) -> dict:
+    return {
+        "full_access": False,
+        "items": [
+            {"page_key": "yms", "feature_key": key, "can_read": True, "can_write": write}
+            for key, write in items
+        ],
+    }
+
+
+def _staff_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=False, client_id=None, client=None, hide_docks=False
+        ),
+    )
+
+
+def test_me_staff_is_not_client(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(("view_board", True), ("modify", True)))
+    _staff_scope(monkeypatch)
+    response = TestClient(app).get("/api/yms/me")
+    assert response.status_code == 200
+    assert response.json() == {
+        "is_client": False,
+        "client_id": None,
+        "shortname": None,
+        "name": None,
+        "enabled_actions": ["modify", "view_board"],
+    }
+
+
+def test_me_client_returns_resolved_scope(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(
+        app,
+        user_type="client",
+        client_shortname="LANDERS",
+        features=_features(("view_board", False), ("create_request", True), ("update_driver", True)),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=True,
+            client_id=10,
+            client=SimpleNamespace(id=10, shortname="LANDERS", name="Landers"),
+            hide_docks=True,
+        ),
+    )
+    body = TestClient(app).get("/api/yms/me").json()
+    assert body["is_client"] is True
+    assert (body["client_id"], body["shortname"], body["name"]) == (10, "LANDERS", "Landers")
+    assert body["enabled_actions"] == ["create_request", "update_driver", "view_board"]
+
+
+def test_me_full_access_lists_all_active_yms_features(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features={"full_access": True, "items": []})
+    _staff_scope(monkeypatch)
+    monkeypatch.setattr(
+        yms_http,
+        "list_feature_catalog",
+        lambda assignable_only=False: [
+            {"page_key": "yms", "feature_key": "view_board"},
+            {"page_key": "yms", "feature_key": "approve"},
+            {"page_key": "yms", "feature_key": "reject"},
+            {"page_key": "warehouse", "feature_key": "overview"},
+        ],
+    )
+    body = TestClient(app).get("/api/yms/me").json()
+    assert body["enabled_actions"] == ["approve", "reject", "view_board"]
+
+
+def test_me_client_not_configured_is_403(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    from qct.modules.yms.application.scope import YmsClientNotConfigured
+
+    _auth(app, user_type="client")
+
+    def boom(_actor: object) -> None:
+        raise YmsClientNotConfigured("yms client not configured for this user")
+
+    monkeypatch.setattr(yms_http, "resolve_actor_scope", boom)
+    response = TestClient(app).get("/api/yms/me")
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "yms_client_not_configured"
+
+
+def test_schema_missing_message(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    from qct.core.db.schema_guard import SchemaMissingError
+
+    _auth(app)
+
+    def boom(_actor: object) -> None:
+        raise SchemaMissingError(["yms.site"])
+
+    monkeypatch.setattr(yms_http, "resolve_actor_scope", boom)
+    response = TestClient(app).get("/api/yms/me")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "YMS schema is missing. Apply the pending YMS migrations."
+
+
+def test_request_validation_rules(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    base = {
+        "site_id": 1,
+        "client_id": 10,
+        "start_at": "2026-12-07T15:00:00Z",
+        "duration_minutes": 60,
+        "references": [{"type": "asn", "value": "1"}],
+        "receiving_type": "normal",
+        "material_type": "pallets",
+        "expected_pallets": 2,
+    }
+    client = TestClient(app)
+    for patch in (
+        {"references": []},
+        {"references": [{"type": "booking", "value": "B1"}]},
+        {"receiving_type": "other"},
+        {"material_type": "boxes"},
+        {"duration_minutes": 5},
+    ):
+        response = client.post("/api/yms/requests", json={**base, **patch})
+        assert response.status_code == 422, patch
+    missing = {key: value for key, value in base.items() if key != "receiving_type"}
+    assert client.post("/api/yms/requests", json=missing).status_code == 422
+
+
+def test_request_passes_cargo_to_command(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    captured: list[object] = []
+
+    def factory():
+        def handler(cmd: object) -> CreateAppointmentResult:
+            captured.append(cmd)
+            return CreateAppointmentResult(
+                number="APT-26-00001",
+                status=AppointmentStatus.REQUESTED,
+                start_at=datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc),
+                end_at=datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc),
+                site_id=1,
+                client_id=10,
+                suggested_dock_id=None,
+                version=1,
+                site_timezone="America/New_York",
+            )
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "request_appointment_handler", factory)
+    response = TestClient(app).post(
+        "/api/yms/requests",
+        json={
+            "site_id": 1,
+            "client_id": 10,
+            "start_at": "2026-12-07T15:00:00Z",
+            "duration_minutes": 60,
+            "references": [{"type": "po", "value": "PO-9"}],
+            "receiving_type": "normal",
+            "material_type": "cartons",
+            "expected_cartons": 12,
+        },
+    )
+    assert response.status_code == 201, response.text
+    cmd = captured[0]
+    assert cmd.receiving_type.value == "normal"  # type: ignore[attr-defined]
+    assert cmd.material_type.value == "cartons"  # type: ignore[attr-defined]
+    assert cmd.quantity == 12  # type: ignore[attr-defined]
+
+
+def test_slots_ends_smoke(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(("create_request", False)))
+    _staff_scope(monkeypatch)
+    end = datetime(2026, 12, 7, 15, 30, tzinfo=timezone.utc)
+
+    def factory():
+        return lambda _query: (end,)
+
+    monkeypatch.setattr(yms_http, "get_available_ends_handler", factory)
+    response = TestClient(app).get(
+        "/api/yms/slots/ends",
+        params={"site_id": 1, "date": "2026-12-07", "start_at": "2026-12-07T15:00:00Z"},
+    )
+    assert response.status_code == 200
+    assert response.json() == [{"end_at": "2026-12-07T15:30:00Z"}]
+
+
+def test_slots_ends_requires_create_request(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(("view_board", False)))
+    _staff_scope(monkeypatch)
+    response = TestClient(app).get(
+        "/api/yms/slots/ends",
+        params={"site_id": 1, "date": "2026-12-07", "start_at": "2026-12-07T15:00:00Z"},
+    )
+    assert response.status_code == 403
+
+
+def _driver_detail() -> AppointmentDetailResult:
+    now = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)
+    raw = AppointmentDetailRow(
+        number="APT-26-00060",
+        status=AppointmentStatus.REQUESTED,
+        site_id=1,
+        client_id=10,
+        client_shortname="LANDERS",
+        client_name="Landers",
+        direction=Direction.INBOUND,
+        start_at=now,
+        end_at=now + timedelta(hours=1),
+        suggested_dock_id=None,
+        dock_id=None,
+        references=(),
+        notify_emails=(),
+        notes=None,
+        carrier=None,
+        vehicle_type=None,
+        container_or_trailer=None,
+        plate="ABC123",
+        driver_name="Ann",
+        driver_phone=None,
+        expected_pallets=None,
+        expected_cartons=None,
+        source=AppointmentSource.MANUAL,
+        source_ref=None,
+        arrived_late=False,
+        arrived_at=None,
+        docked_at=None,
+        completed_at=None,
+        captured_plate=None,
+        plate_confidence=None,
+        reschedule_count=0,
+        version=2,
+        status_history=(),
+        schedule_history=(),
+    )
+    return AppointmentDetailResult(
+        detail=raw,
+        state_durations=(),
+        allowed_actions=(),
+        site_timezone="America/New_York",
+    )
+
+
+def test_patch_driver_returns_refetched_detail(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    captured: list[object] = []
+
+    def update_factory():
+        def handler(cmd: object) -> None:
+            captured.append(cmd)
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "update_driver_handler", update_factory)
+    monkeypatch.setattr(
+        yms_http, "get_appointment_handler", lambda: (lambda _q: _driver_detail())
+    )
+    response = TestClient(app).patch(
+        "/api/yms/appointments/APT-26-00060/driver",
+        json={"driver_name": " Ann ", "driver_phone": "", "plate": "ABC123", "version": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["version"] == 2
+    cmd = captured[0]
+    assert cmd.driver_name == "Ann"  # type: ignore[attr-defined]
+    assert cmd.driver_phone is None  # type: ignore[attr-defined]
+    assert cmd.expected_version == 1  # type: ignore[attr-defined]
+
+
+def test_patch_driver_permission_and_conflicts(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from qct.modules.yms.application.scope import YmsForbidden
+    from qct.modules.yms.domain.errors import InvalidTransition
+
+    _auth(app, features=_features(("view_board", False)))
+    _staff_scope(monkeypatch)
+    payload = {"driver_name": "A", "driver_phone": None, "plate": None, "version": 1}
+    url = "/api/yms/appointments/APT-26-00060/driver"
+    for exc, code in (
+        (YmsForbidden("update_driver write required"), 403),
+        (VersionConflict("x"), 409),
+        (InvalidTransition("driver can only be updated in requested or confirmed"), 409),
+        (AppointmentNotFound("missing"), 404),
+    ):
+        monkeypatch.setattr(yms_http, "update_driver_handler", _raise_handler(exc))
+        assert TestClient(app).patch(url, json=payload).status_code == code
+    del payload["version"]
+    assert TestClient(app).patch(url, json=payload).status_code == 422
+
+
+def test_tolerances_require_duration_fields(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_configure_write_features())
+    _staff_scope(monkeypatch)
+    response = TestClient(app).put(
+        "/api/yms/sites/1/settings/tolerances",
+        json={
+            "late_tolerance_minutes": 20,
+            "no_show_after_minutes": 40,
+            "min_appointment_minutes": 10,
+            "duration_step_minutes": 30,
+            "expected_updated_at": "2026-12-01T12:00:00Z",
+        },
+    )
+    assert response.status_code == 422

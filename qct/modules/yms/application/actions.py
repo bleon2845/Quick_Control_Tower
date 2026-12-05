@@ -1,15 +1,19 @@
-"""Filtra allowed_actions según features del usuario (exige can_write)."""
+"""Permisos por acción YMS y allowed_actions según features."""
 
 from __future__ import annotations
 
 from typing import Any, Sequence
 
+from qct.modules.yms.domain.errors import YmsError
 from qct.modules.yms.domain.history import StatusChange, can_revert
 from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus, allowed_actions
 
+UPDATE_DRIVER_FEATURE = "update_driver"
+
 ACTION_FEATURE: dict[AppointmentAction, str] = {
-    AppointmentAction.CONFIRM: "approve_reject",
-    AppointmentAction.REJECT: "approve_reject",
+    AppointmentAction.CREATE: "create_request",
+    AppointmentAction.CONFIRM: "approve",
+    AppointmentAction.REJECT: "reject",
     AppointmentAction.MODIFY: "modify",
     AppointmentAction.RESCHEDULE: "reschedule",
     AppointmentAction.CANCEL: "cancel",
@@ -19,6 +23,13 @@ ACTION_FEATURE: dict[AppointmentAction, str] = {
     AppointmentAction.COMPLETE: "complete",
     AppointmentAction.REVERT: "revert_status",
 }
+
+
+def feature_for_action(action: AppointmentAction) -> str:
+    feature = ACTION_FEATURE.get(action)
+    if feature is None:
+        raise YmsError(f"missing feature mapping for action {action.value}")
+    return feature
 
 
 def feature_allows_write(features: dict[str, Any] | None, feature_key: str) -> bool:
@@ -41,9 +52,7 @@ def filter_allowed_actions(
     """Acciones de avance + revert solo si la feature tiene can_write."""
     result: list[str] = []
     for action in sorted(allowed_actions(status), key=lambda item: item.value):
-        feature = ACTION_FEATURE.get(action)
-        if feature is None:
-            continue
+        feature = feature_for_action(action)
         if feature_allows_write(features, feature):
             result.append(action.value)
 

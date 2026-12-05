@@ -98,6 +98,10 @@ def redact_board_appointment(row: BoardAppointmentRow) -> BoardAppointmentRow:
         completed_at=row.completed_at,
         direction=row.direction,
         source=row.source,
+        receiving_type=row.receiving_type,
+        material_type=row.material_type,
+        expected_pallets=row.expected_pallets,
+        expected_cartons=row.expected_cartons,
     )
 
 
@@ -157,6 +161,8 @@ def redact_detail(row: AppointmentDetailRow) -> AppointmentDetailRow:
         version=row.version,
         status_history=_redact_status_history(row.status_history),
         schedule_history=_redact_schedule_history(row.schedule_history),
+        receiving_type=row.receiving_type,
+        material_type=row.material_type,
     )
 
 
@@ -186,7 +192,6 @@ def redact_slots_for_client(
             start_utc=item.start_utc,
             duration_minutes=item.duration_minutes,
             dock_ids=(),
-            ramp_ids=(),
         )
         for item in slots
         if item.dock_ids

@@ -273,6 +273,8 @@ class FakeSiteSettingsRepository:
         *,
         late_tolerance_minutes: int,
         no_show_after_minutes: int,
+        min_appointment_minutes: int,
+        duration_step_minutes: int,
         actor_ref: str,
     ) -> SiteRow:
         del actor_ref
@@ -288,6 +290,8 @@ class FakeSiteSettingsRepository:
                         mode=row.mode,
                         late_tolerance_minutes=late_tolerance_minutes,
                         no_show_after_minutes=no_show_after_minutes,
+                        min_appointment_minutes=min_appointment_minutes,
+                        duration_step_minutes=duration_step_minutes,
                         is_active=row.is_active,
                         updated_at=row.updated_at,
                     )

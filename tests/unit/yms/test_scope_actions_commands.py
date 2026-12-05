@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import pytest
 
-from qct.modules.yms.application.actions import filter_allowed_actions
-from qct.modules.yms.application.commands.create_confirmed_appointment import (
-    CreateConfirmedAppointment,
-    CreateConfirmedAppointmentHandler,
+from qct.modules.yms.application.actions import ACTION_FEATURE, feature_for_action, filter_allowed_actions
+from qct.modules.yms.application.commands.cancel_appointment import (
+    CancelAppointment,
+    CancelAppointmentHandler,
 )
 from qct.modules.yms.application.commands.request_appointment import (
     RequestAppointment,
@@ -26,15 +25,14 @@ from qct.modules.yms.application.scope import (
     require_company,
     resolve_client_scope,
 )
-from qct.modules.yms.domain.errors import ClientRequired
 from qct.modules.yms.domain.appointment import AppointmentReference, ReferenceType
-from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
-from qct.modules.yms.domain.errors import DockNotAvailable, InvalidSlot, OutsideOperatingWindow
+from qct.modules.yms.domain.cargo import ReceivingType
+from qct.modules.yms.domain.errors import AppointmentNotFound, ClientRequired
+from qct.modules.yms.domain.dock import Direction
+from qct.modules.yms.domain.errors import InvalidSlot, InvalidTransition, OutsideOperatingWindow
 from qct.modules.yms.domain.history import ActorKind, StatusChange
-from qct.modules.yms.domain.slot import Slot
 from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
-from tests.unit.yms.conftest_helpers import AT0
+from tests.unit.yms.conftest_helpers import make_confirmed, make_request
 from tests.unit.yms.fakes import (
     FakeAppointmentRepo,
     FakeCatalog,
@@ -102,7 +100,7 @@ def test_filter_allowed_actions_by_feature_and_revert() -> None:
     features = {
         "full_access": False,
         "items": [
-            {"page_key": "yms", "feature_key": "approve_reject", "can_read": True, "can_write": True},
+            {"page_key": "yms", "feature_key": "approve", "can_read": True, "can_write": True},
             {"page_key": "yms", "feature_key": "revert_status", "can_read": True, "can_write": True},
             {"page_key": "yms", "feature_key": "cancel", "can_read": True, "can_write": False},
         ],
@@ -131,6 +129,7 @@ def test_filter_allowed_actions_by_feature_and_revert() -> None:
     )
     actions = filter_allowed_actions(AppointmentStatus.CONFIRMED, history, features)
     assert "confirm" not in actions  # not allowed from confirmed
+    assert "reject" not in actions
     assert "check_in" not in actions  # no feature
     assert "cancel" not in actions  # can_read without can_write
     assert "revert" in actions
@@ -141,6 +140,26 @@ def test_filter_allowed_actions_by_feature_and_revert() -> None:
         {"full_access": False, "items": []},
     )
     assert no_revert == ()
+
+
+def test_confirm_and_reject_are_split_by_feature() -> None:
+    history = ()
+    approve_only = {
+        "full_access": False,
+        "items": [{"page_key": "yms", "feature_key": "approve", "can_read": True, "can_write": True}],
+    }
+    reject_only = {
+        "full_access": False,
+        "items": [{"page_key": "yms", "feature_key": "reject", "can_read": True, "can_write": True}],
+    }
+    assert filter_allowed_actions(AppointmentStatus.REQUESTED, history, approve_only) == ("confirm",)
+    assert filter_allowed_actions(AppointmentStatus.REQUESTED, history, reject_only) == ("reject",)
+
+
+def test_every_appointment_action_has_a_feature_mapping() -> None:
+    for action in AppointmentAction:
+        assert action in ACTION_FEATURE
+        assert feature_for_action(action)
 
 
 def _catalog_ready() -> FakeCatalog:
@@ -171,8 +190,9 @@ def test_request_outside_window_and_past() -> None:
         plate=None,
         driver_name=None,
         driver_phone=None,
-        expected_pallets=None,
-        expected_cartons=None,
+        receiving_type=ReceivingType.RETURN,
+        material_type=None,
+        quantity=None,
         actor_user_id=7,
         scope=scope,
         now=NOW,
@@ -194,94 +214,15 @@ def test_request_outside_window_and_past() -> None:
         plate=None,
         driver_name=None,
         driver_phone=None,
-        expected_pallets=None,
-        expected_cartons=None,
+        receiving_type=ReceivingType.RETURN,
+        material_type=None,
+        quantity=None,
         actor_user_id=7,
         scope=scope,
         now=NOW,
     )
     with pytest.raises(OutsideOperatingWindow):
         handler(closed)
-
-
-def test_create_confirmed_dock_busy() -> None:
-    catalog = _catalog_ready()
-    dock = Dock(
-        id=1,
-        site_id=1,
-        code="D-01",
-        name="Dock 1",
-        direction=DockDirection.INBOUND,
-        is_active=True,
-    )
-    start = datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc)
-    slot = Slot(start_utc=start, end_utc=start + timedelta(hours=1))
-    repo = FakeAppointmentRepo(
-        docks={1: dock},
-        booked=(
-            BookedSlot(
-                dock_id=1,
-                slot=slot,
-                status=AppointmentStatus.CONFIRMED,
-                appointment_number="APT-26-00001",
-            ),
-        ),
-    )
-    handler = CreateConfirmedAppointmentHandler(FakeUnitOfWork(), repo, catalog)
-    command = CreateConfirmedAppointment(
-        site_id=1,
-        client_id=10,
-        start_at=start,
-        duration_minutes=60,
-        suggested_dock_id=1,
-        references=(AppointmentReference(ReferenceType.ASN, "1"),),
-        notify_emails=("a@b.com",),
-        notes=None,
-        carrier=None,
-        vehicle_type=None,
-        container_or_trailer=None,
-        plate=None,
-        driver_name=None,
-        driver_phone=None,
-        expected_pallets=None,
-        expected_cartons=None,
-        actor_user_id=7,
-        scope=ClientScope(False, None, None),
-        now=NOW,
-    )
-    with pytest.raises(DockNotAvailable):
-        handler(command)
-
-
-def test_create_confirmed_forbidden_for_client() -> None:
-    catalog = _catalog_ready()
-    repo = FakeAppointmentRepo()
-    handler = CreateConfirmedAppointmentHandler(FakeUnitOfWork(), repo, catalog)
-    client = sample_client()
-    with pytest.raises(YmsForbidden):
-        handler(
-            CreateConfirmedAppointment(
-                site_id=1,
-                client_id=10,
-                start_at=datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc),
-                duration_minutes=60,
-                suggested_dock_id=1,
-                references=(),
-                notify_emails=(),
-                notes=None,
-                carrier=None,
-                vehicle_type=None,
-                container_or_trailer=None,
-                plate=None,
-                driver_name=None,
-                driver_phone=None,
-                expected_pallets=None,
-                expected_cartons=None,
-                actor_user_id=7,
-                scope=ClientScope(True, client.id, client),
-                now=NOW,
-            )
-        )
 
 
 def test_request_happy_path() -> None:
@@ -294,7 +235,7 @@ def test_request_happy_path() -> None:
             client_id=10,
             start_at=datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc),
             duration_minutes=60,
-            references=(),
+            references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
             notify_emails=("ops@example.com",),
             notes=None,
             carrier=None,
@@ -303,8 +244,9 @@ def test_request_happy_path() -> None:
             plate=None,
             driver_name=None,
             driver_phone=None,
-            expected_pallets=None,
-            expected_cartons=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
             actor_user_id=42,
             scope=ClientScope(False, None, None),
             now=NOW,
@@ -315,3 +257,84 @@ def test_request_happy_path() -> None:
     assert result.suggested_dock_id is None
     stored = repo.by_number[result.number]
     assert stored.status is AppointmentStatus.REQUESTED
+
+
+def _cancel_cmd(number: str, version: int, **overrides: object) -> CancelAppointment:
+    values: dict[str, object] = dict(
+        number=number,
+        expected_version=version,
+        reason_code="client_request",
+        comment=None,
+        actor_user_id=7,
+        scope=ClientScope(False, None, None),
+        features={"full_access": False, "items": [{"page_key": "yms", "feature_key": "cancel", "can_read": True, "can_write": True}]},
+        now=NOW + timedelta(hours=1),
+    )
+    values.update(overrides)
+    return CancelAppointment(**values)  # type: ignore[arg-type]
+
+
+def test_client_cancel_rules() -> None:
+    repo = FakeAppointmentRepo()
+    requested, change = make_request(number="APT-26-00401", client_id=10)
+    repo.add(requested, change)
+    confirmed, c2 = make_confirmed(number="APT-26-00402")
+    repo.add(confirmed, c2)
+    other, c3 = make_request(number="APT-26-00403", client_id=99)
+    repo.add(other, c3)
+    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo)
+
+    handler(
+        _cancel_cmd(
+            "APT-26-00401",
+            1,
+            scope=ClientScope(True, 10, sample_client(client_id=10)),
+        )
+    )
+    assert repo.by_number["APT-26-00401"].status is AppointmentStatus.CANCELLED
+
+    with pytest.raises(InvalidTransition):
+        handler(
+            _cancel_cmd(
+                "APT-26-00402",
+                confirmed.version,
+                scope=ClientScope(True, 10, sample_client(client_id=10)),
+            )
+        )
+
+    with pytest.raises(AppointmentNotFound):
+        handler(
+            _cancel_cmd(
+                "APT-26-00403",
+                1,
+                scope=ClientScope(True, 10, sample_client(client_id=10)),
+            )
+        )
+
+    with pytest.raises(YmsForbidden):
+        handler(
+            _cancel_cmd(
+                "APT-26-00401",
+                2,
+                scope=ClientScope(True, 10, sample_client(client_id=10)),
+                features={"full_access": False, "items": []},
+            )
+        )
+
+
+def test_client_cancel_other_client_is_404_before_feature() -> None:
+    """Ownership is checked before cancel feature (no feature → still 404)."""
+    repo = FakeAppointmentRepo()
+    other, change = make_request(number="APT-26-00410", client_id=99)
+    repo.add(other, change)
+    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo)
+
+    with pytest.raises(AppointmentNotFound):
+        handler(
+            _cancel_cmd(
+                "APT-26-00410",
+                1,
+                scope=ClientScope(True, 10, sample_client(client_id=10)),
+                features={"full_access": False, "items": []},
+            )
+        )

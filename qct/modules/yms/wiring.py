@@ -6,9 +6,6 @@ from qct.core.db.engine import get_engine
 from qct.core.db.schema_guard import SchemaMissingError, require_relations
 from qct.core.db.unit_of_work import SqlUnitOfWork
 from qct.modules.yms.application.commands.add_closure import AddClosureHandler
-from qct.modules.yms.application.commands.create_confirmed_appointment import (
-    CreateConfirmedAppointmentHandler,
-)
 from qct.modules.yms.application.commands.create_dock_settings import CreateDockHandler
 from qct.modules.yms.application.commands.import_us_holidays import ImportUsHolidaysHandler
 from qct.modules.yms.application.commands.remove_closure import RemoveClosureHandler
@@ -16,6 +13,7 @@ from qct.modules.yms.application.commands.request_appointment import (
     RequestAppointmentHandler,
 )
 from qct.modules.yms.application.commands.update_dock_settings import UpdateDockHandler
+from qct.modules.yms.application.commands.update_driver import UpdateDriverHandler
 from qct.modules.yms.application.commands.update_site_tolerances import (
     UpdateSiteTolerancesHandler,
 )
@@ -23,6 +21,7 @@ from qct.modules.yms.application.commands.update_weekly_hours import (
     UpdateWeeklyHoursHandler,
 )
 from qct.modules.yms.application.queries.get_appointment import GetAppointmentHandler
+from qct.modules.yms.application.queries.get_available_ends import GetAvailableEndsHandler
 from qct.modules.yms.application.queries.get_available_slots import GetAvailableSlotsHandler
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoardHandler
 from qct.modules.yms.application.queries.get_site_settings import GetSiteSettingsHandler
@@ -95,6 +94,20 @@ def get_available_slots_handler() -> GetAvailableSlotsHandler:
     )
 
 
+def get_available_ends_handler() -> GetAvailableEndsHandler:
+    uow = _uow()
+    return GetAvailableEndsHandler(
+        uow, SqlCatalogReadModel(uow), SqlAppointmentRepository(uow)
+    )
+
+
+def update_driver_handler() -> UpdateDriverHandler:
+    uow = _uow()
+    return UpdateDriverHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
 def get_appointment_handler() -> GetAppointmentHandler:
     uow = _uow()
     return GetAppointmentHandler(
@@ -105,13 +118,6 @@ def get_appointment_handler() -> GetAppointmentHandler:
 def request_appointment_handler() -> RequestAppointmentHandler:
     uow = _uow()
     return RequestAppointmentHandler(
-        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
-    )
-
-
-def create_confirmed_appointment_handler() -> CreateConfirmedAppointmentHandler:
-    uow = _uow()
-    return CreateConfirmedAppointmentHandler(
         uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
     )
 
@@ -173,9 +179,10 @@ __all__ = [
     "list_reason_codes_handler",
     "get_dock_board_handler",
     "get_available_slots_handler",
+    "get_available_ends_handler",
+    "update_driver_handler",
     "get_appointment_handler",
     "request_appointment_handler",
-    "create_confirmed_appointment_handler",
     "get_site_settings_handler",
     "preview_us_holidays_handler",
     "update_weekly_hours_handler",

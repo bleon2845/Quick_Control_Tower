@@ -48,11 +48,12 @@ def make_request(
     number: str = "APT-26-00001",
     slot: Slot | None = None,
     at: datetime = AT0,
+    client_id: int = 10,
 ) -> tuple[Appointment, StatusChange]:
     return Appointment.request(
         number=number,
         site_id=1,
-        client_id=10,
+        client_id=client_id,
         slot=slot or make_slot(),
         references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
         notify_emails=("ops@example.com",),
@@ -70,11 +71,8 @@ def make_confirmed(
     suggested_dock_id: int = 1,
     at: datetime = AT0,
 ) -> tuple[Appointment, StatusChange]:
-    return Appointment.create_confirmed(
-        number=number,
-        site_id=1,
-        client_id=10,
-        slot=slot or make_slot(),
+    requested, _ = make_request(number=number, slot=slot, at=at)
+    return requested.confirm(
         suggested_dock_id=suggested_dock_id,
         at=at,
         actor_kind=ACTOR,

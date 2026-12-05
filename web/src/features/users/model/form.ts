@@ -25,11 +25,22 @@ export const EMPTY_FORM: UserFormState = {
   features: [],
 };
 
+/** Whitelist YMS assignable to client_viewer (single source of truth). */
+export const CLIENT_YMS_ALLOWED_FEATURE_KEYS = [
+  "view_board",
+  "create_request",
+  "update_driver",
+  "cancel",
+] as const;
+
+export type ClientYmsFeatureKey = (typeof CLIENT_YMS_ALLOWED_FEATURE_KEYS)[number];
+
 const PAGE_SECTION_LABELS: Record<string, { es: string; en: string }> = {
   brokerage: { es: "Brokerage", en: "Brokerage" },
   commercial: { es: "Commercial", en: "Commercial" },
   customer_kpi: { es: "Customer KPI", en: "Customer KPI" },
   finances: { es: "Finances", en: "Finances" },
+  yms: { es: "Yard & Docks", en: "Yard & Docks" },
   warehouse: { es: "Warehouse", en: "Warehouse" },
   rates: { es: "Rates", en: "Rates" },
   settings: { es: "Settings", en: "Settings" },
@@ -69,6 +80,43 @@ export function isAnalystProfile(profiles: AssignableProfile[], profileId: strin
   return profiles.find((profile) => String(profile.id) === profileId)?.name === "company_analyst";
 }
 
+export function isClientViewerProfile(profiles: AssignableProfile[], profileId: string): boolean {
+  return profiles.find((profile) => String(profile.id) === profileId)?.name === "client_viewer";
+}
+
+export function isClientYmsFeature(pageKey: string, featureKey: string): boolean {
+  return (
+    pageKey === "yms" &&
+    (CLIENT_YMS_ALLOWED_FEATURE_KEYS as readonly string[]).includes(featureKey)
+  );
+}
+
+/** Defaults when creating or switching to client_viewer. Does not drag prior-role grants. */
+export function clientYmsDefaultDrafts(): FeatureDraft[] {
+  return [
+    { pageKey: "yms", featureKey: "view_board", canRead: true, canWrite: false },
+    { pageKey: "yms", featureKey: "create_request", canRead: true, canWrite: true },
+    { pageKey: "yms", featureKey: "update_driver", canRead: true, canWrite: true },
+    { pageKey: "yms", featureKey: "cancel", canRead: false, canWrite: false },
+  ];
+}
+
+/** Features draft after a profile change in the users form. */
+export function featuresForSelectedProfile(
+  profiles: AssignableProfile[],
+  nextProfileId: string,
+  previousProfileId: string,
+  previousFeatures: FeatureDraft[],
+): FeatureDraft[] {
+  if (isClientViewerProfile(profiles, nextProfileId)) {
+    return clientYmsDefaultDrafts();
+  }
+  if (isAnalystProfile(profiles, nextProfileId)) {
+    return isAnalystProfile(profiles, previousProfileId) ? previousFeatures : [];
+  }
+  return [];
+}
+
 export function featuresFromUser(record: AdminUser, catalog: FeatureCatalogItem[] = []): FeatureDraft[] {
   const adminOnlyKeys = new Set(catalog.filter((item) => item.adminOnly).map((item) => `${item.pageKey}::${item.featureKey}`));
   return (record.features ?? [])
@@ -86,11 +134,32 @@ export function toTitleCase(value: string): string {
   return value.replace(/\S+/g, (word) => (word.length <= 1 ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)));
 }
 
-export function buildFeaturesPayload(draft: FeatureDraft[], analyst: boolean, catalog: FeatureCatalogItem[]): FeatureAccess[] {
-  if (!analyst) return [];
+export function buildFeaturesPayload(
+  draft: FeatureDraft[],
+  options: { analyst: boolean; clientViewer: boolean },
+  catalog: FeatureCatalogItem[],
+): FeatureAccess[] {
+  if (!options.analyst && !options.clientViewer) return [];
   const adminOnlyKeys = new Set(catalog.filter((item) => item.adminOnly).map((item) => `${item.pageKey}::${item.featureKey}`));
+  if (options.clientViewer) {
+    return catalog
+      .filter((item) => isClientYmsFeature(item.pageKey, item.featureKey))
+      .map((item) => {
+        const state = draft.find((feature) => feature.pageKey === item.pageKey && feature.featureKey === item.featureKey);
+        return {
+          pageKey: item.pageKey,
+          featureKey: item.featureKey,
+          canRead: Boolean(state?.canRead || state?.canWrite),
+          canWrite: Boolean(state?.canWrite && item.allowWrite),
+        };
+      });
+  }
   return draft
-    .filter((feature) => (feature.canRead || feature.canWrite) && !adminOnlyKeys.has(`${feature.pageKey}::${feature.featureKey}`))
+    .filter((feature) => {
+      const key = `${feature.pageKey}::${feature.featureKey}`;
+      if (adminOnlyKeys.has(key)) return false;
+      return feature.canRead || feature.canWrite;
+    })
     .map((feature) => ({
       pageKey: feature.pageKey,
       featureKey: feature.featureKey,

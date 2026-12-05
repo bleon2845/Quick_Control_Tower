@@ -18,6 +18,7 @@ from qct.modules.yms.domain.appointment import (
     ReferenceType,
 )
 from qct.modules.yms.domain.conflicts import BookedSlot
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType
 from qct.modules.yms.domain.dock import Direction, Dock, DockDirection, DockKind
 from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
@@ -46,6 +47,7 @@ _INSERT_APPOINTMENT = text(
         start_at, end_at, suggested_dock_id, dock_id, notify_emails,
         notes, carrier, vehicle_type, container_or_trailer, plate,
         driver_name, driver_phone, expected_pallets, expected_cartons,
+        receiving_type, material_type,
         source, source_ref, arrived_late, arrived_at, docked_at, completed_at,
         captured_plate, plate_confidence, reschedule_count, version, last_event_at,
         created_by, updated_by
@@ -54,6 +56,7 @@ _INSERT_APPOINTMENT = text(
         :start_at, :end_at, :suggested_dock_id, :dock_id, :notify_emails,
         :notes, :carrier, :vehicle_type, :container_or_trailer, :plate,
         :driver_name, :driver_phone, :expected_pallets, :expected_cartons,
+        :receiving_type, :material_type,
         :source, :source_ref, :arrived_late, :arrived_at, :docked_at, :completed_at,
         :captured_plate, :plate_confidence, :reschedule_count, :version, :last_event_at,
         :created_by, :updated_by
@@ -102,6 +105,7 @@ _SELECT_APPOINTMENT = text(
         start_at, end_at, suggested_dock_id, dock_id, notify_emails,
         notes, carrier, vehicle_type, container_or_trailer, plate,
         driver_name, driver_phone, expected_pallets, expected_cartons,
+        receiving_type, material_type,
         source, source_ref, arrived_late, arrived_at, docked_at, completed_at,
         captured_plate, plate_confidence, reschedule_count, version, last_event_at
     FROM yms.appointment
@@ -151,6 +155,8 @@ _UPDATE_APPOINTMENT = text(
         driver_phone = :driver_phone,
         expected_pallets = :expected_pallets,
         expected_cartons = :expected_cartons,
+        receiving_type = :receiving_type,
+        material_type = :material_type,
         source = :source,
         source_ref = :source_ref,
         arrived_late = :arrived_late,
@@ -393,6 +399,10 @@ class SqlAppointmentRepository:
             "driver_phone": appointment.driver_phone,
             "expected_pallets": appointment.expected_pallets,
             "expected_cartons": appointment.expected_cartons,
+            "receiving_type": appointment.receiving_type.value,
+            "material_type": (
+                None if appointment.material_type is None else appointment.material_type.value
+            ),
             "source": appointment.source.value,
             "source_ref": appointment.source_ref,
             "arrived_late": appointment.arrived_late,
@@ -439,6 +449,10 @@ class SqlAppointmentRepository:
             driver_phone=row.driver_phone,
             expected_pallets=row.expected_pallets,
             expected_cartons=row.expected_cartons,
+            receiving_type=ReceivingType(row.receiving_type),
+            material_type=(
+                None if row.material_type is None else MaterialType(row.material_type)
+            ),
             source=AppointmentSource(row.source),
             source_ref=row.source_ref,
             arrived_late=bool(row.arrived_late),

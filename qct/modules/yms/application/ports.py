@@ -95,6 +95,8 @@ class SiteSettingsRepository(Protocol):
         *,
         late_tolerance_minutes: int,
         no_show_after_minutes: int,
+        min_appointment_minutes: int,
+        duration_step_minutes: int,
         actor_ref: str,
     ) -> SiteRow: ...
 

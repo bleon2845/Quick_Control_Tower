@@ -12,6 +12,7 @@ from qct.modules.yms.application.scope import ClientScope, redact_slots_for_clie
 from qct.modules.yms.domain.available_slots import available_starts
 from qct.modules.yms.domain.conflicts import BookedSlot
 from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
+from qct.modules.yms.domain.duration import validate_appointment_duration
 from qct.modules.yms.domain.errors import SiteNotFound, YmsError
 from qct.modules.yms.domain.operating_window import OperatingWindow
 from qct.modules.yms.domain.site_closure import SiteClosure
@@ -53,6 +54,12 @@ class GetAvailableSlotsHandler:
             if not site.is_active:
                 raise YmsError(f"site {query.site_id} is inactive")
 
+            validate_appointment_duration(
+                query.duration_minutes,
+                min_appointment_minutes=site.min_appointment_minutes,
+                duration_step_minutes=site.duration_step_minutes,
+            )
+
             tz = ZoneInfo(site.timezone)
             day_start, day_end = local_day_bounds(query.day, tz)
             window = Slot(start_utc=day_start, end_utc=day_end)
@@ -83,8 +90,6 @@ class GetAvailableSlotsHandler:
                 SiteClosure(closed_on=row.closed_on, reason=row.reason)
                 for row in self._catalog.closures(site.id, query.day, query.day)
             )
-            # Personal ve inicios con rampa libre; cliente/solicitudes solo muelles.
-            allow_ramp_only = not query.scope.hide_docks
             starts = available_starts(
                 windows,
                 docks,
@@ -94,14 +99,12 @@ class GetAvailableSlotsHandler:
                 tz,
                 now,
                 closures=closures,
-                allow_ramp_only=allow_ramp_only,
             )
             views = tuple(
                 AvailableStartView(
                     start_utc=item.start_utc,
                     duration_minutes=item.duration_minutes,
                     dock_ids=item.dock_ids,
-                    ramp_ids=item.ramp_ids,
                 )
                 for item in starts
             )

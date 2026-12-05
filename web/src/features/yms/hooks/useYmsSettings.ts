@@ -12,6 +12,8 @@ import {
   updateTolerances,
   updateWeeklyHours,
 } from "@/features/yms/api/yms";
+import type { UpdateTolerancesBody } from "@/features/yms/model/types";
+import { ymsRetry } from "@/features/yms/model/retry";
 import { ymsKeys } from "@/features/yms/query-keys";
 import { useAuth } from "@/context/AuthContext";
 
@@ -29,6 +31,7 @@ export function useSiteSettings(siteId: number | null) {
     queryFn: ({ signal }) => getSiteSettings(siteId as number, signal),
     enabled: siteId != null && isAuthenticated && !isLoading,
     staleTime: 15_000,
+    retry: ymsRetry,
   });
 }
 
@@ -39,6 +42,7 @@ export function useUsHolidayPreview(siteId: number | null, year: number, enabled
     queryFn: ({ signal }) => previewUsHolidays(siteId as number, year, signal),
     enabled: enabled && siteId != null && isAuthenticated && !isLoading,
     staleTime: 60_000,
+    retry: ymsRetry,
   });
 }
 
@@ -54,7 +58,7 @@ export function useSettingsMutations(siteId: number | null) {
       onSuccess,
     }),
     tolerances: useMutation({
-      mutationFn: (body: unknown) => updateTolerances(siteId as number, body),
+      mutationFn: (body: UpdateTolerancesBody) => updateTolerances(siteId as number, body),
       onSuccess,
     }),
     addClosure: useMutation({
@@ -81,3 +85,4 @@ export function useSettingsMutations(siteId: number | null) {
     }),
   };
 }
+

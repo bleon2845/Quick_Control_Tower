@@ -26,7 +26,8 @@ from qct.modules.yms.domain.site import SiteMode
 _LOCK_SITE = text(
     """
     SELECT id, code, name, timezone, mode,
-           late_tolerance_minutes, no_show_after_minutes, is_active, updated_at
+           late_tolerance_minutes, no_show_after_minutes,
+              min_appointment_minutes, duration_step_minutes, is_active, updated_at
     FROM yms.site
     WHERE id = :site_id AND deleted_at IS NULL
     FOR UPDATE
@@ -39,7 +40,8 @@ _TOUCH_SITE = text(
     SET updated_at = now(), updated_by = :actor_ref
     WHERE id = :site_id AND deleted_at IS NULL
     RETURNING id, code, name, timezone, mode,
-              late_tolerance_minutes, no_show_after_minutes, is_active, updated_at
+              late_tolerance_minutes, no_show_after_minutes,
+              min_appointment_minutes, duration_step_minutes, is_active, updated_at
     """
 )
 
@@ -48,11 +50,14 @@ _UPDATE_TOLERANCES = text(
     UPDATE yms.site
     SET late_tolerance_minutes = :late_tolerance_minutes,
         no_show_after_minutes = :no_show_after_minutes,
+        min_appointment_minutes = :min_appointment_minutes,
+        duration_step_minutes = :duration_step_minutes,
         updated_at = now(),
         updated_by = :actor_ref
     WHERE id = :site_id AND deleted_at IS NULL
     RETURNING id, code, name, timezone, mode,
-              late_tolerance_minutes, no_show_after_minutes, is_active, updated_at
+              late_tolerance_minutes, no_show_after_minutes,
+              min_appointment_minutes, duration_step_minutes, is_active, updated_at
     """
 )
 
@@ -185,6 +190,8 @@ class SqlSiteSettingsRepository:
         *,
         late_tolerance_minutes: int,
         no_show_after_minutes: int,
+        min_appointment_minutes: int,
+        duration_step_minutes: int,
         actor_ref: str,
     ) -> SiteRow:
         row = self._uow.connection.execute(
@@ -193,6 +200,8 @@ class SqlSiteSettingsRepository:
                 "site_id": site_id,
                 "late_tolerance_minutes": late_tolerance_minutes,
                 "no_show_after_minutes": no_show_after_minutes,
+                "min_appointment_minutes": min_appointment_minutes,
+                "duration_step_minutes": duration_step_minutes,
                 "actor_ref": actor_ref,
             },
         ).first()
@@ -376,6 +385,8 @@ class SqlSiteSettingsRepository:
             mode=SiteMode(row.mode),
             late_tolerance_minutes=int(row.late_tolerance_minutes),
             no_show_after_minutes=int(row.no_show_after_minutes),
+            min_appointment_minutes=int(row.min_appointment_minutes),
+            duration_step_minutes=int(row.duration_step_minutes),
             is_active=bool(row.is_active),
             updated_at=row.updated_at,
         )

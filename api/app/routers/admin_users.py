@@ -34,7 +34,7 @@ from services.admin_users import (
 from services.auth_email import email_configured, send_user_invite_email
 from services.database import engine
 from services.profile_dashboard import _fetch_profile_by_id
-from services.user_features import list_feature_catalog
+from services.user_features import CLIENT_YMS_ALLOWED, list_feature_catalog
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -63,6 +63,23 @@ def _features_payload(features: list[FeatureAccessInput] | None) -> list[dict[st
         }
         for f in features
     ]
+
+
+def _validate_client_feature_payload(
+    profile_id: int | None,
+    features: list[FeatureAccessInput] | None,
+) -> None:
+    if profile_id is None or not features:
+        return
+    profile = _fetch_profile_by_id(profile_id)
+    if profile is None or profile.name != "client_viewer":
+        return
+    for item in features:
+        if item.pageKey == "yms" and item.featureKey not in CLIENT_YMS_ALLOWED:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Client users cannot receive yms feature '{item.featureKey}'.",
+            )
 
 
 def _profile_label_for_user(record: AdminUserRecord) -> str:
@@ -172,6 +189,7 @@ def admin_create_user(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CreateAdminUserResponse:
     del settings
+    _validate_client_feature_payload(body.profileId, body.features)
     try:
         record, invite_code, warning = create_user_with_invite(
             email=body.email,
@@ -244,6 +262,11 @@ def admin_update_user(
     body: UpdateAdminUserRequest,
     auth: Annotated[AuthContext, Depends(require_users_admin)],
 ) -> AdminUserResponse:
+    profile_id = body.profileId
+    if profile_id is None and body.features is not None:
+        current = next((item for item in list_users() if item.id == user_id), None)
+        profile_id = current.profile_id if current is not None else None
+    _validate_client_feature_payload(profile_id, body.features)
     try:
         record = update_user(
             user_id,

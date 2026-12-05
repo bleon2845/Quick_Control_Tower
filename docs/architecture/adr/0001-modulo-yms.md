@@ -38,7 +38,9 @@ Se descartó porque:
 - Notificaciones por correo, escritura/lectura Mintsoft, CCTV e integración con Receiving **esperan el Outbox** (Fase 2 de la arquitectura). Hasta entonces los casos de uso no llaman `publish()`.
 - Los clientes YMS viven en `yms.client` / `yms.client_contact`, no en el catálogo de Finance.
 - Las features se registran en el catálogo legado `app_feature_catalog` con `page_key = yms`; no se crea un sistema de roles nuevo.
-- El seed de sitios y muelles reales llega en una migración posterior, cuando Operaciones entregue los datos.
+- Flujo de agenda: solo existe la **solicitud** (`requested`). No hay creación directa de cita confirmada; `confirmed` llega al aprobar (entrega 2). La feature `create_confirmed` queda desactivada.
+- Los permisos de acción se separan por feature (`approve`, `reject`, `update_driver`, etc.); para clientes existe una lista blanca limitada y configurable por usuario.
+- El seed de sitios y muelles (Miami Fulfillment, Miami In & Out) llega por migraciones numeradas en `scripts/`.
 
 ## Referencias
 

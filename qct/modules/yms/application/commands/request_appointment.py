@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from qct.modules.yms.application.actions import feature_for_action
 from qct.modules.yms.application.dto import CreateAppointmentResult, SiteRow
 from qct.modules.yms.application.ports import AppointmentRepository, CatalogReadModel
 from qct.modules.yms.application.scope import ClientScope, force_client_id
@@ -14,12 +15,15 @@ from qct.modules.yms.domain.appointment import (
     AppointmentReference,
     AppointmentSource,
 )
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType, normalize_cargo
+from qct.modules.yms.domain.duration import validate_appointment_duration
 from qct.modules.yms.domain.errors import InvalidSlot, SiteNotFound, YmsError
 from qct.modules.yms.domain.history import ActorKind
 from qct.modules.yms.domain.operating_window import OperatingWindow, ensure_within_windows
 from qct.modules.yms.domain.site_closure import SiteClosure, ensure_site_open
 from qct.modules.yms.domain.site_time import to_local
 from qct.modules.yms.domain.slot import Slot
+from qct.modules.yms.domain.status import AppointmentAction
 from qct.shared.ports import UnitOfWork
 
 _ET = ZoneInfo("America/New_York")
@@ -40,8 +44,9 @@ class RequestAppointment:
     plate: str | None
     driver_name: str | None
     driver_phone: str | None
-    expected_pallets: int | None
-    expected_cartons: int | None
+    receiving_type: ReceivingType
+    material_type: MaterialType | None
+    quantity: int | None
     actor_user_id: int
     scope: ClientScope
     now: datetime
@@ -59,11 +64,23 @@ class RequestAppointmentHandler:
         self._catalog = catalog
 
     def __call__(self, command: RequestAppointment) -> CreateAppointmentResult:
+        feature_for_action(AppointmentAction.CREATE)
         now = command.now.astimezone(timezone.utc)
         with self._uow:
             site = require_active_site(self._catalog, command.site_id)
             client_id = force_client_id(command.scope, command.client_id)
             require_active_client(self._catalog, client_id)
+
+            validate_appointment_duration(
+                command.duration_minutes,
+                min_appointment_minutes=site.min_appointment_minutes,
+                duration_step_minutes=site.duration_step_minutes,
+            )
+            cargo = normalize_cargo(
+                command.receiving_type,
+                material_type=command.material_type,
+                quantity=command.quantity,
+            )
 
             if command.start_at.tzinfo is None:
                 raise InvalidSlot("start_at must include a timezone")
@@ -104,8 +121,10 @@ class RequestAppointmentHandler:
                 plate=command.plate,
                 driver_name=command.driver_name,
                 driver_phone=command.driver_phone,
-                expected_pallets=command.expected_pallets,
-                expected_cartons=command.expected_cartons,
+                expected_pallets=cargo.expected_pallets,
+                expected_cartons=cargo.expected_cartons,
+                receiving_type=cargo.receiving_type,
+                material_type=cargo.material_type,
                 source=AppointmentSource.MANUAL,
                 at=now,
                 actor_kind=ActorKind.USER,

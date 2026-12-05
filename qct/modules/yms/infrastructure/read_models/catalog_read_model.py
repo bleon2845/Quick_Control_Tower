@@ -25,7 +25,8 @@ _SECTIONS = ("weekly_hours", "tolerances", "closures", "docks")
 _SITES = text(
     """
     SELECT id, code, name, timezone, mode,
-           late_tolerance_minutes, no_show_after_minutes, is_active, updated_at
+           late_tolerance_minutes, no_show_after_minutes,
+           min_appointment_minutes, duration_step_minutes, is_active, updated_at
     FROM yms.site
     WHERE deleted_at IS NULL
       AND (:active_only = FALSE OR is_active = TRUE)
@@ -237,6 +238,8 @@ class SqlCatalogReadModel:
             mode=SiteMode(row.mode),
             late_tolerance_minutes=int(row.late_tolerance_minutes),
             no_show_after_minutes=int(row.no_show_after_minutes),
+            min_appointment_minutes=int(row.min_appointment_minutes),
+            duration_step_minutes=int(row.duration_step_minutes),
             is_active=bool(row.is_active),
             updated_at=row.updated_at,
         )

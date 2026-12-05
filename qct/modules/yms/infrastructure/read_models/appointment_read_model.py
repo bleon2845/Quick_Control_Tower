@@ -15,6 +15,7 @@ from qct.modules.yms.domain.appointment import (
     AppointmentSource,
     ReferenceType,
 )
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType
 from qct.modules.yms.domain.dock import Direction
 from qct.modules.yms.domain.history import ActorKind, ScheduleChange, StatusChange
 from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
@@ -25,7 +26,8 @@ _BOARD_SELECT = """
         a.suggested_dock_id, a.dock_id,
         a.client_id, c.shortname AS client_shortname, c.name AS client_name,
         a.reschedule_count, a.arrived_late, a.arrived_at, a.docked_at, a.completed_at,
-        a.direction, a.source, a.id AS appointment_id
+        a.direction, a.source, a.receiving_type, a.material_type,
+        a.expected_pallets, a.expected_cartons, a.id AS appointment_id
     FROM yms.appointment a
     JOIN yms.client c ON c.id = a.client_id
 """
@@ -72,6 +74,7 @@ _DETAIL = text(
         a.direction, a.start_at, a.end_at, a.suggested_dock_id, a.dock_id,
         a.notify_emails, a.notes, a.carrier, a.vehicle_type, a.container_or_trailer,
         a.plate, a.driver_name, a.driver_phone, a.expected_pallets, a.expected_cartons,
+        a.receiving_type, a.material_type,
         a.source, a.source_ref, a.arrived_late, a.arrived_at, a.docked_at, a.completed_at,
         a.captured_plate, a.plate_confidence, a.reschedule_count, a.version,
         a.id AS appointment_id
@@ -123,6 +126,10 @@ _SCHEDULE_LOG = text(
     ORDER BY occurred_at, id
     """
 )
+
+
+def _material(value: object) -> MaterialType | None:
+    return None if value is None else MaterialType(str(value))
 
 
 class SqlAppointmentReadModel:
@@ -184,6 +191,10 @@ class SqlAppointmentReadModel:
                 completed_at=row.completed_at,
                 direction=Direction(row.direction),
                 source=AppointmentSource(row.source),
+                receiving_type=ReceivingType(row.receiving_type),
+                material_type=_material(row.material_type),
+                expected_pallets=row.expected_pallets,
+                expected_cartons=row.expected_cartons,
             )
             for row in rows
         )
@@ -229,6 +240,8 @@ class SqlAppointmentReadModel:
             driver_phone=row.driver_phone,
             expected_pallets=row.expected_pallets,
             expected_cartons=row.expected_cartons,
+            receiving_type=ReceivingType(row.receiving_type),
+            material_type=_material(row.material_type),
             source=AppointmentSource(row.source),
             source_ref=row.source_ref,
             arrived_late=bool(row.arrived_late),

@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Field, TextField } from "@/shared/ui/field";
 import { Modal } from "@/shared/ui/modal";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
-import { isAnalystProfile, pageSectionLabel, catalogLabel, profileLabel } from "@/features/users/model/form";
+import { featuresForSelectedProfile, pageSectionLabel, catalogLabel, profileLabel } from "@/features/users/model/form";
 import type { useUsersAdmin } from "@/features/users/hooks/use-users-admin";
 
 type Desk = ReturnType<typeof useUsersAdmin>;
@@ -66,7 +66,12 @@ export function UsersFormModal({ desk }: { desk: Desk }) {
                     ...prev,
                     profileId: event.target.value,
                     clientShortname: "",
-                    features: isAnalystProfile(profiles, event.target.value) ? prev.features : [],
+                    features: featuresForSelectedProfile(
+                      profiles,
+                      event.target.value,
+                      prev.profileId,
+                      prev.features,
+                    ),
                   }))
                 }
               >

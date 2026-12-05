@@ -20,7 +20,6 @@ class AvailableStart:
     start_utc: datetime
     duration_minutes: int
     dock_ids: tuple[int, ...]
-    ramp_ids: tuple[int, ...] = ()
 
 
 def available_starts(
@@ -33,13 +32,12 @@ def available_starts(
     now: datetime,
     *,
     closures: Sequence[SiteClosure] = (),
-    allow_ramp_only: bool = False,
 ) -> tuple[AvailableStart, ...]:
     """Inicios de ``duration_minutes`` dentro de la ventana del día.
 
     Excluye inicios anteriores a ``now``, horas locales inexistentes (DST)
-    y días con cierre. ``dock_ids`` solo incluye kind dock; ``ramp_ids`` kind ramp.
-    Un inicio existe si hay muelle libre o, con ``allow_ramp_only``, rampa libre.
+    y días con cierre. ``dock_ids`` solo incluye kind dock.
+    Un inicio existe si hay al menos un muelle (kind dock) libre.
     """
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
@@ -61,7 +59,6 @@ def available_starts(
         dock for dock in docks if dock.is_active and dock.can_serve(Direction.INBOUND)
     )
     dock_kind = tuple(dock for dock in active if dock.kind is DockKind.DOCK)
-    ramp_kind = tuple(dock for dock in active if dock.kind is DockKind.RAMP)
     booked_tuple = tuple(booked)
     results: list[AvailableStart] = []
 
@@ -103,18 +100,12 @@ def available_starts(
             for dock in dock_kind
             if not find_conflicts(dock.id, slot, booked_tuple)
         )
-        free_ramps = tuple(
-            dock.id
-            for dock in ramp_kind
-            if not find_conflicts(dock.id, slot, booked_tuple)
-        )
-        if free_docks or (allow_ramp_only and free_ramps):
+        if free_docks:
             results.append(
                 AvailableStart(
                     start_utc=slot.start_utc,
                     duration_minutes=duration_minutes,
                     dock_ids=free_docks,
-                    ramp_ids=free_ramps,
                 )
             )
         cursor += timedelta(minutes=SLOT_STEP_MINUTES)

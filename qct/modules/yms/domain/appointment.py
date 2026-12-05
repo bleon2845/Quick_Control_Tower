@@ -7,11 +7,13 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Sequence
 
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType
 from qct.modules.yms.domain.contact import merge_recipients
 from qct.modules.yms.domain.dock import Direction, Dock
 from qct.modules.yms.domain.errors import (
     DirectionNotEnabled,
     DockNotAvailable,
+    InvalidConfig,
     InvalidSlot,
     InvalidTimeline,
     InvalidTransition,
@@ -53,7 +55,6 @@ class ReferenceType(str, Enum):
     ASN = "asn"
     PO = "po"
     BL = "bl"
-    BOOKING = "booking"
     CONTAINER = "container"
 
 
@@ -119,6 +120,8 @@ class Appointment:
     reschedule_count: int
     version: int
     last_event_at: datetime
+    receiving_type: ReceivingType = ReceivingType.NORMAL
+    material_type: MaterialType | None = None
 
     def operation_minutes(self, *, now: datetime) -> int | None:
         """Minutos en muelle hasta completed_at o hasta now."""
@@ -149,6 +152,8 @@ class Appointment:
         driver_phone: str | None = None,
         expected_pallets: int | None = None,
         expected_cartons: int | None = None,
+        receiving_type: ReceivingType = ReceivingType.NORMAL,
+        material_type: MaterialType | None = None,
         source: AppointmentSource = AppointmentSource.MANUAL,
         source_ref: str | None = None,
         direction: Direction = Direction.INBOUND,
@@ -157,6 +162,9 @@ class Appointment:
         actor_ref: str | None,
     ) -> tuple[Appointment, StatusChange]:
         _require_inbound(direction)
+        normalized_refs = _normalize_references(references)
+        if not normalized_refs:
+            raise InvalidConfig("at least one reference is required")
         at_utc = _as_utc(at)
         appointment = cls(
             number=number,
@@ -167,7 +175,7 @@ class Appointment:
             slot=slot,
             suggested_dock_id=None,
             dock_id=None,
-            references=_normalize_references(references),
+            references=normalized_refs,
             notify_emails=_normalize_emails(notify_emails),
             notes=notes,
             carrier=carrier,
@@ -178,6 +186,8 @@ class Appointment:
             driver_phone=driver_phone,
             expected_pallets=expected_pallets,
             expected_cartons=expected_cartons,
+            receiving_type=receiving_type,
+            material_type=material_type,
             source=source,
             source_ref=source_ref,
             arrived_late=False,
@@ -196,79 +206,6 @@ class Appointment:
             action=AppointmentAction.CREATE,
             reason_code=None,
             comment="request created",
-            occurred_at=at_utc,
-            actor_kind=actor_kind,
-            actor_ref=actor_ref,
-            is_revert=False,
-        )
-
-    @classmethod
-    def create_confirmed(
-        cls,
-        *,
-        number: str,
-        site_id: int,
-        client_id: int,
-        slot: Slot,
-        suggested_dock_id: int,
-        references: tuple[AppointmentReference, ...] = (),
-        notify_emails: tuple[str, ...] = (),
-        notes: str | None = None,
-        carrier: str | None = None,
-        vehicle_type: str | None = None,
-        container_or_trailer: str | None = None,
-        plate: str | None = None,
-        driver_name: str | None = None,
-        driver_phone: str | None = None,
-        expected_pallets: int | None = None,
-        expected_cartons: int | None = None,
-        source: AppointmentSource = AppointmentSource.MANUAL,
-        source_ref: str | None = None,
-        direction: Direction = Direction.INBOUND,
-        at: datetime,
-        actor_kind: ActorKind,
-        actor_ref: str | None,
-    ) -> tuple[Appointment, StatusChange]:
-        _require_inbound(direction)
-        at_utc = _as_utc(at)
-        appointment = cls(
-            number=number,
-            site_id=site_id,
-            client_id=client_id,
-            direction=direction,
-            status=AppointmentStatus.CONFIRMED,
-            slot=slot,
-            suggested_dock_id=suggested_dock_id,
-            dock_id=None,
-            references=_normalize_references(references),
-            notify_emails=_normalize_emails(notify_emails),
-            notes=notes,
-            carrier=carrier,
-            vehicle_type=vehicle_type,
-            container_or_trailer=container_or_trailer,
-            plate=plate,
-            driver_name=driver_name,
-            driver_phone=driver_phone,
-            expected_pallets=expected_pallets,
-            expected_cartons=expected_cartons,
-            source=source,
-            source_ref=source_ref,
-            arrived_late=False,
-            arrived_at=None,
-            docked_at=None,
-            completed_at=None,
-            captured_plate=None,
-            plate_confidence=None,
-            reschedule_count=0,
-            version=1,
-            last_event_at=at_utc,
-        )
-        return appointment, StatusChange(
-            from_status=None,
-            to_status=AppointmentStatus.CONFIRMED,
-            action=AppointmentAction.CREATE,
-            reason_code=None,
-            comment="confirmed appointment created",
             occurred_at=at_utc,
             actor_kind=actor_kind,
             actor_ref=actor_ref,

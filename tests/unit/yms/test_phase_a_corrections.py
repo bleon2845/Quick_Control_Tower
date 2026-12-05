@@ -24,10 +24,10 @@ def test_constructors_register_create_and_next_status_rejects_create() -> None:
     assert created_req.from_status is None
     assert created_req.to_status is AppointmentStatus.REQUESTED
 
-    _appt2, created_conf = make_confirmed()
-    assert created_conf.action is AppointmentAction.CREATE
-    assert created_conf.from_status is None
-    assert created_conf.to_status is AppointmentStatus.CONFIRMED
+    _appt2, confirm_change = make_confirmed()
+    assert confirm_change.action is AppointmentAction.CONFIRM
+    assert confirm_change.from_status is AppointmentStatus.REQUESTED
+    assert confirm_change.to_status is AppointmentStatus.CONFIRMED
 
     with pytest.raises(InvalidTransition):
         next_status(AppointmentStatus.REQUESTED, AppointmentAction.CREATE)
@@ -98,18 +98,6 @@ def test_revert_on_fresh_create_nothing_to_revert() -> None:
     with pytest.raises(NothingToRevert):
         req.revert(
             [created_req],
-            reason_code="x",
-            comment=None,
-            at=AT0 + timedelta(minutes=1),
-            actor_kind=ActorKind.USER,
-            actor_ref="u",
-        )
-
-    conf, created_conf = make_confirmed()
-    assert can_revert(conf.status, [created_conf]) is False
-    with pytest.raises(NothingToRevert):
-        conf.revert(
-            [created_conf],
             reason_code="x",
             comment=None,
             at=AT0 + timedelta(minutes=1),
@@ -263,6 +251,7 @@ def test_email_and_reference_normalization() -> None:
             client_id=1,
             slot=make_slot(),
             notify_emails=("bad-email",),
+            references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
             at=AT0,
             actor_kind=ActorKind.USER,
             actor_ref="u",

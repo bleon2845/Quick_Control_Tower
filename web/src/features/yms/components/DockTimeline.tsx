@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { ArrowUpFromLine } from "lucide-react";
-import { formatSiteTime, fillTemplate } from "@/features/yms/model/format";
+import { formatSiteTime, fillTemplate, siteCalendarDay, siteClockTime } from "@/features/yms/model/format";
 import { appointmentBlockClass, liveStateClass } from "@/features/yms/model/status";
 import type { BoardAppointment, DockBoard, DockBoardDock } from "@/features/yms/model/types";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
@@ -25,9 +25,18 @@ type DockTimelineProps = {
     blockAria: string;
     next: string;
     minutes: string;
+    receiving: Record<string, string>;
+    material: Record<string, string>;
   };
   onOpen: (number: string) => void;
+  /**
+   * Solo personal con permiso de crear: clic en espacio vacío de un muelle o rampa
+   * (alineado a 15 min). No se pasa el muelle.
+   */
+  onScheduleAt?: (slot: { date: string; start: string }) => void;
 };
+
+const CLICK_SNAP_MIN = 15;
 
 const PX_PER_MIN: Record<TimelineScale, number> = {
   "15": 3.2,
@@ -98,12 +107,20 @@ function AppointmentBlock({
 
   const startLabel = formatSiteTime(appt.start_at, timeZone, locale);
   const statusLabel = labels.status[appt.status] ?? appt.status;
-  const fullLabel = fillTemplate(labels.blockAria, {
+  const quantity = appt.material_type === "cartons" ? appt.expected_cartons : appt.expected_pallets;
+  const receivingParts = [
+    appt.receiving_type ? (labels.receiving[appt.receiving_type] ?? appt.receiving_type) : null,
+    appt.material_type && quantity != null
+      ? `${quantity} ${labels.material[appt.material_type] ?? appt.material_type}`
+      : null,
+  ].filter((part): part is string => Boolean(part));
+  const baseLabel = fillTemplate(labels.blockAria, {
     number: appt.number,
     client: appt.client_shortname,
     time: startLabel,
     status: statusLabel,
   });
+  const fullLabel = receivingParts.length ? `${baseLabel}, ${receivingParts.join(" · ")}` : baseLabel;
   const narrow = Number(style.width) < 15 * pxPerMin * 2.2;
 
   return (
@@ -118,6 +135,9 @@ function AppointmentBlock({
       <span className="block truncate font-mono text-[11px] font-semibold leading-tight">{appt.number}</span>
       {!narrow ? (
         <span className="block truncate text-[10.5px] leading-tight opacity-90">{appt.client_shortname}</span>
+      ) : null}
+      {!narrow && receivingParts.length ? (
+        <span className="block truncate text-[10px] leading-tight opacity-80">{receivingParts.join(" · ")}</span>
       ) : null}
       {!narrow && appt.status === "at_dock" && minutesInOperation != null ? (
         <span className="block text-[10px] tabular-nums">{fillTemplate(labels.minutes, { n: minutesInOperation })}</span>
@@ -136,6 +156,7 @@ function Lane({
   width,
   children,
   icon,
+  onEmptyClick,
 }: {
   label: string;
   meta?: string;
@@ -143,6 +164,8 @@ function Lane({
   width: number;
   children: ReactNode;
   icon?: ReactNode;
+  /** Recibe el desplazamiento horizontal (px) del clic sobre espacio vacío. */
+  onEmptyClick?: (offsetX: number) => void;
 }) {
   return (
     <div className="flex border-b border-cabina-b1 last:border-b-0" style={{ minHeight: ROW_H }}>
@@ -157,7 +180,18 @@ function Lane({
         {meta ? <span className="truncate text-[10.5px] text-cabina-t2">{meta}</span> : null}
         {liveChip}
       </div>
-      <div className="relative" style={{ width, minHeight: ROW_H - 1 }}>
+      <div
+        className={`relative ${onEmptyClick ? "cursor-pointer" : ""}`}
+        style={{ width, minHeight: ROW_H - 1 }}
+        onClick={
+          onEmptyClick
+            ? (event) => {
+                if ((event.target as HTMLElement).closest("button")) return;
+                onEmptyClick(event.clientX - event.currentTarget.getBoundingClientRect().left);
+              }
+            : undefined
+        }
+      >
         {children}
       </div>
     </div>
@@ -190,7 +224,7 @@ function GridLines({
   );
 }
 
-export function DockTimeline({ board, locale, scale, labels, onOpen }: DockTimelineProps) {
+export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleAt }: DockTimelineProps) {
   const { window_start_utc: windowStart, window_end_utc: windowEnd, site_timezone: timeZone } = board;
   const pxPerMin = PX_PER_MIN[scale];
   const stepMin = Number(scale) as 15 | 30 | 60;
@@ -231,6 +265,13 @@ export function DockTimeline({ board, locale, scale, labels, onOpen }: DockTimel
   const dockMinutes = new Map(
     board.docks.map((dock) => [dock.current_number, dock.minutes_in_operation] as const),
   );
+
+  function handleScheduleClick(offsetX: number) {
+    if (!onScheduleAt) return;
+    const minutes = Math.floor(Math.max(0, offsetX) / pxPerMin / CLICK_SNAP_MIN) * CLICK_SNAP_MIN;
+    const instant = new Date(new Date(windowStart!).getTime() + minutes * 60_000).toISOString();
+    onScheduleAt({ date: siteCalendarDay(instant, timeZone), start: siteClockTime(instant, timeZone) });
+  }
 
   function renderLaneAppts(appts: BoardAppointment[], dock?: DockBoardDock) {
     return (
@@ -310,6 +351,7 @@ export function DockTimeline({ board, locale, scale, labels, onOpen }: DockTimel
                     ) : null
                   }
                   width={width}
+                  onEmptyClick={onScheduleAt && dock.is_active ? handleScheduleClick : undefined}
                   liveChip={
                     board.is_today ? (
                       <span className={`inline-flex w-fit rounded px-1.5 py-px text-[10px] font-medium ${liveStateClass(dock.live_state)}`}>

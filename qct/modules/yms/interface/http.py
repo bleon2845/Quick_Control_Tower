@@ -17,17 +17,16 @@ from api.app.dependencies import (
 )
 from qct.core.db.schema_guard import SchemaMissingError
 from qct.modules.yms.application.commands.add_closure import AddClosure
-from qct.modules.yms.application.commands.create_confirmed_appointment import (
-    CreateConfirmedAppointment,
-)
 from qct.modules.yms.application.commands.create_dock_settings import CreateDock
 from qct.modules.yms.application.commands.import_us_holidays import ImportUsHolidays
 from qct.modules.yms.application.commands.remove_closure import RemoveClosure
 from qct.modules.yms.application.commands.request_appointment import RequestAppointment
 from qct.modules.yms.application.commands.update_dock_settings import UpdateDock
+from qct.modules.yms.application.commands.update_driver import UpdateDriver
 from qct.modules.yms.application.commands.update_site_tolerances import UpdateSiteTolerances
 from qct.modules.yms.application.commands.update_weekly_hours import UpdateWeeklyHours
 from qct.modules.yms.application.queries.get_appointment import GetAppointment
+from qct.modules.yms.application.queries.get_available_ends import GetAvailableEnds
 from qct.modules.yms.application.queries.get_available_slots import GetAvailableSlots
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoard
 from qct.modules.yms.application.queries.get_site_settings import GetSiteSettings
@@ -44,6 +43,7 @@ from qct.modules.yms.application.scope import (
     YmsForbidden,
 )
 from qct.modules.yms.domain.appointment import AppointmentReference, ReferenceType
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType
 from qct.modules.yms.domain.dock import DockDirection, DockKind
 from qct.modules.yms.domain.errors import (
     ActiveAppointmentsConflict,
@@ -75,6 +75,7 @@ from qct.modules.yms.interface.schemas import (
     AddClosureIn,
     AppointmentCreatedOut,
     AppointmentDetailOut,
+    AvailableEndOut,
     AvailableSlotOut,
     ClientOut,
     CreateAppointmentIn,
@@ -82,21 +83,23 @@ from qct.modules.yms.interface.schemas import (
     DockBoardOut,
     DockOut,
     ImportUsHolidaysIn,
+    MeOut,
     ReasonCodeOut,
     RemoveClosureIn,
     SettingsSavedOut,
     SiteOut,
     SiteSettingsOut,
     UpdateDockIn,
+    UpdateDriverIn,
     UpdateTolerancesIn,
     UpdateWeeklyHoursIn,
     UsHolidayPreviewOut,
 )
 from qct.modules.yms.wiring import (
     add_closure_handler,
-    create_confirmed_appointment_handler,
     create_dock_settings_handler,
     get_appointment_handler,
+    get_available_ends_handler,
     get_available_slots_handler,
     get_dock_board_handler,
     get_site_settings_handler,
@@ -110,10 +113,11 @@ from qct.modules.yms.wiring import (
     request_appointment_handler,
     resolve_actor_scope,
     update_dock_settings_handler,
+    update_driver_handler,
     update_site_tolerances_handler,
     update_weekly_hours_handler,
 )
-from services.user_features import feature_allows
+from services.user_features import feature_allows, list_feature_catalog
 
 router = APIRouter(
     prefix="/yms",
@@ -122,14 +126,30 @@ router = APIRouter(
 )
 
 
+def _enabled_actions(features: dict) -> list[str]:
+    if features.get("full_access"):
+        return sorted(
+            item["feature_key"]
+            for item in list_feature_catalog(assignable_only=False)
+            if item.get("page_key") == "yms"
+        )
+    result: list[str] = []
+    for item in features.get("items") or []:
+        if item.get("page_key") != "yms":
+            continue
+        if item.get("feature_key") == "view_board":
+            if item.get("can_read") or item.get("can_write"):
+                result.append("view_board")
+        elif item.get("can_write"):
+            result.append(str(item.get("feature_key")))
+    return sorted(set(result))
+
+
 def _map_error(exc: Exception) -> None:
     if isinstance(exc, SchemaMissingError):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "YMS schema is missing. Apply scripts/133_yms_schema.sql "
-                "and scripts/134_yms_feature_catalog.sql."
-            ),
+            detail="YMS schema is missing. Apply the pending YMS migrations.",
         ) from exc
     if isinstance(exc, YmsClientNotConfigured):
         raise HTTPException(
@@ -263,6 +283,19 @@ def _require_any_feature(
     )
 
 
+def _clean(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _cargo_quantity(body: CreateAppointmentIn) -> int | None:
+    if body.material_type == "cartons":
+        return body.expected_cartons
+    return body.expected_pallets
+
+
 def _refs(body: CreateAppointmentIn) -> tuple[AppointmentReference, ...]:
     try:
         return tuple(
@@ -271,6 +304,24 @@ def _refs(body: CreateAppointmentIn) -> tuple[AppointmentReference, ...]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/me", response_model=MeOut)
+def get_me(
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> MeOut:
+    scope = _scope_for(auth, features)
+    enabled_actions = _enabled_actions(features)
+    if not scope.is_client or scope.client is None:
+        return MeOut(is_client=False, enabled_actions=enabled_actions)
+    return MeOut(
+        is_client=True,
+        client_id=scope.client.id,
+        shortname=scope.client.shortname,
+        name=scope.client.name,
+        enabled_actions=enabled_actions,
+    )
 
 
 @router.get("/sites", response_model=list[SiteOut])
@@ -344,7 +395,7 @@ def get_slots(
     auth: Annotated[AuthContext, Depends(require_auth_context)],
     features: Annotated[dict, Depends(get_effective_features)],
 ) -> list[AvailableSlotOut]:
-    _require_any_feature(features, ("create_request", "create_confirmed"))
+    _require_any_feature(features, ("create_request",))
     scope = _scope_for(auth, features)
     rows = _run(
         get_available_slots_handler,
@@ -359,6 +410,65 @@ def get_slots(
         ),
     )
     return [AvailableSlotOut.from_view(row) for row in rows]
+
+
+@router.get("/slots/ends", response_model=list[AvailableEndOut])
+def get_slot_ends(
+    site_id: Annotated[int, Query()],
+    date: Annotated[date, Query()],
+    start_at: Annotated[datetime, Query()],
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> list[AvailableEndOut]:
+    _require_any_feature(features, ("create_request",))
+    scope = _scope_for(auth, features)
+    rows = _run(
+        get_available_ends_handler,
+        lambda h: h(
+            GetAvailableEnds(
+                site_id=site_id,
+                day=date,
+                start_at=start_at,
+                scope=scope,
+                now=datetime.now(timezone.utc),
+            )
+        ),
+    )
+    return [AvailableEndOut(end_at=row) for row in rows]
+
+
+@router.patch("/appointments/{number}/driver", response_model=AppointmentDetailOut)
+def patch_driver(
+    number: str,
+    body: UpdateDriverIn,
+    auth: Annotated[AuthContext, Depends(require_auth_context)],
+    features: Annotated[dict, Depends(get_effective_features)],
+) -> AppointmentDetailOut:
+    scope = _scope_for(auth, features)
+    now = datetime.now(timezone.utc)
+    _run(
+        update_driver_handler,
+        lambda h: h(
+            UpdateDriver(
+                number=number,
+                driver_name=_clean(body.driver_name),
+                driver_phone=_clean(body.driver_phone),
+                plate=_clean(body.plate),
+                expected_version=body.version,
+                actor_user_id=auth.user.id,
+                scope=scope,
+                features=features,
+                now=now,
+            )
+        ),
+    )
+    result = _run(
+        get_appointment_handler,
+        lambda h: h(
+            GetAppointment(number=number, scope=scope, features=features, now=now)
+        ),
+    )
+    return AppointmentDetailOut.from_result(result)
 
 
 @router.get("/appointments/{number}", response_model=AppointmentDetailOut)
@@ -412,60 +522,11 @@ def post_request(
                 plate=body.plate,
                 driver_name=body.driver_name,
                 driver_phone=body.driver_phone,
-                expected_pallets=body.expected_pallets,
-                expected_cartons=body.expected_cartons,
-                actor_user_id=auth.user.id,
-                scope=scope,
-                now=datetime.now(timezone.utc),
-            )
-        ),
-    )
-    return AppointmentCreatedOut.from_result(result)
-
-
-@router.post(
-    "/appointments",
-    response_model=AppointmentCreatedOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def post_appointment(
-    body: CreateAppointmentIn,
-    auth: Annotated[
-        AuthContext, Depends(require_feature("yms", "create_confirmed", write=True))
-    ],
-    features: Annotated[dict, Depends(get_effective_features)],
-) -> AppointmentCreatedOut:
-    scope = _scope_for(auth, features)
-    if body.suggested_dock_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="suggested_dock_id is required",
-        )
-    if body.client_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="client_id is required",
-        )
-    result = _run(
-        create_confirmed_appointment_handler,
-        lambda h: h(
-            CreateConfirmedAppointment(
-                site_id=body.site_id,
-                client_id=body.client_id,
-                start_at=body.start_at,
-                duration_minutes=body.duration_minutes,
-                suggested_dock_id=body.suggested_dock_id,
-                references=_refs(body),
-                notify_emails=tuple(body.notify_emails),
-                notes=body.notes,
-                carrier=body.carrier,
-                vehicle_type=body.vehicle_type,
-                container_or_trailer=body.container_or_trailer,
-                plate=body.plate,
-                driver_name=body.driver_name,
-                driver_phone=body.driver_phone,
-                expected_pallets=body.expected_pallets,
-                expected_cartons=body.expected_cartons,
+                receiving_type=ReceivingType(body.receiving_type),
+                material_type=(
+                    None if body.material_type is None else MaterialType(body.material_type)
+                ),
+                quantity=_cargo_quantity(body),
                 actor_user_id=auth.user.id,
                 scope=scope,
                 now=datetime.now(timezone.utc),
@@ -573,6 +634,8 @@ def put_tolerances(
                 site_id=site_id,
                 late_tolerance_minutes=body.late_tolerance_minutes,
                 no_show_after_minutes=body.no_show_after_minutes,
+                min_appointment_minutes=body.min_appointment_minutes,
+                duration_step_minutes=body.duration_step_minutes,
                 expected_updated_at=body.expected_updated_at,
                 actor_user_id=auth.user.id,
                 scope=scope,

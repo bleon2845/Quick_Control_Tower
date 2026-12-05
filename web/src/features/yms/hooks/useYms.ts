@@ -2,16 +2,19 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createAppointment,
   createRequest,
+  fetchMe,
   getAppointment,
+  getAvailableEnds,
   getAvailableSlots,
   getClients,
   getDockBoard,
   getDocks,
   getSites,
+  updateDriver,
 } from "@/features/yms/api/yms";
-import type { CreateAppointmentBody } from "@/features/yms/model/types";
+import { ymsRetry } from "@/features/yms/model/retry";
+import type { CreateAppointmentBody, UpdateDriverBody } from "@/features/yms/model/types";
 import { ymsKeys } from "@/features/yms/query-keys";
 import { useAuth } from "@/context/AuthContext";
 
@@ -22,6 +25,7 @@ export function useSites() {
     queryFn: ({ signal }) => getSites(signal),
     enabled: isAuthenticated && !isLoading,
     staleTime: 60_000,
+    retry: ymsRetry,
   });
 }
 
@@ -32,6 +36,19 @@ export function useClients(enabled = true) {
     queryFn: ({ signal }) => getClients(signal),
     enabled: enabled && isAuthenticated && !isLoading,
     staleTime: 60_000,
+    retry: ymsRetry,
+  });
+}
+
+/** Identidad YMS del usuario: indica si es cliente y cuál. */
+export function useYmsMe() {
+  const { isAuthenticated, isLoading } = useAuth();
+  return useQuery({
+    queryKey: ymsKeys.me(),
+    queryFn: ({ signal }) => fetchMe(signal),
+    enabled: isAuthenticated && !isLoading,
+    staleTime: 5 * 60_000,
+    retry: ymsRetry,
   });
 }
 
@@ -42,6 +59,7 @@ export function useDocks(siteId: number | null, enabled = true) {
     queryFn: ({ signal }) => getDocks(siteId as number, signal),
     enabled: enabled && siteId != null && isAuthenticated && !isLoading,
     staleTime: 60_000,
+    retry: ymsRetry,
   });
 }
 
@@ -53,6 +71,7 @@ export function useDockBoard(siteId: number | null, day: string | null) {
     enabled: siteId != null && Boolean(day) && isAuthenticated && !isLoading,
     staleTime: 15_000,
     refetchInterval: 30_000,
+    retry: ymsRetry,
   });
 }
 
@@ -75,6 +94,24 @@ export function useAvailableSlots(
       isAuthenticated &&
       !isLoading,
     staleTime: 15_000,
+    retry: ymsRetry,
+  });
+}
+
+/** Fines válidos (ISO) para el inicio elegido. */
+export function useAvailableEnds(
+  siteId: number | null,
+  day: string | null,
+  startAt: string | null,
+) {
+  const { isAuthenticated, isLoading } = useAuth();
+  return useQuery({
+    queryKey: ymsKeys.ends(siteId ?? 0, day ?? "", startAt ?? ""),
+    queryFn: ({ signal }) =>
+      getAvailableEnds(siteId as number, day as string, startAt as string, signal),
+    enabled: siteId != null && Boolean(day) && Boolean(startAt) && isAuthenticated && !isLoading,
+    staleTime: 15_000,
+    retry: ymsRetry,
   });
 }
 
@@ -85,6 +122,7 @@ export function useAppointment(number: string | null) {
     queryFn: ({ signal }) => getAppointment(number as string, signal),
     enabled: Boolean(number) && isAuthenticated && !isLoading,
     staleTime: 15_000,
+    retry: ymsRetry,
   });
 }
 
@@ -98,10 +136,10 @@ export function useCreateRequest() {
   });
 }
 
-export function useCreateAppointment() {
+export function useUpdateDriver(number: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateAppointmentBody) => createAppointment(body),
+    mutationFn: (body: UpdateDriverBody) => updateDriver(number, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ymsKeys.all });
     },

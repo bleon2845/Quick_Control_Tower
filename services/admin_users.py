@@ -190,7 +190,7 @@ def _row_to_admin_user(row, features: list[dict[str, Any]] | None = None) -> Adm
 
 
 def list_users(*, eng: Engine | None = None) -> list[AdminUserRecord]:
-    from services.user_features import get_user_feature_rows
+    from services.user_features import get_user_feature_rows, resolve_effective_features
 
     db = eng or engine
     with db.connect() as conn:
@@ -220,7 +220,8 @@ def list_users(*, eng: Engine | None = None) -> list[AdminUserRecord]:
         result: list[AdminUserRecord] = []
         for row in rows:
             feature_rows: list[dict[str, Any]] = []
-            if str(row.profile_name or "") == "company_analyst":
+            profile_name = str(row.profile_name or "")
+            if profile_name == "company_analyst":
                 feature_rows = [
                     {
                         "pageKey": f["page_key"],
@@ -230,6 +231,22 @@ def list_users(*, eng: Engine | None = None) -> list[AdminUserRecord]:
                         "href": f.get("href"),
                     }
                     for f in get_user_feature_rows(int(row.id), conn=conn)
+                ]
+            elif profile_name == "client_viewer":
+                feature_rows = [
+                    {
+                        "pageKey": f["page_key"],
+                        "featureKey": f["feature_key"],
+                        "canRead": f["can_read"],
+                        "canWrite": f["can_write"],
+                        "href": f.get("href"),
+                    }
+                    for f in resolve_effective_features(
+                        user_type=str(row.user_type),
+                        profile_key=profile_name,
+                        user_id=int(row.id),
+                        engine=eng,
+                    )["items"]
                 ]
             result.append(_row_to_admin_user(row, feature_rows))
     return result
@@ -355,6 +372,16 @@ def create_user_with_invite(
                 conn=conn,
                 preserve_admin_only=False,
             )
+        elif profile.name == "client_viewer":
+            # None/empty → no YMS rows so resolve_effective_features applies defaults.
+            if features:
+                replace_user_features(
+                    user_id,
+                    features,
+                    conn=conn,
+                    preserve_admin_only=False,
+                    client_yms_mode=True,
+                )
         else:
             replace_user_features(
                 user_id, [], conn=conn, preserve_admin_only=False
@@ -491,18 +518,43 @@ def update_user(
                 params,
             )
 
-        if resolved_profile is not None and (
-            features is not None or profile_id is not None
-        ):
+        existing_profile_id = (
+            int(existing.profile_id) if existing.profile_id is not None else None
+        )
+        profile_changed = (
+            profile_id is not None and int(profile_id) != existing_profile_id
+        )
+
+        if resolved_profile is not None:
             if resolved_profile.name == "company_analyst":
-                # Full replace from Users UI (including admin-only screens).
-                replace_user_features(
-                    user_id,
-                    features or [],
-                    conn=conn,
-                    preserve_admin_only=False,
-                )
-            else:
+                if features is not None or profile_id is not None:
+                    # Full replace from Users UI (including admin-only screens).
+                    replace_user_features(
+                        user_id,
+                        features or [],
+                        conn=conn,
+                        preserve_admin_only=False,
+                    )
+            elif resolved_profile.name == "client_viewer":
+                if features is not None:
+                    replace_user_features(
+                        user_id,
+                        features,
+                        conn=conn,
+                        preserve_admin_only=False,
+                        client_yms_mode=True,
+                    )
+                elif profile_changed:
+                    # Clear rows so resolve_effective_features applies client defaults.
+                    # Do not persist four explicit off rows.
+                    replace_user_features(
+                        user_id,
+                        [],
+                        conn=conn,
+                        preserve_admin_only=False,
+                    )
+                # features is None and same profile → leave app_user_feature_access alone.
+            elif features is not None or profile_id is not None:
                 replace_user_features(
                     user_id, [], conn=conn, preserve_admin_only=False
                 )

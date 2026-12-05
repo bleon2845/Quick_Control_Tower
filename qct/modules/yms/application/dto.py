@@ -7,6 +7,7 @@ from datetime import date, datetime, time
 
 from qct.modules.yms.domain.appointment import AppointmentReference, AppointmentSource, ReferenceType
 from qct.modules.yms.domain.board_kpis import BoardKpis
+from qct.modules.yms.domain.cargo import MaterialType, ReceivingType
 from qct.modules.yms.domain.dock import Direction, DockDirection, DockKind
 from qct.modules.yms.domain.dock_live import DockLiveState
 from qct.modules.yms.domain.history import ScheduleChange, StatusChange, StateDuration
@@ -25,6 +26,8 @@ class SiteRow:
     no_show_after_minutes: int
     is_active: bool
     updated_at: datetime | None = None
+    min_appointment_minutes: int = 30
+    duration_step_minutes: int = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +137,10 @@ class BoardAppointmentRow:
     completed_at: datetime | None
     direction: Direction
     source: AppointmentSource
+    receiving_type: ReceivingType = ReceivingType.NORMAL
+    material_type: MaterialType | None = None
+    expected_pallets: int | None = None
+    expected_cartons: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +179,8 @@ class AppointmentDetailRow:
     version: int
     status_history: tuple[StatusChange, ...]
     schedule_history: tuple[ScheduleChange, ...]
+    receiving_type: ReceivingType = ReceivingType.NORMAL
+    material_type: MaterialType | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +188,6 @@ class AvailableStartView:
     start_utc: datetime
     duration_minutes: int
     dock_ids: tuple[int, ...]
-    ramp_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

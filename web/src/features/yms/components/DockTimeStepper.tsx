@@ -11,6 +11,8 @@ type DockTimeStepperProps = {
   hint?: string;
   error?: string;
   slots: AvailableSlot[];
+  /** Mientras carga no se muestra el mensaje de "sin horarios". */
+  loading?: boolean;
   value: string | null;
   timeZone: string;
   locale: string;
@@ -24,6 +26,7 @@ export function DockTimeStepper({
   hint,
   error,
   slots,
+  loading = false,
   value,
   timeZone,
   locale,
@@ -32,7 +35,9 @@ export function DockTimeStepper({
 }: DockTimeStepperProps) {
   return (
     <Field id={id} label={label} hint={hint} error={error} required>
-      {slots.length === 0 ? (
+      {loading ? (
+        <div className="h-8 animate-pulse rounded-lg bg-cabina-s3" aria-hidden />
+      ) : slots.length === 0 ? (
         <p className="rounded-lg border border-cabina-b2 bg-cabina-s2 px-3 py-2 text-[13px] text-cabina-t2">
           {emptyLabel}
         </p>

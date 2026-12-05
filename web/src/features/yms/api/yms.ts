@@ -7,6 +7,9 @@ import type {
   DockBoard,
   SettingsSaved,
   SiteSettings,
+  UpdateDriverBody,
+  UpdateTolerancesBody,
+  YmsMe,
   UsHolidayPreview,
   YmsClient,
   YmsDock,
@@ -119,16 +122,36 @@ export function getAvailableSlots(
   return getJson<AvailableSlot[]>(`/slots?${params}`, signal);
 }
 
+/** Devuelve los fines válidos (ISO) para un inicio dado. */
+export async function getAvailableEnds(
+  siteId: number,
+  day: string,
+  startAt: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const params = new URLSearchParams({ site_id: String(siteId), date: day, start_at: startAt });
+  const rows = await getJson<(string | { end_at: string })[]>(`/slots/ends?${params}`, signal);
+  return rows.map((row) => (typeof row === "string" ? row : row.end_at));
+}
+
+export function fetchMe(signal?: AbortSignal): Promise<YmsMe> {
+  return getJson<YmsMe>("/me", signal);
+}
+
+export function updateDriver(number: string, body: UpdateDriverBody): Promise<AppointmentDetail> {
+  return sendJson<AppointmentDetail>(
+    "PATCH",
+    `/appointments/${encodeURIComponent(number)}/driver`,
+    body,
+  );
+}
+
 export function getAppointment(number: string, signal?: AbortSignal): Promise<AppointmentDetail> {
   return getJson<AppointmentDetail>(`/appointments/${encodeURIComponent(number)}`, signal);
 }
 
 export function createRequest(body: CreateAppointmentBody): Promise<AppointmentCreated> {
   return postJson<AppointmentCreated>("/requests", body);
-}
-
-export function createAppointment(body: CreateAppointmentBody): Promise<AppointmentCreated> {
-  return postJson<AppointmentCreated>("/appointments", body);
 }
 
 export function getSiteSettings(siteId: number, signal?: AbortSignal): Promise<SiteSettings> {
@@ -150,7 +173,7 @@ export function updateWeeklyHours(siteId: number, body: unknown): Promise<Settin
   return sendJson<SettingsSaved>("PUT", `/sites/${siteId}/settings/weekly-hours`, body);
 }
 
-export function updateTolerances(siteId: number, body: unknown): Promise<SettingsSaved> {
+export function updateTolerances(siteId: number, body: UpdateTolerancesBody): Promise<SettingsSaved> {
   return sendJson<SettingsSaved>("PUT", `/sites/${siteId}/settings/tolerances`, body);
 }
 
