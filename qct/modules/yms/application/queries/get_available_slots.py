@@ -10,8 +10,7 @@ from qct.modules.yms.application.dto import AvailableStartView
 from qct.modules.yms.application.ports import AppointmentRepository, CatalogReadModel
 from qct.modules.yms.application.scope import ClientScope, redact_slots_for_client
 from qct.modules.yms.domain.available_slots import available_starts
-from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
+from qct.modules.yms.domain.dock import Direction, Dock, DockDirection, DockKind
 from qct.modules.yms.domain.duration import validate_appointment_duration
 from qct.modules.yms.domain.errors import SiteNotFound, YmsError
 from qct.modules.yms.domain.operating_window import OperatingWindow
@@ -28,6 +27,7 @@ class GetAvailableSlots:
     duration_minutes: int
     scope: ClientScope
     now: datetime
+    direction: Direction = Direction.INBOUND
 
 
 class GetAvailableSlotsHandler:
@@ -44,11 +44,7 @@ class GetAvailableSlotsHandler:
     def __call__(self, query: GetAvailableSlots) -> tuple[AvailableStartView, ...]:
         now = query.now.astimezone(timezone.utc)
         with self._uow:
-            site = None
-            for row in self._catalog.sites(active_only=False):
-                if row.id == query.site_id:
-                    site = row
-                    break
+            site = self._catalog.site_by_id(query.site_id)
             if site is None:
                 raise SiteNotFound(f"site {query.site_id} not found")
             if not site.is_active:
@@ -78,9 +74,9 @@ class GetAvailableSlotsHandler:
                 )
                 for row in dock_rows
             )
-            booked: list[BookedSlot] = []
-            for dock in docks:
-                booked.extend(self._repository.booked_slots(dock.id, window))
+            booked = self._repository.booked_slots_for_docks(
+                tuple(dock.id for dock in docks), window
+            )
 
             windows = tuple(
                 OperatingWindow(row.weekday, row.opens_at, row.closes_at)
@@ -93,12 +89,13 @@ class GetAvailableSlotsHandler:
             starts = available_starts(
                 windows,
                 docks,
-                tuple(booked),
+                booked,
                 query.day,
                 query.duration_minutes,
                 tz,
                 now,
                 closures=closures,
+                direction=query.direction,
             )
             views = tuple(
                 AvailableStartView(

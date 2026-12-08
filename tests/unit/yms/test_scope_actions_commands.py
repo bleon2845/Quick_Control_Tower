@@ -33,6 +33,7 @@ from qct.modules.yms.domain.errors import InvalidSlot, InvalidTransition, Outsid
 from qct.modules.yms.domain.history import ActorKind, StatusChange
 from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
 from tests.unit.yms.conftest_helpers import make_confirmed, make_request
+from qct.modules.yms.application.dto import ReasonCodeRow
 from tests.unit.yms.fakes import (
     FakeAppointmentRepo,
     FakeCatalog,
@@ -171,9 +172,16 @@ def _catalog_ready() -> FakeCatalog:
     )
 
 
+def _seed_repo_docks(repo: FakeAppointmentRepo) -> FakeAppointmentRepo:
+    from tests.unit.yms.conftest_helpers import make_dock
+
+    repo.docks[1] = make_dock(dock_id=1)
+    return repo
+
+
 def test_request_outside_window_and_past() -> None:
     catalog = _catalog_ready()
-    repo = FakeAppointmentRepo()
+    repo = _seed_repo_docks(FakeAppointmentRepo())
     handler = RequestAppointmentHandler(FakeUnitOfWork(), repo, catalog)
     scope = ClientScope(False, None, None)
     past = RequestAppointment(
@@ -193,6 +201,7 @@ def test_request_outside_window_and_past() -> None:
         receiving_type=ReceivingType.RETURN,
         material_type=None,
         quantity=None,
+        direction=Direction.INBOUND,
         actor_user_id=7,
         scope=scope,
         now=NOW,
@@ -217,6 +226,7 @@ def test_request_outside_window_and_past() -> None:
         receiving_type=ReceivingType.RETURN,
         material_type=None,
         quantity=None,
+        direction=Direction.INBOUND,
         actor_user_id=7,
         scope=scope,
         now=NOW,
@@ -227,7 +237,7 @@ def test_request_outside_window_and_past() -> None:
 
 def test_request_happy_path() -> None:
     catalog = _catalog_ready()
-    repo = FakeAppointmentRepo()
+    repo = _seed_repo_docks(FakeAppointmentRepo())
     handler = RequestAppointmentHandler(FakeUnitOfWork(), repo, catalog)
     result = handler(
         RequestAppointment(
@@ -247,6 +257,7 @@ def test_request_happy_path() -> None:
             receiving_type=ReceivingType.RETURN,
             material_type=None,
             quantity=None,
+            direction=Direction.INBOUND,
             actor_user_id=42,
             scope=ClientScope(False, None, None),
             now=NOW,
@@ -254,9 +265,25 @@ def test_request_happy_path() -> None:
     )
     assert result.number.startswith("APT-26-")
     assert result.status is AppointmentStatus.REQUESTED
-    assert result.suggested_dock_id is None
+    assert result.suggested_dock_id == 1
     stored = repo.by_number[result.number]
     assert stored.status is AppointmentStatus.REQUESTED
+    assert stored.suggested_dock_id == 1
+
+
+def _cancel_catalog() -> FakeCatalog:
+    return FakeCatalog(
+        reasons=[
+            ReasonCodeRow(
+                action="cancel",
+                code="client_request",
+                label_en="Client request",
+                label_es="Solicitud del cliente",
+                sort_order=1,
+                is_active=True,
+            )
+        ]
+    )
 
 
 def _cancel_cmd(number: str, version: int, **overrides: object) -> CancelAppointment:
@@ -276,13 +303,14 @@ def _cancel_cmd(number: str, version: int, **overrides: object) -> CancelAppoint
 
 def test_client_cancel_rules() -> None:
     repo = FakeAppointmentRepo()
+    catalog = _cancel_catalog()
     requested, change = make_request(number="APT-26-00401", client_id=10)
     repo.add(requested, change)
     confirmed, c2 = make_confirmed(number="APT-26-00402")
     repo.add(confirmed, c2)
     other, c3 = make_request(number="APT-26-00403", client_id=99)
     repo.add(other, c3)
-    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo)
+    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo, catalog)
 
     handler(
         _cancel_cmd(
@@ -327,7 +355,7 @@ def test_client_cancel_other_client_is_404_before_feature() -> None:
     repo = FakeAppointmentRepo()
     other, change = make_request(number="APT-26-00410", client_id=99)
     repo.add(other, change)
-    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo)
+    handler = CancelAppointmentHandler(FakeUnitOfWork(), repo, _cancel_catalog())
 
     with pytest.raises(AppointmentNotFound):
         handler(

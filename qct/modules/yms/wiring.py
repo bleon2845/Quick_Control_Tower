@@ -6,11 +6,41 @@ from qct.core.db.engine import get_engine
 from qct.core.db.schema_guard import SchemaMissingError, require_relations
 from qct.core.db.unit_of_work import SqlUnitOfWork
 from qct.modules.yms.application.commands.add_closure import AddClosureHandler
+from qct.modules.yms.application.commands.approve_appointment import (
+    ApproveAppointmentHandler,
+)
+from qct.modules.yms.application.commands.cancel_appointment import (
+    CancelAppointmentHandler,
+)
+from qct.modules.yms.application.commands.check_in_appointment import (
+    CheckInAppointmentHandler,
+)
+from qct.modules.yms.application.commands.complete_appointment import (
+    CompleteAppointmentHandler,
+)
 from qct.modules.yms.application.commands.create_dock_settings import CreateDockHandler
+from qct.modules.yms.application.commands.dock_in_appointment import (
+    DockInAppointmentHandler,
+)
 from qct.modules.yms.application.commands.import_us_holidays import ImportUsHolidaysHandler
+from qct.modules.yms.application.commands.mark_no_show_appointment import (
+    MarkNoShowAppointmentHandler,
+)
+from qct.modules.yms.application.commands.modify_appointment import (
+    ModifyAppointmentHandler,
+)
+from qct.modules.yms.application.commands.reject_appointment import (
+    RejectAppointmentHandler,
+)
 from qct.modules.yms.application.commands.remove_closure import RemoveClosureHandler
 from qct.modules.yms.application.commands.request_appointment import (
     RequestAppointmentHandler,
+)
+from qct.modules.yms.application.commands.reschedule_appointment import (
+    RescheduleAppointmentHandler,
+)
+from qct.modules.yms.application.commands.revert_appointment import (
+    RevertAppointmentHandler,
 )
 from qct.modules.yms.application.commands.update_dock_settings import UpdateDockHandler
 from qct.modules.yms.application.commands.update_driver import UpdateDriverHandler
@@ -24,6 +54,7 @@ from qct.modules.yms.application.queries.get_appointment import GetAppointmentHa
 from qct.modules.yms.application.queries.get_available_ends import GetAvailableEndsHandler
 from qct.modules.yms.application.queries.get_available_slots import GetAvailableSlotsHandler
 from qct.modules.yms.application.queries.get_dock_board import GetDockBoardHandler
+from qct.modules.yms.application.queries.get_dock_options import GetDockOptionsHandler
 from qct.modules.yms.application.queries.get_site_settings import GetSiteSettingsHandler
 from qct.modules.yms.application.queries.list_catalog import (
     ListClientsHandler,
@@ -108,6 +139,83 @@ def update_driver_handler() -> UpdateDriverHandler:
     )
 
 
+def approve_appointment_handler() -> ApproveAppointmentHandler:
+    uow = _uow()
+    return ApproveAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def reject_appointment_handler() -> RejectAppointmentHandler:
+    uow = _uow()
+    return RejectAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def cancel_appointment_handler() -> CancelAppointmentHandler:
+    uow = _uow()
+    return CancelAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def reschedule_appointment_handler() -> RescheduleAppointmentHandler:
+    uow = _uow()
+    return RescheduleAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def modify_appointment_handler() -> ModifyAppointmentHandler:
+    uow = _uow()
+    return ModifyAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def get_dock_options_handler() -> GetDockOptionsHandler:
+    uow = _uow()
+    return GetDockOptionsHandler(
+        uow, SqlCatalogReadModel(uow), SqlAppointmentRepository(uow)
+    )
+
+
+def check_in_appointment_handler() -> CheckInAppointmentHandler:
+    uow = _uow()
+    return CheckInAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def dock_in_appointment_handler() -> DockInAppointmentHandler:
+    uow = _uow()
+    return DockInAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def complete_appointment_handler() -> CompleteAppointmentHandler:
+    uow = _uow()
+    return CompleteAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def mark_no_show_appointment_handler() -> MarkNoShowAppointmentHandler:
+    uow = _uow()
+    return MarkNoShowAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
+def revert_appointment_handler() -> RevertAppointmentHandler:
+    uow = _uow()
+    return RevertAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+
+
 def get_appointment_handler() -> GetAppointmentHandler:
     uow = _uow()
     return GetAppointmentHandler(
@@ -181,6 +289,17 @@ __all__ = [
     "get_available_slots_handler",
     "get_available_ends_handler",
     "update_driver_handler",
+    "approve_appointment_handler",
+    "reject_appointment_handler",
+    "cancel_appointment_handler",
+    "reschedule_appointment_handler",
+    "modify_appointment_handler",
+    "check_in_appointment_handler",
+    "dock_in_appointment_handler",
+    "complete_appointment_handler",
+    "mark_no_show_appointment_handler",
+    "revert_appointment_handler",
+    "get_dock_options_handler",
     "get_appointment_handler",
     "request_appointment_handler",
     "get_site_settings_handler",

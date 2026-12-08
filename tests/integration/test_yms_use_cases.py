@@ -18,6 +18,7 @@ from qct.modules.yms.application.queries.get_dock_board import GetDockBoard, Get
 from qct.modules.yms.application.scope import ClientScope
 from qct.modules.yms.domain.appointment import AppointmentReference, ReferenceType
 from qct.modules.yms.domain.cargo import ReceivingType
+from qct.modules.yms.domain.dock import Direction
 from qct.modules.yms.domain.status import AppointmentStatus
 from qct.modules.yms.infrastructure.read_models.appointment_read_model import (
     SqlAppointmentReadModel,
@@ -81,6 +82,15 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
         conn.execute(
             text(
                 """
+                INSERT INTO yms.dock (site_id, code, name, direction, sort_order)
+                VALUES (:site_id, 'D-02', 'Dock 2', 'inbound', 2)
+                """
+            ),
+            {"site_id": site_id},
+        )
+        conn.execute(
+            text(
+                """
                 INSERT INTO yms.operating_window (site_id, weekday, opens_at, closes_at)
                 VALUES (:site_id, 3, :opens, :closes)
                 """
@@ -98,6 +108,84 @@ def _bootstrap(engine: Engine) -> tuple[int, int, int, int]:
             )
         ).scalar_one()
     return int(site_id), int(dock_id), int(client_a), int(client_b)
+
+
+def test_two_requests_same_slot_get_distinct_docks(fresh_db: Engine) -> None:
+    site_id, dock_id, client_a, client_b = _bootstrap(fresh_db)
+    company = ClientScope(False, None, None)
+    uow = SqlUnitOfWork(engine=fresh_db)
+    handler = RequestAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+    start = _AT + timedelta(hours=3)
+    first = handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_a,
+            start_at=start,
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-D1"),),
+            notify_emails=("a@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    second = handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_b,
+            start_at=start,
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-D2"),),
+            notify_emails=("b@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    assert first.suggested_dock_id == dock_id
+    assert second.suggested_dock_id is not None
+    assert second.suggested_dock_id != first.suggested_dock_id
+    with fresh_db.connect() as conn:
+        codes = {
+            row.suggested_dock_id: row.code
+            for row in conn.execute(
+                text(
+                    """
+                    SELECT a.suggested_dock_id, d.code
+                    FROM yms.appointment a
+                    JOIN yms.dock d ON d.id = a.suggested_dock_id
+                    WHERE a.number IN (:n1, :n2)
+                    """
+                ),
+                {"n1": first.number, "n2": second.number},
+            )
+        }
+    assert codes[first.suggested_dock_id] == "D-01"
+    assert codes[second.suggested_dock_id] == "D-02"
 
 
 def test_handlers_request_and_client_board(fresh_db: Engine) -> None:
@@ -126,12 +214,14 @@ def test_handlers_request_and_client_board(fresh_db: Engine) -> None:
             receiving_type=ReceivingType.RETURN,
             material_type=None,
             quantity=None,
+            direction=Direction.INBOUND,
             actor_user_id=1,
             scope=company_scope,
             now=_NOW,
         )
     )
     assert req.status is AppointmentStatus.REQUESTED
+    assert req.suggested_dock_id == dock_id
 
     confirmed_number = "APT-26-00099"
     with fresh_db.begin() as conn:
@@ -373,3 +463,397 @@ def test_site_settings_weekly_hours_and_audit(fresh_db: Engine) -> None:
             {"id": site_id},
         ).scalar_one()
         assert n == 1
+
+def test_approve_and_reschedule_confirmed_with_conflict(fresh_db: Engine) -> None:
+    from qct.modules.yms.application.commands.approve_appointment import (
+        ApproveAppointment,
+        ApproveAppointmentHandler,
+    )
+    from qct.modules.yms.application.commands.reschedule_appointment import (
+        RescheduleAppointment,
+        RescheduleAppointmentHandler,
+    )
+    from qct.modules.yms.domain.errors import DockNotAvailable
+
+    site_id, dock_id, client_a, client_b = _bootstrap(fresh_db)
+    company = ClientScope(False, None, None)
+    features = {"full_access": True, "items": []}
+
+    uow = SqlUnitOfWork(engine=fresh_db)
+    request_handler = RequestAppointmentHandler(
+        uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow)
+    )
+    first = request_handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_a,
+            start_at=_AT + timedelta(hours=2),
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-A1"),),
+            notify_emails=("a@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    assert first.suggested_dock_id == dock_id
+    ApproveAppointmentHandler(uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow))(
+        ApproveAppointment(
+            number=first.number,
+            suggested_dock_id=dock_id,
+            comment="ok",
+            expected_version=first.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=_AT + timedelta(minutes=5),
+        )
+    )
+
+    second = request_handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_b,
+            start_at=_AT + timedelta(hours=2),
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-B1"),),
+            notify_emails=("b@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    assert second.suggested_dock_id is not None
+    assert second.suggested_dock_id != first.suggested_dock_id
+    with pytest.raises(DockNotAvailable):
+        ApproveAppointmentHandler(uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow))(
+            ApproveAppointment(
+                number=second.number,
+                suggested_dock_id=dock_id,
+                comment=None,
+                expected_version=second.version,
+                actor_user_id=1,
+                scope=company,
+                features=features,
+                now=_AT + timedelta(minutes=10),
+            )
+        )
+
+    # Reprogramar la primera a otro hueco libre y comprobar schedule_change + status_log.
+    new_start = _AT + timedelta(hours=4)
+    RescheduleAppointmentHandler(uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow))(
+        RescheduleAppointment(
+            number=first.number,
+            start_at=new_start,
+            duration_minutes=60,
+            reason_code="client_request",
+            comment="moved",
+            suggested_dock_id=dock_id,
+            expected_version=first.version + 1,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=_AT + timedelta(minutes=15),
+        )
+    )
+    with fresh_db.connect() as conn:
+        status_actions = [
+            row[0]
+            for row in conn.execute(
+                text(
+                    """
+                    SELECT sl.action
+                    FROM yms.appointment_status_log sl
+                    JOIN yms.appointment a ON a.id = sl.appointment_id
+                    WHERE a.number = :n
+                    ORDER BY sl.occurred_at, sl.id
+                    """
+                ),
+                {"n": first.number},
+            )
+        ]
+        assert "confirm" in status_actions
+        assert "reschedule" in status_actions
+        schedule_n = conn.execute(
+            text(
+                """
+                SELECT count(*)
+                FROM yms.appointment_schedule_change sc
+                JOIN yms.appointment a ON a.id = sc.appointment_id
+                WHERE a.number = :n
+                """
+            ),
+            {"n": first.number},
+        ).scalar_one()
+        assert schedule_n == 1
+        # Tras liberar el hueco original, la segunda puede aprobarse.
+    ApproveAppointmentHandler(uow, SqlAppointmentRepository(uow), SqlCatalogReadModel(uow))(
+        ApproveAppointment(
+            number=second.number,
+            suggested_dock_id=dock_id,
+            comment=None,
+            expected_version=second.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=_AT + timedelta(minutes=20),
+        )
+    )
+
+def test_yard_flow_check_in_dock_in_complete_and_revert(fresh_db: Engine) -> None:
+    from qct.modules.yms.application.commands.approve_appointment import (
+        ApproveAppointment,
+        ApproveAppointmentHandler,
+    )
+    from qct.modules.yms.application.commands.check_in_appointment import (
+        CheckInAppointment,
+        CheckInAppointmentHandler,
+    )
+    from qct.modules.yms.application.commands.complete_appointment import (
+        CompleteAppointment,
+        CompleteAppointmentHandler,
+    )
+    from qct.modules.yms.application.commands.dock_in_appointment import (
+        DockInAppointment,
+        DockInAppointmentHandler,
+    )
+    from qct.modules.yms.application.commands.revert_appointment import (
+        RevertAppointment,
+        RevertAppointmentHandler,
+    )
+    from qct.modules.yms.domain.errors import DockNotAvailable
+
+    site_id, dock_id, client_a, client_b = _bootstrap(fresh_db)
+    company = ClientScope(False, None, None)
+    features = {"full_access": True, "items": []}
+    uow = SqlUnitOfWork(engine=fresh_db)
+    catalog = SqlCatalogReadModel(uow)
+    repo = SqlAppointmentRepository(uow)
+    request_handler = RequestAppointmentHandler(uow, repo, catalog)
+
+    def _load(number: str):
+        with uow:
+            return repo.get(number)
+
+    start = _AT + timedelta(hours=1)
+    created = request_handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_a,
+            start_at=start,
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-YARD-1"),),
+            notify_emails=("a@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    ApproveAppointmentHandler(uow, repo, catalog)(
+        ApproveAppointment(
+            number=created.number,
+            suggested_dock_id=created.suggested_dock_id or dock_id,
+            comment=None,
+            expected_version=created.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=_AT + timedelta(minutes=5),
+        )
+    )
+    confirmed, _ = _load(created.number)
+    CheckInAppointmentHandler(uow, repo, catalog)(
+        CheckInAppointment(
+            number=created.number,
+            observed_plate="GATE1",
+            comment=None,
+            expected_version=confirmed.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(minutes=5),
+        )
+    )
+    arrived, _ = _load(created.number)
+    DockInAppointmentHandler(uow, repo, catalog)(
+        DockInAppointment(
+            number=created.number,
+            dock_id=dock_id,
+            comment=None,
+            expected_version=arrived.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(minutes=10),
+        )
+    )
+    at_dock, history = _load(created.number)
+    assert at_dock.status is AppointmentStatus.AT_DOCK
+    assert at_dock.dock_id == dock_id
+
+    # Second appointment cannot dock_in while the first is at_dock.
+    other = request_handler(
+        RequestAppointment(
+            site_id=site_id,
+            client_id=client_b,
+            start_at=start + timedelta(hours=2),
+            duration_minutes=60,
+            references=(AppointmentReference(ReferenceType.ASN, "ASN-YARD-2"),),
+            notify_emails=("b@example.com",),
+            notes=None,
+            carrier=None,
+            vehicle_type=None,
+            container_or_trailer=None,
+            plate=None,
+            driver_name=None,
+            driver_phone=None,
+            receiving_type=ReceivingType.RETURN,
+            material_type=None,
+            quantity=None,
+            direction=Direction.INBOUND,
+            actor_user_id=1,
+            scope=company,
+            now=_NOW,
+        )
+    )
+    ApproveAppointmentHandler(uow, repo, catalog)(
+        ApproveAppointment(
+            number=other.number,
+            suggested_dock_id=other.suggested_dock_id or dock_id,
+            comment=None,
+            expected_version=other.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=_AT + timedelta(minutes=6),
+        )
+    )
+    other_conf, _ = _load(other.number)
+    CheckInAppointmentHandler(uow, repo, catalog)(
+        CheckInAppointment(
+            number=other.number,
+            observed_plate=None,
+            comment=None,
+            expected_version=other_conf.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(hours=2, minutes=5),
+        )
+    )
+    other_arr, _ = _load(other.number)
+    with pytest.raises(DockNotAvailable):
+        DockInAppointmentHandler(uow, repo, catalog)(
+            DockInAppointment(
+                number=other.number,
+                dock_id=dock_id,
+                comment=None,
+                expected_version=other_arr.version,
+                actor_user_id=1,
+                scope=company,
+                features=features,
+                now=start + timedelta(hours=2, minutes=10),
+            )
+        )
+
+    RevertAppointmentHandler(uow, repo, catalog)(
+        RevertAppointment(
+            number=created.number,
+            reason_code="user_error",
+            comment=None,
+            expected_version=at_dock.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(minutes=15),
+        )
+    )
+    reverted, _ = _load(created.number)
+    assert reverted.status is AppointmentStatus.ARRIVED
+    assert reverted.dock_id is None
+
+    DockInAppointmentHandler(uow, repo, catalog)(
+        DockInAppointment(
+            number=created.number,
+            dock_id=dock_id,
+            comment=None,
+            expected_version=reverted.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(minutes=20),
+        )
+    )
+    at_dock2, _ = _load(created.number)
+    CompleteAppointmentHandler(uow, repo, catalog)(
+        CompleteAppointment(
+            number=created.number,
+            comment=None,
+            expected_version=at_dock2.version,
+            actor_user_id=1,
+            scope=company,
+            features=features,
+            now=start + timedelta(minutes=50),
+        )
+    )
+    done, _ = _load(created.number)
+    assert done.status is AppointmentStatus.COMPLETED
+
+    with fresh_db.connect() as conn:
+        actions = [
+            row[0]
+            for row in conn.execute(
+                text(
+                    """
+                    SELECT sl.action
+                    FROM yms.appointment_status_log sl
+                    JOIN yms.appointment a ON a.id = sl.appointment_id
+                    WHERE a.number = :n
+                    ORDER BY sl.occurred_at, sl.id
+                    """
+                ),
+                {"n": created.number},
+            )
+        ]
+    assert actions == [
+        "create",
+        "confirm",
+        "check_in",
+        "dock_in",
+        "revert",
+        "dock_in",
+        "complete",
+    ]

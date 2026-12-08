@@ -119,6 +119,26 @@ class ReasonCodeRow:
 
 
 @dataclass(frozen=True, slots=True)
+class NextReservedView:
+    number: str
+    start_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DockOptionView:
+    dock_id: int
+    code: str
+    kind: str
+    direction: str
+    is_active: bool
+    out_of_service_note: str | None
+    can_serve: bool
+    available: bool
+    busy_with: str | None
+    next_reserved: NextReservedView | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class BoardAppointmentRow:
     number: str
     status: AppointmentStatus
@@ -141,6 +161,8 @@ class BoardAppointmentRow:
     material_type: MaterialType | None = None
     expected_pallets: int | None = None
     expected_cartons: int | None = None
+    plate: str | None = None
+    vehicle_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +226,7 @@ class DockBoardDockView:
     minutes_in_operation: int | None
     appointments: tuple[BoardAppointmentRow, ...]
     kind: DockKind = DockKind.DOCK
+    current_appointment: BoardAppointmentRow | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +252,9 @@ class AppointmentDetailResult:
     state_durations: tuple[StateDuration, ...]
     allowed_actions: tuple[str, ...]
     site_timezone: str
+    site_late_tolerance_minutes: int = 15
+    site_no_show_after_minutes: int = 30
+    revert_to: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,7 +7,6 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 from qct.modules.yms.application.dto import (
-    BoardAppointmentRow,
     DockBoardDockView,
     DockBoardResult,
 )
@@ -46,11 +45,7 @@ class GetDockBoardHandler:
     def __call__(self, query: GetDockBoard) -> DockBoardResult:
         now = query.now.astimezone(timezone.utc)
         with self._uow:
-            site = None
-            for row in self._catalog.sites(active_only=False):
-                if row.id == query.site_id:
-                    site = row
-                    break
+            site = self._catalog.site_by_id(query.site_id)
             if site is None:
                 raise SiteNotFound(f"site {query.site_id} not found")
 
@@ -93,6 +88,8 @@ class GetDockBoardHandler:
                 for row in live_rows
             )
 
+            live_by_number = {row.number: row for row in live_rows}
+
             docks: list[DockBoardDockView] = []
             for dock_row in dock_rows:
                 kind = DockKind(dock_row.kind)
@@ -113,6 +110,19 @@ class GetDockBoardHandler:
                     if (row.dock_id if row.dock_id is not None else row.suggested_dock_id)
                     == dock.id
                 )
+                current_appointment = None
+                if live.current_number is not None:
+                    current_appointment = live_by_number.get(live.current_number)
+                if current_appointment is None:
+                    current_appointment = next(
+                        (
+                            row
+                            for row in live_rows
+                            if row.status is AppointmentStatus.AT_DOCK
+                            and row.dock_id == dock.id
+                        ),
+                        None,
+                    )
                 docks.append(
                     DockBoardDockView(
                         id=dock.id,
@@ -127,6 +137,7 @@ class GetDockBoardHandler:
                         minutes_in_operation=live.minutes_in_operation,
                         appointments=dock_appts,
                         kind=kind,
+                        current_appointment=current_appointment,
                     )
                 )
 
@@ -162,7 +173,23 @@ class GetDockBoardHandler:
                 for row in overtime_source
                 if row.status is AppointmentStatus.AT_DOCK and now > row.end_at
             )
-            kpis = replace(day_kpis, over_time_count=over_time)
+            if is_today:
+                physical_source = overtime_source
+                at_dock_now = len(
+                    {
+                        row.dock_id
+                        for row in physical_source
+                        if row.status is AppointmentStatus.AT_DOCK
+                        and row.dock_id is not None
+                    }
+                )
+                kpis = replace(
+                    day_kpis,
+                    at_dock_now=at_dock_now,
+                    over_time_count=over_time,
+                )
+            else:
+                kpis = replace(day_kpis, over_time_count=over_time)
             result = DockBoardResult(
                 site_id=site.id,
                 site_timezone=site.timezone,

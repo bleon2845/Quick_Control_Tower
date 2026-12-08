@@ -49,6 +49,7 @@ def make_request(
     slot: Slot | None = None,
     at: datetime = AT0,
     client_id: int = 10,
+    suggested_dock_id: int = 1,
 ) -> tuple[Appointment, StatusChange]:
     return Appointment.request(
         number=number,
@@ -58,6 +59,7 @@ def make_request(
         references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
         notify_emails=("ops@example.com",),
         direction=Direction.INBOUND,
+        suggested_dock_id=suggested_dock_id,
         at=at,
         actor_kind=ACTOR,
         actor_ref="user:1",

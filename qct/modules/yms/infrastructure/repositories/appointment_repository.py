@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from datetime import timezone
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
+from sqlalchemy.dialects.postgresql import ARRAY, BIGINT
 
 from qct.core.db.unit_of_work import SqlUnitOfWork
 from qct.modules.yms.domain.appointment import (
@@ -194,17 +195,29 @@ _LOCK_DOCK = text(
     """
 )
 
-_BOOKED_SLOTS = text(
+_BOOKED_SLOTS_FOR_DOCKS = text(
     """
     SELECT number, status, start_at, end_at,
            COALESCE(dock_id, suggested_dock_id) AS effective_dock_id
     FROM yms.appointment
     WHERE deleted_at IS NULL
       AND status IN ('requested', 'confirmed', 'arrived', 'at_dock')
-      AND COALESCE(dock_id, suggested_dock_id) = :dock_id
+      AND COALESCE(dock_id, suggested_dock_id) = ANY(:dock_ids)
       AND start_at < :window_end
       AND end_at > :window_start
     ORDER BY start_at, id
+    """
+).bindparams(bindparam("dock_ids", type_=ARRAY(BIGINT)))
+
+_AT_DOCK_NUMBER = text(
+    """
+    SELECT number
+    FROM yms.appointment
+    WHERE deleted_at IS NULL
+      AND status = 'at_dock'
+      AND dock_id = :dock_id
+    ORDER BY docked_at NULLS LAST, id
+    LIMIT 1
     """
 )
 
@@ -315,10 +328,23 @@ class SqlAppointmentRepository:
         )
 
     def booked_slots(self, dock_id: int, window: Slot) -> tuple[BookedSlot, ...]:
+        return self.booked_slots_for_docks((dock_id,), window)
+
+    def at_dock_number(self, dock_id: int) -> str | None:
+        row = self._uow.connection.execute(
+            _AT_DOCK_NUMBER, {"dock_id": dock_id}
+        ).first()
+        return None if row is None else str(row.number)
+
+    def booked_slots_for_docks(
+        self, dock_ids: tuple[int, ...], window: Slot
+    ) -> tuple[BookedSlot, ...]:
+        if not dock_ids:
+            return ()
         rows = self._uow.connection.execute(
-            _BOOKED_SLOTS,
+            _BOOKED_SLOTS_FOR_DOCKS,
             {
-                "dock_id": dock_id,
+                "dock_ids": list(dock_ids),
                 "window_start": window.start_utc,
                 "window_end": window.end_utc,
             },
@@ -327,7 +353,7 @@ class SqlAppointmentRepository:
         for row in rows:
             result.append(
                 BookedSlot(
-                    dock_id=dock_id,
+                    dock_id=int(row.effective_dock_id),
                     slot=Slot(
                         start_utc=row.start_at.astimezone(timezone.utc),
                         end_utc=row.end_at.astimezone(timezone.utc),

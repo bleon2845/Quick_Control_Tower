@@ -230,18 +230,19 @@ Exige `can_write` (o `full_access`). Solo lectura no basta.
 ## 11. Patrones de UI
 
 - **Estado de la cita**, mismos colores en agenda, lista, tablet y mapa 3D:
-  - `requested`: info, borde punteado;
+  - `requested`: gris relleno (`s3` / `t2`), sin punteado;
   - `confirmed`: `y-soft` / `y-ink`;
   - `arrived`: `warn` / wash-amber;
-  - `at_dock`: `th-bg` con texto amarillo y minutos visibles;
-  - `completed`: `s3` / `t2`;
-  - `no_show`, `cancelled`, `rejected`: `neg` / wash-hot.
+  - `at_dock`: azul claro (`--wash-info` / `--info-ink`);
+  - `completed`: verde (`pos` / wash-pos);
+  - `cancelled`: gris (`s3`) con franja izquierda de rayas diagonales rojas (estilo Outlook);
+  - `no_show`, `rejected`: `neg` / wash-hot.
   - “Late” es un anillo rojo de 2 px sobre el estado, no un estado. “↻N” marca reprogramaciones.
 - **Estado vivo del muelle** (lo calcula el backend; la UI solo pinta):
   - `free`: `pos` / wash-pos;
-  - `reserved`: `y-soft`;
-  - `in_operation`: tinta + minutos;
-  - `over_time`: tinta + borde `neg`;
+  - `reserved`: `y-soft` (camión fantasma);
+  - `in_operation`: rojo (`cabina-neg`) + texto claro;
+  - `over_time`: mismo rojo + borde interior claro con pulso + `+N min`;
   - `out_of_service`: rayado neutro.
 - La línea de estados muestra fecha, hora y duración de cada tramo; los retrocesos se ven como tales.
 - Acciones visibles = `allowed_actions` de la API; la API valida otra vez.

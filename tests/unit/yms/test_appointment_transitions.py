@@ -9,6 +9,8 @@ import pytest
 from qct.modules.yms.domain.appointment import (
     LATE_TOLERANCE_MINUTES,
     Appointment,
+    AppointmentReference,
+    ReferenceType,
 )
 from qct.modules.yms.domain.dock import Direction, Dock, DockDirection
 from qct.modules.yms.domain.errors import (
@@ -73,7 +75,9 @@ def test_outbound_not_enabled() -> None:
             site_id=1,
             client_id=1,
             slot=make_slot(),
+            references=(AppointmentReference(ReferenceType.ASN, "26000038"),),
             direction=Direction.OUTBOUND,
+            suggested_dock_id=1,
             at=AT0,
             actor_kind=ActorKind.USER,
             actor_ref="u",

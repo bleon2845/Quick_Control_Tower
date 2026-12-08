@@ -1,9 +1,16 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
-import { ArrowUpFromLine } from "lucide-react";
-import { formatSiteTime, fillTemplate, siteCalendarDay, siteClockTime } from "@/features/yms/model/format";
-import { appointmentBlockClass, liveStateClass } from "@/features/yms/model/status";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DockTile } from "@/features/yms/components/DockTile";
+import { fillTemplate, siteCalendarDay, siteClockTime } from "@/features/yms/model/format";
+import { dockTileView } from "@/features/yms/model/dock-tile";
+import { appointmentBlockClass } from "@/features/yms/model/status";
+import {
+  preserveScrollLeftOnPxChange,
+  shouldRunTimelineAutoScroll,
+  timelineAutoScrollKey,
+  timelineAutoScrollLeft,
+} from "@/features/yms/model/timeline-scroll";
 import type { BoardAppointment, DockBoard, DockBoardDock } from "@/features/yms/model/types";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
 
@@ -14,19 +21,24 @@ type DockTimelineProps = {
   locale: string;
   scale: TimelineScale;
   labels: {
-    requests: string;
     myAppointments: string;
     siteClosed: string;
     siteClosedReason: string;
     ramp: string;
+    dockWord: string;
     live: Record<string, string>;
     status: Record<string, string>;
     direction: Record<string, string>;
     blockAria: string;
     next: string;
+    nextPrefix: string;
     minutes: string;
+    overMinutes: string;
+    plateLabel: string;
     receiving: Record<string, string>;
     material: Record<string, string>;
+    legendTitle?: string;
+    apptLegend?: Record<string, string>;
   };
   onOpen: (number: string) => void;
   /**
@@ -38,14 +50,16 @@ type DockTimelineProps = {
 
 const CLICK_SNAP_MIN = 15;
 
-const PX_PER_MIN: Record<TimelineScale, number> = {
+/** Mínimo de px/minuto por escala; se amplía si el ancho disponible lo permite. */
+const MIN_PX_PER_MIN: Record<TimelineScale, number> = {
   "15": 3.2,
   "30": 1.8,
   "60": 1.1,
 };
 
 const ROW_H = 56;
-const LABEL_W = 108;
+const DOCK_ROW_H = 68;
+const LABEL_W = 176;
 
 function minutesDelta(startIso: string, endIso: string): number {
   return (new Date(endIso).getTime() - new Date(startIso).getTime()) / 60_000;
@@ -81,13 +95,18 @@ function clippedBlockStyle(
   return { left, width };
 }
 
+function tickTransform(left: number, width: number): string {
+  if (left <= 0) return "translateX(0)";
+  if (left >= width) return "translateX(-100%)";
+  return "translateX(-50%)";
+}
+
 function AppointmentBlock({
   appt,
   windowStart,
   windowEnd,
   pxPerMin,
   timeZone,
-  locale,
   labels,
   minutesInOperation,
   onOpen,
@@ -97,7 +116,6 @@ function AppointmentBlock({
   windowEnd: string;
   pxPerMin: number;
   timeZone: string;
-  locale: string;
   labels: DockTimelineProps["labels"];
   minutesInOperation?: number | null;
   onOpen: (number: string) => void;
@@ -105,7 +123,7 @@ function AppointmentBlock({
   const style = clippedBlockStyle(appt.start_at, appt.end_at, windowStart, windowEnd, pxPerMin);
   if (!style) return null;
 
-  const startLabel = formatSiteTime(appt.start_at, timeZone, locale);
+  const startLabel = siteClockTime(appt.start_at, timeZone);
   const statusLabel = labels.status[appt.status] ?? appt.status;
   const quantity = appt.material_type === "cartons" ? appt.expected_cartons : appt.expected_pallets;
   const receivingParts = [
@@ -120,7 +138,12 @@ function AppointmentBlock({
     time: startLabel,
     status: statusLabel,
   });
-  const fullLabel = receivingParts.length ? `${baseLabel}, ${receivingParts.join(" · ")}` : baseLabel;
+  const directionPrefix = appt.direction === "outbound" ? "OUT" : "IN";
+  const directionLabel = labels.direction[appt.direction] ?? appt.direction;
+  const describedLabel = `${directionLabel}, ${baseLabel}`;
+  const fullLabel = receivingParts.length
+    ? `${describedLabel}, ${receivingParts.join(" · ")}`
+    : describedLabel;
   const narrow = Number(style.width) < 15 * pxPerMin * 2.2;
 
   return (
@@ -132,7 +155,9 @@ function AppointmentBlock({
       className={`absolute top-1.5 bottom-1.5 overflow-hidden rounded-md px-1.5 text-left ${cabinaFocus} ${appointmentBlockClass(appt.status, appt.arrived_late)}`}
       style={style}
     >
-      <span className="block truncate font-mono text-[11px] font-semibold leading-tight">{appt.number}</span>
+      <span className="block truncate font-mono text-[11px] font-semibold leading-tight">
+        {directionPrefix} · {appt.number}
+      </span>
       {!narrow ? (
         <span className="block truncate text-[10.5px] leading-tight opacity-90">{appt.client_shortname}</span>
       ) : null}
@@ -152,41 +177,42 @@ function AppointmentBlock({
 function Lane({
   label,
   meta,
-  liveChip,
+  tile,
   width,
+  rowHeight = ROW_H,
   children,
-  icon,
   onEmptyClick,
 }: {
-  label: string;
+  label?: string;
   meta?: string;
-  liveChip?: ReactNode;
+  tile?: ReactNode;
   width: number;
+  rowHeight?: number;
   children: ReactNode;
-  icon?: ReactNode;
-  /** Recibe el desplazamiento horizontal (px) del clic sobre espacio vacío. */
+  /** Desplazamiento horizontal (px) desde el inicio de la franja (incluye scroll). */
   onEmptyClick?: (offsetX: number) => void;
 }) {
   return (
-    <div className="flex border-b border-cabina-b1 last:border-b-0" style={{ minHeight: ROW_H }}>
+    <div className="flex border-b border-cabina-b1 last:border-b-0" style={{ minHeight: rowHeight }}>
       <div
-        className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-cabina-b1 bg-cabina-s1 px-2"
+        className="sticky left-0 z-[2] flex shrink-0 flex-col justify-center border-r border-cabina-b1 bg-cabina-s1 p-1"
         style={{ width: LABEL_W }}
       >
-        <span className="flex items-center gap-1 truncate font-mono text-[12px] font-semibold text-cabina-t1">
-          {icon}
-          <span className="truncate">{label}</span>
-        </span>
-        {meta ? <span className="truncate text-[10.5px] text-cabina-t2">{meta}</span> : null}
-        {liveChip}
+        {tile ?? (
+          <div className="flex flex-col justify-center gap-0.5 px-1">
+            <span className="truncate font-mono text-[12px] font-semibold text-cabina-t1">{label}</span>
+            {meta ? <span className="truncate text-[10.5px] text-cabina-t2">{meta}</span> : null}
+          </div>
+        )}
       </div>
       <div
         className={`relative ${onEmptyClick ? "cursor-pointer" : ""}`}
-        style={{ width, minHeight: ROW_H - 1 }}
+        style={{ width, minHeight: rowHeight - 1 }}
         onClick={
           onEmptyClick
             ? (event) => {
                 if ((event.target as HTMLElement).closest("button")) return;
+                // getBoundingClientRect refleja el scroll: left queda a la izquierda del viewport.
                 onEmptyClick(event.clientX - event.currentTarget.getBoundingClientRect().left);
               }
             : undefined
@@ -224,12 +250,79 @@ function GridLines({
   );
 }
 
-export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleAt }: DockTimelineProps) {
+export function DockTimeline({ board, scale, labels, onOpen, onScheduleAt }: DockTimelineProps) {
   const { window_start_utc: windowStart, window_end_utc: windowEnd, site_timezone: timeZone } = board;
-  const pxPerMin = PX_PER_MIN[scale];
   const stepMin = Number(scale) as 15 | 30 | 60;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastAutoScrollKeyRef = useRef<string | null>(null);
+  const prevPxPerMinRef = useRef(0);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  if (!windowStart || !windowEnd) {
+  const isOpen = Boolean(windowStart && windowEnd);
+  const totalMin = useMemo(
+    () => (isOpen ? Math.max(1, minutesDelta(windowStart!, windowEnd!)) : 1),
+    [isOpen, windowStart, windowEnd],
+  );
+  const pxPerMin = Math.max(
+    MIN_PX_PER_MIN[scale],
+    trackWidth > 0 ? trackWidth / totalMin : MIN_PX_PER_MIN[scale],
+  );
+  const width = totalMin * pxPerMin;
+  const nowLeft =
+    isOpen && board.is_today
+      ? Math.min(
+          width,
+          Math.max(0, minutesDelta(windowStart!, new Date(nowMs).toISOString()) * pxPerMin),
+        )
+      : null;
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !isOpen) return;
+    const measure = () => setTrackWidth(Math.max(0, el.clientWidth - LABEL_W));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isOpen, windowStart, windowEnd, scale]);
+
+  // Scroll automático solo al montar o al cambiar sitio / fecha / escala.
+  // nowLeft / pxPerMin no van en deps: no deben re-disparar el scroll (refetch, reloj, resize).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !isOpen) return;
+    const nextKey = timelineAutoScrollKey(board.site_id, board.date, scale);
+    if (!shouldRunTimelineAutoScroll(lastAutoScrollKeyRef.current, nextKey, trackWidth)) return;
+    lastAutoScrollKeyRef.current = nextKey;
+    prevPxPerMinRef.current = pxPerMin;
+    el.scrollLeft = timelineAutoScrollLeft({
+      isToday: board.is_today,
+      nowOffsetPx: nowLeft,
+      viewportWidth: el.clientWidth,
+      labelWidth: LABEL_W,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo clave sitio|fecha|escala (+ trackWidth para medir)
+  }, [board.site_id, board.date, board.is_today, scale, isOpen, trackWidth]);
+
+  // Resize: conserva la posición relativa; no re-centra en "ahora".
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const prev = prevPxPerMinRef.current;
+    if (!el || prev <= 0 || prev === pxPerMin) {
+      if (pxPerMin > 0) prevPxPerMinRef.current = pxPerMin;
+      return;
+    }
+    el.scrollLeft = preserveScrollLeftOnPxChange(el.scrollLeft, prev, pxPerMin);
+    prevPxPerMinRef.current = pxPerMin;
+  }, [pxPerMin]);
+
+  if (!isOpen || !windowStart || !windowEnd) {
     const closedMessage = board.closure_reason
       ? fillTemplate(labels.siteClosedReason, { reason: board.closure_reason })
       : fillTemplate(labels.siteClosed, { date: board.date });
@@ -240,26 +333,18 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
     );
   }
 
-  const totalMin = minutesDelta(windowStart, windowEnd);
-  const width = Math.max(480, totalMin * pxPerMin);
+  const openStart = windowStart;
+  const openEnd = windowEnd;
 
   const labelStep = scale === "15" ? 30 : 60;
   const ticks: { label: string; left: number }[] = [];
   for (let m = 0; m <= totalMin; m += labelStep) {
-    const instant = new Date(new Date(windowStart).getTime() + m * 60_000).toISOString();
+    const instant = new Date(new Date(openStart).getTime() + m * 60_000).toISOString();
     ticks.push({
-      label: formatSiteTime(instant, timeZone, locale),
+      label: siteClockTime(instant, timeZone),
       left: m * pxPerMin,
     });
   }
-
-  const nowLeft =
-    board.is_today
-      ? Math.min(
-          width,
-          Math.max(0, minutesDelta(windowStart, new Date().toISOString()) * pxPerMin),
-        )
-      : null;
 
   const clientMode = board.docks.length === 0;
   const dockMinutes = new Map(
@@ -269,7 +354,7 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
   function handleScheduleClick(offsetX: number) {
     if (!onScheduleAt) return;
     const minutes = Math.floor(Math.max(0, offsetX) / pxPerMin / CLICK_SNAP_MIN) * CLICK_SNAP_MIN;
-    const instant = new Date(new Date(windowStart!).getTime() + minutes * 60_000).toISOString();
+    const instant = new Date(new Date(openStart).getTime() + minutes * 60_000).toISOString();
     onScheduleAt({ date: siteCalendarDay(instant, timeZone), start: siteClockTime(instant, timeZone) });
   }
 
@@ -281,11 +366,10 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
           <AppointmentBlock
             key={appt.number}
             appt={appt}
-            windowStart={windowStart!}
-            windowEnd={windowEnd!}
+            windowStart={openStart}
+            windowEnd={openEnd}
             pxPerMin={pxPerMin}
             timeZone={timeZone}
-            locale={locale}
             labels={labels}
             minutesInOperation={
               appt.status === "at_dock"
@@ -299,18 +383,76 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
     );
   }
 
+  const dockLegend = board.is_today ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2">
+      {(
+        [
+          ["free", "bg-[var(--wash-pos)]"],
+          ["reserved", "bg-cabina-y-soft"],
+          ["in_operation", "bg-cabina-neg"],
+          ["over_time", "bg-cabina-neg shadow-[inset_0_0_0_2px_var(--th-tx)]"],
+          [
+            "out_of_service",
+            "bg-cabina-s3 [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--b1)_4px,var(--b1)_8px)]",
+          ],
+        ] as const
+      ).map(([key, swatch]) => (
+        <span key={key} className="inline-flex items-center gap-1.5">
+          <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
+          {labels.live[key] ?? key}
+        </span>
+      ))}
+    </div>
+  ) : null;
+
+  const apptLegend = labels.apptLegend ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2">
+      {(
+        [
+          ["requested", "border border-cabina-b2 bg-cabina-s3"],
+          ["confirmed", "border border-cabina-y bg-cabina-y-soft"],
+          ["arrived", "border border-cabina-warn bg-[var(--wash-amber)]"],
+          ["at_dock", "border border-[var(--info-ink)] bg-[var(--wash-info)]"],
+          ["completed", "border border-cabina-pos bg-[var(--wash-pos)]"],
+          ["cancelled", "border border-cabina-b2 yms-appt-cancelled-swatch"],
+        ] as const
+      ).map(([key, swatch]) => (
+        <span key={key} className="inline-flex items-center gap-1.5">
+          <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
+          {labels.apptLegend?.[key] ?? key}
+        </span>
+      ))}
+    </div>
+  ) : null;
+
+  const legend =
+    dockLegend || apptLegend ? (
+      <div className="mb-2 flex flex-col gap-1.5">
+        {dockLegend}
+        {apptLegend}
+      </div>
+    ) : null;
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
-      <div style={{ width: LABEL_W + width }}>
+    <div>
+      {legend}
+    <div
+      ref={scrollRef}
+      className="overflow-x-auto rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card"
+    >
+      <div style={{ width: LABEL_W + width, minWidth: "100%" }}>
         <div className="flex border-b border-cabina-b1 bg-cabina-s2">
-          <div className="sticky left-0 z-[1] shrink-0 border-r border-cabina-b1 bg-cabina-s2" style={{ width: LABEL_W }} />
-          <div className="relative h-8" style={{ width }}>
+          <div
+            className="sticky left-0 z-[2] shrink-0 border-r border-cabina-b1 bg-cabina-s2"
+            style={{ width: LABEL_W }}
+          />
+          <div className="relative h-8 overflow-visible" style={{ width }}>
             <GridLines totalMin={totalMin} width={width} pxPerMin={pxPerMin} stepMin={stepMin} />
             {ticks.map((tick) => (
               <span
                 key={`${tick.label}-${tick.left}`}
-                className="absolute top-1.5 -translate-x-1/2 font-mono text-[10px] text-cabina-t3"
-                style={{ left: tick.left }}
+                className="absolute top-1.5 whitespace-nowrap font-mono text-[10px] text-cabina-t3"
+                style={{ left: tick.left, transform: tickTransform(tick.left, width) }}
               >
                 {tick.label}
               </span>
@@ -321,7 +463,7 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
         <div className="relative">
           {nowLeft != null ? (
             <div
-              className="pointer-events-none absolute bottom-0 top-0 z-[2] w-px bg-cabina-neg"
+              className="pointer-events-none absolute bottom-0 top-0 z-[1] w-px bg-cabina-neg"
               style={{ left: LABEL_W + nowLeft }}
               aria-hidden
             />
@@ -333,62 +475,50 @@ export function DockTimeline({ board, locale, scale, labels, onOpen, onScheduleA
             </Lane>
           ) : (
             <>
-              <Lane label={labels.requests} width={width}>
-                {renderLaneAppts(board.request_lane)}
-              </Lane>
-              {board.docks.map((dock) => (
-                <Lane
-                  key={dock.id}
-                  label={dock.kind === "ramp" ? labels.ramp : dock.code}
-                  meta={
-                    dock.kind === "ramp"
-                      ? dock.code
-                      : (labels.direction[dock.direction] ?? dock.direction)
-                  }
-                  icon={
-                    dock.kind === "ramp" ? (
-                      <ArrowUpFromLine className="h-3.5 w-3.5 shrink-0 text-cabina-t2" aria-hidden />
-                    ) : null
-                  }
-                  width={width}
-                  onEmptyClick={onScheduleAt && dock.is_active ? handleScheduleClick : undefined}
-                  liveChip={
-                    board.is_today ? (
-                      <span className={`inline-flex w-fit rounded px-1.5 py-px text-[10px] font-medium ${liveStateClass(dock.live_state)}`}>
-                        {labels.live[dock.live_state] ?? dock.live_state}
-                        {dock.live_state === "reserved" && dock.next_number
-                          ? ` · ${fillTemplate(labels.next, { number: dock.next_number })}`
-                          : ""}
-                      </span>
-                    ) : null
-                  }
-                >
-                  {!dock.is_active ? (
-                    <div
-                      className="absolute inset-y-1 left-0 right-0 rounded-md border border-cabina-b1 bg-cabina-s3 text-[11px] text-cabina-t2 [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--b1)_4px,var(--b1)_8px)]"
-                      aria-hidden
-                    />
-                  ) : null}
-                  {renderLaneAppts(dock.appointments, dock)}
-                </Lane>
-              ))}
+              {board.docks.map((dock) => {
+                const tile = dockTileView(dock, board.is_today);
+                return (
+                  <Lane
+                    key={dock.id}
+                    width={width}
+                    rowHeight={DOCK_ROW_H}
+                    onEmptyClick={onScheduleAt && dock.is_active ? handleScheduleClick : undefined}
+                    tile={
+                      <DockTile
+                        code={dock.code}
+                        isRamp={dock.kind === "ramp"}
+                        directionLabel={labels.direction[dock.direction] ?? dock.direction}
+                        outOfServiceNote={dock.out_of_service_note}
+                        tile={tile}
+                        timeZone={timeZone}
+                        labels={{
+                          dockWord: labels.dockWord,
+                          ramp: labels.ramp,
+                          live: labels.live,
+                          next: labels.nextPrefix,
+                          minutes: labels.minutes,
+                          overMinutes: labels.overMinutes,
+                          plateLabel: labels.plateLabel,
+                        }}
+                        onOpen={onOpen}
+                      />
+                    }
+                  >
+                    {!dock.is_active ? (
+                      <div
+                        className="absolute inset-y-1 left-0 right-0 rounded-md border border-cabina-b1 bg-cabina-s3 text-[11px] text-cabina-t2 [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--b1)_4px,var(--b1)_8px)]"
+                        aria-hidden
+                      />
+                    ) : null}
+                    {renderLaneAppts(dock.appointments, dock)}
+                  </Lane>
+                );
+              })}
             </>
           )}
         </div>
       </div>
     </div>
-  );
-}
-
-export function DockTimelineSkeleton() {
-  return (
-    <div className="space-y-2 rounded-xl border border-cabina-b1 bg-cabina-s1 p-3 shadow-card" aria-hidden>
-      {Array.from({ length: 6 }).map((_, index) => (
-        <div key={index} className="flex h-14 animate-pulse gap-2">
-          <div className="w-24 rounded-md bg-cabina-s3" />
-          <div className="flex-1 rounded-md bg-cabina-s3" />
-        </div>
-      ))}
     </div>
   );
 }

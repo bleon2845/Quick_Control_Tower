@@ -43,7 +43,6 @@ export function DriverPlateForm({ detail }: { detail: AppointmentDetail }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <h3 className="text-[13.5px] font-semibold text-cabina-t1">{t("yms.detail.driverFormTitle")}</h3>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field id="yms-detail-driver" label={t("yms.form.driverName")}>
           <TextField id="yms-detail-driver" value={driverName} onChange={(e) => setDriverName(e.target.value)} />

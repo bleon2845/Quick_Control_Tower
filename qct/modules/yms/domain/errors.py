@@ -26,6 +26,10 @@ class OutsideOperatingWindow(YmsError):
 class DockNotAvailable(YmsError):
     """El muelle no puede atender la cita o está ocupado."""
 
+    def __init__(self, message: str, *, busy_with: str | None = None) -> None:
+        self.busy_with = busy_with
+        super().__init__(message)
+
 
 class ReasonRequired(YmsError):
     """La acción exige un motivo."""

@@ -102,6 +102,9 @@ def redact_board_appointment(row: BoardAppointmentRow) -> BoardAppointmentRow:
         material_type=row.material_type,
         expected_pallets=row.expected_pallets,
         expected_cartons=row.expected_cartons,
+        # Citas propias del cliente: se conservan. Las ajenas no llegan (filtro SQL).
+        plate=row.plate,
+        vehicle_type=row.vehicle_type,
     )
 
 

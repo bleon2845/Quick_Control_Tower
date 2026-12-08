@@ -49,9 +49,18 @@ class AppointmentRepository(Protocol):
 
     def booked_slots(self, dock_id: int, window: Slot) -> tuple[BookedSlot, ...]: ...
 
+    def booked_slots_for_docks(
+        self, dock_ids: tuple[int, ...], window: Slot
+    ) -> tuple[BookedSlot, ...]: ...
+
+    def at_dock_number(self, dock_id: int) -> str | None:
+        """Número de la cita en estado at_dock en ese muelle, si hay alguna."""
+
 
 class CatalogReadModel(Protocol):
     def sites(self, *, active_only: bool = True) -> tuple[SiteRow, ...]: ...
+
+    def site_by_id(self, site_id: int) -> SiteRow | None: ...
 
     def docks(self, site_id: int) -> tuple[DockRow, ...]: ...
 

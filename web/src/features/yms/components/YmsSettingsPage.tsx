@@ -10,10 +10,12 @@ import { useSettingsMutations, useSiteSettings, useUsHolidayPreview } from "@/fe
 import { YmsApiError } from "@/features/yms/model/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { useDelayedLoading } from "@/shared/hooks/use-delayed-loading";
 import { Button } from "@/shared/ui/button";
 import { Field, TextField } from "@/shared/ui/field";
 import { Modal } from "@/shared/ui/modal";
 import { PageHeader } from "@/shared/ui/page-header";
+import { PageLoader } from "@/shared/ui/page-loader";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
@@ -66,6 +68,7 @@ export function YmsSettingsPage() {
 
   const settingsQuery = useSiteSettings(canRead ? siteId : null);
   const settings = settingsQuery.data;
+  const showSettingsLoader = useDelayedLoading(settingsQuery.isLoading && !settings);
   const mutations = useSettingsMutations(siteId);
 
   const [days, setDays] = useState<DayDraft[]>([]);
@@ -160,7 +163,7 @@ export function YmsSettingsPage() {
 
   if (!canRead) {
     return (
-      <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex sm:-m-5 sm:p-5">
+      <div data-theme="cabina" className="-m-3 min-h-full bg-cabina-bg p-4 font-plex text-cabina-t1 sm:-m-5 sm:p-5">
         <EmptyState title={t("yms.settings.noPermissionTitle")} detail={t("yms.settings.noPermission")} />
       </div>
     );
@@ -226,12 +229,10 @@ export function YmsSettingsPage() {
         </div>
       ) : null}
 
-      {settingsQuery.isLoading && !settings ? (
-        <div className="mt-6 h-40 animate-pulse rounded-xl bg-cabina-s2" aria-hidden />
-      ) : null}
+      {showSettingsLoader ? <PageLoader module="Yard & Docks" /> : null}
 
       {sectionError ? (
-        <div className="mt-4 rounded-xl border border-cabina-neg/30 bg-cabina-s1 px-4 py-3 text-[13px] text-cabina-neg">
+        <div className="mt-4 rounded-xl border border-cabina-neg bg-cabina-s1 px-4 py-3 text-[13px] text-cabina-neg">
           <p>{sectionError}</p>
           {conflictNumbers.length ? (
             <ul className="mt-2 list-disc pl-5 font-mono text-[12px]">
@@ -256,7 +257,7 @@ export function YmsSettingsPage() {
         </div>
       ) : null}
 
-      {settings && expected ? (
+      {settings && expected && !showSettingsLoader ? (
         <div className="mt-8 space-y-10">
           <section>
             <SectionTitle title={t("yms.settings.hoursTitle")} />
@@ -324,7 +325,7 @@ export function YmsSettingsPage() {
                 <div className="pt-2">
                   <Button
                     variant="primary"
-                    disabled={mutations.weeklyHours.isPending}
+                    busy={mutations.weeklyHours.isPending}
                     onClick={() =>
                       void runSave(async (confirm) => {
                         await mutations.weeklyHours.mutateAsync({
@@ -340,7 +341,7 @@ export function YmsSettingsPage() {
                       })
                     }
                   >
-                    {t("yms.settings.saveHours")}
+                    {mutations.weeklyHours.isPending ? t("common.saving") : t("yms.settings.saveHours")}
                   </Button>
                 </div>
               ) : null}
@@ -395,7 +396,7 @@ export function YmsSettingsPage() {
                 <div className="sm:col-span-2">
                   <Button
                     variant="primary"
-                    disabled={mutations.tolerances.isPending}
+                    busy={mutations.tolerances.isPending}
                     onClick={() =>
                       void runSave(async () => {
                         await mutations.tolerances.mutateAsync({
@@ -408,7 +409,7 @@ export function YmsSettingsPage() {
                       })
                     }
                   >
-                    {t("yms.settings.saveTolerances")}
+                    {mutations.tolerances.isPending ? t("common.saving") : t("yms.settings.saveTolerances")}
                   </Button>
                 </div>
               ) : null}
@@ -578,7 +579,12 @@ export function YmsSettingsPage() {
                         dock: t("yms.settings.kindDock"),
                         ramp: t("yms.settings.kindRamp"),
                         save: t("yms.settings.saveDock"),
+                        saving: t("common.saving"),
                       }}
+                      saving={
+                        mutations.updateDock.isPending &&
+                        mutations.updateDock.variables?.dockId === dock.id
+                      }
                       onSave={(body) =>
                         void runSave(async (confirm) => {
                           await mutations.updateDock.mutateAsync({
@@ -684,6 +690,7 @@ function DockRowEditor({
   dock,
   canWrite,
   labels,
+  saving = false,
   onSave,
 }: {
   dock: {
@@ -697,7 +704,8 @@ function DockRowEditor({
     sort_order: number;
   };
   canWrite: boolean;
-  labels: { dock: string; ramp: string; save: string };
+  labels: { dock: string; ramp: string; save: string; saving: string };
+  saving?: boolean;
   onSave: (body: Record<string, unknown>) => void;
 }) {
   const { t } = useTranslation();
@@ -775,6 +783,7 @@ function DockRowEditor({
         {canWrite ? (
           <Button
             variant="secondary"
+            busy={saving}
             onClick={() =>
               onSave({
                 name,
@@ -786,7 +795,7 @@ function DockRowEditor({
               })
             }
           >
-            {labels.save}
+            {saving ? labels.saving : labels.save}
           </Button>
         ) : null}
       </td>

@@ -157,11 +157,12 @@ class Appointment:
         source: AppointmentSource = AppointmentSource.MANUAL,
         source_ref: str | None = None,
         direction: Direction = Direction.INBOUND,
+        suggested_dock_id: int,
         at: datetime,
         actor_kind: ActorKind,
         actor_ref: str | None,
     ) -> tuple[Appointment, StatusChange]:
-        _require_inbound(direction)
+        ensure_direction_enabled(direction)
         normalized_refs = _normalize_references(references)
         if not normalized_refs:
             raise InvalidConfig("at least one reference is required")
@@ -173,7 +174,7 @@ class Appointment:
             direction=direction,
             status=AppointmentStatus.REQUESTED,
             slot=slot,
-            suggested_dock_id=None,
+            suggested_dock_id=suggested_dock_id,
             dock_id=None,
             references=normalized_refs,
             notify_emails=_normalize_emails(notify_emails),
@@ -532,7 +533,8 @@ class Appointment:
         if self.status is AppointmentStatus.COMPLETED and target is AppointmentStatus.AT_DOCK:
             return replace(self, completed_at=None)
         if self.status is AppointmentStatus.CONFIRMED and target is AppointmentStatus.REQUESTED:
-            return replace(self, suggested_dock_id=None)
+            # La solicitud conserva el muelle sugerido (regla vigente).
+            return self
         if self.status in (
             AppointmentStatus.REJECTED,
             AppointmentStatus.CANCELLED,
@@ -583,7 +585,8 @@ class Appointment:
         return at_utc
 
 
-def _require_inbound(direction: Direction) -> None:
+def ensure_direction_enabled(direction: Direction) -> None:
+    """Por ahora solo inbound; outbound queda para una fase posterior."""
     if direction is not Direction.INBOUND:
         raise DirectionNotEnabled("only inbound appointments are enabled")
 

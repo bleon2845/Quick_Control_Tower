@@ -62,8 +62,10 @@ class FakeApptReads:
         self._live = live
 
     def board(self, site_id: int, day_start_utc, day_end_utc, client_id):
-        del site_id, day_start_utc, day_end_utc, client_id
-        return self._day
+        del site_id, day_start_utc, day_end_utc
+        if client_id is None:
+            return self._day
+        return tuple(row for row in self._day if row.client_id == client_id)
 
     def live_on_site(self, site_id: int, now: datetime):
         del site_id, now
@@ -102,6 +104,9 @@ def test_overtime_from_yesterday_shows_today_and_not_is_today_tomorrow() -> None
     assert board_today.is_today is True
     assert board_today.docks[0].live_state is DockLiveState.OVER_TIME
     assert board_today.kpis.over_time_count == 1
+    assert board_today.docks[0].current_appointment is not None
+    assert board_today.docks[0].current_appointment.number == "APT-26-00090"
+    assert board_today.kpis.at_dock_now == 1
 
     tomorrow = GetDockBoard(
         site_id=1,
@@ -113,6 +118,46 @@ def test_overtime_from_yesterday_shows_today_and_not_is_today_tomorrow() -> None
     assert board_tomorrow.is_today is False
     assert board_tomorrow.docks[0].live_state is DockLiveState.OVER_TIME
     assert board_tomorrow.kpis.over_time_count == 1
+    assert board_tomorrow.docks[0].current_appointment is not None
+    assert board_tomorrow.kpis.at_dock_now == 0
+
+
+def test_at_dock_from_yesterday_sets_current_appointment_and_kpi() -> None:
+    # Cita de ayer aún dentro de su slot relativo a NOW → in_operation (no overtime).
+    start = NOW - timedelta(minutes=30)
+    live = (
+        _row(
+            "APT-26-00091",
+            AppointmentStatus.AT_DOCK,
+            start,
+            dock_id=1,
+            minutes=120,
+            docked_at=start,
+        ),
+    )
+    # Marca la cita como de "ayer" en el sentido de que no está en day rows.
+    catalog = FakeCatalog(
+        sites_rows=[sample_site()],
+        docks_rows=[sample_dock()],
+        windows=[weekday_window(1, 3), weekday_window(1, 4)],
+        clients_rows=[sample_client()],
+    )
+    handler = GetDockBoardHandler(FakeUnitOfWork(), catalog, FakeApptReads((), live))
+    board = handler(
+        GetDockBoard(
+            site_id=1,
+            day=date(2026, 12, 4),
+            scope=ClientScope(False, None, None),
+            now=NOW,
+        )
+    )
+    dock = board.docks[0]
+    assert dock.live_state is DockLiveState.IN_OPERATION
+    assert dock.current_number == "APT-26-00091"
+    assert dock.current_appointment is not None
+    assert dock.current_appointment.number == "APT-26-00091"
+    assert dock.appointments == ()
+    assert board.kpis.at_dock_now == 1
 
 
 def test_free_dock_next_number_from_upcoming_confirmed() -> None:

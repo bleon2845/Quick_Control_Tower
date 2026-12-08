@@ -89,8 +89,8 @@ def test_revert_completed_to_at_dock() -> None:
     assert reverted.completed_at is None
 
 
-def test_revert_confirmed_to_requested_clears_suggested_dock() -> None:
-    appt, created = make_request()
+def test_revert_confirmed_to_requested_keeps_suggested_dock() -> None:
+    appt, created = make_request(suggested_dock_id=3)
     appt, confirmed = appt.confirm(
         suggested_dock_id=3,
         at=AT0 + timedelta(minutes=1),
@@ -106,7 +106,7 @@ def test_revert_confirmed_to_requested_clears_suggested_dock() -> None:
         actor_ref="u",
     )
     assert reverted.status is AppointmentStatus.REQUESTED
-    assert reverted.suggested_dock_id is None
+    assert reverted.suggested_dock_id == 3
 
 
 def test_revert_terminal_returns_previous() -> None:

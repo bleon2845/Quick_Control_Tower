@@ -153,6 +153,7 @@ def _confirm_via_request(
         references=references,
         notify_emails=("ops@example.com",),
         source=AppointmentSource.MANUAL,
+        suggested_dock_id=dock_id,
         at=_AT,
         actor_kind=ActorKind.USER,
         actor_ref="user:1",
@@ -478,6 +479,7 @@ def test_repository_add_get_number_save_booked(fresh_db: Engine) -> None:
             )
 
         # Cancelled / deleted / requested without dock are ignored by booked_slots.
+        # Una solicitud con muelle ocupa el muelle.
         cancelled, cancel_change = again.cancel(
             reason_code="other",
             comment=None,
@@ -493,11 +495,31 @@ def test_repository_add_get_number_save_booked(fresh_db: Engine) -> None:
             client_id=client_id,
             slot=_slot(_AT + timedelta(hours=4)),
             references=(AppointmentReference(ReferenceType.ASN, "26000011"),),
+            suggested_dock_id=dock_id,
             at=_AT + timedelta(minutes=11),
             actor_kind=ActorKind.USER,
             actor_ref="user:1",
         )
         repo.add(req, req_change)
+
+        orphan, orphan_change = Appointment.request(
+            number="APT-26-00014",
+            site_id=site_id,
+            client_id=client_id,
+            slot=_slot(_AT + timedelta(hours=5)),
+            references=(AppointmentReference(ReferenceType.ASN, "26000014"),),
+            suggested_dock_id=dock_id,
+            at=_AT + timedelta(minutes=12),
+            actor_kind=ActorKind.USER,
+            actor_ref="user:1",
+        )
+        orphan_id = repo.add(orphan, orphan_change)
+        tx.connection.execute(
+            text(
+                "UPDATE yms.appointment SET suggested_dock_id = NULL WHERE id = :id"
+            ),
+            {"id": orphan_id},
+        )
 
         other, other_change = _make_confirmed(
             number="APT-26-00012",
@@ -526,9 +548,58 @@ def test_repository_add_get_number_save_booked(fresh_db: Engine) -> None:
         )
         numbers = {item.appointment_number for item in booked}
         assert "APT-26-00013" in numbers
+        assert "APT-26-00011" in numbers  # requested with suggested dock
         assert "APT-26-00010" not in numbers  # cancelled
-        assert "APT-26-00011" not in numbers  # requested without dock
+        assert "APT-26-00014" not in numbers  # requested without dock (legacy)
         assert "APT-26-00012" not in numbers  # soft-deleted
+
+
+def test_booked_slots_for_docks_matches_per_dock(fresh_db: Engine) -> None:
+    _bootstrap_catalog(fresh_db)
+    site_id, dock_a, client_id, _ = _seed_site_client(fresh_db)
+    with fresh_db.connect() as conn:
+        dock_b = int(
+            conn.execute(
+                text(
+                    """
+                    SELECT id FROM yms.dock
+                    WHERE site_id = :site_id AND code = 'D-02'
+                    """
+                ),
+                {"site_id": site_id},
+            ).scalar_one()
+        )
+
+    uow = SqlUnitOfWork(engine=fresh_db)
+    with uow as tx:
+        repo = SqlAppointmentRepository(tx)
+        first, change_a = _make_confirmed(
+            number="APT-26-02001",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_a,
+            slot=_slot(_AT),
+        )
+        second, change_b = _make_confirmed(
+            number="APT-26-02002",
+            site_id=site_id,
+            client_id=client_id,
+            dock_id=dock_b,
+            slot=_slot(_AT + timedelta(hours=2)),
+        )
+        repo.add(first, change_a)
+        repo.add(second, change_b)
+
+        window = _slot(_AT, minutes=24 * 60)
+        per_dock = repo.booked_slots(dock_a, window) + repo.booked_slots(dock_b, window)
+        batched = repo.booked_slots_for_docks((dock_a, dock_b), window)
+        assert {(item.appointment_number, item.dock_id) for item in batched} == {
+            (item.appointment_number, item.dock_id) for item in per_dock
+        }
+        assert {item.appointment_number for item in batched} == {
+            "APT-26-02001",
+            "APT-26-02002",
+        }
 
 
 def test_lock_dock_blocks_second_connection(fresh_db: Engine) -> None:
@@ -773,6 +844,15 @@ def test_audit_fields_not_found_and_board_refs(fresh_db: Engine) -> None:
             )
             repo.add(item, ch)
 
+        tx.connection.execute(
+            text(
+                """
+                UPDATE yms.appointment
+                SET plate = 'LOS789', vehicle_type = 'sprinter_van'
+                WHERE number = 'APT-26-00041'
+                """
+            )
+        )
         reads = SqlAppointmentReadModel(tx)
         board = reads.board(
             site_id, _AT + timedelta(hours=3), _AT + timedelta(hours=6), None
@@ -782,6 +862,10 @@ def test_audit_fields_not_found_and_board_refs(fresh_db: Engine) -> None:
         assert by_number["APT-26-00041"].references[0].ref_value == "ASN-A"
         assert by_number["APT-26-00042"].references[0].ref_value == "ASN-B"
         assert by_number["APT-26-00043"].references[0].ref_value == "ASN-C"
+        assert by_number["APT-26-00041"].plate == "LOS789"
+        assert by_number["APT-26-00041"].vehicle_type == "sprinter_van"
+        assert by_number["APT-26-00042"].plate is None
+        assert by_number["APT-26-00042"].vehicle_type is None
 
 
 def test_135_136_miami_fulfillment_seed(fresh_db: Engine) -> None:

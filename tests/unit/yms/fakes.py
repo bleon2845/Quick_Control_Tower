@@ -63,6 +63,12 @@ class FakeCatalog:
             rows = [row for row in rows if row.is_active]
         return tuple(rows)
 
+    def site_by_id(self, site_id: int) -> SiteRow | None:
+        for row in self.sites_rows:
+            if row.id == site_id:
+                return row
+        return None
+
     def docks(self, site_id: int) -> tuple[DockRow, ...]:
         return tuple(row for row in self.docks_rows if row.site_id == site_id)
 
@@ -115,6 +121,8 @@ class FakeAppointmentRepo:
     docks: dict[int, Dock] = field(default_factory=dict)
     booked: list[BookedSlot] = field(default_factory=list)
     locked: list[int] = field(default_factory=list)
+    booked_slots_calls: int = 0
+    booked_slots_for_docks_calls: int = 0
 
     def next_number(self, year: int) -> str:
         self.counter[year] = self.counter.get(year, 0) + 1
@@ -156,10 +164,30 @@ class FakeAppointmentRepo:
         return dock
 
     def booked_slots(self, dock_id: int, window: Slot) -> tuple[BookedSlot, ...]:
+        self.booked_slots_calls += 1
+        return self.booked_slots_for_docks((dock_id,), window)
+
+    def at_dock_number(self, dock_id: int) -> str | None:
+        for item in self.booked:
+            if item.dock_id == dock_id and item.status is AppointmentStatus.AT_DOCK:
+                return item.appointment_number
+        for appointment in self.by_number.values():
+            if (
+                appointment.dock_id == dock_id
+                and appointment.status is AppointmentStatus.AT_DOCK
+            ):
+                return appointment.number
+        return None
+
+    def booked_slots_for_docks(
+        self, dock_ids: tuple[int, ...], window: Slot
+    ) -> tuple[BookedSlot, ...]:
+        self.booked_slots_for_docks_calls += 1
+        wanted = set(dock_ids)
         return tuple(
             item
             for item in self.booked
-            if item.dock_id == dock_id
+            if item.dock_id in wanted
             and item.slot.start_utc < window.end_utc
             and item.slot.end_utc > window.start_utc
         )

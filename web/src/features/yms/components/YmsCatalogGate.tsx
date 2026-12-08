@@ -3,7 +3,9 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "@/i18n/LanguageProvider";
 import { YmsApiError } from "@/features/yms/model/types";
-import { BlockSkeleton, EmptyState, ErrorState } from "@/shared/ui/state-message";
+import { useDelayedLoading } from "@/shared/hooks/use-delayed-loading";
+import { PageLoader } from "@/shared/ui/page-loader";
+import { EmptyState, ErrorState } from "@/shared/ui/state-message";
 
 /** Subconjunto de UseQueryResult que necesita la compuerta. */
 export type CatalogQuery = {
@@ -19,7 +21,7 @@ type YmsCatalogGateProps = {
   sites: CatalogQuery;
   /** Catálogo de clientes (solo cuando la página lo usa). */
   clients?: CatalogQuery;
-  /** Marcador de carga alternativo (por defecto, un esqueleto de bloque). */
+  /** Marcador de carga alternativo (por defecto, PageLoader). */
   loadingFallback?: ReactNode;
   children: ReactNode;
 };
@@ -64,10 +66,15 @@ export function resolveCatalogGate(sites: CatalogQuery, clients?: CatalogQuery):
 export function YmsCatalogGate({ sites, clients, loadingFallback, children }: YmsCatalogGateProps) {
   const { t } = useTranslation();
   const state = resolveCatalogGate(sites, clients);
+  const showLoader = useDelayedLoading(state.kind === "loading");
+
+  if (showLoader && (state.kind === "loading" || state.kind === "ready")) {
+    return <>{loadingFallback ?? <PageLoader module="Yard & Docks" />}</>;
+  }
 
   switch (state.kind) {
     case "loading":
-      return <>{loadingFallback ?? <BlockSkeleton />}</>;
+      return null;
     case "unavailable":
       return <EmptyState title={t("yms.unavailableTitle")} detail={t("yms.migrationsMissing")} />;
     case "notConfigured":

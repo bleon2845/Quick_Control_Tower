@@ -148,6 +148,7 @@ def test_request_requires_at_least_one_reference() -> None:
             client_id=1,
             slot=make_request()[0].slot,
             references=(),
+            suggested_dock_id=1,
             at=AT0,
             actor_kind=ActorKind.USER,
             actor_ref="u",
@@ -190,6 +191,12 @@ def _catalog() -> FakeCatalog:
     )
 
 
+def _repo() -> FakeAppointmentRepo:
+    repo = FakeAppointmentRepo()
+    repo.docks[1] = make_dock(dock_id=1)
+    return repo
+
+
 def _command(**overrides: object) -> RequestAppointment:
     values: dict[str, object] = dict(
         site_id=1,
@@ -208,6 +215,7 @@ def _command(**overrides: object) -> RequestAppointment:
         receiving_type=ReceivingType.NORMAL,
         material_type=MaterialType.PALLETS,
         quantity=3,
+        direction=Direction.INBOUND,
         actor_user_id=1,
         scope=ClientScope(False, None, None),
         now=NOW,
@@ -217,16 +225,17 @@ def _command(**overrides: object) -> RequestAppointment:
 
 
 def test_request_stores_cargo_fields() -> None:
-    repo = FakeAppointmentRepo()
+    repo = _repo()
     result = RequestAppointmentHandler(FakeUnitOfWork(), repo, _catalog())(_command())
     stored = repo.by_number[result.number]
     assert stored.receiving_type is ReceivingType.NORMAL
     assert stored.material_type is MaterialType.PALLETS
     assert (stored.expected_pallets, stored.expected_cartons) == (3, None)
+    assert stored.suggested_dock_id == 1
 
 
 def test_request_return_clears_cargo() -> None:
-    repo = FakeAppointmentRepo()
+    repo = _repo()
     result = RequestAppointmentHandler(FakeUnitOfWork(), repo, _catalog())(
         _command(receiving_type=ReceivingType.RETURN, material_type=None, quantity=None)
     )
@@ -237,7 +246,7 @@ def test_request_return_clears_cargo() -> None:
 
 
 def test_request_rejects_duration_outside_site_rules() -> None:
-    handler = RequestAppointmentHandler(FakeUnitOfWork(), FakeAppointmentRepo(), _catalog())
+    handler = RequestAppointmentHandler(FakeUnitOfWork(), _repo(), _catalog())
     with pytest.raises(InvalidSlot):
         handler(_command(duration_minutes=45))
     with pytest.raises(InvalidSlot):

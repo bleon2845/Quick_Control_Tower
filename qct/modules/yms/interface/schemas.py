@@ -19,6 +19,7 @@ from qct.modules.yms.application.dto import (
     SiteRow,
     UsHolidayPreviewRow,
 )
+from qct.modules.yms.domain.vehicle_types import VehicleTypeCode
 
 
 class SiteOut(BaseModel):
@@ -136,11 +137,12 @@ class CreateAppointmentIn(BaseModel):
     client_id: int | None = None
     start_at: AwareDatetime
     duration_minutes: int = Field(ge=15)
+    direction: Literal["inbound", "outbound"] = "inbound"
     references: list[ReferenceIn] = Field(min_length=1)
     notify_emails: list[str] = Field(default_factory=list)
     notes: str | None = None
     carrier: str | None = None
-    vehicle_type: str | None = None
+    vehicle_type: VehicleTypeCode | None = None
     container_or_trailer: str | None = None
     plate: str | None = None
     driver_name: str | None = None
@@ -199,6 +201,8 @@ class BoardAppointmentOut(BaseModel):
     material_type: str | None = None
     expected_pallets: int | None = None
     expected_cartons: int | None = None
+    plate: str | None = None
+    vehicle_type: str | None = None
 
 
 class DockBoardDockOut(BaseModel):
@@ -214,6 +218,7 @@ class DockBoardDockOut(BaseModel):
     minutes_in_operation: int | None
     appointments: list[BoardAppointmentOut]
     kind: str
+    current_appointment: BoardAppointmentOut | None = None
 
 
 class BoardKpisOut(BaseModel):
@@ -270,6 +275,8 @@ class DockBoardOut(BaseModel):
                 ),
                 expected_pallets=row.expected_pallets,
                 expected_cartons=row.expected_cartons,
+                plate=row.plate,
+                vehicle_type=row.vehicle_type,
             )
 
         return cls(
@@ -295,6 +302,11 @@ class DockBoardOut(BaseModel):
                     minutes_in_operation=dock.minutes_in_operation,
                     appointments=[appt(row) for row in dock.appointments],
                     kind=dock.kind.value,
+                    current_appointment=(
+                        None
+                        if dock.current_appointment is None
+                        else appt(dock.current_appointment)
+                    ),
                 )
                 for dock in result.docks
             ],
@@ -366,6 +378,9 @@ class AppointmentDetailOut(BaseModel):
     state_durations: list[dict[str, object | None]]
     allowed_actions: list[str]
     site_timezone: str
+    site_late_tolerance_minutes: int
+    site_no_show_after_minutes: int
+    revert_to: str | None = None
 
     @classmethod
     def from_result(cls, result: AppointmentDetailResult) -> AppointmentDetailOut:
@@ -450,6 +465,9 @@ class AppointmentDetailOut(BaseModel):
             ],
             allowed_actions=list(result.allowed_actions),
             site_timezone=result.site_timezone,
+            site_late_tolerance_minutes=result.site_late_tolerance_minutes,
+            site_no_show_after_minutes=result.site_no_show_after_minutes,
+            revert_to=result.revert_to,
         )
 
 
@@ -629,6 +647,76 @@ class UpdateDriverIn(BaseModel):
     driver_phone: str | None = None
     plate: str | None = None
     version: int = Field(ge=1)
+
+
+class ApproveAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    suggested_dock_id: int
+    comment: str | None = None
+
+
+class CheckInAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    observed_plate: str | None = None
+    comment: str | None = None
+
+
+class DockInAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    dock_id: int
+    comment: str | None = None
+
+
+class CompleteAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    comment: str | None = None
+
+
+class ReasonActionIn(BaseModel):
+    version: int = Field(ge=1)
+    reason_code: str
+    comment: str | None = None
+
+
+class RescheduleAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    start_at: AwareDatetime
+    duration_minutes: int = Field(ge=15)
+    reason_code: str
+    comment: str | None = None
+    suggested_dock_id: int | None = None
+
+
+class ModifyAppointmentIn(BaseModel):
+    version: int = Field(ge=1)
+    references: list[ReferenceIn] | None = None
+    notify_emails: list[str] | None = None
+    notes: str | None = None
+    carrier: str | None = None
+    vehicle_type: VehicleTypeCode | None = None
+    container_or_trailer: str | None = None
+    plate: str | None = None
+    driver_name: str | None = None
+    driver_phone: str | None = None
+    quantity: int | None = Field(default=None, ge=0)
+
+
+class NextReservedOut(BaseModel):
+    number: str
+    start_at: datetime
+
+
+class DockOptionOut(BaseModel):
+    dock_id: int
+    code: str
+    kind: str
+    direction: str
+    is_active: bool
+    out_of_service_note: str | None
+    can_serve: bool
+    available: bool
+    busy_with: str | None
+    next_reserved: NextReservedOut | None = None
 
 
 class SettingsSavedOut(BaseModel):

@@ -25,6 +25,8 @@ from qct.modules.yms.domain.errors import (
     AppointmentNotFound,
     ClosureNotFound,
     ConfigVersionConflict,
+    DirectionNotEnabled,
+    DockNotAvailable,
     DockNotFound,
     InvalidSlot,
     SiteClosed,
@@ -196,7 +198,59 @@ def test_error_mapping_422_409(app: FastAPI, monkeypatch: pytest.MonkeyPatch) ->
         },
     )
     assert response.status_code == 409
-    assert "Reload" in response.json()["detail"]
+    assert response.json()["detail"] == {
+        "code": "version_conflict",
+        "message": "Someone changed this appointment. Reload.",
+    }
+
+    from qct.modules.yms.domain.errors import DockNotAvailable, InvalidTransition
+
+    monkeypatch.setattr(
+        yms_http,
+        "request_appointment_handler",
+        _raise_handler(
+            DockNotAvailable("dock 1 is busy with APT-26-09999", busy_with="APT-26-09999")
+        ),
+    )
+    response = TestClient(app).post(
+        "/api/yms/requests",
+        json={
+            "site_id": 1,
+            "client_id": 10,
+            "start_at": "2026-12-03T15:00:00Z",
+            "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
+        },
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "dock_busy",
+        "message": "dock 1 is busy with APT-26-09999",
+        "numbers": ["APT-26-09999"],
+    }
+
+    monkeypatch.setattr(
+        yms_http,
+        "request_appointment_handler",
+        _raise_handler(InvalidTransition("cannot reject from confirmed")),
+    )
+    response = TestClient(app).post(
+        "/api/yms/requests",
+        json={
+            "site_id": 1,
+            "client_id": 10,
+            "start_at": "2026-12-03T15:00:00Z",
+            "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
+        },
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "invalid_transition",
+        "message": "cannot reject from confirmed",
+    }
 
 
 def test_start_at_requires_timezone(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -815,11 +869,271 @@ def test_request_validation_rules(app: FastAPI, monkeypatch: pytest.MonkeyPatch)
         {"receiving_type": "other"},
         {"material_type": "boxes"},
         {"duration_minutes": 5},
+        {"vehicle_type": "Pickup"},
+        {"vehicle_type": "Van"},
     ):
         response = client.post("/api/yms/requests", json={**base, **patch})
         assert response.status_code == 422, patch
     missing = {key: value for key, value in base.items() if key != "receiving_type"}
     assert client.post("/api/yms/requests", json=missing).status_code == 422
+
+
+def test_request_accepts_vehicle_type_code_and_null(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    captured: list[object] = []
+
+    def factory():
+        def handler(cmd: object) -> CreateAppointmentResult:
+            captured.append(cmd)
+            return CreateAppointmentResult(
+                number="APT-26-00001",
+                status=AppointmentStatus.REQUESTED,
+                start_at=datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc),
+                end_at=datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc),
+                site_id=1,
+                client_id=10,
+                suggested_dock_id=None,
+                version=1,
+                site_timezone="America/New_York",
+            )
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "request_appointment_handler", factory)
+    client = TestClient(app)
+    base = {
+        "site_id": 1,
+        "client_id": 10,
+        "start_at": "2026-12-07T15:00:00Z",
+        "duration_minutes": 60,
+        "references": [{"type": "asn", "value": "26000038"}],
+        "receiving_type": "return",
+    }
+    ok = client.post("/api/yms/requests", json={**base, "vehicle_type": "dry_van_53"})
+    assert ok.status_code == 201, ok.text
+    assert captured[-1].vehicle_type == "dry_van_53"  # type: ignore[attr-defined]
+    null_ok = client.post("/api/yms/requests", json={**base, "vehicle_type": None})
+    assert null_ok.status_code == 201, null_ok.text
+    assert captured[-1].vehicle_type is None  # type: ignore[attr-defined]
+
+
+def test_detail_returns_legacy_vehicle_type(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from qct.modules.yms.application.dto import AppointmentDetailResult, AppointmentDetailRow
+    from qct.modules.yms.domain.cargo import ReceivingType
+    from qct.modules.yms.domain.status import AppointmentAction
+
+    _auth(app)
+    _staff_scope(monkeypatch)
+    detail = AppointmentDetailRow(
+        number="APT-26-00050",
+        status=AppointmentStatus.CONFIRMED,
+        site_id=1,
+        client_id=10,
+        client_shortname="LANDERS",
+        client_name="Landers",
+        direction=Direction.INBOUND,
+        start_at=datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc),
+        end_at=datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc),
+        suggested_dock_id=1,
+        dock_id=None,
+        references=(),
+        notify_emails=(),
+        notes=None,
+        carrier=None,
+        vehicle_type="Van",
+        container_or_trailer=None,
+        plate="ABC123",
+        driver_name=None,
+        driver_phone=None,
+        expected_pallets=None,
+        expected_cartons=None,
+        source=AppointmentSource.MANUAL,
+        source_ref=None,
+        arrived_late=False,
+        arrived_at=None,
+        docked_at=None,
+        completed_at=None,
+        captured_plate=None,
+        plate_confidence=None,
+        reschedule_count=0,
+        version=1,
+        status_history=(),
+        schedule_history=(),
+        receiving_type=ReceivingType.RETURN,
+        material_type=None,
+    )
+
+    def factory():
+        return lambda _query: AppointmentDetailResult(
+            detail=detail,
+            state_durations=(),
+            allowed_actions=(AppointmentAction.CANCEL,),
+            site_timezone="America/New_York",
+        )
+
+    monkeypatch.setattr(yms_http, "get_appointment_handler", factory)
+    response = TestClient(app).get("/api/yms/appointments/APT-26-00050")
+    assert response.status_code == 200, response.text
+    assert response.json()["vehicle_type"] == "Van"
+
+
+def test_board_includes_plate_and_vehicle_type(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date as date_cls
+
+    from qct.modules.yms.application.dto import BoardAppointmentRow, DockBoardResult
+    from qct.modules.yms.domain.board_kpis import BoardKpis
+
+    _auth(app)
+    _staff_scope(monkeypatch)
+    start = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)
+    row = BoardAppointmentRow(
+        number="APT-26-00200",
+        status=AppointmentStatus.CONFIRMED,
+        start_at=start,
+        end_at=start + timedelta(hours=1),
+        suggested_dock_id=1,
+        dock_id=None,
+        client_id=10,
+        client_shortname="LANDERS",
+        client_name="Landers",
+        references=(),
+        reschedule_count=0,
+        arrived_late=False,
+        arrived_at=None,
+        docked_at=None,
+        completed_at=None,
+        direction=Direction.INBOUND,
+        source=AppointmentSource.MANUAL,
+        plate="XYZ999",
+        vehicle_type="container_40",
+    )
+
+    def board_factory():
+        return lambda _query: DockBoardResult(
+            site_id=1,
+            site_timezone="America/New_York",
+            site_late_tolerance_minutes=15,
+            site_no_show_after_minutes=30,
+            day=date_cls(2026, 12, 7),
+            is_today=False,
+            window_start_utc=None,
+            window_end_utc=None,
+            docks=(),
+            request_lane=(),
+            appointments=(row,),
+            kpis=BoardKpis(
+                appointments_today=1,
+                pending_requests=0,
+                at_dock_now=0,
+                completed_today=0,
+                late_count=0,
+                over_time_count=0,
+            ),
+            closure_reason=None,
+        )
+
+    monkeypatch.setattr(yms_http, "get_dock_board_handler", board_factory)
+    response = TestClient(app).get("/api/yms/board", params={"site_id": 1, "date": "2026-12-07"})
+    assert response.status_code == 200, response.text
+    appt = response.json()["appointments"][0]
+    assert appt["plate"] == "XYZ999"
+    assert appt["vehicle_type"] == "container_40"
+
+
+def test_board_includes_current_appointment(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date as date_cls
+
+    from qct.modules.yms.application.dto import (
+        BoardAppointmentRow,
+        DockBoardDockView,
+        DockBoardResult,
+    )
+    from qct.modules.yms.domain.board_kpis import BoardKpis
+    from qct.modules.yms.domain.dock import DockDirection, DockKind
+    from qct.modules.yms.domain.dock_live import DockLiveState
+
+    _auth(app)
+    _staff_scope(monkeypatch)
+    start = datetime(2026, 12, 6, 18, 0, tzinfo=timezone.utc)
+    current = BoardAppointmentRow(
+        number="APT-26-00050",
+        status=AppointmentStatus.AT_DOCK,
+        start_at=start,
+        end_at=start + timedelta(hours=1),
+        suggested_dock_id=1,
+        dock_id=1,
+        client_id=10,
+        client_shortname="LANDERS",
+        client_name="Landers",
+        references=(),
+        reschedule_count=0,
+        arrived_late=False,
+        arrived_at=start,
+        docked_at=start,
+        completed_at=None,
+        direction=Direction.INBOUND,
+        source=AppointmentSource.MANUAL,
+        plate="GATE99",
+        vehicle_type="dry_van_53",
+    )
+
+    def board_factory():
+        return lambda _query: DockBoardResult(
+            site_id=1,
+            site_timezone="America/New_York",
+            site_late_tolerance_minutes=15,
+            site_no_show_after_minutes=30,
+            day=date_cls(2026, 12, 7),
+            is_today=True,
+            window_start_utc=None,
+            window_end_utc=None,
+            docks=(
+                DockBoardDockView(
+                    id=1,
+                    code="D1",
+                    name="Dock 1",
+                    direction=DockDirection.INBOUND,
+                    is_active=True,
+                    out_of_service_note=None,
+                    live_state=DockLiveState.IN_OPERATION,
+                    current_number=current.number,
+                    next_number=None,
+                    minutes_in_operation=40,
+                    appointments=(),
+                    kind=DockKind.DOCK,
+                    current_appointment=current,
+                ),
+            ),
+            request_lane=(),
+            appointments=(),
+            kpis=BoardKpis(
+                appointments_today=0,
+                pending_requests=0,
+                at_dock_now=1,
+                completed_today=0,
+                late_count=0,
+                over_time_count=0,
+            ),
+            closure_reason=None,
+        )
+
+    monkeypatch.setattr(yms_http, "get_dock_board_handler", board_factory)
+    response = TestClient(app).get("/api/yms/board", params={"site_id": 1, "date": "2026-12-07"})
+    assert response.status_code == 200, response.text
+    dock = response.json()["docks"][0]
+    assert dock["current_appointment"] is not None
+    assert dock["current_appointment"]["number"] == "APT-26-00050"
+    assert dock["current_appointment"]["plate"] == "GATE99"
+    assert dock["appointments"] == []
 
 
 def test_request_passes_cargo_to_command(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -880,6 +1194,70 @@ def test_slots_ends_smoke(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None
     )
     assert response.status_code == 200
     assert response.json() == [{"end_at": "2026-12-07T15:30:00Z"}]
+    assert "total;dur=" in response.headers.get("Server-Timing", "")
+
+
+def test_board_slots_and_ends_include_server_timing(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date as date_cls
+
+    from qct.modules.yms.application.dto import DockBoardResult
+    from qct.modules.yms.domain.board_kpis import BoardKpis
+
+    _auth(app)
+    _staff_scope(monkeypatch)
+
+    def board_factory():
+        return lambda _query: DockBoardResult(
+            site_id=1,
+            site_timezone="America/New_York",
+            site_late_tolerance_minutes=15,
+            site_no_show_after_minutes=30,
+            day=date_cls(2026, 12, 7),
+            is_today=False,
+            window_start_utc=None,
+            window_end_utc=None,
+            docks=(),
+            request_lane=(),
+            appointments=(),
+            kpis=BoardKpis(
+                appointments_today=0,
+                pending_requests=0,
+                at_dock_now=0,
+                completed_today=0,
+                late_count=0,
+                over_time_count=0,
+            ),
+            closure_reason="Holiday",
+        )
+
+    monkeypatch.setattr(yms_http, "get_dock_board_handler", board_factory)
+    monkeypatch.setattr(
+        yms_http,
+        "get_available_slots_handler",
+        lambda: (lambda _q: ()),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "get_available_ends_handler",
+        lambda: (lambda _q: ()),
+    )
+
+    board = TestClient(app).get("/api/yms/board", params={"site_id": 1, "date": "2026-12-07"})
+    slots = TestClient(app).get(
+        "/api/yms/slots",
+        params={"site_id": 1, "date": "2026-12-07", "duration_minutes": 30},
+    )
+    ends = TestClient(app).get(
+        "/api/yms/slots/ends",
+        params={"site_id": 1, "date": "2026-12-07", "start_at": "2026-12-07T15:00:00Z"},
+    )
+    assert board.status_code == 200, board.text
+    assert slots.status_code == 200, slots.text
+    assert ends.status_code == 200, ends.text
+    for response in (board, slots, ends):
+        assert "total;dur=" in response.headers.get("Server-Timing", "")
 
 
 def test_slots_ends_requires_create_request(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1003,3 +1381,428 @@ def test_tolerances_require_duration_fields(app: FastAPI, monkeypatch: pytest.Mo
         },
     )
     assert response.status_code == 422
+
+def test_office_write_routes_return_detail(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    _auth(app, features=_features(
+        ("approve", True), ("reject", True), ("cancel", True),
+        ("reschedule", True), ("modify", True), ("view_board", True),
+    ))
+    _staff_scope(monkeypatch)
+    captured: list[tuple[str, object]] = []
+
+    def _noop_factory(name: str):
+        def factory():
+            def handler(cmd: object) -> None:
+                captured.append((name, cmd))
+            return handler
+        return factory
+
+    monkeypatch.setattr(yms_http, "approve_appointment_handler", _noop_factory("approve"))
+    monkeypatch.setattr(yms_http, "reject_appointment_handler", _noop_factory("reject"))
+    monkeypatch.setattr(yms_http, "cancel_appointment_handler", _noop_factory("cancel"))
+    monkeypatch.setattr(yms_http, "reschedule_appointment_handler", _noop_factory("reschedule"))
+    monkeypatch.setattr(yms_http, "modify_appointment_handler", _noop_factory("modify"))
+    monkeypatch.setattr(
+        yms_http, "get_appointment_handler", lambda: (lambda _q: _driver_detail())
+    )
+
+    client = TestClient(app)
+    number = "APT-26-00060"
+    assert client.post(
+        f"/api/yms/appointments/{number}/approve",
+        json={"version": 1, "suggested_dock_id": 3, "comment": " ok "},
+    ).status_code == 200
+    assert captured[-1][0] == "approve"
+    assert captured[-1][1].suggested_dock_id == 3  # type: ignore[attr-defined]
+    assert captured[-1][1].comment == "ok"  # type: ignore[attr-defined]
+    assert captured[-1][1].expected_version == 1  # type: ignore[attr-defined]
+
+    assert client.post(
+        f"/api/yms/appointments/{number}/reject",
+        json={"version": 1, "reason_code": "capacity", "comment": None},
+    ).status_code == 200
+    assert client.post(
+        f"/api/yms/appointments/{number}/cancel",
+        json={"version": 1, "reason_code": "capacity"},
+    ).status_code == 200
+    assert client.post(
+        f"/api/yms/appointments/{number}/reschedule",
+        json={
+            "version": 1,
+            "start_at": "2026-12-03T17:00:00Z",
+            "duration_minutes": 60,
+            "reason_code": "capacity",
+            "suggested_dock_id": 2,
+        },
+    ).status_code == 200
+    assert client.patch(
+        f"/api/yms/appointments/{number}",
+        json={"version": 1, "carrier": "Acme", "quantity": 12},
+    ).status_code == 200
+    modify_cmd = next(cmd for name, cmd in captured if name == "modify")
+    assert "carrier" in modify_cmd.fields_set  # type: ignore[attr-defined]
+    assert "quantity" in modify_cmd.fields_set  # type: ignore[attr-defined]
+    assert modify_cmd.carrier == "Acme"  # type: ignore[attr-defined]
+    assert modify_cmd.quantity == 12  # type: ignore[attr-defined]
+
+
+def test_dock_options_route(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    from qct.modules.yms.application.dto import DockOptionView
+
+    _auth(app, features=_features(("approve", True)))
+    _staff_scope(monkeypatch)
+
+    def factory():
+        def handler(_q: object) -> tuple:
+            return (
+                DockOptionView(
+                    dock_id=1,
+                    code="D-01",
+                    kind="dock",
+                    direction="inbound",
+                    is_active=True,
+                    out_of_service_note=None,
+                    can_serve=True,
+                    available=True,
+                    busy_with=None,
+                ),
+            )
+        return handler
+
+    monkeypatch.setattr(yms_http, "get_dock_options_handler", factory)
+    response = TestClient(app).get("/api/yms/appointments/APT-26-00060/dock-options")
+    assert response.status_code == 200
+    body = response.json()
+    assert body[0]["dock_id"] == 1
+    assert body[0]["available"] is True
+
+
+def test_client_forbidden_on_office_routes(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    from qct.modules.yms.application.scope import YmsForbidden
+
+    _auth(
+        app,
+        user_type="client",
+        client_shortname="LANDERS",
+        features=_features(
+            ("approve", True), ("reject", True), ("reschedule", True),
+            ("modify", True), ("view_board", True),
+        ),
+    )
+    monkeypatch.setattr(
+        yms_http,
+        "resolve_actor_scope",
+        lambda _actor: SimpleNamespace(
+            is_client=True, client_id=10, client=None, hide_docks=True
+        ),
+    )
+    for name in (
+        "approve_appointment_handler",
+        "reject_appointment_handler",
+        "reschedule_appointment_handler",
+        "modify_appointment_handler",
+        "check_in_appointment_handler",
+        "dock_in_appointment_handler",
+        "complete_appointment_handler",
+        "mark_no_show_appointment_handler",
+        "revert_appointment_handler",
+        "get_dock_options_handler",
+    ):
+        monkeypatch.setattr(yms_http, name, _raise_handler(YmsForbidden("clients cannot")))
+
+    client = TestClient(app)
+    number = "APT-26-00060"
+    assert client.post(
+        f"/api/yms/appointments/{number}/approve",
+        json={"version": 1, "suggested_dock_id": 1},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/reject",
+        json={"version": 1, "reason_code": "capacity"},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/reschedule",
+        json={
+            "version": 1,
+            "start_at": "2026-12-03T17:00:00Z",
+            "duration_minutes": 60,
+            "reason_code": "capacity",
+        },
+    ).status_code == 403
+    assert client.patch(
+        f"/api/yms/appointments/{number}",
+        json={"version": 1, "carrier": "X"},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/check-in",
+        json={"version": 1},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/dock-in",
+        json={"version": 1, "dock_id": 1},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/complete",
+        json={"version": 1},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/no-show",
+        json={"version": 1, "reason_code": "capacity"},
+    ).status_code == 403
+    assert client.post(
+        f"/api/yms/appointments/{number}/revert",
+        json={"version": 1, "reason_code": "capacity"},
+    ).status_code == 403
+    assert client.get(f"/api/yms/appointments/{number}/dock-options").status_code == 403
+
+
+def test_create_direction_default_and_outbound_422(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(
+        app,
+        features={
+            "full_access": False,
+            "items": [
+                {
+                    "page_key": "yms",
+                    "feature_key": "create_request",
+                    "can_read": True,
+                    "can_write": True,
+                }
+            ],
+        },
+    )
+    _staff_scope(monkeypatch)
+    captured: list[object] = []
+
+    def factory():
+        def handler(cmd: object) -> CreateAppointmentResult:
+            captured.append(cmd)
+            if cmd.direction is Direction.OUTBOUND:  # type: ignore[attr-defined]
+                raise DirectionNotEnabled("outbound not enabled")
+            return CreateAppointmentResult(
+                number="APT-26-00001",
+                status=AppointmentStatus.REQUESTED,
+                start_at=datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc),
+                end_at=datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc),
+                site_id=1,
+                client_id=10,
+                suggested_dock_id=1,
+                version=1,
+                site_timezone="America/New_York",
+            )
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "request_appointment_handler", factory)
+    payload = {
+        "site_id": 1,
+        "client_id": 10,
+        "start_at": "2026-12-07T15:00:00Z",
+        "duration_minutes": 60,
+        "references": [{"type": "asn", "value": "26000038"}],
+        "receiving_type": "return",
+    }
+    ok = TestClient(app).post("/api/yms/requests", json=payload)
+    assert ok.status_code == 201, ok.text
+    assert captured[-1].direction is Direction.INBOUND  # type: ignore[attr-defined]
+    assert ok.json()["suggested_dock_id"] == 1
+
+    bad = TestClient(app).post(
+        "/api/yms/requests", json={**payload, "direction": "outbound"}
+    )
+    assert bad.status_code == 422
+
+
+def test_slots_and_ends_pass_direction(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    captured: list[object] = []
+
+    def slots_factory():
+        def handler(query: object) -> tuple:
+            captured.append(("slots", query))
+            return ()
+
+        return handler
+
+    def ends_factory():
+        def handler(query: object) -> tuple:
+            captured.append(("ends", query))
+            return ()
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "get_available_slots_handler", slots_factory)
+    monkeypatch.setattr(yms_http, "get_available_ends_handler", ends_factory)
+
+    client = TestClient(app)
+    assert (
+        client.get(
+            "/api/yms/slots",
+            params={"site_id": 1, "date": "2026-12-07", "duration_minutes": 60},
+        ).status_code
+        == 200
+    )
+    assert captured[-1][0] == "slots"
+    assert captured[-1][1].direction is Direction.INBOUND  # type: ignore[attr-defined]
+
+    assert (
+        client.get(
+            "/api/yms/slots",
+            params={
+                "site_id": 1,
+                "date": "2026-12-07",
+                "duration_minutes": 60,
+                "direction": "outbound",
+            },
+        ).status_code
+        == 200
+    )
+    assert captured[-1][1].direction is Direction.OUTBOUND  # type: ignore[attr-defined]
+
+    assert (
+        client.get(
+            "/api/yms/slots/ends",
+            params={
+                "site_id": 1,
+                "date": "2026-12-07",
+                "start_at": "2026-12-07T15:00:00Z",
+                "direction": "inbound",
+            },
+        ).status_code
+        == 200
+    )
+    assert captured[-1][0] == "ends"
+    assert captured[-1][1].direction is Direction.INBOUND  # type: ignore[attr-defined]
+
+
+def test_create_no_dock_available_409(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(app, features=_features(("create_request", True)))
+    _staff_scope(monkeypatch)
+    monkeypatch.setattr(
+        yms_http,
+        "request_appointment_handler",
+        _raise_handler(DockNotAvailable("No docks are free at that time.")),
+    )
+    response = TestClient(app).post(
+        "/api/yms/requests",
+        json={
+            "site_id": 1,
+            "client_id": 10,
+            "start_at": "2026-12-07T15:00:00Z",
+            "duration_minutes": 60,
+            "references": [{"type": "asn", "value": "26000038"}],
+            "receiving_type": "return",
+        },
+    )
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "no_dock_available"
+    assert detail["message"] == "No docks are free at that time."
+
+
+def test_yard_write_routes_return_detail(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _auth(
+        app,
+        features=_features(
+            ("check_in", True),
+            ("dock_in", True),
+            ("complete", True),
+            ("mark_no_show", True),
+            ("revert_status", True),
+            ("view_board", True),
+        ),
+    )
+    _staff_scope(monkeypatch)
+    captured: list[tuple[str, object]] = []
+
+    def _noop_factory(name: str):
+        def factory():
+            def handler(cmd: object) -> None:
+                captured.append((name, cmd))
+
+            return handler
+
+        return factory
+
+    monkeypatch.setattr(yms_http, "check_in_appointment_handler", _noop_factory("check_in"))
+    monkeypatch.setattr(yms_http, "dock_in_appointment_handler", _noop_factory("dock_in"))
+    monkeypatch.setattr(yms_http, "complete_appointment_handler", _noop_factory("complete"))
+    monkeypatch.setattr(
+        yms_http, "mark_no_show_appointment_handler", _noop_factory("no_show")
+    )
+    monkeypatch.setattr(yms_http, "revert_appointment_handler", _noop_factory("revert"))
+    monkeypatch.setattr(
+        yms_http, "get_appointment_handler", lambda: (lambda _q: _driver_detail())
+    )
+
+    client = TestClient(app)
+    number = "APT-26-00060"
+    assert (
+        client.post(
+            f"/api/yms/appointments/{number}/check-in",
+            json={"version": 1, "observed_plate": " XYZ ", "comment": " ok "},
+        ).status_code
+        == 200
+    )
+    assert captured[-1][0] == "check_in"
+    assert captured[-1][1].observed_plate == "XYZ"  # type: ignore[attr-defined]
+    assert captured[-1][1].comment == "ok"  # type: ignore[attr-defined]
+
+    assert (
+        client.post(
+            f"/api/yms/appointments/{number}/dock-in",
+            json={"version": 1, "dock_id": 2},
+        ).status_code
+        == 200
+    )
+    assert captured[-1][1].dock_id == 2  # type: ignore[attr-defined]
+
+    assert (
+        client.post(
+            f"/api/yms/appointments/{number}/complete",
+            json={"version": 1},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/yms/appointments/{number}/no-show",
+            json={"version": 1, "reason_code": "capacity"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/yms/appointments/{number}/revert",
+            json={"version": 1, "reason_code": "capacity"},
+        ).status_code
+        == 200
+    )
+
+    purpose_captured: list[object] = []
+
+    def dock_opts_factory():
+        def handler(query: object) -> tuple:
+            purpose_captured.append(query)
+            return ()
+
+        return handler
+
+    monkeypatch.setattr(yms_http, "get_dock_options_handler", dock_opts_factory)
+    assert (
+        client.get(
+            f"/api/yms/appointments/{number}/dock-options",
+            params={"purpose": "dock_in"},
+        ).status_code
+        == 200
+    )
+    assert purpose_captured[-1].purpose == "dock_in"  # type: ignore[attr-defined]

@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from qct.modules.yms.application.actions import feature_allows_write
-from qct.modules.yms.application.ports import AppointmentRepository
+from qct.modules.yms.application.ports import AppointmentRepository, CatalogReadModel
+from qct.modules.yms.application.reasons import require_valid_reason
 from qct.modules.yms.application.scope import ClientScope, YmsForbidden, require_company
-from qct.modules.yms.domain.errors import AppointmentNotFound, InvalidTransition
+from qct.modules.yms.domain.errors import AppointmentNotFound, InvalidTransition, VersionConflict
 from qct.modules.yms.domain.history import ActorKind
 from qct.modules.yms.domain.status import AppointmentStatus
 from qct.shared.ports import UnitOfWork
@@ -27,9 +28,15 @@ class CancelAppointment:
 
 
 class CancelAppointmentHandler:
-    def __init__(self, uow: UnitOfWork, repository: AppointmentRepository) -> None:
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        repository: AppointmentRepository,
+        catalog: CatalogReadModel,
+    ) -> None:
         self._uow = uow
         self._repository = repository
+        self._catalog = catalog
 
     def __call__(self, command: CancelAppointment) -> None:
         now = command.now.astimezone(timezone.utc)
@@ -49,8 +56,19 @@ class CancelAppointmentHandler:
                 if not feature_allows_write(command.features, "cancel"):
                     raise YmsForbidden("cancel write required")
                 require_company(command.scope, action="cancel appointments")
-            updated, change = appointment.cancel(
+            if command.expected_version != appointment.version:
+                raise VersionConflict(
+                    f"appointment {appointment.number} version conflict "
+                    f"(expected {command.expected_version})"
+                )
+            reason = require_valid_reason(
+                self._catalog,
+                action="cancel",
                 reason_code=command.reason_code,
+                comment=command.comment,
+            )
+            updated, change = appointment.cancel(
+                reason_code=reason,
                 comment=command.comment,
                 at=now,
                 actor_kind=ActorKind.USER,

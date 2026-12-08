@@ -1,39 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  CalendarDays,
-  CheckCircle2,
-  ClipboardList,
-  Plus,
-  Settings,
-  Truck,
-} from "lucide-react";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { Plus, Search, Settings } from "lucide-react";
 import { AppointmentDetailPanel } from "@/features/yms/components/AppointmentDetail";
-import {
-  DockTimeline,
-  DockTimelineSkeleton,
-  type TimelineScale,
-} from "@/features/yms/components/DockTimeline";
+import { DockTimeline, type TimelineScale } from "@/features/yms/components/DockTimeline";
 import { YmsCatalogGate } from "@/features/yms/components/YmsCatalogGate";
 import { useDockBoard, useDocks, useSites } from "@/features/yms/hooks/useYms";
+import { getDockBoard } from "@/features/yms/api/yms";
+import { boardKpis } from "@/features/yms/model/dock-tile";
 import {
   fillTemplate,
   formatSiteDateLong,
   shiftSiteDay,
   todayInSiteZone,
 } from "@/features/yms/model/format";
+import { normalizeAppointmentNumber } from "@/features/yms/model/normalize-appointment-number";
 import { YmsApiError } from "@/features/yms/model/types";
+import { ymsKeys } from "@/features/yms/query-keys";
 import { useAuth } from "@/context/AuthContext";
 import { useTranslation } from "@/i18n/LanguageProvider";
+import { useDelayedLoading } from "@/shared/hooks/use-delayed-loading";
 import { Button } from "@/shared/ui/button";
-import { KpiCard, KpiCardSkeleton, cabinaFocus } from "@/shared/ui/kpi-card";
+import { TextField } from "@/shared/ui/field";
+import { cabinaFocus } from "@/shared/ui/kpi-card";
 import { PageHeader } from "@/shared/ui/page-header";
+import { PageLoader } from "@/shared/ui/page-loader";
+import { QLoader } from "@/shared/ui/q-loader";
+import { RefreshBar } from "@/shared/ui/refresh-bar";
 import { SectionTitle } from "@/shared/ui/section-title";
 import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { EmptyState, ErrorState } from "@/shared/ui/state-message";
+
+function siteIdFromParam(value: string | null): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 export function YmsBoardPage() {
   const { t, locale } = useTranslation();
@@ -41,18 +46,22 @@ export function YmsBoardPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const apt = searchParams.get("apt");
+  const urlSiteId = siteIdFromParam(searchParams.get("site_id"));
+  const urlDay = searchParams.get("date");
 
   const sitesQuery = useSites();
   const sites = useMemo(() => sitesQuery.data ?? [], [sitesQuery.data]);
-  const [siteId, setSiteId] = useState<number | null>(null);
-  const [day, setDay] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState<number | null>(urlSiteId);
+  const [day, setDay] = useState<string | null>(urlDay);
   const [scale, setScale] = useState<TimelineScale>("30");
+  const [aptSearch, setAptSearch] = useState("");
+  const [aptSearchError, setAptSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (sites.length === 0) return;
-    const fromQuery = searchParams.get("site_id");
-    const preferred = fromQuery ? Number(fromQuery) : null;
+    const preferred = urlSiteId;
     if (preferred != null && sites.some((site) => site.id === preferred)) {
       setSiteId(preferred);
       return;
@@ -60,17 +69,47 @@ export function YmsBoardPage() {
     if (siteId == null || !sites.some((site) => site.id === siteId)) {
       setSiteId(sites[0].id);
     }
-  }, [sites, siteId, searchParams]);
+  }, [sites, siteId, urlSiteId]);
 
   const selectedSite = sites.find((site) => site.id === siteId) ?? null;
+  // Con site_id en la URL se pide el tablero en paralelo a la lista de sitios.
+  const boardSiteId = siteId ?? urlSiteId;
 
   useEffect(() => {
+    if (urlDay) {
+      setDay(urlDay);
+      return;
+    }
     if (!selectedSite) return;
     setDay((current) => current ?? todayInSiteZone(selectedSite.timezone));
-  }, [selectedSite]);
+  }, [selectedSite, urlDay]);
 
-  const boardQuery = useDockBoard(siteId, day);
-  const docksQuery = useDocks(siteId, Boolean(siteId) && user?.userType !== "client");
+  const boardQuery = useDockBoard(boardSiteId, day);
+  const docksQuery = useDocks(boardSiteId, Boolean(boardSiteId) && user?.userType !== "client");
+  const actionMutationCount = useIsMutating({
+    mutationKey: [...ymsKeys.all, "action"],
+  });
+  const [actionRefreshPending, setActionRefreshPending] = useState(false);
+
+  useEffect(() => {
+    if (actionMutationCount > 0) {
+      setActionRefreshPending(true);
+    } else if (!boardQuery.isFetching) {
+      setActionRefreshPending(false);
+    }
+  }, [actionMutationCount, boardQuery.isFetching]);
+
+  useEffect(() => {
+    if (boardSiteId == null || !day) return;
+    const adjacent = [shiftSiteDay(day, -1), shiftSiteDay(day, 1)];
+    for (const adjacentDay of adjacent) {
+      void queryClient.prefetchQuery({
+        queryKey: ymsKeys.board(boardSiteId, adjacentDay),
+        queryFn: ({ signal }) => getDockBoard(boardSiteId, adjacentDay, signal),
+        staleTime: 15_000,
+      });
+    }
+  }, [boardSiteId, day, queryClient]);
 
   const notConfigured =
     boardQuery.isError &&
@@ -85,6 +124,17 @@ export function YmsBoardPage() {
 
   const boardFailed = boardQuery.isError && !notConfigured && !unavailable;
   const board = boardFailed ? undefined : boardQuery.data;
+  const initialLoading = boardQuery.isLoading && !board;
+  const actionRefreshing =
+    actionMutationCount > 0 || (actionRefreshPending && boardQuery.isFetching);
+  const softRefreshing =
+    Boolean(board) &&
+    boardQuery.isFetching &&
+    !boardQuery.isLoading &&
+    !actionRefreshing;
+  const showInitialLoader = useDelayedLoading(initialLoading);
+  const showRefresh = useDelayedLoading(softRefreshing);
+  const dimContext = showRefresh && boardQuery.isPlaceholderData;
 
   const canCreate = hasFeature("yms", "create_request", { write: true });
   const canConfigure = hasFeature("yms", "configure");
@@ -129,6 +179,28 @@ export function YmsBoardPage() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
+  function submitAptSearch(event: FormEvent) {
+    event.preventDefault();
+    const yearSource =
+      day ??
+      (selectedSite ? todayInSiteZone(selectedSite.timezone) : null);
+    if (!yearSource) {
+      setAptSearchError(t("yms.board.searchInvalid"));
+      return;
+    }
+    const siteYear = Number(yearSource.slice(0, 4));
+    const normalized = normalizeAppointmentNumber(aptSearch, siteYear);
+    if (!normalized) {
+      setAptSearchError(t("yms.board.searchInvalid"));
+      return;
+    }
+    setAptSearchError(null);
+    setAptSearch(normalized);
+    setApt(normalized);
+  }
+
+  const isStaff = user?.userType !== "client";
+
   const subtitle =
     selectedSite && day
       ? fillTemplate(t("yms.board.subtitle"), {
@@ -147,9 +219,9 @@ export function YmsBoardPage() {
 
   const siteClosed = Boolean(board && (!board.window_start_utc || !board.window_end_utc));
   const hasDocks = Boolean(board && board.docks.length > 0);
-  const noAppointments = Boolean(
-    board && board.appointments.length === 0 && board.request_lane.length === 0,
-  );
+  const noAppointments = Boolean(board && board.appointments.length === 0);
+  const orphanRequests =
+    board && user?.userType !== "client" ? board.request_lane : [];
   const emptyLabel = board
     ? fillTemplate(t("yms.board.emptyTitle"), {
         date: board.date,
@@ -158,17 +230,20 @@ export function YmsBoardPage() {
     : "";
 
   const timelineLabels = {
-    requests: t("yms.board.requestsLane"),
     myAppointments: t("yms.board.myAppointments"),
     siteClosed: t("yms.board.siteClosed"),
     siteClosedReason: t("yms.board.siteClosedReason"),
     ramp: t("yms.board.ramp"),
+    dockWord: t("yms.board.dockWord"),
     live: liveLabels,
     status: statusLabels,
     direction: directionLabels,
     blockAria: t("yms.board.blockAria"),
     next: t("yms.board.nextNumber"),
+    nextPrefix: t("yms.board.nextPrefix"),
     minutes: t("yms.detail.minutes"),
+    overMinutes: t("yms.board.overMinutes"),
+    plateLabel: t("yms.board.plateLabel"),
     receiving: {
       normal: t("yms.form.receivingNormal"),
       return: t("yms.form.receivingReturn"),
@@ -177,14 +252,24 @@ export function YmsBoardPage() {
       pallets: t("yms.form.materialPallets"),
       cartons: t("yms.form.materialCartons"),
     },
+    apptLegend: {
+      requested: t("yms.board.apptLegend.requested"),
+      confirmed: t("yms.board.apptLegend.confirmed"),
+      arrived: t("yms.board.apptLegend.arrived"),
+      at_dock: t("yms.board.apptLegend.atDock"),
+      completed: t("yms.board.apptLegend.completed"),
+      cancelled: t("yms.board.apptLegend.cancelled"),
+    },
   };
+
+  const kpiView = board ? boardKpis(board) : null;
 
   // Clic-para-agendar solo para personal con permiso de crear (nunca clientes).
   const scheduleAt =
-    canCreate && user?.userType !== "client" && siteId != null
+    canCreate && user?.userType !== "client" && boardSiteId != null
       ? ({ date, start }: { date: string; start: string }) =>
           router.push(
-            `/platform/warehouse/yms/new?site_id=${siteId}&date=${date}&start=${encodeURIComponent(start)}`,
+            `/platform/warehouse/yms/new?site_id=${boardSiteId}&date=${date}&start=${encodeURIComponent(start)}`,
           )
       : undefined;
 
@@ -256,6 +341,43 @@ export function YmsBoardPage() {
               ]}
               onChange={(id) => setScale(id as TimelineScale)}
             />
+            {isStaff ? (
+              <form
+                onSubmit={submitAptSearch}
+                className="relative flex shrink-0 items-center gap-0"
+              >
+                <label className="sr-only" htmlFor="yms-board-apt-search">
+                  {t("yms.board.searchLabel")}
+                </label>
+                <TextField
+                  id="yms-board-apt-search"
+                  value={aptSearch}
+                  placeholder={t("yms.board.searchPlaceholder")}
+                  onChange={(event) => {
+                    setAptSearch(event.target.value);
+                    if (aptSearchError) setAptSearchError(null);
+                  }}
+                  className="!h-8 w-[180px] !rounded-l-lg !rounded-r-none border-r-0 font-mono"
+                  aria-invalid={Boolean(aptSearchError) || undefined}
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  icon={<Search className="h-4 w-4" aria-hidden />}
+                  className="!h-8 !rounded-l-none !rounded-r-lg border-l-0"
+                >
+                  {t("yms.board.searchSubmit")}
+                </Button>
+                {aptSearchError ? (
+                  <span
+                    className="absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap text-[11px] text-cabina-neg"
+                    role="alert"
+                  >
+                    {aptSearchError}
+                  </span>
+                ) : null}
+              </form>
+            ) : null}
             {canConfigure ? (
               <Link
                 href={
@@ -272,8 +394,8 @@ export function YmsBoardPage() {
             {canCreate ? (
               <Link
                 href={
-                  day && siteId
-                    ? `/platform/warehouse/yms/new?site_id=${siteId}&date=${day}`
+                  day && boardSiteId
+                    ? `/platform/warehouse/yms/new?site_id=${boardSiteId}&date=${day}`
                     : "/platform/warehouse/yms/new"
                 }
               >
@@ -286,7 +408,7 @@ export function YmsBoardPage() {
         }
       />
 
-      <YmsCatalogGate sites={sitesQuery} loadingFallback={<DockTimelineSkeleton />}>
+      <YmsCatalogGate sites={sitesQuery}>
       {notConfigured ? (
         <EmptyState title={t("yms.notConfiguredTitle")} detail={t("yms.notConfigured")} />
       ) : null}
@@ -305,49 +427,119 @@ export function YmsBoardPage() {
             />
           ) : null}
 
-          {!boardFailed ? (
-            <>
-              <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {boardQuery.isLoading && !board
-                  ? Array.from({ length: 4 }).map((_, index) => <KpiCardSkeleton key={index} />)
-                  : null}
-                {board ? (
-                  <>
-                    <KpiCard
-                      highlighted
-                      label={t("yms.kpi.appointmentsToday")}
-                      value={String(board.kpis.appointments_today)}
-                      footnote={t("yms.kpi.appointmentsFoot")}
-                      icon={CalendarDays}
-                    />
-                    <KpiCard
-                      label={t("yms.kpi.pendingRequests")}
-                      value={String(board.kpis.pending_requests)}
-                      footnote={t("yms.kpi.pendingFoot")}
-                      icon={ClipboardList}
-                    />
-                    <KpiCard
-                      label={t("yms.kpi.atDockNow")}
-                      value={String(board.kpis.at_dock_now)}
-                      footnote={t("yms.kpi.atDockFoot")}
-                      icon={Truck}
-                    />
-                    <KpiCard
-                      label={t("yms.kpi.completedToday")}
-                      value={String(board.kpis.completed_today)}
-                      footnote={t("yms.kpi.completedFoot")}
-                      icon={CheckCircle2}
-                    />
-                  </>
-                ) : null}
-              </div>
+          {!boardFailed && showInitialLoader ? <PageLoader module="Yard & Docks" /> : null}
+
+          {!boardFailed && !showInitialLoader && !initialLoading ? (
+            <div className="relative" aria-busy={actionRefreshing || undefined}>
+              <RefreshBar active={showRefresh} />
+              {actionRefreshing ? (
+                <div className="absolute inset-0 z-20 flex cursor-wait items-center justify-center">
+                  <QLoader size="md" label={t("yms.board.updatingBoard")} />
+                </div>
+              ) : null}
+              <div className={actionRefreshing ? "opacity-40" : dimContext ? "opacity-60" : undefined}>
+              {kpiView ? (
+                <div className="mb-3 overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
+                  <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
+                    {(
+                      [
+                        {
+                          key: "appointments",
+                          label: t("yms.kpi.appointmentsToday"),
+                          value: String(kpiView.appointmentsToday),
+                          highlight: true,
+                        },
+                        {
+                          key: "pending",
+                          label: t("yms.kpi.pendingRequests"),
+                          value: String(kpiView.pendingRequests),
+                        },
+                        {
+                          key: "yard",
+                          label: t("yms.kpi.inYard"),
+                          value: String(kpiView.inYard),
+                        },
+                        {
+                          key: "dock",
+                          label: t("yms.kpi.atDockNow"),
+                          value: String(kpiView.atDock),
+                          swatch: "bg-cabina-neg",
+                        },
+                        {
+                          key: "free",
+                          label: t("yms.kpi.freeDocks"),
+                          value: String(kpiView.free),
+                          swatch: "bg-[var(--wash-pos)]",
+                        },
+                        {
+                          key: "reserved",
+                          label: t("yms.kpi.reservedDocks"),
+                          value: String(kpiView.reserved),
+                          swatch: "bg-cabina-y-soft",
+                        },
+                        {
+                          key: "done",
+                          label: t("yms.kpi.completedToday"),
+                          value: String(kpiView.completed),
+                        },
+                        {
+                          key: "occ",
+                          label: t("yms.kpi.occupancy"),
+                          value: `${kpiView.occupancyPct}%`,
+                        },
+                      ] as const
+                    ).map((cell) => (
+                      <div
+                        key={cell.key}
+                        className={`border-b border-r border-cabina-b1 px-3 py-3 last:border-r-0 ${
+                          "highlight" in cell && cell.highlight ? "bg-th-bg" : ""
+                        }`}
+                      >
+                        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-cabina-t3">
+                          {"swatch" in cell && cell.swatch ? (
+                            <span className={`h-2 w-2 rounded-sm ${cell.swatch}`} aria-hidden />
+                          ) : null}
+                          <span className={"highlight" in cell && cell.highlight ? "text-th-tx opacity-70" : ""}>
+                            {cell.label}
+                          </span>
+                        </p>
+                        <p
+                          className={`mt-1 text-[22px] font-bold tabular-nums ${
+                            "highlight" in cell && cell.highlight ? "text-cabina-y" : "text-cabina-t1"
+                          }`}
+                        >
+                          {cell.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {orphanRequests.length > 0 ? (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-cabina-y bg-cabina-y-soft px-3 py-2">
+                  <p className="mr-auto text-[12.5px] font-semibold text-cabina-y-ink">
+                    {fillTemplate(t("yms.board.orphanRequests"), {
+                      n: orphanRequests.length,
+                    })}
+                  </p>
+                  {orphanRequests.map((appointment) => (
+                    <button
+                      key={appointment.number}
+                      type="button"
+                      className={`rounded-md border border-cabina-b2 bg-cabina-s1 px-2 py-1 font-mono text-[11px] font-semibold text-cabina-t1 ${cabinaFocus}`}
+                      onClick={() => setApt(appointment.number)}
+                    >
+                      {appointment.number}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
               <SectionTitle
                 title={t("yms.board.scheduleTitle")}
                 badge={badgeParts.length ? badgeParts.join(" · ") : undefined}
               />
-
-              {boardQuery.isLoading && !board ? <DockTimelineSkeleton /> : null}
 
               {board && siteClosed ? (
                 <DockTimeline
@@ -362,27 +554,13 @@ export function YmsBoardPage() {
               {board && !siteClosed && noAppointments && !hasDocks ? (
                 <div className="rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
                   <EmptyState title={emptyLabel} detail={t("yms.board.emptyDetail")} />
-                  {canCreate ? (
-                    <div className="flex justify-center pb-6">
-                      <Link href={`/platform/warehouse/yms/new?site_id=${siteId}&date=${day}`}>
-                        <Button variant="primary">{t("yms.board.newAppointment")}</Button>
-                      </Link>
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
 
               {board && !siteClosed && (hasDocks || !noAppointments) ? (
                 <div className="space-y-3">
                   {noAppointments && hasDocks ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[13px] text-cabina-t2">{emptyLabel}</p>
-                      {canCreate ? (
-                        <Link href={`/platform/warehouse/yms/new?site_id=${siteId}&date=${day}`}>
-                          <Button variant="primary">{t("yms.board.newAppointment")}</Button>
-                        </Link>
-                      ) : null}
-                    </div>
+                    <p className="text-[13px] text-cabina-t2">{emptyLabel}</p>
                   ) : null}
                   <DockTimeline
                     board={board}
@@ -394,7 +572,8 @@ export function YmsBoardPage() {
                   />
                 </div>
               ) : null}
-            </>
+              </div>
+            </div>
           ) : null}
         </>
       ) : null}

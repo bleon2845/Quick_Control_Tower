@@ -32,6 +32,7 @@ def available_starts(
     now: datetime,
     *,
     closures: Sequence[SiteClosure] = (),
+    direction: Direction = Direction.INBOUND,
 ) -> tuple[AvailableStart, ...]:
     """Inicios de ``duration_minutes`` dentro de la ventana del día.
 
@@ -56,7 +57,7 @@ def available_starts(
         return ()
 
     active = tuple(
-        dock for dock in docks if dock.is_active and dock.can_serve(Direction.INBOUND)
+        dock for dock in docks if dock.is_active and dock.can_serve(direction)
     )
     dock_kind = tuple(dock for dock in active if dock.kind is DockKind.DOCK)
     booked_tuple = tuple(booked)

@@ -28,6 +28,7 @@ def available_end_times(
     min_appointment_minutes: int,
     duration_step_minutes: int,
     closures: Sequence[SiteClosure] = (),
+    direction: Direction = Direction.INBOUND,
 ) -> tuple[datetime, ...]:
     """UTC end times válidos para ``start_utc`` ese día local.
 
@@ -95,7 +96,7 @@ def available_end_times(
         for dock in docks
         if dock.is_active
         and dock.kind is DockKind.DOCK
-        and dock.can_serve(Direction.INBOUND)
+        and dock.can_serve(direction)
     )
     booked_tuple = tuple(booked)
     ends: list[datetime] = []

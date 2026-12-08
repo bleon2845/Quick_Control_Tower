@@ -27,7 +27,8 @@ _BOARD_SELECT = """
         a.client_id, c.shortname AS client_shortname, c.name AS client_name,
         a.reschedule_count, a.arrived_late, a.arrived_at, a.docked_at, a.completed_at,
         a.direction, a.source, a.receiving_type, a.material_type,
-        a.expected_pallets, a.expected_cartons, a.id AS appointment_id
+        a.expected_pallets, a.expected_cartons, a.plate, a.vehicle_type,
+        a.id AS appointment_id
     FROM yms.appointment a
     JOIN yms.client c ON c.id = a.client_id
 """
@@ -195,6 +196,8 @@ class SqlAppointmentReadModel:
                 material_type=_material(row.material_type),
                 expected_pallets=row.expected_pallets,
                 expected_cartons=row.expected_cartons,
+                plate=None if row.plate is None else str(row.plate),
+                vehicle_type=None if row.vehicle_type is None else str(row.vehicle_type),
             )
             for row in rows
         )

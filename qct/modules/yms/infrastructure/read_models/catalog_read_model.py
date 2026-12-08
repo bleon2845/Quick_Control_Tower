@@ -34,6 +34,18 @@ _SITES = text(
     """
 )
 
+_SITE_BY_ID = text(
+    """
+    SELECT id, code, name, timezone, mode,
+           late_tolerance_minutes, no_show_after_minutes,
+           min_appointment_minutes, duration_step_minutes, is_active, updated_at
+    FROM yms.site
+    WHERE deleted_at IS NULL
+      AND id = :site_id
+    LIMIT 1
+    """
+)
+
 _DOCKS = text(
     """
     SELECT id, site_id, code, name, direction, is_active, out_of_service_note,
@@ -121,6 +133,12 @@ class SqlCatalogReadModel:
     def sites(self, *, active_only: bool = True) -> tuple[SiteRow, ...]:
         rows = self._uow.connection.execute(_SITES, {"active_only": active_only}).all()
         return tuple(self._site_row(row) for row in rows)
+
+    def site_by_id(self, site_id: int) -> SiteRow | None:
+        row = self._uow.connection.execute(_SITE_BY_ID, {"site_id": site_id}).first()
+        if row is None:
+            return None
+        return self._site_row(row)
 
     def docks(self, site_id: int) -> tuple[DockRow, ...]:
         rows = self._uow.connection.execute(_DOCKS, {"site_id": site_id}).all()

@@ -9,8 +9,7 @@ from zoneinfo import ZoneInfo
 from qct.modules.yms.application.ports import AppointmentRepository, CatalogReadModel
 from qct.modules.yms.application.scope import ClientScope
 from qct.modules.yms.domain.available_ends import available_end_times
-from qct.modules.yms.domain.conflicts import BookedSlot
-from qct.modules.yms.domain.dock import Dock, DockDirection, DockKind
+from qct.modules.yms.domain.dock import Direction, Dock, DockDirection, DockKind
 from qct.modules.yms.domain.errors import SiteNotFound, YmsError
 from qct.modules.yms.domain.operating_window import OperatingWindow
 from qct.modules.yms.domain.site_closure import SiteClosure
@@ -26,6 +25,7 @@ class GetAvailableEnds:
     start_at: datetime
     scope: ClientScope
     now: datetime
+    direction: Direction = Direction.INBOUND
 
 
 class GetAvailableEndsHandler:
@@ -40,14 +40,10 @@ class GetAvailableEndsHandler:
         self._repository = repository
 
     def __call__(self, query: GetAvailableEnds) -> tuple[datetime, ...]:
-        del query.scope  # ends never expose dock ids
+        _ = query.scope  # ends never expose dock ids
         now = query.now.astimezone(timezone.utc)
         with self._uow:
-            site = None
-            for row in self._catalog.sites(active_only=False):
-                if row.id == query.site_id:
-                    site = row
-                    break
+            site = self._catalog.site_by_id(query.site_id)
             if site is None:
                 raise SiteNotFound(f"site {query.site_id} not found")
             if not site.is_active:
@@ -75,9 +71,9 @@ class GetAvailableEndsHandler:
                 )
                 for row in dock_rows
             )
-            booked: list[BookedSlot] = []
-            for dock in docks:
-                booked.extend(self._repository.booked_slots(dock.id, window))
+            booked = self._repository.booked_slots_for_docks(
+                tuple(dock.id for dock in docks), window
+            )
 
             windows = tuple(
                 OperatingWindow(row.weekday, row.opens_at, row.closes_at)
@@ -90,7 +86,7 @@ class GetAvailableEndsHandler:
             return available_end_times(
                 windows=windows,
                 docks=docks,
-                booked=tuple(booked),
+                booked=booked,
                 day=query.day,
                 start_utc=start,
                 tz=tz,
@@ -98,4 +94,5 @@ class GetAvailableEndsHandler:
                 min_appointment_minutes=site.min_appointment_minutes,
                 duration_step_minutes=site.duration_step_minutes,
                 closures=closures,
+                direction=query.direction,
             )

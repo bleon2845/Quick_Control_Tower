@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from qct.modules.yms.application.actions import filter_allowed_actions
+from qct.modules.yms.application.actions import feature_allows_write, filter_allowed_actions
 from qct.modules.yms.application.dto import AppointmentDetailResult
 from qct.modules.yms.application.ports import AppointmentReadModel, CatalogReadModel
 from qct.modules.yms.application.scope import ClientScope, redact_detail
+from qct.modules.yms.domain.appointment import (
+    LATE_TOLERANCE_MINUTES,
+    NO_SHOW_AFTER_MINUTES,
+)
 from qct.modules.yms.domain.errors import AppointmentNotFound
-from qct.modules.yms.domain.history import state_durations
+from qct.modules.yms.domain.history import revert_target, state_durations
+from qct.modules.yms.domain.status import AppointmentAction, AppointmentStatus
 from qct.shared.ports import UnitOfWork
 
 
@@ -42,22 +47,55 @@ class GetAppointmentHandler:
             if detail is None:
                 raise AppointmentNotFound(f"appointment {query.number} not found")
 
-            site_timezone = "America/New_York"
-            for site in self._catalog.sites(active_only=False):
-                if site.id == detail.site_id:
-                    site_timezone = site.timezone
-                    break
+            site = self._catalog.site_by_id(detail.site_id)
+            site_timezone = site.timezone if site is not None else "America/New_York"
+            late_tolerance = (
+                site.late_tolerance_minutes
+                if site is not None
+                else LATE_TOLERANCE_MINUTES
+            )
+            no_show_after = (
+                site.no_show_after_minutes
+                if site is not None
+                else NO_SHOW_AFTER_MINUTES
+            )
 
             if query.scope.hide_docks:
                 detail = redact_detail(detail)
 
             durations = state_durations(detail.status_history, now)
-            actions = filter_allowed_actions(
-                detail.status, detail.status_history, query.features
+            target = revert_target(detail.status, detail.status_history)
+            revert_to = (
+                None
+                if target is None or target.from_status is None
+                else target.from_status.value
             )
+
+            if query.scope.is_client:
+                if (
+                    detail.status is AppointmentStatus.REQUESTED
+                    and feature_allows_write(query.features, "cancel")
+                ):
+                    actions: tuple[str, ...] = (AppointmentAction.CANCEL.value,)
+                else:
+                    actions = ()
+                revert_to = None
+            else:
+                actions = filter_allowed_actions(
+                    detail.status, detail.status_history, query.features
+                )
+                mark = AppointmentAction.MARK_NO_SHOW.value
+                if mark in actions:
+                    earliest = detail.start_at + timedelta(minutes=no_show_after)
+                    if now < earliest:
+                        actions = tuple(action for action in actions if action != mark)
+
             return AppointmentDetailResult(
                 detail=detail,
                 state_durations=durations,
                 allowed_actions=actions,
                 site_timezone=site_timezone,
+                site_late_tolerance_minutes=late_tolerance,
+                site_no_show_after_minutes=no_show_after,
+                revert_to=revert_to,
             )

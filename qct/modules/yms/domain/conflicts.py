@@ -49,6 +49,8 @@ def ensure_dock_free(
         dock_id, candidate, booked, ignore_number=ignore_number
     )
     if conflicts:
+        busy_with = conflicts[0].appointment_number
         raise DockNotAvailable(
-            f"dock {dock_id} is busy with {conflicts[0].appointment_number or 'another appointment'}"
+            f"dock {dock_id} is busy with {busy_with or 'another appointment'}",
+            busy_with=busy_with,
         )
