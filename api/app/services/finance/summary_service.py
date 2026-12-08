@@ -130,6 +130,8 @@ def _compliance_summary(year: int, month: int) -> dict[str, Any]:
         work_days=metrics.work_days,
         cutoff_days=metrics.cutoff_days,
         month_closed=month_closed,
+        year=year,
+        month=month,
     )
 
     return {

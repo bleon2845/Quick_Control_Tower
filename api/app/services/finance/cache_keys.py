@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 
-# Sube cuando el JSON de finanzas gana campos. Las claves viejas dejan de leerse.
-FINANCE_PAYLOAD_VERSION = "budget-compliance-1"
+# Sube cuando el JSON de finanzas gana campos o cambia una fórmula.
+FINANCE_PAYLOAD_VERSION = "budget-compliance-2"
+# Si aún no hay filas de la versión nueva, el stream sirve estas claves para no dejar la pantalla vacía.
+FINANCE_PAYLOAD_FALLBACK_VERSIONS: tuple[str, ...] = ("budget-compliance-1",)
 
 
 def filters_hash(**parts: str) -> str:

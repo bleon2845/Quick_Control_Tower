@@ -89,6 +89,8 @@ def _ytd_forecast_overlay(
                 work_days=metrics.work_days,
                 cutoff_days=metrics.cutoff_days,
                 month_closed=month_closed,
+                year=year,
+                month=month,
             )
             ytd, ytd_pct = apply_analysis_month_ytd_overlay(
                 ytd,
@@ -101,6 +103,8 @@ def _ytd_forecast_overlay(
                 work_days=metrics.work_days,
                 cutoff_days=metrics.cutoff_days,
                 month_closed=month_closed,
+                year=year,
+                month=month,
             )
             forecast_closing = forecast.get("closing_forecast")
             forecast_pct = forecast.get("compliance_forecast_pct")

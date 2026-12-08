@@ -72,6 +72,113 @@ def test_bl_closing_forecast_by_bl_excludes_total_row() -> None:
     assert compliance_pct["LTL"] == closing["LTL"] / 1000.0 * 100.0
 
 
+def test_drayage_closing_forecast_equals_accumulated() -> None:
+    from services.finance_services_summary import (
+        COL_CLOSING_PLUS_DEALS,
+        COL_COMPL_PLUS_DEALS,
+        COL_PROSP_90,
+    )
+
+    matrix = pd.DataFrame.from_dict(
+        {
+            "DRAYAGE": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 200.0,
+                "APROBADO NO FACTURADO": 100.0,
+                "FINALIZADO NO APROBADO": 50.0,
+                "EN EJECUCIÓN": 50.0,
+                "TOTAL ACUMULADO": 400.0,
+                "PROMEDIO DIA": 0.0,
+            },
+            "LTL": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 200.0,
+                "APROBADO NO FACTURADO": 100.0,
+                "FINALIZADO NO APROBADO": 0.0,
+                "EN EJECUCIÓN": 50.0,
+                "TOTAL ACUMULADO": 350.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=20,
+        cutoff_days=8,
+        year=2026,
+        month=12,
+        prosp_90_by_bl={"DRAYAGE": 80.0, "LTL": 100.0},
+    )
+    drayage = summary.loc[summary["BL"] == "DRAYAGE"].iloc[0]
+    assert drayage[COL_TOTAL_ACUM] == 400.0
+    assert drayage[COL_CLOSING_FORECAST] == 400.0
+    assert drayage[COL_COMPLIANCE_FORECAST] == 400.0 / 1000.0
+    assert drayage[COL_PROSP_90] == 80.0
+    assert drayage[COL_CLOSING_PLUS_DEALS] == 480.0
+    assert drayage[COL_COMPL_PLUS_DEALS] == 480.0 / 1000.0
+    ltl = summary.loc[summary["BL"] == "LTL"].iloc[0]
+    assert ltl[COL_CLOSING_FORECAST] == 350.0 / 8.0 * 12.0 + 350.0
+
+
+def test_drayage_november_still_uses_pace() -> None:
+    matrix = pd.DataFrame.from_dict(
+        {
+            "DRAYAGE": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 200.0,
+                "APROBADO NO FACTURADO": 100.0,
+                "FINALIZADO NO APROBADO": 50.0,
+                "EN EJECUCIÓN": 50.0,
+                "TOTAL ACUMULADO": 400.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=20,
+        cutoff_days=8,
+        year=2026,
+        month=11,
+    )
+    drayage = summary.loc[summary["BL"] == "DRAYAGE"].iloc[0]
+    assert drayage[COL_CLOSING_FORECAST] == 400.0 / 8.0 * 12.0 + 400.0
+
+
+def test_closed_month_drayage_matches_invoiced() -> None:
+    from services.finance_services_summary import COL_CLOSING_PLUS_DEALS, COL_PROSP_90
+
+    matrix = pd.DataFrame.from_dict(
+        {
+            "DRAYAGE": {
+                "BUDGET": 1000.0,
+                "FACTURADO": 200.0,
+                "APROBADO NO FACTURADO": 100.0,
+                "FINALIZADO NO APROBADO": 50.0,
+                "EN EJECUCIÓN": 50.0,
+                "TOTAL ACUMULADO": 400.0,
+                "PROMEDIO DIA": 0.0,
+            },
+        },
+        orient="index",
+    )
+    summary = build_bl_compliance_summary(
+        matrix,
+        work_days=20,
+        cutoff_days=8,
+        month_closed=True,
+        prosp_90_by_bl={"DRAYAGE": 80.0},
+    )
+    drayage = summary.loc[summary["BL"] == "DRAYAGE"].iloc[0]
+    assert drayage["IN_PROGRESS"] == 0.0
+    assert drayage[COL_TOTAL_ACUM] == 200.0
+    assert drayage[COL_CLOSING_FORECAST] == 200.0
+    assert drayage[COL_PROSP_90] == 0.0
+    assert drayage[COL_CLOSING_PLUS_DEALS] == 200.0
+
+
 def test_wh_quick_in_progress_is_budget_minus_invoiced() -> None:
     matrix = pd.DataFrame.from_dict(
         {

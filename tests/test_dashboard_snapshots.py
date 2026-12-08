@@ -16,6 +16,75 @@ from api.app.services.snapshot.keys import (
 )
 
 
+def test_finance_snapshot_stream_falls_back_to_previous_version(monkeypatch) -> None:
+    from api.app.services.finance.snapshot_service import read_finance_snapshot_stream
+
+    params = FinanceFilterParams(
+        year=2026, month=11, business_line="All", bdm="All", customer="All"
+    )
+    calls: list[str] = []
+
+    def _fake_sections(*, snapshot_key: str, **kwargs):
+        del kwargs
+        calls.append(snapshot_key)
+        if snapshot_key.startswith("budget-compliance-1:"):
+            return {
+                "summary": {"ytdBlCards": [{"bl": "DRAYAGE"}]},
+                "charts": None,
+                "tables_meta": None,
+            }
+        return {"summary": None, "charts": None, "tables_meta": None}
+
+    monkeypatch.setattr(
+        "api.app.services.finance.snapshot_service.read_snapshot_stream_sections",
+        _fake_sections,
+    )
+    monkeypatch.setattr(
+        "api.app.services.finance.snapshot_service.module_source_token",
+        lambda module: "token",
+    )
+    payload = read_finance_snapshot_stream(params)
+    assert payload["summary"]["ytdBlCards"][0]["bl"] == "DRAYAGE"
+    assert calls[0].startswith("budget-compliance-2:")
+    assert calls[1].startswith("budget-compliance-1:")
+
+
+def test_finance_snapshot_stream_falls_back_to_unversioned_key(monkeypatch) -> None:
+    from api.app.services.finance.snapshot_service import read_finance_snapshot_stream
+    from api.app.services.snapshot.keys import finance_snapshot_key
+
+    params = FinanceFilterParams(
+        year=2026, month=11, business_line="All", bdm="All", customer="All"
+    )
+    unversioned = finance_snapshot_key(params)
+    calls: list[str] = []
+
+    def _fake_sections(*, snapshot_key: str, **kwargs):
+        del kwargs
+        calls.append(snapshot_key)
+        if snapshot_key == unversioned:
+            return {
+                "summary": {"ytdBlCards": [{"bl": "TRANSFER"}]},
+                "charts": {"ok": True},
+                "tables_meta": None,
+            }
+        return {"summary": None, "charts": None, "tables_meta": None}
+
+    monkeypatch.setattr(
+        "api.app.services.finance.snapshot_service.read_snapshot_stream_sections",
+        _fake_sections,
+    )
+    monkeypatch.setattr(
+        "api.app.services.finance.snapshot_service.module_source_token",
+        lambda module: "token",
+    )
+    payload = read_finance_snapshot_stream(params)
+    assert payload["summary"]["ytdBlCards"][0]["bl"] == "TRANSFER"
+    assert calls[0].startswith("budget-compliance-2:")
+    assert calls[1].startswith("budget-compliance-1:")
+    assert calls[2] == unversioned
+
+
 def test_finance_snapshot_key_stable() -> None:
     params = FinanceFilterParams(year=2026, month=6, business_line="All", bdm="All", customer="All")
     key_a = finance_snapshot_key(params)

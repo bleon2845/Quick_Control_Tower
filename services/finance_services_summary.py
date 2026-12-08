@@ -861,6 +861,16 @@ def _compliance_forecast(closing_forecast: float, budget: float) -> float:
     return float(closing_forecast) / float(budget)
 
 
+# Drayage deja de proyectar ritmo a partir de este mes (Closing = Accumulated).
+DRAYAGE_ACCUMULATED_CLOSING_FROM = (2026, 12)
+
+
+def _drayage_closing_is_accumulated(*, year: int | None, month: int | None) -> bool:
+    if year is None or month is None:
+        return False
+    return (int(year), int(month)) >= DRAYAGE_ACCUMULATED_CLOSING_FROM
+
+
 def _closing_forecast_for_bl(
     *,
     bl: str,
@@ -868,11 +878,16 @@ def _closing_forecast_for_bl(
     cutoff_days: int,
     remaining_work_days: int,
     month_closed: bool = False,
+    year: int | None = None,
+    month: int | None = None,
 ) -> float:
     if month_closed:
         return metrics["invoiced"]
     if bl == BL_WH_QUICK:
         return metrics["invoiced"] + metrics["in_progress"]
+    if bl == BL_DRAYAGE and _drayage_closing_is_accumulated(year=year, month=month):
+        # From December 2026: no pace; Closing Forecast = Accumulated Total.
+        return metrics["executed"]
     return _closing_forecast(
         metrics["executed"],
         cutoff_days=cutoff_days,
@@ -887,6 +902,8 @@ def build_bl_compliance_summary(
     cutoff_days: int,
     month_closed: bool = False,
     prosp_90_by_bl: dict[str, float] | None = None,
+    year: int | None = None,
+    month: int | None = None,
 ) -> pd.DataFrame:
     """Resumen por BL con cierre proyectado; incluye fila TOTAL."""
     if matrix is None or matrix.empty:
@@ -911,6 +928,8 @@ def build_bl_compliance_summary(
             cutoff_days=cutoff_days,
             remaining_work_days=remaining_days,
             month_closed=month_closed,
+            year=year,
+            month=month,
         )
         prosp_90 = 0.0 if month_closed else float(prosp_lookup.get(bl, 0.0) or 0.0)
         closing_plus = closing + prosp_90
@@ -977,6 +996,8 @@ def bl_compliance_summary_for_display(
         cutoff_days=cutoff_days,
         month_closed=month_closed,
         prosp_90_by_bl=prosp,
+        year=year,
+        month=month,
     )
     if summary.empty:
         return summary
@@ -1034,6 +1055,8 @@ def bl_closing_forecast_by_bl(
     work_days: int,
     cutoff_days: int,
     month_closed: bool = False,
+    year: int | None = None,
+    month: int | None = None,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """CLOSING FORECAST y % compliance forecast (0–100) por BL (sin fila TOTAL)."""
     summary = build_bl_compliance_summary(
@@ -1041,6 +1064,8 @@ def bl_closing_forecast_by_bl(
         work_days=work_days,
         cutoff_days=cutoff_days,
         month_closed=month_closed,
+        year=year,
+        month=month,
     )
     if summary.empty:
         return {}, {}
@@ -1060,6 +1085,8 @@ def bl_compliance_forecast_totals(
     work_days: int,
     cutoff_days: int,
     month_closed: bool = False,
+    year: int | None = None,
+    month: int | None = None,
 ) -> dict[str, float]:
     """Totales ejecutado / cierre proyectado para el mes de análisis."""
     summary = build_bl_compliance_summary(
@@ -1067,6 +1094,8 @@ def bl_compliance_forecast_totals(
         work_days=work_days,
         cutoff_days=cutoff_days,
         month_closed=month_closed,
+        year=year,
+        month=month,
     )
     if summary.empty:
         return {

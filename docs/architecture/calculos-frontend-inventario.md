@@ -64,7 +64,7 @@ Columnas: ID, pantalla, archivo:línea, indicador, fórmula, entrada, depende de
 
 Rutas: `/platform/finances/dashboard`, `/platform/finances/billing`.
 
-Paso 2, 2026-11-28. Las reglas viven en `qct/modules/finance/`. FIN-03 y FIN-04 usan `budgetComplianceStatus` y `complianceStatus`. `complianceRank` viaja aparte y no pinta. `FINANCE_PAYLOAD_VERSION` es `budget-compliance-1`.
+Paso 2, 2026-11-28. Las reglas viven en `qct/modules/finance/`. FIN-03 y FIN-04 usan `budgetComplianceStatus` y `complianceStatus`. `complianceRank` viaja aparte y no pinta. `FINANCE_PAYLOAD_VERSION` es `budget-compliance-2`.
 
 | ID | Estado |
 |---|---|
