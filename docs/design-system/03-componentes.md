@@ -17,7 +17,7 @@ Lámina de referencia para las secciones 1 a 5: [07-controles.jpg](img/07-contro
 
 Tamaños: normal 32 px de alto, relleno `0 12px`, radio 8, texto 13 px; grande (`lg`) 40–44 px, relleno `0 16–20px`, radio 10, texto 14–15 px. Separación ícono-texto 7 px. Ícono de 15 px.
 
-Estados: hover aclara el fondo (`#FFDE2E` en primary) · presionado `translateY(1px)` · deshabilitado con fondo `--s3` (oscuro: `--ink3`) y texto `--t3`, sin sombra · cargando con indicador circular de 18 px y texto en gerundio ("Saving quote…").
+Estados: hover aclara el fondo (`#FFDE2E` en primary) · presionado `translateY(1px)` · deshabilitado con fondo `--s3` (oscuro: `--ink3`) y texto `--t3`, sin sombra · cargando con el QLoader sm (18 px, solo pista y arco) y texto en gerundio ("Saving…"). Mientras carga, el botón conserva los colores de su variante, bloquea el clic y lleva `aria-busy`.
 
 ## 2. Campos de formulario
 
@@ -154,11 +154,36 @@ Láminas de referencia: [05-graficas-comparacion.jpg](img/05-graficas-comparacio
 
 ## 11. Estados vacío, carga y error
 
-Todo componente con datos contempla los tres estados:
+Todo componente con datos contempla los tres estados. Las páginas nuevas usan estas reglas de carga. Los esqueletos que ya existen en otros módulos siguen vigentes hasta su migración.
+
+### Carga
+
+1. Primera carga de una página: `PageLoader` en el área de contenido. La barra superior y el menú siguen visibles y se pueden usar.
+2. Recarga (cambio de fecha, sitio, filtro o refresco automático): la vista anterior se queda en pantalla, atenuada al 60% si los datos cambian de contexto, y `RefreshBar` arriba del contenido. Nunca se vacía la pantalla.
+3. Sección que carga sola (tarjeta, grilla, gráfico, panel): `QLoader` md dentro de la sección. El resto de la página ya se puede usar.
+4. Botón que guarda o envía: `Button` busy (`QLoader` sm), con texto en gerundio. Evita el doble envío.
+5. Tiempos: `useDelayedLoading`. No se muestra nada si los datos llegan en menos de 300 ms; si aparece, se queda mínimo 500 ms.
+6. Accesibilidad: `role="status"`, texto visible "Loading {module}…" y movimiento reducido = Q estática.
+
+### Loader Q Eléctrica
+
+| Tamaño | Medida | Qué se ve |
+|---|---|---|
+| lg | 120 px | Página. Debajo, texto mono de 13 px `--t1`: "Loading {module}…" / "Cargando {module}…", con un cursor de bloque de 7×14 px que parpadea cada 1 s. Segunda línea opcional de 12 px `--t3`. |
+| md | 56 px | Sección. El mismo dibujo, con texto mono opcional de 11.5 px `--t2`. |
+| sm | 18 px | Botón o en línea. Solo pista y arco, sin rayo. Pista en `currentColor` al 25% y arco en `currentColor`, para que funcione sobre el botón amarillo y sobre los demás. |
+
+Anatomía, en un SVG de `viewBox` 0 0 120 120:
+
+- Pista: círculo en 60, 60, radio 46, sin relleno, trazo `--b1`, grosor 12.
+- Arco: el mismo círculo, trazo `--y`, grosor 12, extremo redondeado y trazo `72 217`. Gira 360° cada 1.6 s con `cubic-bezier(.6,.1,.4,.9)`. El origen de la rotación es el centro.
+- Rayo: relleno `--t1`. El trazo usa el color de la superficie (por defecto `--s1`), grosor 6, para cortar el anillo como en el logo. Destella en `--y` una vez por vuelta, con la misma duración de 1.6 s.
+- Con `prefers-reduced-motion: reduce` no hay giro, destello ni parpadeo. Se ve la Q estática (pista, arco fijo y rayo) con el texto.
+- El contenedor lleva `role="status"` y `aria-live="polite"`. El SVG lleva `aria-hidden="true"`. El texto visible es el nombre accesible. En sm, el botón lleva `aria-busy="true"`.
+- La línea de recarga mide 2 px, con fondo `--s3` y un segmento `--y` del 25% que se desliza en 1.4 s. Si no está activa, no ocupa espacio. Con movimiento reducido, la barra queda completa en `--y` y estática.
 
 | Estado | Diseño |
 |---|---|
-| Carga | Esqueleto con la forma final (barras grises `--s3` con brillo suave); nunca un texto "Loading…" solo |
 | Vacío | Ícono de 20 px en caja `--s3`, una frase que explica qué falta y una acción para resolverlo ("No receipts today. Schedule an ASN") |
 | Error | Caja con borde rojo, fondo rojo al 6% y texto `--neg`: qué falló y qué hacer ("We couldn't load billing. Try again"), con botón secundario "Try Again" |
 

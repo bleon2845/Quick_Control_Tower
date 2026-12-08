@@ -29,7 +29,8 @@ export function Modal({ open, title, closeLabel, onClose, children, panelClassNa
             (node) => !node.hasAttribute("disabled"),
           )
         : [];
-    focusable()[0]?.focus();
+    const preferred = panel?.querySelector<HTMLElement>("[data-autofocus]");
+    (preferred && !preferred.hasAttribute("disabled") ? preferred : focusable()[0])?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -59,7 +60,7 @@ export function Modal({ open, title, closeLabel, onClose, children, panelClassNa
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <button type="button" className="absolute inset-0 bg-menu-scrim" aria-label={closeLabel} onClick={onClose} />
       <div
         ref={panelRef}

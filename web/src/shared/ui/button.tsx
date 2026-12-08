@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cabinaFocus } from "@/shared/ui/kpi-card";
+import { QLoader } from "@/shared/ui/q-loader";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "ink" | "danger";
 type ButtonSize = "md" | "lg";
@@ -11,15 +12,21 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
 };
 
-const VARIANT: Record<ButtonVariant, string> = {
-  primary:
-    "bg-cabina-y font-semibold text-cabina-on-y shadow-primary hover:bg-cabina-y-hover disabled:bg-cabina-s3 disabled:text-cabina-t2 disabled:shadow-none",
-  secondary:
-    "border border-cabina-b2 bg-cabina-s1 font-medium text-cabina-t1 hover:bg-cabina-s2 disabled:bg-cabina-s3 disabled:text-cabina-t2",
-  ghost: "font-medium text-cabina-t2 hover:bg-cabina-s3 hover:text-cabina-t1 disabled:text-cabina-t2",
-  ink: "bg-cabina-t1 font-semibold text-th-tx hover:bg-cabina-chart-compare disabled:bg-cabina-s3 disabled:text-cabina-t2",
+const FACE: Record<ButtonVariant, string> = {
+  primary: "bg-cabina-y font-semibold text-cabina-on-y shadow-primary hover:bg-cabina-y-hover",
+  secondary: "border border-cabina-b2 bg-cabina-s1 font-medium text-cabina-t1 hover:bg-cabina-s2",
+  ghost: "font-medium text-cabina-t2 hover:bg-cabina-s3 hover:text-cabina-t1",
+  ink: "bg-cabina-t1 font-semibold text-th-tx hover:bg-cabina-chart-compare",
   danger:
-    "bg-cabina-neg/10 font-medium text-cabina-neg hover:bg-cabina-neg/20 disabled:bg-cabina-s3 disabled:text-cabina-t2",
+    "border border-cabina-neg bg-[var(--wash-hot)] font-medium text-cabina-neg hover:bg-cabina-s2",
+};
+
+const DISABLED_FACE: Record<ButtonVariant, string> = {
+  primary: "disabled:bg-cabina-s3 disabled:text-cabina-t2 disabled:shadow-none",
+  secondary: "disabled:bg-cabina-s3 disabled:text-cabina-t2",
+  ghost: "disabled:text-cabina-t2",
+  ink: "disabled:bg-cabina-s3 disabled:text-cabina-t2",
+  danger: "disabled:bg-cabina-s3 disabled:text-cabina-t2",
 };
 
 export function Button({
@@ -41,19 +48,17 @@ export function Button({
     : size === "lg"
       ? "h-11 rounded-[10px] px-5 text-[15px]"
       : "h-8 rounded-lg px-3 text-[13px]";
+  const locked = Boolean(disabled) || busy;
 
   return (
     <button
       type={type}
-      disabled={disabled || busy}
-      className={`inline-flex items-center justify-center gap-[7px] transition active:translate-y-px disabled:translate-y-0 ${box} ${VARIANT[variant]} ${cabinaFocus} ${className}`}
+      className={`inline-flex items-center justify-center gap-[7px] transition active:translate-y-px disabled:translate-y-0 ${box} ${FACE[variant]} ${disabled ? DISABLED_FACE[variant] : ""} ${cabinaFocus} ${className}`}
       {...props}
+      disabled={locked}
+      aria-busy={busy || undefined}
     >
-      {busy ? (
-        <span className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
-      ) : (
-        icon
-      )}
+      {busy ? <QLoader size="sm" /> : icon}
       {children}
     </button>
   );

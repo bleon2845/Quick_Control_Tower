@@ -10,10 +10,14 @@ type DetailPanelProps = {
   closeLabel: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** Pie fijo fuera del scroll (p. ej. barra de acciones). */
+  footer?: React.ReactNode;
   /** Overlay covers the page. Dock sits in a relative parent and becomes a bottom sheet under 768px. */
   presentation?: "overlay" | "dock";
   titleMono?: boolean;
   closeOnEscape?: boolean;
+  /** Solo modo overlay: ancho del panel (por defecto max-w-md). */
+  panelClassName?: string;
 };
 
 export function DetailPanel({
@@ -22,17 +26,21 @@ export function DetailPanel({
   closeLabel,
   onClose,
   children,
+  footer,
   presentation = "overlay",
   titleMono = false,
   closeOnEscape = true,
+  panelClassName = "max-w-md",
 }: DetailPanelProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
   onCloseRef.current = onClose;
+  closeOnEscapeRef.current = closeOnEscape;
 
   useEffect(() => {
-    if (!open || presentation === "dock" || !closeOnEscape) return;
+    if (!open || presentation === "dock") return;
     const panel = panelRef.current;
     const previous = document.activeElement as HTMLElement | null;
     const focusable = () =>
@@ -43,6 +51,7 @@ export function DetailPanel({
         : [];
     focusable()[0]?.focus();
     function onKey(event: KeyboardEvent) {
+      if (!closeOnEscapeRef.current) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -66,7 +75,7 @@ export function DetailPanel({
       document.removeEventListener("keydown", onKey);
       previous?.focus();
     };
-  }, [open, presentation, closeOnEscape]);
+  }, [open, presentation]);
 
   if (!open) return null;
 
@@ -78,7 +87,7 @@ export function DetailPanel({
         aria-labelledby={titleId}
         className={
           presentation === "overlay"
-            ? "absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-cabina-b1 bg-cabina-s1 shadow-pop"
+            ? `absolute inset-y-0 right-0 flex w-full flex-col border-l border-cabina-b1 bg-cabina-s1 shadow-pop ${panelClassName}`
             : "pointer-events-auto absolute right-0 top-0 flex max-h-[calc(100%-10rem)] w-[340px] max-w-full flex-col overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:top-auto max-md:z-[70] max-md:max-h-[70dvh] max-md:w-auto"
         }
       >
@@ -91,6 +100,7 @@ export function DetailPanel({
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
+        {footer ? <div className="shrink-0">{footer}</div> : null}
       </aside>
   );
 

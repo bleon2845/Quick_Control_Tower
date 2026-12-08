@@ -1,0 +1,114 @@
+@keyframes qct-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes qct-loader-flash {
+  0%,
+  62%,
+  100% {
+    fill: var(--t1);
+  }
+
+  70% {
+    fill: var(--y);
+  }
+}
+
+@keyframes qct-loader-caret {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes qct-refresh-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(400%);
+  }
+}
+
+.qct-loader-track {
+  stroke: var(--b1);
+}
+
+.qct-loader-track-sm {
+  stroke: currentColor;
+  opacity: 0.25;
+}
+
+.qct-loader-arc {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qct-loader-spin 1.6s cubic-bezier(0.6, 0.1, 0.4, 0.9) infinite;
+}
+
+.qct-loader-arc-lg {
+  stroke: var(--y);
+}
+
+.qct-loader-arc-sm {
+  stroke: currentColor;
+}
+
+.qct-loader-bolt {
+  fill: var(--t1);
+  stroke: var(--qct-loader-surface, var(--s1));
+  stroke-width: 6;
+  paint-order: stroke;
+  animation: qct-loader-flash 1.6s linear infinite;
+}
+
+.qct-loader-caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  background: var(--t1);
+  animation: qct-loader-caret 1s steps(1) infinite;
+}
+
+.qct-refresh {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 2px;
+  overflow: hidden;
+  background: var(--s3);
+  pointer-events: none;
+}
+
+.qct-refresh-seg {
+  width: 25%;
+  height: 100%;
+  background: var(--y);
+  animation: qct-refresh-slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qct-loader-arc,
+  .qct-loader-bolt,
+  .qct-loader-caret,
+  .qct-refresh-seg {
+    animation: none;
+  }
+
+  .qct-loader-caret {
+    opacity: 1;
+  }
+
+  .qct-refresh-seg {
+    width: 100%;
+    transform: none;
+  }
+}

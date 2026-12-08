@@ -733,3 +733,62 @@ html:has([data-theme="cabina"]) {
 [data-quote-skin="platform"] .text-quote-neg,
 [data-quote-skin="platform"] .border-quote-neg { color: #a8332b !important; border-color: #a8332b !important; }
 
+/* YMS: casilla de muelle sobre el tiempo — borde en ::after para no tapar el foco */
+@keyframes yms-dock-overtime-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.yms-dock-overtime {
+  position: relative;
+}
+
+.yms-dock-overtime::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--th-tx);
+  pointer-events: none;
+  animation: yms-dock-overtime-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yms-dock-overtime::after {
+    animation: none;
+  }
+}
+
+/* YMS: cita cancelada — gris + franja izquierda con rayas diagonales rojas (estilo Outlook) */
+.yms-appt-cancelled {
+  background-color: var(--s3);
+  background-image: repeating-linear-gradient(
+      -45deg,
+      var(--neg) 0 1.5px,
+      transparent 1.5px 5px
+    ),
+    linear-gradient(var(--s3), var(--s3));
+  background-size: 9px 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: left center, center;
+  padding-left: 0.85rem !important;
+}
+
+.yms-appt-cancelled-swatch {
+  background-color: var(--s3);
+  background-image: repeating-linear-gradient(
+      -45deg,
+      var(--neg) 0 1px,
+      transparent 1px 3px
+    ),
+    linear-gradient(var(--s3), var(--s3));
+  background-size: 4px 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: left center, center;
+}
+
