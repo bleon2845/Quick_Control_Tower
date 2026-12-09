@@ -48,7 +48,7 @@ _PRIMUS_SQL = text(
         bill_to_amount,
         track_book_date,
         db_updated_at
-    FROM primus_shipments_analytics
+    FROM analytics.shipment
     WHERE track_book_date IS NOT NULL
       AND track_book_date::date >= :date_from
       AND track_book_date::date <= :date_to
@@ -78,7 +78,7 @@ _QUICKAPP_SQL = text(
 _LAST_SYNC_SQL = text(
     """
     SELECT
-        (SELECT MAX(db_updated_at) FROM primus_shipments_analytics) AS primus_synced_at,
+        (SELECT MAX(db_updated_at) FROM analytics.shipment) AS primus_synced_at,
         (SELECT MAX(synced_at) FROM bi_smart_services_report_all) AS quickapp_synced_at
     """
 )

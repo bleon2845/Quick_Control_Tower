@@ -1,18 +1,17 @@
-"""Esquema y constantes del snapshot ``quickapp_quotes`` (ETL BI Smart quotations)."""
+"""Constantes del snapshot ``staging.quickapp_quote`` (ETL BI Smart quotations)."""
 
 from __future__ import annotations
 
 import unicodedata
-from pathlib import Path
 
-from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from qct.modules.transport.infrastructure.schema_requirements import (
+    QUICKAPP_QUOTES,
+    require_transport_relations,
+)
 from services.database import engine
 from services.finance_bl_lines import BL_DRAYAGE
-
-_TABLE = "quickapp_quotes"
-_DDL = "047_quickapp_quotes.sql"
 
 FLORIDA_LOCAL_INLAND_FREIGHT = "FLORIDA LOCAL INLAND FREIGHT"
 INTERSTATE_INLAND_FREIGHT = "INTERSTATE INLAND FREIGHT"
@@ -56,46 +55,8 @@ def resolve_quickapp_quote_bl(service_line: str | None, service_type: str | None
 
 
 def ensure_quickapp_quotes_schema(eng: Engine | None = None) -> None:
-    db = eng or engine
-    path = Path(__file__).resolve().parents[1] / "scripts" / _DDL
-    body = path.read_text(encoding="utf-8")
-    statements = [
-        s.strip()
-        for s in body.split(";")
-        if s.strip() and not s.strip().startswith("--")
-    ]
-    table_stmts = [s for s in statements if s.lstrip().upper().startswith("CREATE TABLE")]
-    other_stmts = [s for s in statements if not s.lstrip().upper().startswith("CREATE TABLE")]
-    with db.begin() as conn:
-        for stmt in table_stmts:
-            conn.execute(text(stmt))
-        # Existing tables predate ``bl``; add it before CREATE INDEX ON (bl).
-        _migrate_quickapp_quotes_bl_column(conn)
-        for stmt in other_stmts:
-            conn.execute(text(stmt))
-        _drop_legacy_quote_tables(conn)
-
-
-def _migrate_quickapp_quotes_bl_column(conn) -> None:
-    exists = conn.execute(
-        text(
-            """
-            SELECT 1
-            FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name = 'quickapp_quotes'
-              AND column_name = 'bl'
-            LIMIT 1
-            """
-        )
-    ).scalar()
-    if not exists:
-        conn.execute(text("ALTER TABLE quickapp_quotes ADD COLUMN bl TEXT"))
-
-
-def _drop_legacy_quote_tables(conn) -> None:
-    conn.execute(text("DROP TABLE IF EXISTS quotes_quickapp"))
-    conn.execute(text("DROP TABLE IF EXISTS quotes_consolidated"))
+    """Exige ``staging.quickapp_quote`` (sin DDL). Script 047/122 ya aplicados."""
+    require_transport_relations(eng or engine, QUICKAPP_QUOTES)
 
 
 def quickapp_quotes_source_where_sql(*, year: int, month: int) -> str:

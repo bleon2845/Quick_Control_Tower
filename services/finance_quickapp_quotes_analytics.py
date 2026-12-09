@@ -32,7 +32,7 @@ _SELECT_SOURCE_SQL = text(
         year,
         month,
         row_payload
-    FROM quickapp_quotes
+    FROM staging.quickapp_quote
     WHERE year = :year
       AND month = :month
     ORDER BY id
@@ -261,7 +261,7 @@ def refresh_all_quickapp_quotes_analytics(
             text(
                 """
                 SELECT DISTINCT year, month
-                FROM quickapp_quotes
+                FROM staging.quickapp_quote
                 ORDER BY year, month
                 """
             )

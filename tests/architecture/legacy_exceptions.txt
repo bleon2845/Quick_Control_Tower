@@ -32,9 +32,6 @@ ddl | services/finance_db.py | CREATE INDEX
 ddl | services/finance_db.py | TRUNCATE
 ddl | services/finance_holidays.py | TRUNCATE
 ddl | services/finance_primus_analytics.py | TRUNCATE
-ddl | services/finance_quickapp_quotes.py | ALTER TABLE
-ddl | services/finance_quickapp_quotes.py | CREATE TABLE
-ddl | services/finance_quickapp_quotes.py | DROP TABLE
 ddl | services/finance_quickapp_quotes_analytics.py | DROP TABLE
 ddl | services/finance_quickbooks_newcustomer_by_bdm.py | DROP TABLE
 migration_duplicate | scripts/031_finance_bl_canonical_names.sql | 031

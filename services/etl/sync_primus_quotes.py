@@ -127,7 +127,7 @@ def _row_to_db_params(
 
 _UPSERT_SQL = text(
     """
-    INSERT INTO primus_quotes (
+    INSERT INTO staging.primus_quote (
         cost_quote_id, customer_quote_id, quote_number, quote_date, total,
         origin_zipcode, destination_zipcode, total_pieces, total_weight, uom,
         vendor_name, vendor_scac, vendor_service_level, vendor_rate_type,

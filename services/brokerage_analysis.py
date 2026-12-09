@@ -397,7 +397,7 @@ def get_previous_sync_at() -> datetime | None:
 
         with db_engine.connect() as conn:
             val = conn.execute(
-                text("SELECT previous_sync_at FROM primus_brokerage_sync_meta WHERE id = 1")
+                text("SELECT previous_sync_at FROM transport.sync_meta WHERE id = 1")
             ).scalar()
     except Exception:
         return None
@@ -1228,10 +1228,10 @@ _QUOTES_VS_BOOKED_COUNT_SQL = text(
     SELECT
         COUNT(*) AS quoted,
         COUNT(booked.cost_quote_id) AS booked
-    FROM primus_quotes q
+    FROM staging.primus_quote q
     LEFT JOIN (
         SELECT DISTINCT cost_quote_id
-        FROM primus_shipments
+        FROM staging.primus_shipment
         WHERE cost_quote_id IS NOT NULL
     ) booked ON booked.cost_quote_id = q.cost_quote_id
     WHERE q.quote_date >= :date_from
@@ -1257,13 +1257,13 @@ _QUOTES_VS_BOOKED_PAGE_SQL = text(
         booked.bol_numbers,
         booked.shipment_modes,
         booked.sales_reps
-    FROM primus_quotes q
+    FROM staging.primus_quote q
     LEFT JOIN LATERAL (
         SELECT
             string_agg(DISTINCT s.bol_number, ', ' ORDER BY s.bol_number) AS bol_numbers,
             string_agg(DISTINCT s.shipment_mode, ', ' ORDER BY s.shipment_mode) AS shipment_modes,
             string_agg(DISTINCT s.user_name, ', ' ORDER BY s.user_name) AS sales_reps
-        FROM primus_shipments s
+        FROM staging.primus_shipment s
         WHERE s.cost_quote_id = q.cost_quote_id
     ) booked ON TRUE
     WHERE q.quote_date >= :date_from

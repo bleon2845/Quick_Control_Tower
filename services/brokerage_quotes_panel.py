@@ -80,8 +80,8 @@ def _iso_ts(value: Any) -> str | None:
 _LAST_SYNC_SQL = text(
     """
     SELECT
-        (SELECT MAX(synced_at) FROM primus_quotes) AS primus_synced_at,
-        (SELECT MAX(synced_at) FROM quickapp_quotes) AS quickapp_synced_at
+        (SELECT MAX(synced_at) FROM staging.primus_quote) AS primus_synced_at,
+        (SELECT MAX(synced_at) FROM staging.quickapp_quote) AS quickapp_synced_at
     """
 )
 

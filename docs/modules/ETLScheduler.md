@@ -50,7 +50,7 @@ Horarios **servidor = UTC**. Columna Colombia = UTC−5.
 |--------|-----|----------------|------------------|------------|
 | **Activo** | `sync_services_report_all` | Diario **01:00** | **20:00 del día anterior** | Independiente (ya no lanza QuickApp) |
 | **Activo** | `sync_quickapp_quotes` | Diario **06:20** | **01:20** | Tras Primus; independiente de BI Smart |
-| **Activo** | `sync_primus_quotes` | Diario **06:22** | **01:22** | Transport Quotes LTL/FTL (`primus_quotes`) |
+| **Activo** | `sync_primus_quotes` | Diario **06:22** | **01:22** | Transport Quotes LTL/FTL (`staging.primus_quote`) |
 | **Activo** | `sync_warehouse_storage` | Diario **06:25** | **01:25** | Tras QBO / Primus / QuickApp; snapshot Storage `etl_date` |
 | **Activo** | `sync_quickbooks_qbo` | Diario **06:00** | **01:00** | P&L Detail → `quickbooks` |
 | **Activo** | `sync_primus_finance_daily` | Diario **06:15** | **01:15** | Tras QBO; hueco antes de QuickApp 06:20 |
@@ -223,10 +223,10 @@ Encadenado en **subprocess** (el scheduler sobrevive un OOM del hijo). `run_sync
 
 **Qué actualiza:**
 
-1. `bookDateFrom` = `MIN(book_date)` de `primus_shipments_open` (si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`, default 90).
-2. Append `primus_api_extract` (BOLs no finalizados).
-3. Upsert `primus_shipments` + `primus_shipments_analytics` (Transport).
-4. Partición open/closed: `primus_shipments_open` vs `primus_shipments_closed` (`INVOICED` / `CANCELED` / `CANCELED BY CARRIER`).
+1. `bookDateFrom` = `MIN(book_date)` de `analytics.shipment_open` (si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS`, default 90).
+2. Append `raw.primus_api_extract` (BOLs no finalizados).
+3. Upsert `staging.primus_shipment` + `analytics.shipment` (Transport).
+4. Partición open/closed: `analytics.shipment_open` vs `analytics.shipment_closed` (`INVOICED` / `CANCELED` / `CANCELED BY CARRIER`).
 5. Proyecta el **mes actual** a Finances `primus` + `primus_analytics`.
 
 **Nota:** arranca a las **06:15 UTC** (01:15 Colombia), 15 min después de QBO P&L y 5 min antes de QuickApp. No coincide con orders (11:00 UTC).
@@ -290,7 +290,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `quickapp_quotes` |
 | **UI que alimenta** | [Finances](Finances.md) (QuickApp quotes / clasificación) |
 
-**Qué actualiza:** BI Smart `quotations_report_all` → `quickapp_quotes` (mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`). Corre a primera hora, 5 min después de Primus. Ya no depende de `sync_services_report_all`.
+**Qué actualiza:** BI Smart `quotations_report_all` → `staging.quickapp_quote` (vista `public.quickapp_quotes`; mes en curso; Florida Local todas; Interstate solo `DRAYAGE.`). Corre a primera hora, 5 min después de Primus. Ya no depende de `sync_services_report_all`.
 
 **Manual:** `python -m services.etl.sync_quickapp_quotes`
 
@@ -308,7 +308,7 @@ En prod, preferir `docker compose run --rm --no-deps scheduler python -m service
 | **Pipeline `etl_sync_run`** | `primus_quotes` |
 | **UI que alimenta** | [Transport](Transport.md) (pestaña Quotes · LTL / FTL) |
 
-**Qué actualiza:** Primus `GET /api/v1/database/costquote` (ventana rolling, default últimos 3 días) → `primus_quotes`. Alimenta las tarjetas LTL/FTL y la tabla unificada de Quotes junto con QuickApp (`01:20`). Corre en **subprocess con timeout 12 min**.
+**Qué actualiza:** Primus `GET /api/v1/database/costquote` (ventana rolling, default últimos 3 días) → `staging.primus_quote`. Alimenta las tarjetas LTL/FTL y la tabla unificada de Quotes junto con QuickApp (`01:20`). Corre en **subprocess con timeout 12 min**.
 
 **Manual:** `python -m services.etl.sync_primus_quotes`
 

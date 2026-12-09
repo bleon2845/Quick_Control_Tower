@@ -45,7 +45,9 @@ Números de script repetidos en el legado (001–111): **031, 043, 044, 050, 051
 | `sync_run_log.ensure_etl_log_schema` | ops | pendiente | 011 |
 | `schema_bootstrap.ensure_bigin_schema` | commercial | pendiente | 001…075 |
 | `schema_bootstrap.ensure_easypost_schema` | rates | pendiente | 020–022 |
-| `schema_bootstrap.ensure_primus_*` | transport | pendiente | 062…074 |
+| `schema_bootstrap.ensure_primus_*` | transport | **sin DDL** (2026-12-09): `require_relations` capas Primus/QuickApp | 062…074, 073, **143** |
+| `finance_quickapp_quotes.ensure_quickapp_quotes_schema` | transport/finance | **sin DDL** (2026-12-09): `require_relations(staging.quickapp_quote)` | 047, 122, **143** |
+| `primus_shipments_analytics_transform.ensure_primus_shipments_analytics_schema` | transport | **sin DDL** (2026-12-09): `require_relations` | 064–065, 073, **143** |
 | `schema_bootstrap.ensure_bi_smart_*` / QBO oauth | finance | pendiente | 024…082 |
 | `sync_bigin_activities.ensure_promoted_activity_columns` | commercial | pendiente | 121 + env |
 | `sync_services_report_all` staging | finance | pendiente | efímero |

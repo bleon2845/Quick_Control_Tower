@@ -79,7 +79,7 @@ _TABLE_CANDIDATES_SQL = text(
 
 _DELETE_PERIOD_SQL = text(
     """
-    DELETE FROM quickapp_quotes
+    DELETE FROM staging.quickapp_quote
     WHERE year = :year
       AND month = :month
     """
@@ -87,7 +87,7 @@ _DELETE_PERIOD_SQL = text(
 
 _INSERT_SQL = text(
     """
-    INSERT INTO quickapp_quotes (
+    INSERT INTO staging.quickapp_quote (
         service_line,
         service_type,
         bl,

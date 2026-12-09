@@ -8,7 +8,6 @@ campos del panel Brokerage (etapa, linea, third_party, bill/cost).
 from __future__ import annotations
 
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -84,7 +83,7 @@ _SELECT_WINDOW_SQL = text(
         book_date_from,
         book_date_to,
         payload
-    FROM primus_shipments
+    FROM staging.primus_shipment
     WHERE book_date_to >= :book_date_from
       AND book_date_from <= :book_date_to
     ORDER BY bol_id
@@ -115,14 +114,14 @@ _SELECT_ALL_SQL = text(
         book_date_from,
         book_date_to,
         payload
-    FROM primus_shipments
+    FROM staging.primus_shipment
     ORDER BY bol_id
     """
 )
 
 _UPSERT_SQL = text(
     """
-    INSERT INTO primus_shipments_analytics (
+    INSERT INTO analytics.shipment (
         bol_id,
         bol_number,
         bol_document_url,
@@ -300,52 +299,31 @@ _UPSERT_SQL = text(
         book_date_from = EXCLUDED.book_date_from,
         book_date_to = EXCLUDED.book_date_to,
         etapa_entered_at = CASE
-            WHEN primus_shipments_analytics.etapa IS DISTINCT FROM EXCLUDED.etapa
+            WHEN shipment.etapa IS DISTINCT FROM EXCLUDED.etapa
                 THEN now()
-            ELSE COALESCE(primus_shipments_analytics.etapa_entered_at, now())
+            ELSE COALESCE(shipment.etapa_entered_at, now())
         END,
         db_updated_at = now()
     """
 )
 
 
-def _project_root() -> Path:
-    return Path(__file__).resolve().parents[2]
-
-
-def _sql_statements(sql: str) -> list[str]:
-    kept: list[str] = []
-    for line in sql.splitlines():
-        if line.strip().startswith("--"):
-            continue
-        kept.append(line)
-    body = "\n".join(kept)
-    return [s.strip() for s in body.split(";") if s.strip()]
-
-
 def ensure_primus_shipments_analytics_schema(eng: Engine | None = None) -> None:
-    db = eng or engine
-    scripts = (
-        "064_primus_shipments_analytics.sql",
-        "065_primus_shipments_analytics_brokerage.sql",
-        "073_primus_etapa_entered_at.sql",
+    """Exige analytics.shipment + transport.sync_meta (sin DDL)."""
+    from qct.modules.transport.infrastructure.schema_requirements import (
+        PRIMUS_SHIPMENTS_ANALYTICS,
+        require_transport_relations,
     )
-    with db.begin() as conn:
-        for fname in scripts:
-            path = _project_root() / "scripts" / fname
-            if not path.is_file():
-                raise FileNotFoundError(f"Missing DDL file: {path}")
-            body = path.read_text(encoding="utf-8")
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
+
+    require_transport_relations(eng or engine, PRIMUS_SHIPMENTS_ANALYTICS)
 
 
 _BUMP_SYNC_WATERMARK_SQL = text(
     """
-    INSERT INTO primus_brokerage_sync_meta (id, previous_sync_at, last_sync_at)
+    INSERT INTO transport.sync_meta (id, previous_sync_at, last_sync_at)
     VALUES (1, NULL, now())
     ON CONFLICT (id) DO UPDATE SET
-        previous_sync_at = primus_brokerage_sync_meta.last_sync_at,
+        previous_sync_at = sync_meta.last_sync_at,
         last_sync_at = now()
     """
 )

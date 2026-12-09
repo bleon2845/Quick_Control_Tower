@@ -40,7 +40,7 @@ _LOAD_OPEN_SQL = text(
         third_party_name,
         user_name,
         payload
-    FROM primus_shipments_open
+    FROM analytics.shipment_open
     ORDER BY bol_id
     """
 )

@@ -68,11 +68,14 @@ El listado de cotizaciones del formulario vive en la pestaña Quotes del dashboa
 
 | Tabla / artefacto | Rol |
 |-------------------|-----|
-| `primus_api_extract` | Historial append-only de validación API |
-| `primus_shipments` | Shipments upsert (Brokerage/Transport) |
-| `primus_shipments_analytics` | **Fuente del dashboard** (DDL `064` + columnas `065`) |
-| `primus_shipments_open` | Shipments activos (no terminales) |
-| `primus_shipments_closed` | Terminales: `INVOICED`, `CANCELED`, `CANCELED BY CARRIER` (+ aliases `CANCELLED*`) |
+| `raw.primus_api_extract` (vista `public.primus_api_extract`) | Historial append-only de validación API |
+| `staging.primus_shipment` (vista `public.primus_shipments`) | Shipments upsert (Brokerage/Transport) |
+| `staging.primus_quote` / `staging.quickapp_quote` | Quotes Primus / QuickApp |
+| `analytics.shipment` (vista `public.primus_shipments_analytics`) | **Fuente del dashboard** |
+| `analytics.shipment_open` / `analytics.shipment_closed` | Activos vs terminales (`INVOICED` / `CANCELED*`) |
+| `transport.sync_meta` | Watermark sync del embudo Brokerage |
+
+Capas: [`docs/architecture/transport-layers.md`](../architecture/transport-layers.md) (script **143**).
 
 Campos clave en analytics: `etapa`, `linea`, `third_party_name`, `bill_to_amount`, `cost_amount`, `cost_source`, `lane`, `track_last_status_internal`, `db_updated_at`.
 

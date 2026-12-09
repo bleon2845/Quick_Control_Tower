@@ -661,6 +661,7 @@ Hecho:
 - **Capas Overview (ronda 3):** script **129** (`analytics.overview_order_line` + `analytics.overview_snapshot_*` + vistas `public.*`). Sin raw propio. Inventario: `docs/architecture/warehouse-layers-overview.md`.
 - **Capas KPI (ronda 4):** script **130** (`analytics.*_monthly_*` + `warehouse.in_full_issue` / `in_full_order` / `on_time_issue` / `outbound_ontime_override` + vistas `public.*`). Inventario: `docs/architecture/warehouse-layers-kpi.md`.
 - **Capas Storage (ronda 5):** scripts **131–132** (`raw.mintsoft_location` / `warehouse.location` / `analytics.storage_location_snapshot` + vistas `public.*`). Sin raw del ProductsInLocationReport. Inventario: `docs/architecture/warehouse-layers-storage.md`.
+- **Capas Transport Brokerage:** script **143** (`raw.primus_api_extract` / `staging.primus_shipment|primus_quote|quickapp_quote` / `analytics.shipment|shipment_open|shipment_closed` / `transport.sync_meta` + vistas `public.*`). Inventario: `docs/architecture/transport-layers.md`.
 - Guía IT: `docs/operations/migraciones-produccion.md`.
 
 Pendiente:

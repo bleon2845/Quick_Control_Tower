@@ -31,7 +31,7 @@ TERMINAL_STATUSES = frozenset(
 
 _UPSERT_OPEN_SQL = text(
     """
-    INSERT INTO primus_shipments_open (
+    INSERT INTO analytics.shipment_open (
         bol_id, bol_number, shipment_mode,
         last_status_internal, last_status_external, bill_to_amount,
         book_date, user_name, third_party_name, payload,
@@ -60,7 +60,7 @@ _UPSERT_OPEN_SQL = text(
 
 _UPSERT_CLOSED_SQL = text(
     """
-    INSERT INTO primus_shipments_closed (
+    INSERT INTO analytics.shipment_closed (
         bol_id, bol_number, shipment_mode, closed_status,
         last_status_internal, last_status_external, bill_to_amount,
         book_date, user_name, third_party_name, payload,
@@ -88,24 +88,24 @@ _UPSERT_CLOSED_SQL = text(
     """
 )
 
-_DELETE_OPEN_SQL = text("DELETE FROM primus_shipments_open WHERE bol_id = :bol_id")
+_DELETE_OPEN_SQL = text("DELETE FROM analytics.shipment_open WHERE bol_id = :bol_id")
 
 _MIN_OPEN_BOOK_SQL = text(
     """
     SELECT MIN(book_date)::date
-    FROM primus_shipments_open
+    FROM analytics.shipment_open
     WHERE book_date IS NOT NULL
     """
 )
 
-_LOAD_CLOSED_IDS_SQL = text("SELECT bol_id FROM primus_shipments_closed")
+_LOAD_CLOSED_IDS_SQL = text("SELECT bol_id FROM analytics.shipment_closed")
 
-_COUNT_OPEN_SQL = text("SELECT COUNT(*)::bigint FROM primus_shipments_open")
+_COUNT_OPEN_SQL = text("SELECT COUNT(*)::bigint FROM analytics.shipment_open")
 
 _LOAD_SHIPMENT_PAYLOADS_SQL = text(
     """
     SELECT payload
-    FROM primus_shipments
+    FROM staging.primus_shipment
     WHERE payload IS NOT NULL
     ORDER BY bol_id
     """

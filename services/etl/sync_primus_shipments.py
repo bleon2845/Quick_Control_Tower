@@ -177,7 +177,7 @@ def _row_to_db_params(
 
 _UPSERT_SQL = text(
     """
-    INSERT INTO primus_shipments (
+    INSERT INTO staging.primus_shipment (
         bol_id, bol_number, bol_prefix, bol_document_url, shipment_mode,
         book_date, total_weight, total_pieces, uom,
         shipper_name, shipper_city, shipper_state, shipper_zipcode,

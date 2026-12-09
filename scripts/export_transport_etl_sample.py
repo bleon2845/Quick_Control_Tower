@@ -100,7 +100,7 @@ def export_for_day(as_of: date) -> dict[str, object]:
             text(
                 """
                 SELECT *
-                FROM primus_shipments_analytics
+                FROM analytics.shipment
                 WHERE db_updated_at::date = :d
                 ORDER BY track_book_date DESC NULLS LAST, bol_id
                 """
@@ -112,7 +112,7 @@ def export_for_day(as_of: date) -> dict[str, object]:
             text(
                 """
                 SELECT *
-                FROM primus_shipments
+                FROM staging.primus_shipment
                 WHERE COALESCE(db_updated_at, synced_at)::date = :d
                 ORDER BY book_date DESC NULLS LAST, bol_id
                 """

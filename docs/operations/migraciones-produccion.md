@@ -231,6 +231,41 @@ Desplegar **código + migraciones en el mismo cambio**. Ventana **fuera** de `sy
 
 **Rollback:** DROP VIEW `public.warehouse_location` y `public.warehouse_storage_location`; SET SCHEMA public según encabezado de `132_warehouse_move_storage.sql`; `DROP TABLE IF EXISTS raw.mintsoft_location`; redeploy del código anterior.
 
+## Capas Transport Brokerage (script 143)
+
+Desplegar **código + migración en el mismo cambio** (incluye retiro de DDL runtime Primus/QuickApp). Ventana **fuera** de `primus_finance_daily` **06:15**, `quickapp_quotes` **06:20**, `primus_quotes` **06:22** UTC; también BI Smart **01:00**, orders `:00` y Storage **06:25**. Revisar que no haya job corriendo antes de detener el scheduler.
+
+1. Respaldo puntual:
+   ```bash
+   pg_dump "$DATABASE_URL" \
+     -t public.primus_api_extract \
+     -t public.primus_shipments \
+     -t public.primus_quotes \
+     -t public.quickapp_quotes \
+     -t public.primus_shipments_analytics \
+     -t public.primus_shipments_open \
+     -t public.primus_shipments_closed \
+     -t public.primus_brokerage_sync_meta \
+     -f transport-before-layers-$(date +%Y%m%d).sql
+   ```
+2. Detener el scheduler ETL.
+3. `--check --confirm-host <host>` y guardar salida.
+4. `--apply --confirm-host <host>` (debe aplicar **143**).
+5. `--check` de nuevo: `raw.primus_api_extract`, `staging.primus_shipment|primus_quote|quickapp_quote`, `analytics.shipment|shipment_open|shipment_closed`, `transport.sync_meta`; nombres viejos en `public` como **VIEW**.
+6. Levantar scheduler; recargar nginx si aplica.
+7. Correr a mano:
+   ```bash
+   docker compose run --rm --no-deps scheduler \
+     python -m services.etl.sync_primus_shipments
+   docker compose run --rm --no-deps scheduler \
+     python -m services.etl.sync_primus_quotes
+   docker compose run --rm --no-deps scheduler \
+     python -m services.etl.sync_quickapp_quotes
+   ```
+   Verificar `/platform/brokerage` y que Finances proyección Primus lea `analytics.shipment_open`.
+
+**Rollback:** DROP VIEW public de las 8 relaciones; RENAME + SET SCHEMA public según encabezado de `143_transport_move_primus_quickapp_to_layers.sql`; redeploy del código anterior.
+
 ## Local
 
 Para probar sin tocar producción: `.\scripts\test-db.ps1 test` (PostgreSQL en `127.0.0.1:5433`, sin leer `.env`).

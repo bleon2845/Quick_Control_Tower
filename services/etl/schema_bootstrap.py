@@ -70,49 +70,36 @@ def ensure_easypost_schema(engine: Engine) -> None:
 
 
 def ensure_primus_api_schema(engine: Engine) -> None:
-    """Create Primus API ETL tables (quotes + shipments) if missing (idempotent)."""
+    """Exige capas Primus (sin DDL). Scripts 062–069/074/073 ya aplicados vía migrate."""
+    from qct.modules.transport.infrastructure.schema_requirements import (
+        PRIMUS_API,
+        require_transport_relations,
+    )
+
     ensure_etl_log_schema(engine)
-    scripts_dir = _project_root() / "scripts"
-    for fname in (
-        "062_primus_quotes.sql",
-        "063_primus_shipments.sql",
-        "074_primus_shipments_cost_quote_idx.sql",
-        "064_primus_shipments_analytics.sql",
-        "065_primus_shipments_analytics_brokerage.sql",
-        "068_primus_api_extract.sql",
-        "069_primus_shipments_open_closed.sql",
-    ):
-        path = scripts_dir / fname
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing DDL file: {path}")
-        body = path.read_text(encoding="utf-8")
-        with engine.begin() as conn:
-            for stmt in _sql_statements(body):
-                conn.execute(text(stmt))
+    require_transport_relations(engine, PRIMUS_API)
 
 
 def ensure_primus_open_closed_schema(engine: Engine) -> None:
-    """Create open/closed partition tables if missing."""
+    """Exige open/closed en analytics (sin DDL)."""
+    from qct.modules.transport.infrastructure.schema_requirements import (
+        PRIMUS_OPEN_CLOSED,
+        require_transport_relations,
+    )
+
     ensure_etl_log_schema(engine)
-    path = _project_root() / "scripts" / "069_primus_shipments_open_closed.sql"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing DDL file: {path}")
-    body = path.read_text(encoding="utf-8")
-    with engine.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
+    require_transport_relations(engine, PRIMUS_OPEN_CLOSED)
 
 
 def ensure_primus_api_extract_schema(engine: Engine) -> None:
-    """Create append-only Primus API extract history table if missing."""
+    """Exige raw.primus_api_extract (sin DDL)."""
+    from qct.modules.transport.infrastructure.schema_requirements import (
+        PRIMUS_API_EXTRACT,
+        require_transport_relations,
+    )
+
     ensure_etl_log_schema(engine)
-    path = _project_root() / "scripts" / "068_primus_api_extract.sql"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing DDL file: {path}")
-    body = path.read_text(encoding="utf-8")
-    with engine.begin() as conn:
-        for stmt in _sql_statements(body):
-            conn.execute(text(stmt))
+    require_transport_relations(engine, PRIMUS_API_EXTRACT)
 
 
 def ensure_quickbooks_qbo_extract_test_schema(engine: Engine) -> None:

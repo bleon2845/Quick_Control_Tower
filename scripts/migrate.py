@@ -73,7 +73,7 @@ _RETIRED_RELATIONS: frozenset[tuple[str, str, str]] = frozenset(
     }
 )
 
-# Relaciones movidas a capas (126–132). Los CREATE del repo anuncian el objeto en
+# Relaciones movidas a capas (126–132, 143). Los CREATE del repo anuncian el objeto en
 # public; --check espera el destino (TABLE o VIEW) y VIEW de compat en public.
 # (origen_schema, origen_name, destino_schema, destino_name, vista_public, kind)
 _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str, str], ...] = (
@@ -260,6 +260,70 @@ _MOVED_LAYER_RELATIONS: tuple[tuple[str, str, str, str, str, str], ...] = (
         "analytics",
         "storage_location_snapshot",
         "warehouse_storage_location",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_api_extract",
+        "raw",
+        "primus_api_extract",
+        "primus_api_extract",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_shipments",
+        "staging",
+        "primus_shipment",
+        "primus_shipments",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_quotes",
+        "staging",
+        "primus_quote",
+        "primus_quotes",
+        "TABLE",
+    ),
+    (
+        "public",
+        "quickapp_quotes",
+        "staging",
+        "quickapp_quote",
+        "quickapp_quotes",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_shipments_analytics",
+        "analytics",
+        "shipment",
+        "primus_shipments_analytics",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_shipments_open",
+        "analytics",
+        "shipment_open",
+        "primus_shipments_open",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_shipments_closed",
+        "analytics",
+        "shipment_closed",
+        "primus_shipments_closed",
+        "TABLE",
+    ),
+    (
+        "public",
+        "primus_brokerage_sync_meta",
+        "transport",
+        "sync_meta",
+        "primus_brokerage_sync_meta",
         "TABLE",
     ),
 )

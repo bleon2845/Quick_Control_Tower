@@ -298,7 +298,7 @@ python -c "from api.app.routers.finance import router; print(router.prefix)"
 - Todos los usuarios ven la misma matriz leyendo desde PostgreSQL (`services/finance_multisuser.py`).
 - **Quick Books:** tabla **`quickbooks`** (sync al pulsar **Analysis**).
 - **Primus:** tabla **`primus`** (reemplazo completo al cargar el archivo).
-- **QuickApp:** tabla **`quickapp_quotes`** / **`quickapp_quotes_analytics`**. ETL diario **01:20 Colombia** (06:20 UTC), después de Primus.
+- **QuickApp:** tabla **`staging.quickapp_quote`** (vista `public.quickapp_quotes`) / **`quickapp_quotes_analytics`**. ETL diario **01:20 Colombia** (06:20 UTC), después de Primus.
 - Metadatos de última sync: **`finance_snapshot_meta`** (`quickbooks`, `primus`).
 - **Analysis pipeline:** checklist visual en pantalla (expander *Analysis pipeline — table updates*) y un registro por tabla en **`etl_sync_run`** (`pipeline` = `finance_analysis_*`, mismo `batch_id` por ejecución; resumen en `finance_analysis`).
 
@@ -358,10 +358,10 @@ Tras pulsar **Analysis**, se consolidan ambos archivos y se asigna **Business Li
 
 - El upload de Primus en Settings es **opcional**. Analysis solo exige **Blue Jay + Quick Logistics** (o snapshot `quickbooks` en BD).
 - Job diario **06:15 UTC** (01:15 Colombia; ver [ETLScheduler.md](ETLScheduler.md)) (`sync_primus_finance_daily`):
-  1. `bookDateFrom` = **MIN(book_date)** de ``primus_shipments_open`` (abiertos). Si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS` (default 90).
-  2. Append ``primus_api_extract`` solo de BOLs **no** ya finalizados.
-  3. Upsert ``primus_shipments`` + analytics (Transport) excluyendo ya cerrados.
-  4. Partición: abiertos → ``primus_shipments_open``; `INVOICED` / `CANCELED` / `CANCELED BY CARRIER` → ``primus_shipments_closed`` (no se persiguen después).
+  1. `bookDateFrom` = **MIN(book_date)** de ``analytics.shipment_open`` (abiertos). Si vacío: `PRIMUS_OPEN_SYNC_FALLBACK_DAYS` (default 90).
+  2. Append ``raw.primus_api_extract`` solo de BOLs **no** ya finalizados.
+  3. Upsert ``staging.primus_shipment`` + ``analytics.shipment`` (Transport) excluyendo ya cerrados.
+  4. Partición: abiertos → ``analytics.shipment_open``; `INVOICED` / `CANCELED` / `CANCELED BY CARRIER` → ``analytics.shipment_closed`` (no se persiguen después).
   5. Proyecta el **mes actual** a Finances ``primus`` + ``primus_analytics``.
 - Carga inicial / validación: `python -m services.etl.sync_primus_api_extract [--start … --end …] [--also-shipments] [--from-oldest-open]`
 - Mapper: `services/finance_primus_from_api.py` (`FTL`→`FULL TRUCKLOAD`, BillTo desde invoice/customer quote, status desde `lastStatusInternal`).

@@ -23,10 +23,10 @@ from services.etl.primus_sales_rep import normalize_sales_rep_display_name, reso
 from services.etl.primus_shipments_analytics_transform import refresh_all_primus_shipments_analytics
 
 _TABLES = (
-    "primus_shipments",
-    "primus_shipments_open",
-    "primus_shipments_closed",
-    "primus_api_extract",
+    "staging.primus_shipment",
+    "analytics.shipment_open",
+    "analytics.shipment_closed",
+    "raw.primus_api_extract",
 )
 
 _SELECT_SQL = text(

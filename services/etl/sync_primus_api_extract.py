@@ -42,7 +42,7 @@ from services.finance_analytics_persist import bulk_execute_records
 
 _INSERT_SQL = text(
     """
-    INSERT INTO primus_api_extract (
+    INSERT INTO raw.primus_api_extract (
         extract_batch_id, bol_id, bol_number, shipment_mode,
         last_status_internal, last_status_external,
         bill_to_amount, invoice_amount, customer_quote_amount, vendor_cost,

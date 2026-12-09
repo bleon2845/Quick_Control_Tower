@@ -54,7 +54,7 @@ SELECT
     profit_usd_estimated,
     db_updated_at,
     etapa_entered_at
-FROM primus_shipments_analytics
+FROM analytics.shipment
 """
 
 
@@ -68,7 +68,7 @@ def get_brokerage_refresh_token() -> str:
             row = conn.execute(
                 text(
                     "SELECT COUNT(*)::text || '-' || COALESCE(MAX(db_updated_at)::text, '') "
-                    "FROM primus_shipments_analytics"
+                    "FROM analytics.shipment"
                 )
             ).scalar()
             return str(row or "empty")
@@ -143,7 +143,7 @@ def _load_full_analytics() -> pd.DataFrame:
                             delivery_date_estimated, track_last_status_internal,
                             invoice_amount, customer_quote_amount, cost_quote_amount,
                             db_updated_at
-                        FROM primus_shipments_analytics
+                        FROM analytics.shipment
                         """
                     ),
                     conn,
