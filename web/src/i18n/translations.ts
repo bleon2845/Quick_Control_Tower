@@ -821,6 +821,8 @@ export const translations = {
         both: "Ambos",
       },
       kpi: {
+        docksSummary: "Resumen De Muelles",
+        appointmentsSummary: "Resumen De Citas",
         appointmentsToday: "Citas Hoy",
         appointmentsFoot: "En la fecha consultada",
         pendingRequests: "Por Confirmar",
@@ -871,6 +873,8 @@ export const translations = {
         searchSubmit: "Buscar",
         searchInvalid: "Ingresa un número de cita válido (ej. 50 o APT-26-00050).",
         overMinutes: "+{n} min",
+        dockLegendTitle: "Estado Del Muelle",
+        apptLegendTitle: "Estado De La Cita",
         apptLegend: {
           requested: "Solicitada",
           confirmed: "Confirmada",
@@ -2626,6 +2630,7 @@ export const translations = {
         title: "Services",
         
         tableTitle: "Services",
+        loading: "Cargando servicios…",
         empty: "No hay servicios abiertos ni Invoiced/Canceled del mes para los filtros seleccionados.",
         scopeNote:
           "Abiertos (cualquier mes de booking): pending / in transit / delivered. Invoiced y Canceled: solo el mes filtrado.",
@@ -3560,6 +3565,8 @@ export const translations = {
         both: "Both",
       },
       kpi: {
+        docksSummary: "Dock Summary",
+        appointmentsSummary: "Appointment Summary",
         appointmentsToday: "Appointments Today",
         appointmentsFoot: "On the selected date",
         pendingRequests: "Pending",
@@ -3610,6 +3617,8 @@ export const translations = {
         searchSubmit: "Search",
         searchInvalid: "Enter a valid appointment number (e.g. 50 or APT-26-00050).",
         overMinutes: "+{n} min",
+        dockLegendTitle: "Dock Status",
+        apptLegendTitle: "Appointment Status",
         apptLegend: {
           requested: "Requested",
           confirmed: "Confirmed",
@@ -5361,6 +5370,7 @@ export const translations = {
         title: "Services",
         
         tableTitle: "Services",
+        loading: "Loading services…",
         empty: "No open services or Invoiced/Canceled for the selected month and filters.",
         scopeNote:
           "Open (any booked month): pending / in transit / delivered. Invoiced and Canceled: selected month only.",

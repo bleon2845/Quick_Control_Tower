@@ -38,6 +38,8 @@ type DockTimelineProps = {
     receiving: Record<string, string>;
     material: Record<string, string>;
     legendTitle?: string;
+    dockLegendTitle?: string;
+    apptLegendTitle?: string;
     apptLegend?: Record<string, string>;
   };
   onOpen: (number: string) => void;
@@ -384,50 +386,64 @@ export function DockTimeline({ board, scale, labels, onOpen, onScheduleAt }: Doc
   }
 
   const dockLegend = board.is_today ? (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2">
-      {(
-        [
-          ["free", "bg-[var(--wash-pos)]"],
-          ["reserved", "bg-cabina-y-soft"],
-          ["in_operation", "bg-cabina-neg"],
-          ["over_time", "bg-cabina-neg shadow-[inset_0_0_0_2px_var(--th-tx)]"],
+    <div className="min-w-0">
+      {labels.dockLegendTitle ? (
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-cabina-t3">
+          {labels.dockLegendTitle}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2">
+        {(
           [
-            "out_of_service",
-            "bg-cabina-s3 [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--b1)_4px,var(--b1)_8px)]",
-          ],
-        ] as const
-      ).map(([key, swatch]) => (
-        <span key={key} className="inline-flex items-center gap-1.5">
-          <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
-          {labels.live[key] ?? key}
-        </span>
-      ))}
+            ["free", "bg-[var(--wash-pos)]"],
+            ["reserved", "bg-cabina-y-soft"],
+            ["in_operation", "bg-cabina-neg"],
+            ["over_time", "bg-cabina-neg shadow-[inset_0_0_0_2px_var(--th-tx)]"],
+            [
+              "out_of_service",
+              "bg-cabina-s3 [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--b1)_4px,var(--b1)_8px)]",
+            ],
+          ] as const
+        ).map(([key, swatch]) => (
+          <span key={key} className="inline-flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
+            {labels.live[key] ?? key}
+          </span>
+        ))}
+      </div>
     </div>
   ) : null;
 
   const apptLegend = labels.apptLegend ? (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2">
-      {(
-        [
-          ["requested", "border border-cabina-b2 bg-cabina-s3"],
-          ["confirmed", "border border-cabina-y bg-cabina-y-soft"],
-          ["arrived", "border border-cabina-warn bg-[var(--wash-amber)]"],
-          ["at_dock", "border border-[var(--info-ink)] bg-[var(--wash-info)]"],
-          ["completed", "border border-cabina-pos bg-[var(--wash-pos)]"],
-          ["cancelled", "border border-cabina-b2 yms-appt-cancelled-swatch"],
-        ] as const
-      ).map(([key, swatch]) => (
-        <span key={key} className="inline-flex items-center gap-1.5">
-          <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
-          {labels.apptLegend?.[key] ?? key}
-        </span>
-      ))}
+    <div className="min-w-0 sm:ml-auto sm:text-right">
+      {labels.apptLegendTitle ? (
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-cabina-t3">
+          {labels.apptLegendTitle}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cabina-t2 sm:justify-end">
+        {(
+          [
+            ["requested", "border border-cabina-b2 bg-cabina-s3"],
+            ["confirmed", "border border-cabina-y bg-cabina-y-soft"],
+            ["arrived", "border border-cabina-warn bg-[var(--wash-amber)]"],
+            ["at_dock", "border border-[var(--info-ink)] bg-[var(--wash-info)]"],
+            ["completed", "border border-cabina-pos bg-[var(--wash-pos)]"],
+            ["cancelled", "border border-cabina-b2 yms-appt-cancelled-swatch"],
+          ] as const
+        ).map(([key, swatch]) => (
+          <span key={key} className="inline-flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-sm ${swatch}`} aria-hidden />
+            {labels.apptLegend?.[key] ?? key}
+          </span>
+        ))}
+      </div>
     </div>
   ) : null;
 
   const legend =
     dockLegend || apptLegend ? (
-      <div className="mb-2 flex flex-col gap-1.5">
+      <div className="mb-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         {dockLegend}
         {apptLegend}
       </div>

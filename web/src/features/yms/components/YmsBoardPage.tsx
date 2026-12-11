@@ -252,6 +252,8 @@ export function YmsBoardPage() {
       pallets: t("yms.form.materialPallets"),
       cartons: t("yms.form.materialCartons"),
     },
+    dockLegendTitle: t("yms.board.dockLegendTitle"),
+    apptLegendTitle: t("yms.board.apptLegendTitle"),
     apptLegend: {
       requested: t("yms.board.apptLegend.requested"),
       confirmed: t("yms.board.apptLegend.confirmed"),
@@ -439,79 +441,119 @@ export function YmsBoardPage() {
               ) : null}
               <div className={actionRefreshing ? "opacity-40" : dimContext ? "opacity-60" : undefined}>
               {kpiView ? (
-                <div className="mb-3 overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
-                  <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
-                    {(
-                      [
-                        {
-                          key: "appointments",
-                          label: t("yms.kpi.appointmentsToday"),
-                          value: String(kpiView.appointmentsToday),
-                          highlight: true,
-                        },
-                        {
-                          key: "pending",
-                          label: t("yms.kpi.pendingRequests"),
-                          value: String(kpiView.pendingRequests),
-                        },
-                        {
-                          key: "yard",
-                          label: t("yms.kpi.inYard"),
-                          value: String(kpiView.inYard),
-                        },
-                        {
-                          key: "dock",
-                          label: t("yms.kpi.atDockNow"),
-                          value: String(kpiView.atDock),
-                          swatch: "bg-cabina-neg",
-                        },
-                        {
-                          key: "free",
-                          label: t("yms.kpi.freeDocks"),
-                          value: String(kpiView.free),
-                          swatch: "bg-[var(--wash-pos)]",
-                        },
-                        {
-                          key: "reserved",
-                          label: t("yms.kpi.reservedDocks"),
-                          value: String(kpiView.reserved),
-                          swatch: "bg-cabina-y-soft",
-                        },
-                        {
-                          key: "done",
-                          label: t("yms.kpi.completedToday"),
-                          value: String(kpiView.completed),
-                        },
-                        {
-                          key: "occ",
-                          label: t("yms.kpi.occupancy"),
-                          value: `${kpiView.occupancyPct}%`,
-                        },
-                      ] as const
-                    ).map((cell) => (
-                      <div
-                        key={cell.key}
-                        className={`border-b border-r border-cabina-b1 px-3 py-3 last:border-r-0 ${
-                          "highlight" in cell && cell.highlight ? "bg-th-bg" : ""
-                        }`}
-                      >
-                        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-cabina-t3">
-                          {"swatch" in cell && cell.swatch ? (
-                            <span className={`h-2 w-2 rounded-sm ${cell.swatch}`} aria-hidden />
-                          ) : null}
-                          <span className={"highlight" in cell && cell.highlight ? "text-th-tx opacity-70" : ""}>
-                            {cell.label}
-                          </span>
-                        </p>
-                        <p
-                          className={`mt-1 text-[22px] font-bold tabular-nums ${
-                            "highlight" in cell && cell.highlight ? "text-cabina-y" : "text-cabina-t1"
-                          }`}
-                        >
-                          {cell.value}
-                        </p>
+                <div className="mb-3 space-y-3">
+                  <div>
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-cabina-t3">
+                      {t("yms.kpi.docksSummary")}
+                    </p>
+                    <div className="overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
+                      <div className="grid grid-cols-2 md:grid-cols-4">
+                        {(
+                          [
+                            {
+                              key: "free",
+                              label: t("yms.kpi.freeDocks"),
+                              value: String(kpiView.free),
+                              swatch: "bg-[var(--wash-pos)]",
+                            },
+                            {
+                              key: "reserved",
+                              label: t("yms.kpi.reservedDocks"),
+                              value: String(kpiView.reserved),
+                              swatch: "bg-cabina-y-soft",
+                            },
+                            {
+                              key: "dock",
+                              label: t("yms.kpi.atDockNow"),
+                              value: String(kpiView.atDock),
+                              swatch: "bg-cabina-neg",
+                            },
+                            {
+                              key: "occ",
+                              label: t("yms.kpi.occupancy"),
+                              value: `${kpiView.occupancyPct}%`,
+                            },
+                          ] as const
+                        ).map((cell) => (
+                          <div
+                            key={cell.key}
+                            className="border-b border-r border-cabina-b1 px-3 py-3 last:border-r-0 md:border-b-0"
+                          >
+                            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-cabina-t3">
+                              {"swatch" in cell && cell.swatch ? (
+                                <span className={`h-2 w-2 rounded-sm ${cell.swatch}`} aria-hidden />
+                              ) : null}
+                              <span>{cell.label}</span>
+                            </p>
+                            <p className="mt-1 text-[22px] font-bold tabular-nums text-cabina-t1">
+                              {cell.value}
+                            </p>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-cabina-t3">
+                      {t("yms.kpi.appointmentsSummary")}
+                    </p>
+                    <div className="overflow-hidden rounded-xl border border-cabina-b1 bg-cabina-s1 shadow-card">
+                      <div className="grid grid-cols-2 md:grid-cols-4">
+                        {(
+                          [
+                            {
+                              key: "appointments",
+                              label: t("yms.kpi.appointmentsToday"),
+                              value: String(kpiView.appointmentsToday),
+                              highlight: true,
+                            },
+                            {
+                              key: "pending",
+                              label: t("yms.kpi.pendingRequests"),
+                              value: String(kpiView.pendingRequests),
+                            },
+                            {
+                              key: "yard",
+                              label: t("yms.kpi.inYard"),
+                              value: String(kpiView.inYard),
+                            },
+                            {
+                              key: "done",
+                              label: t("yms.kpi.completedToday"),
+                              value: String(kpiView.completed),
+                            },
+                          ] as const
+                        ).map((cell) => (
+                          <div
+                            key={cell.key}
+                            className={`border-b border-r border-cabina-b1 px-3 py-3 last:border-r-0 md:border-b-0 ${
+                              "highlight" in cell && cell.highlight ? "bg-th-bg" : ""
+                            }`}
+                          >
+                            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-cabina-t3">
+                              <span
+                                className={
+                                  "highlight" in cell && cell.highlight
+                                    ? "text-th-tx opacity-70"
+                                    : ""
+                                }
+                              >
+                                {cell.label}
+                              </span>
+                            </p>
+                            <p
+                              className={`mt-1 text-[22px] font-bold tabular-nums ${
+                                "highlight" in cell && cell.highlight
+                                  ? "text-cabina-y"
+                                  : "text-cabina-t1"
+                              }`}
+                            >
+                              {cell.value}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ) : null}
